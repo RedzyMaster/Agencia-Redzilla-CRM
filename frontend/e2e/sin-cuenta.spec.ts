@@ -27,11 +27,11 @@ test.describe("A dónde va quien entra (regla)", () => {
 });
 
 /** La web recibe a una persona de agencia sin ninguna cuenta; el servidor contesta 403 a todo /admin, como en producción. */
-async function comoAgenciaSinCuenta(page: Page) {
+async function comoAgenciaSinCuenta(page: Page, agencias: object[] = [AGENCIA]) {
   const sesion = JSON.parse(sesionDe("gerente"));
   sesion.user.isPlatformAdmin = false;
   sesion.user.accounts = [];
-  sesion.user.agencies = [AGENCIA];
+  sesion.user.agencies = agencias;
   const peticionesAdmin: string[] = [];
   await page.route("**/api/auth/refresh", (route) => route.fulfill({ json: sesion }));
   await page.route("**/api/admin/**", (route) => {
@@ -40,8 +40,6 @@ async function comoAgenciaSinCuenta(page: Page) {
   });
   return peticionesAdmin;
 }
-
-const celular = (page: Page) => (page.viewportSize()?.width ?? 1280) < 640;
 
 test.describe("Agencia sin cuenta: pantalla neutra", () => {
   test("ve una pantalla clara, sin error 403 ni menú de la app", async ({ app }) => {
@@ -76,7 +74,6 @@ test.describe("Agencia sin cuenta: pantalla neutra", () => {
     expect(await desplazamientoHorizontal(app)).toBeLessThanOrEqual(0);
     const sobra = await app.evaluate(() => document.documentElement.scrollHeight - document.documentElement.clientHeight);
     expect(sobra).toBeLessThanOrEqual(0);
-    if (celular(app)) expect(app.viewportSize()!.width).toBeLessThanOrEqual(430);
   });
 
   test("«Escribir a soporte» abre el WhatsApp de asistencia", async ({ app }) => {
@@ -100,6 +97,15 @@ test.describe("Agencia sin cuenta: pantalla neutra", () => {
     expect(cierres).toBe(1);
   });
 
+  test("sin cuentas ni agencia no se le dice que es de una agencia y puede salir", async ({ app }) => {
+    await comoAgenciaSinCuenta(app, []);
+    await app.goto("/bandeja");
+    await expect(app.getByTestId("pantalla-sin-cuenta")).toBeVisible();
+    await expect(app.getByText("es de una agencia")).toHaveCount(0);
+    await expect(app.getByText("todavía no tiene una cuenta de empresa")).toBeVisible();
+    await expect(app.getByRole("button", { name: "Cerrar sesión" })).toBeVisible();
+  });
+
   test("quien sí tiene cuenta no ve la pantalla neutra: va a la Bandeja", async ({ app }) => {
     await app.goto("/sin-cuenta");
     await expect(app).toHaveURL(/\/bandeja/);
@@ -112,5 +118,9 @@ test.describe("Operador de la plataforma", () => {
     await abrir(app, "/admin/empresas");
     await expect(app).toHaveURL(/\/admin\/empresas/);
     await expect(app.getByTestId("pantalla-sin-cuenta")).toHaveCount(0);
+  });
+  test("si abre la pantalla neutra, vuelve al administrador", async ({ app }) => {
+    await app.goto("/sin-cuenta");
+    await expect(app).toHaveURL(/\/admin\/empresas/);
   });
 });

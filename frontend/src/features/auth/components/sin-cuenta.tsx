@@ -25,8 +25,17 @@ export function SinCuenta() {
   const [saliendo, setSaliendo] = useState(false);
 
   useEffect(() => {
-    if (status === "loading") void refreshSession();
     if (status === "anonymous") router.replace("/login");
+    if (status !== "loading") return;
+    // Sin red al abrir no se pierde la sesión: se reintenta cada 8 s y al volver la señal, como en el resto de la app.
+    void refreshSession();
+    const reintentar = () => void refreshSession();
+    const cada = setInterval(reintentar, 8_000);
+    window.addEventListener("online", reintentar);
+    return () => {
+      clearInterval(cada);
+      window.removeEventListener("online", reintentar);
+    };
   }, [status, router]);
 
   // Quien sí tiene a dónde entrar (cuentas o equipo de la plataforma) no se queda aquí.
@@ -50,7 +59,9 @@ export function SinCuenta() {
       <div className="max-w-md space-y-2">
         <h1 className="font-display text-xl font-bold sm:text-2xl">Tu acceso aún no está disponible</h1>
         <p className="text-sm text-foreground/80">
-          Tu usuario es de una agencia, pero todavía no tiene una cuenta de empresa a la que entrar, y el panel para agencias aún no está listo.
+          {user.agencies.length > 0
+            ? "Tu usuario es de una agencia, pero todavía no tiene una cuenta de empresa a la que entrar, y el panel para agencias aún no está listo."
+            : "Tu usuario todavía no tiene una cuenta de empresa a la que entrar."}
         </p>
         <p className="text-sm text-foreground/80">Cuando tu acceso esté activo te avisaremos. Si necesitas ayuda, escríbenos.</p>
       </div>
@@ -66,7 +77,7 @@ export function SinCuenta() {
           loading={saliendo}
           onClick={() => {
             setSaliendo(true);
-            void cerrarSesion();
+            void cerrarSesion().catch(() => setSaliendo(false));
           }}
         >
           <LogOut /> Cerrar sesión

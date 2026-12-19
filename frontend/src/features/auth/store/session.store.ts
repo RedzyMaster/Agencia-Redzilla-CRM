@@ -71,7 +71,8 @@ export const useSession = create<SessionState>((set, get) => ({
   },
   marcarBienvenidaVista: () => set((s) => (s.user ? { user: { ...s.user, bienvenidaVista: true } } : s)),
   marcarTourVisto: () => set((s) => (s.user ? { user: { ...s.user, tourVisto: true } } : s)),
-  clear: () => set({ accessToken: null, user: null, status: "anonymous" }),
+  // X1 · Al cerrar sesión no queda cuenta activa: una ajena abierta con «Entrar» no pasa a la siguiente persona que ingrese en la pestaña.
+  clear: () => set({ accessToken: null, user: null, activeAccountId: null, status: "anonymous" }),
 }));
 
 export function useActiveAccount() {

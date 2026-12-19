@@ -4,6 +4,7 @@
  * Quien sí tiene cuenta propia sigue entrando a su Bandeja. Se prueba en celular (375 px) y en computador (1366 px).
  */
 import { expect, test } from "@playwright/test";
+import { desplazamientoHorizontal } from "./fixtures";
 import { destinoDeEntrada } from "../src/features/auth/google";
 import { useSession } from "../src/features/auth/store/session.store";
 import type { SessionAccount, SessionUser } from "../src/features/auth/types";
@@ -72,6 +73,33 @@ test.describe("reglas de entrada del operador (sin navegador)", () => {
     useSession.getState().setSession("t", usuario({ accounts: [cuenta("ajena1", true), cuenta("propia")] }));
     expect(useSession.getState().activeAccountId).toBe("ajena1");
   });
+
+  test("una cuenta guardada de otra visita solo se respeta si es propia", () => {
+    const g = globalThis as unknown as { window?: unknown };
+    const antes = g.window;
+    try {
+      g.window = { localStorage: { getItem: () => "ajena1" } };
+      useSession.setState({ activeAccountId: null, user: null });
+      useSession.getState().setSession("t", usuario({ accounts: [cuenta("ajena1", true), cuenta("ajena2", true)] }));
+      expect(useSession.getState().activeAccountId).toBeNull();
+
+      g.window = { localStorage: { getItem: () => "propia2" } };
+      useSession.setState({ activeAccountId: null, user: null });
+      useSession.getState().setSession("t", usuario({ accounts: [cuenta("propia1"), cuenta("propia2")] }));
+      expect(useSession.getState().activeAccountId).toBe("propia2");
+    } finally {
+      g.window = antes;
+    }
+  });
+
+  test("al cerrar sesión no queda cuenta activa para la siguiente persona", () => {
+    useSession.setState({ activeAccountId: null, user: null });
+    useSession.setState({ activeAccountId: "ajena1" });
+    useSession.getState().clear();
+    expect(useSession.getState().activeAccountId).toBeNull();
+    useSession.getState().setSession("t", usuario({ id: "u2", accounts: [cuenta("ajena1", true), cuenta("ajena2", true)] }));
+    expect(useSession.getState().activeAccountId).toBeNull();
+  });
 });
 
 async function ingresar(page: import("@playwright/test").Page, correo: string) {
@@ -94,11 +122,12 @@ test.describe("ingreso real por la pantalla", () => {
     await ingresar(page, "operador@redzy.app");
     await expect(page).toHaveURL(/\/admin\/empresas$/, { timeout: 15_000 });
     await expect(page.getByRole("heading", { name: "Empresas", level: 1 })).toBeVisible();
+    await page.waitForLoadState("networkidle").catch(() => undefined);
     await page.waitForTimeout(1500);
     expect(prohibidos).toEqual([]);
     expect(rutas.some((r) => r.startsWith("/bandeja"))).toBe(false);
     await expect(page).toHaveURL(/\/admin\/empresas$/);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(15);
+    expect(await desplazamientoHorizontal(page)).toBe(0);
     await page.screenshot({ path: `e2e/capturas/x1/${info.project.name}-operador.png` });
   });
 

@@ -22,6 +22,8 @@ export function mensajeDeGoogle(codigo: string | null): string | null {
 /** A dónde va quien acaba de entrar; `null` si su usuario no tiene ninguna cuenta a la que entrar. */
 export function destinoDeEntrada(user: SessionUser): string | null {
   if (user.accounts.length > 0) return "/bandeja";
-  if (user.isPlatformAdmin || user.agencies.length > 0) return "/admin/empresas";
+  if (user.isPlatformAdmin) return "/admin/empresas";
+  // X2 · De una agencia y sin cuenta: aún no hay panel de agencias, y el administrador le daba un 403. Ve una pantalla neutra.
+  if (user.agencies.length > 0) return "/sin-cuenta";
   return null;
 }

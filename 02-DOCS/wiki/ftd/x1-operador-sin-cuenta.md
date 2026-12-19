@@ -34,3 +34,12 @@ Un operador de la plataforma que no es miembro de ninguna cuenta entra directo a
 
 ## Next
 PR hacia `desarrollo` y esperar la aprobación de la persona responsable.
+
+## Revisión (3 revisores independientes: corrección, seguridad, pruebas)
+Hallazgos atendidos en un segundo commit, sin bloqueos pendientes:
+- Cerrar sesión (`clear()`) no vaciaba la cuenta activa: una ajena abierta con «Entrar» podía pasar a la siguiente persona de la pestaña. Corregido y con prueba.
+- `clave-nueva-form.tsx` seguía contando todas las cuentas para decidir el destino: ahora usa `destinoDeEntrada`.
+- `client.ts`: si caduca el permiso de «Entrar» y no hay cuenta propia, la ajena vencida ya no queda activa.
+- Pruebas: se cubre la cuenta guardada de otra visita (propia sí, ajena no) y el cierre de sesión; el desplazamiento de lado se mide exacto (0), no «hasta 15 px».
+- Quedan como notas menores sin cambio: el `/inicio` del regex del gerente es el destino de primeros pasos (U10); el `toHaveURL` repetido en `auditoria-admin` ya existía.
+- Los revisores vieron el primer commit; las correcciones del segundo las revisó quien escribe y los controles (19 pruebas, lint, tipos).

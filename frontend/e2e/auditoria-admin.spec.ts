@@ -113,14 +113,18 @@ test.describe("Auditoría del administrador (G3)", () => {
 
     test("el selector de cuenta de la barra lateral también pide el motivo y lo anota", async ({ app, request }) => {
       test.skip(esCelular(app), "La barra lateral solo existe en computador.");
-      const empresa = await crearEmpresa(request);
       await abrir(app, "/admin/empresas");
       // Una cuenta a la que el operador entra por ser del equipo (no es miembro): la sesión la marca porOperador.
       const me = (await (await llamar(request, "GET", "/auth/me")).json()) as { accounts: { id: string; name: string; porOperador?: boolean }[] };
-      // La cuenta activa al abrir es la primera de la lista (el operador del sembrado no es miembro de ninguna).
-      const propia = me.accounts[0]!;
-      await app.locator("aside").getByRole("button").filter({ hasText: propia.name }).first().click();
-      const ajena = me.accounts.find((a) => a.porOperador && a.id !== propia.id && a.id !== empresa.id)!;
+      // X1 · El operador del sembrado no tiene cuenta propia, así que al abrir no hay cuenta activa ni selector. Primero entra a
+      // una empresa por «Empresas → Entrar» (con su motivo); desde ahí el selector de la barra lateral también pide el motivo.
+      await app.getByRole("row").filter({ hasText: "Clínica Sonrisa" }).getByRole("button", { name: "Entrar" }).click();
+      const primera = app.getByRole("dialog", { name: "Entrar a ver la empresa" });
+      await primera.getByLabel("Motivo").fill("Entro primero desde Empresas");
+      await primera.getByRole("button", { name: "Entrar" }).click();
+      await expect(app).toHaveURL(/\/bandeja/);
+      await app.locator("aside").getByRole("button", { name: /Clínica Sonrisa/ }).first().click();
+      const ajena = me.accounts.find((a) => a.porOperador && a.name === "Redzilla Demo")!;
       await app.getByRole("menuitem", { name: new RegExp(ajena.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")) }).first().click();
       const ventana = app.getByRole("dialog", { name: "Entrar a ver la empresa" });
       await expect(ventana).toBeVisible();

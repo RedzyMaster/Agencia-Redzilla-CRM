@@ -51,9 +51,14 @@ export const useSession = create<SessionState>((set, get) => ({
     const user = mismaPersona
       ? { ...usuario, bienvenidaVista: usuario.bienvenidaVista || previo.bienvenidaVista, tourVisto: Boolean(usuario.tourVisto || previo.tourVisto) }
       : usuario;
-    const stored = readStoredAccount();
-    const valid = user.accounts.find((a) => a.id === (get().activeAccountId ?? stored));
-    set({ accessToken, user, status: "authenticated", activeAccountId: valid?.id ?? user.accounts[0]?.id ?? null });
+    // X1 · Por defecto solo cuentan las propias: una ajena (porOperador) solo queda activa si ya lo estaba en esta sesión
+    // (la eligió con «Entrar» y motivo), nunca por haberse guardado de otra vez ni por ser la primera de la lista.
+    const actual = get().activeAccountId;
+    const guardada = readStoredAccount();
+    const valid =
+      user.accounts.find((a) => a.id === actual) ?? user.accounts.find((a) => a.id === guardada && !a.porOperador);
+    const primeraPropia = user.accounts.find((a) => !a.porOperador);
+    set({ accessToken, user, status: "authenticated", activeAccountId: valid?.id ?? primeraPropia?.id ?? null });
   },
   setAccessToken: (accessToken) => set({ accessToken }),
   setActiveAccount: (accountId) => {

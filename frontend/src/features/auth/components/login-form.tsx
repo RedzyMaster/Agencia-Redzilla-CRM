@@ -92,7 +92,8 @@ export function LoginForm() {
         setOk(true);
         // Todo lo que tarda se adelanta mientras corren las animaciones (unos 2,6 s), para que al abrirse las puertas la Bandeja ya esté lista:
         // la sesión se guarda ya, la sección se precarga (en desarrollo, pidiéndola para que se compile) y se piden los chats sin responder.
-        const tieneCuentas = res.user.accounts.length > 0;
+        // X1 · Los conteos de la Bandeja solo se piden si hay una cuenta propia: las ajenas del operador piden motivo.
+        const tieneCuentas = res.user.accounts.some((a) => !a.porOperador);
         // Quien no tiene ninguna cuenta ni es del equipo de la plataforma no tiene a dónde entrar: antes caía en el panel de empresas.
         const destino = destinoDeEntrada(res.user);
         if (!destino) {

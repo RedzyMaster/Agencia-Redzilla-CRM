@@ -83,6 +83,12 @@ export function AppShell({ children }: { children: ReactNode }) {
     if (status === "anonymous") router.replace(`/login?next=${encodeURIComponent(pathname)}`);
   }, [status, router, pathname]);
 
+  // X2 · Sin cuentas y sin ser del equipo de la plataforma no hay nada que mostrar en la app (ni /admin escrito a mano): pantalla neutra.
+  const sinCuenta = status === "authenticated" && !!user && !user.isPlatformAdmin && user.accounts.length === 0;
+  useEffect(() => {
+    if (sinCuenta) router.replace("/sin-cuenta");
+  }, [sinCuenta, router]);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
@@ -94,7 +100,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  if (status !== "authenticated" || !user) {
+  if (status !== "authenticated" || !user || sinCuenta) {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center gap-4">
         <Isotype size={64} className="animate-pulse" />

@@ -1,7 +1,7 @@
 ---
 author: RedzyMaster
 branch: feat/x2-admin-aparte
-status: in-progress
+status: ready-for-pr
 ---
 
 # X2 · Agencias sin cuenta: pantalla neutra
@@ -19,16 +19,19 @@ Quien es de una agencia y no tiene ninguna cuenta ve una pantalla clara y sencil
 - Quien no tiene cuentas ni agencia sigue como hoy: se cierra su sesión y ve el mensaje del ingreso.
 
 ## Lista
-- [ ] Regla de entrada: de agencia sin cuenta → `/sin-cuenta` — Playwright `sin-cuenta.spec.ts` (regla).
-- [ ] Pantalla neutra con título claro, sin 403 ni menú — mismo archivo.
-- [ ] Cabe en 375 px y 1366 px, sin desplazamiento, botones ≥ 44 px — mismo archivo.
-- [ ] «Cerrar sesión» funciona; «Escribir a soporte» abre WhatsApp — mismo archivo.
-- [ ] `/admin/...` a mano lleva a la pantalla neutra sin pedir nada al administrador — mismo archivo.
-- [ ] El operador sigue entrando al administrador — mismo archivo.
-- [ ] Controles de la constitución limpios; capturas 375/1366.
+- [x] Regla de entrada: de agencia sin cuenta → `/sin-cuenta` — Playwright `sin-cuenta.spec.ts` (regla).
+- [x] Pantalla neutra con título claro, sin 403 ni menú — mismo archivo.
+- [x] Cabe en 375 px y 1366 px, sin desplazamiento, botones ≥ 44 px — mismo archivo.
+- [x] «Cerrar sesión» funciona; «Escribir a soporte» abre WhatsApp — mismo archivo.
+- [x] `/admin/...` a mano lleva a la pantalla neutra sin pedir nada al administrador — mismo archivo.
+- [x] El operador sigue entrando al administrador — mismo archivo.
+- [x] Controles de la constitución limpios; capturas 375/1366.
 
 ## Evidencia
-(pendiente)
+- Playwright `sin-cuenta.spec.ts`: 66 de 66 en los 6 anchos del proyecto (incluidos 375 y 1366 px).
+- Regresión en 375 y 1366 px: `ingreso-google` 22/22 (con el Google falso en el puerto 4503), `control-de-cuentas`, `admin-celular`, `cuenta-bloqueada` en verde.
+- Frontend: `tsc --noEmit` limpio, `eslint` sin errores (5 avisos que ya existían), `next build` correcto con `/sin-cuenta`. El backend no cambia.
+- Capturas: `02-DOCS/raw/capturas/x2/sin-cuenta-375.png` y `-1366.png`.
 
 ## Siguiente
-Escribir la pantalla y la regla; correr las pruebas.
+La persona responsable aprueba y fusiona el PR (toca el ingreso). Siguientes piezas del administrador aparte: subdominio y cookie propios, sesión de soporte acotada, segundo factor.

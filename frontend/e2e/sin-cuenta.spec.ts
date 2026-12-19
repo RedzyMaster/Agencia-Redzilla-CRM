@@ -47,6 +47,7 @@ test.describe("Agencia sin cuenta: pantalla neutra", () => {
     await abrir(app, "/sin-cuenta");
     await expect(app.getByTestId("pantalla-sin-cuenta")).toBeVisible();
     await expect(app.getByRole("heading", { name: "Tu acceso aún no está disponible" })).toBeVisible();
+    await expect(app.getByText("Tu usuario es de una agencia")).toBeVisible();
     await expect(app.getByText("Forbidden")).toHaveCount(0);
     await expect(app.getByRole("link", { name: "Bandeja" })).toHaveCount(0);
     expect(admin).toEqual([]);
@@ -95,6 +96,9 @@ test.describe("Agencia sin cuenta: pantalla neutra", () => {
     await app.getByRole("button", { name: "Cerrar sesión" }).click();
     await expect(app).toHaveURL(/\/login/);
     expect(cierres).toBe(1);
+    // La sesión local quedó vacía: aunque la renovación siga contestando, el ingreso no rebota de vuelta a la pantalla neutra.
+    await app.waitForTimeout(1500);
+    await expect(app).toHaveURL(/\/login/);
   });
 
   test("sin cuentas ni agencia no se le dice que es de una agencia y puede salir", async ({ app }) => {
@@ -104,6 +108,16 @@ test.describe("Agencia sin cuenta: pantalla neutra", () => {
     await expect(app.getByText("es de una agencia")).toHaveCount(0);
     await expect(app.getByText("todavía no tiene una cuenta de empresa")).toBeVisible();
     await expect(app.getByRole("button", { name: "Cerrar sesión" })).toBeVisible();
+  });
+
+  test("si no hay red al abrir, reintenta la sesión sin recargar y muestra la pantalla", async ({ app }) => {
+    const sesion = JSON.parse(sesionDe("gerente"));
+    Object.assign(sesion.user, { isPlatformAdmin: false, accounts: [], agencies: [AGENCIA] });
+    let intentos = 0;
+    await app.route("**/api/auth/refresh", (route) => (++intentos === 1 ? route.abort("connectionfailed") : route.fulfill({ json: sesion })));
+    await app.goto("/sin-cuenta");
+    await expect(app.getByTestId("pantalla-sin-cuenta")).toBeVisible({ timeout: 15_000 });
+    expect(intentos).toBeGreaterThanOrEqual(2);
   });
 
   test("quien sí tiene cuenta no ve la pantalla neutra: va a la Bandeja", async ({ app }) => {

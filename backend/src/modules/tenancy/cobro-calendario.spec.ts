@@ -1,0 +1,175 @@
+import { describe, expect, it } from 'vitest';
+import { DIAS_MINIMOS_PRIMER_PAGO, calcularCobro, redondearArriba } from './cobro-calendario.js';
+import { planVencido } from './cuenta-bloqueada.js';
+
+/** Hora de Colombia (UTC-5) escrita como se lee: `co('2027-01-15 10:00')`. */
+const co = (s: string) => new Date(`${s.replace(' ', 'T')}:00-05:00`);
+/** El corte: día 6 a las 00:00 de Colombia. */
+const corte = (anio: number, mes: number) => co(`${anio}-${String(mes).padStart(2, '0')}-06 00:00`);
+
+const PRECIO = 80_000;
+const cobrar = (ahora: Date, planVenceEl: Date | null = null, esDemo = false) => calcularCobro({ ahora, planVenceEl, precioMensualCop: PRECIO, esDemo });
+
+describe('redondearArriba', () => {
+  it('sube al peso siguiente y deja exactos los enteros', () => {
+    expect(redondearArriba(80_000, 30, 31)).toBe(77_420); // 77419.35…
+    expect(redondearArriba(80_000, 31, 31)).toBe(80_000);
+    expect(redondearArriba(80_000, 1, 30)).toBe(2_667); // 2666.66…
+    expect(redondearArriba(10, 1, 5)).toBe(2);
+  });
+});
+
+describe('calcularCobro · primer pago (sin fecha, prueba o cuenta cortada)', () => {
+  // [fecha, días que faltan contando hoy, monto]
+  const tabla: Array<[string, number, number]> = [
+    ['2027-01-01 08:00', 31, 80_000],
+    ['2027-01-05 08:00', 27, 69_678], // 80000*27/31 = 69677.4…
+    ['2027-01-06 08:00', 26, 67_097], // 67096.77…
+    ['2027-01-15 08:00', 17, 43_871], // 43870.96…
+    ['2027-01-24 08:00', 8, 20_646], // 20645.16…
+  ];
+  it.each(tabla)('el %s se cobra proporcional a los días que faltan', (fecha, faltan, monto) => {
+    const r = cobrar(co(fecha));
+    expect(r.primerPago).toBe(true);
+    expect(r.montoCop).toBe(monto);
+    expect(r.meses).toBe(1);
+    expect(r.planVenceEl).toEqual(corte(2027, 2));
+    expect(r.texto).toContain(String(faltan));
+  });
+
+  it('el 25 faltan 7: se cobra ese pedazo más el mes siguiente completo y se explica', () => {
+    const r = cobrar(co('2027-01-25 08:00'));
+    expect(DIAS_MINIMOS_PRIMER_PAGO).toBe(7);
+    expect(r.montoCop).toBe(18_065 + PRECIO); // 80000*7/31 = 18064.5…
+    expect(r.meses).toBe(2);
+    expect(r.planVenceEl).toEqual(corte(2027, 3));
+    expect(r.texto).toMatch(/7 días o menos/);
+    expect(r.texto).toMatch(/febrero/);
+  });
+
+  it.each([
+    ['2027-01-28 08:00', 4],
+    ['2027-01-29 08:00', 3],
+    ['2027-01-30 08:00', 2],
+    ['2027-01-31 08:00', 1],
+  ])('el %s faltan %i días: pedazo más mes siguiente', (fecha, faltan) => {
+    const r = cobrar(co(fecha));
+    expect(r.montoCop).toBe(redondearArriba(PRECIO, faltan, 31) + PRECIO);
+    expect(r.planVenceEl).toEqual(corte(2027, 3));
+  });
+
+  it('mes de 30 días: el 24 faltan 7 y ya se cobra el siguiente; el 23 faltan 8 y no', () => {
+    expect(cobrar(co('2027-04-24 08:00')).meses).toBe(2);
+    expect(cobrar(co('2027-04-24 08:00')).montoCop).toBe(18_667 + PRECIO); // 80000*7/30 = 18666.6…
+    expect(cobrar(co('2027-04-23 08:00')).meses).toBe(1);
+    expect(cobrar(co('2027-04-23 08:00')).montoCop).toBe(21_334); // 80000*8/30 = 21333.3…
+  });
+
+  it('febrero normal (28 días) y bisiesto (29)', () => {
+    expect(cobrar(co('2027-02-10 08:00')).montoCop).toBe(redondearArriba(PRECIO, 19, 28)); // 54285.7…
+    expect(cobrar(co('2027-02-10 08:00')).montoCop).toBe(54_286);
+    expect(cobrar(co('2028-02-10 08:00')).montoCop).toBe(redondearArriba(PRECIO, 20, 29)); // 55172.4…
+    expect(cobrar(co('2028-02-10 08:00')).montoCop).toBe(55_173);
+    expect(cobrar(co('2027-02-22 08:00')).meses).toBe(2); // faltan 7
+    expect(cobrar(co('2027-02-22 08:00')).planVenceEl).toEqual(corte(2027, 4));
+    expect(cobrar(co('2028-02-22 08:00')).meses).toBe(1); // faltan 8
+    expect(cobrar(co('2028-02-23 08:00')).meses).toBe(2); // faltan 7
+  });
+
+  it('cambio de año: diciembre cubre hasta el 6 de enero o febrero', () => {
+    expect(cobrar(co('2026-12-10 08:00')).planVenceEl).toEqual(corte(2027, 1));
+    expect(cobrar(co('2026-12-26 08:00')).planVenceEl).toEqual(corte(2027, 2));
+    expect(cobrar(co('2026-12-26 08:00')).montoCop).toBe(redondearArriba(PRECIO, 6, 31) + PRECIO);
+  });
+
+  it('la demo siempre es primer pago, aunque su fecha esté a futuro', () => {
+    const r = cobrar(co('2027-01-15 08:00'), co('2027-01-18 08:00'), true);
+    expect(r.primerPago).toBe(true);
+    expect(r.montoCop).toBe(43_871);
+    expect(r.planVenceEl).toEqual(corte(2027, 2));
+  });
+
+  it('pago después del corte (día 6 o más, o el mismo instante del corte) se trata como primer pago', () => {
+    const r = cobrar(co('2027-02-06 00:00'), corte(2027, 2)); // pagó enero, el corte ya cayó
+    expect(r.primerPago).toBe(true);
+    expect(r.montoCop).toBe(redondearArriba(PRECIO, 23, 28));
+    expect(r.planVenceEl).toEqual(corte(2027, 3));
+    expect(cobrar(co('2027-02-20 08:00'), corte(2027, 2)).primerPago).toBe(true);
+  });
+});
+
+describe('calcularCobro · cuenta que ya pagó', () => {
+  it('pago entre el 1 y el 5 cubre el mes que empezó', () => {
+    for (const dia of ['01', '03', '05']) {
+      const r = cobrar(co(`2027-02-${dia} 09:00`), corte(2027, 2)); // pagó enero
+      expect(r.primerPago).toBe(false);
+      expect(r.montoCop).toBe(PRECIO);
+      expect(r.meses).toBe(1);
+      expect(r.planVenceEl).toEqual(corte(2027, 3));
+      expect(r.periodo).toEqual({ desde: co('2027-02-01 00:00'), hasta: co('2027-03-01 00:00') });
+    }
+  });
+
+  it('pago antes del día 1 con el mes ya pagado cobra el mes siguiente completo', () => {
+    const r = cobrar(co('2027-01-20 09:00'), corte(2027, 2)); // enero pagado
+    expect(r.montoCop).toBe(PRECIO);
+    expect(r.planVenceEl).toEqual(corte(2027, 3));
+    expect(r.texto).toMatch(/febrero/);
+    expect(cobrar(co('2027-01-31 23:00'), corte(2027, 2)).planVenceEl).toEqual(corte(2027, 3));
+    expect(cobrar(co('2027-01-02 09:00'), corte(2027, 2)).planVenceEl).toEqual(corte(2027, 3));
+  });
+
+  it('pago doble: el segundo pago cubre el mes siguiente al que ya estaba pagado', () => {
+    const primero = cobrar(co('2027-01-20 09:00'), corte(2027, 2));
+    const segundo = cobrar(co('2027-01-21 09:00'), primero.planVenceEl);
+    expect(segundo.montoCop).toBe(PRECIO);
+    expect(segundo.planVenceEl).toEqual(corte(2027, 4));
+  });
+
+  it('cambio de año: pagar el 3 de enero un diciembre pagado cubre enero', () => {
+    const r = cobrar(co('2027-01-03 09:00'), corte(2027, 1));
+    expect(r.planVenceEl).toEqual(corte(2027, 2));
+    expect(r.montoCop).toBe(PRECIO);
+    expect(cobrar(co('2026-12-15 09:00'), corte(2026, 12)).planVenceEl).toEqual(corte(2027, 1)); // diciembre ya pagado: cobra enero
+  });
+
+  it('una fecha vieja (de 30 días) a futuro cuenta como mes pagado hasta ese mes', () => {
+    const r = cobrar(co('2027-01-10 09:00'), co('2027-01-20 11:30'));
+    expect(r.primerPago).toBe(false);
+    expect(r.montoCop).toBe(PRECIO);
+    expect(r.planVenceEl).toEqual(corte(2027, 3));
+  });
+});
+
+describe('calcularCobro · hora de Colombia (UTC-5)', () => {
+  it('31 de enero 23:59 en Colombia (04:59 UTC del 1) sigue siendo 31 de enero', () => {
+    const r = cobrar(new Date('2027-02-01T04:59:59Z'));
+    expect(r.montoCop).toBe(redondearArriba(PRECIO, 1, 31) + PRECIO);
+    expect(r.planVenceEl).toEqual(corte(2027, 3));
+  });
+
+  it('1 de febrero 00:00 en Colombia (05:00 UTC) ya es febrero', () => {
+    const r = cobrar(new Date('2027-02-01T05:00:00Z'));
+    expect(r.montoCop).toBe(PRECIO); // faltan 28 de 28
+    expect(r.planVenceEl).toEqual(corte(2027, 3));
+  });
+
+  it('la fecha escrita es el día 6 a las 00:00 de Colombia = 05:00 UTC', () => {
+    expect(cobrar(co('2027-01-10 08:00')).planVenceEl.toISOString()).toBe('2027-02-06T05:00:00.000Z');
+  });
+
+  it('con el reloj del servidor en otro día UTC el resultado no cambia', () => {
+    // 2027-03-01 02:00 UTC = 28 de febrero 21:00 en Colombia
+    const r = cobrar(new Date('2027-03-01T02:00:00Z'));
+    expect(r.planVenceEl).toEqual(corte(2027, 4));
+    expect(r.montoCop).toBe(redondearArriba(PRECIO, 1, 28) + PRECIO);
+  });
+});
+
+describe('calcularCobro · la regla de bloqueo no cambia', () => {
+  it('la cuenta sigue activa hasta el día 6 a las 00:00 y se corta ahí', () => {
+    const r = cobrar(co('2027-01-10 08:00'));
+    expect(planVencido(r.planVenceEl, co('2027-02-05 23:59'))).toBe(false);
+    expect(planVencido(r.planVenceEl, co('2027-02-06 00:00'))).toBe(true);
+  });
+});

@@ -4,6 +4,8 @@ import { randomBytes } from 'node:crypto';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { env } from '../../config/env.js';
 import { TenancyService } from '../tenancy/tenancy.service.js';
+import { calcularCobro } from '../tenancy/cobro-calendario.js';
+import { esPlanDemo } from '../tenancy/suscripcion.js';
 import { BoldClient } from './bold.client.js';
 import type { BoldEvent } from './bold-event.js';
 import {
@@ -57,19 +59,35 @@ export class BillingService {
     return this.prisma.subscriptionPayment.findFirst({ where: { id, accountId }, select: PUBLICO });
   }
 
-  /** «Pagar»: deja un pago pendiente por el precio del plan de la cuenta (A6) y devuelve la dirección del pago de Bold. */
-  async iniciarPago(accountId: string, nombreCuenta: string, precioCop: number) {
+  /**
+   * Lo que se cobra hoy a una cuenta y hasta cuándo queda activa (P1). Es la misma cuenta que usa «Pagar», así la pantalla
+   * muestra exactamente lo que después cobra el enlace. El precio viene del catálogo de planes.
+   */
+  calcularCobro(cuenta: { plan: string; planVenceEl: Date | null }, precioMensualCop: number, ahora = new Date()) {
+    return calcularCobro({ ahora, planVenceEl: cuenta.planVenceEl, precioMensualCop, esDemo: esPlanDemo(cuenta.plan) });
+  }
+
+  /**
+   * «Pagar»: deja un pago pendiente por lo que toca según el calendario (P1) y devuelve la dirección del pago de Bold. El monto, el período
+   * y la fecha de corte quedan fijados aquí: si la persona paga más tarde, se activa justo lo que vio, y el valor que avisa Bold coincide.
+   */
+  async iniciarPago(cuenta: { id: string; name: string; plan: string; planVenceEl: Date | null }, precioMensualCop: number, ahora = new Date()) {
+    const accountId = cuenta.id;
+    const cobro = this.calcularCobro(cuenta, precioMensualCop, ahora);
     const reference = `rz-${accountId}-${randomBytes(6).toString('hex')}`;
-    const pago = await this.prisma.subscriptionPayment.create({ data: { accountId, reference, amountCop: precioCop, months: MESES_POR_PAGO }, select: { id: true } });
+    const pago = await this.prisma.subscriptionPayment.create({
+      data: { accountId, reference, amountCop: cobro.montoCop, months: cobro.meses, periodStart: cobro.periodo.desde, periodEnd: cobro.planVenceEl },
+      select: { id: true },
+    });
     try {
       const url = await this.bold.crearLink({
         reference,
-        amountCop: precioCop,
-        description: `Suscripción mensual Redzy · ${nombreCuenta}`.slice(0, 100),
+        amountCop: cobro.montoCop,
+        description: `Suscripción mensual Redzy · ${cuenta.name}`.slice(0, 100),
         callbackUrl: `${env().APP_URL}/suscripcion?pago=${pago.id}`,
       });
       await this.prisma.subscriptionPayment.update({ where: { id: pago.id }, data: { checkoutUrl: url } });
-      return { id: pago.id, url };
+      return { id: pago.id, url, cobro: { montoCop: cobro.montoCop, meses: cobro.meses, primerPago: cobro.primerPago, planVenceEl: cobro.planVenceEl, texto: cobro.texto } };
     } catch (e) {
       await this.prisma.subscriptionPayment.delete({ where: { id: pago.id } }).catch(() => undefined);
       throw e;
@@ -96,7 +114,7 @@ export class BillingService {
     return aprobado ? this.confirmar(pago, evento) : this.rechazar(pago, evento);
   }
 
-  private async confirmar(pago: { id: string; accountId: string; amountCop: number; months: number }, evento: BoldEvent) {
+  private async confirmar(pago: { id: string; accountId: string; amountCop: number; months: number; periodStart?: Date | null; periodEnd?: Date | null }, evento: BoldEvent) {
     if (evento.data?.amount?.total !== pago.amountCop) {
       // Plata recibida por otro valor: no se activa sola; queda a la vista para revisarla.
       this.logger.warn(`Pago ${pago.id}: Bold avisa ${evento.data?.amount?.total ?? '?'} y se esperaban ${pago.amountCop}; no se activa`);
@@ -116,15 +134,15 @@ export class BillingService {
     }
     if (reclamado.count === 0) return; // aviso repetido: ya estaba aprobado
 
-    let periodo: Awaited<ReturnType<TenancyService['extendSubscription']>>;
+    let periodo: Awaited<ReturnType<TenancyService['activarSuscripcion']>>;
     try {
-      periodo = await this.tenancy.extendSubscription(pago.accountId, pago.months);
+      periodo = await this.tenancy.activarSuscripcion(pago.accountId, pago.periodEnd ?? null);
     } catch (e) {
       // No quedó activa: el pago vuelve a pendiente y el error sube para que Bold reenvíe el aviso.
       await this.prisma.subscriptionPayment.update({ where: { id: pago.id }, data: { status: 'PENDING', boldEventId: null, paidAt: null } });
       throw e;
     }
-    await this.prisma.subscriptionPayment.update({ where: { id: pago.id }, data: { periodStart: periodo.desde, periodEnd: periodo.hasta } });
+    await this.prisma.subscriptionPayment.update({ where: { id: pago.id }, data: { periodStart: pago.periodStart ?? periodo.desde, periodEnd: periodo.hasta } });
 
     const info: PagoConfirmadoEvento = { accountId: pago.accountId, paymentId: pago.id, amountCop: pago.amountCop, months: pago.months, periodEnd: periodo.hasta, primerPago: antes === 0 };
     this.events.emit(PAGO_CONFIRMADO, info);

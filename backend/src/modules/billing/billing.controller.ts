@@ -47,7 +47,9 @@ export class BillingController {
   @Get('subscription')
   async resumen() {
     const cuenta = await this.tenancy.getCurrentAccount();
-    return this.billing.resumen(cuenta.id, await this.catalogo.precioMensual(cuenta.plan));
+    const precio = await this.catalogo.precioMensual(cuenta.plan);
+    // P1 · Lo que se cobraría si paga hoy y su explicación en palabras: la pantalla lo muestra antes de mandar a Bold.
+    return { ...(await this.billing.resumen(cuenta.id, precio)), cobro: precio === null ? null : this.billing.calcularCobro(cuenta, precio) };
   }
 
   @AccountScoped()
@@ -67,7 +69,7 @@ export class BillingController {
     const precio = await this.catalogo.precioMensual(cuenta.plan);
     // Un plan sin precio no se cobra: es mejor avisar que cobrar un valor inventado.
     if (precio === null) throw new ConflictException('El precio de tu plan todavía no está definido. Escribe a asistencia desde Ayuda y lo resolvemos.');
-    return this.billing.iniciarPago(cuenta.id, cuenta.name, precio);
+    return this.billing.iniciarPago(cuenta, precio);
   }
 }
 

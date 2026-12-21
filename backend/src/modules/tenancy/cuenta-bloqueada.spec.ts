@@ -58,7 +58,7 @@ describe('al pagar una cuenta bloqueada, sus difusiones detenidas empiezan de nu
     };
     const tenancy = Object.create(TenancyService.prototype) as TenancyService;
     Object.assign(tenancy, { prisma, audit: { logFor: vi.fn() } });
-    await tenancy.extendSubscription('a1', 1, ahora);
+    await tenancy.activarSuscripcion('a1', new Date('2027-01-06T05:00:00Z'), ahora);
     return prisma;
   };
 

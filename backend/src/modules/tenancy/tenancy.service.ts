@@ -9,7 +9,8 @@ import type { CreateAccountInput, CreateAgencyInput, UpdateAccountSettingsInput 
 import { AccountBootstrapService, createAccountDefaults } from './account-bootstrap.service.js';
 import { findUserByEmail } from '../auth/find-user-by-email.js';
 import { ChannelsService } from '../channels/channels.service.js';
-import { diaDeLaPrueba, periodoDePago, vencimientoDePrueba } from './suscripcion.js';
+import { calcularCobro } from './cobro-calendario.js';
+import { diaDeLaPrueba, esPlanDemo, planTrasPago, vencimientoDePrueba } from './suscripcion.js';
 import { estaBloqueada, planVencido } from './cuenta-bloqueada.js';
 import { estadoDeCuenta } from './estado-de-cuenta.js';
 
@@ -274,17 +275,19 @@ export class TenancyService {
   }
 
   /**
-   * A3 · Un pago de suscripción confirmado: deja el plan al día por `meses` (la demo pasa a «Básico»). Lo llama el módulo de
-   * cobro solo con el aviso de Bold ya verificado. Devuelve el plan y el periodo que quedaron.
+   * A3 · Un pago de suscripción confirmado: deja el plan activo hasta `planVenceEl` (la demo pasa a «Básico»). Lo llama el módulo de
+   * cobro solo con el aviso de Bold ya verificado. La fecha la calcula `calcularCobro` al crear el enlace de pago (P1) y viaja
+   * guardada en el pago; si ese pago es anterior a P1 y no la trae, se calcula aquí con la regla del calendario.
    */
-  async extendSubscription(accountId: string, meses: number, ahora = new Date()) {
+  async activarSuscripcion(accountId: string, planVenceEl: Date | null, ahora = new Date()) {
     const cuenta = await this.prisma.account.findUniqueOrThrow({ where: { id: accountId }, select: { plan: true, planVenceEl: true } });
-    const periodo = periodoDePago(cuenta, meses, ahora);
-    await this.prisma.account.update({ where: { id: accountId }, data: { plan: periodo.plan, planVenceEl: periodo.hasta, planPeriodo: 'MENSUAL' } });
+    const hasta = planVenceEl ?? calcularCobro({ ahora, planVenceEl: cuenta.planVenceEl, precioMensualCop: 0, esDemo: esPlanDemo(cuenta.plan) }).planVenceEl;
+    const plan = planTrasPago(cuenta.plan);
+    await this.prisma.account.update({ where: { id: accountId }, data: { plan, planVenceEl: hasta, planPeriodo: 'MENSUAL' } });
     // A4 · Si estaba bloqueada, las difusiones que quedaron detenidas empiezan de nuevo su día de plazo: el cierre por falta de avance no las da por fallidas al pagar.
     if (planVencido(cuenta.planVenceEl, ahora)) await this.prisma.broadcast.updateMany({ where: { accountId, status: 'SENDING' }, data: { startedAt: ahora } });
-    await this.audit.logFor(accountId, null, 'account.subscription_paid', 'Account', accountId, { plan: periodo.plan, hasta: periodo.hasta.toISOString(), meses });
-    return { ...periodo, eraDemo: cuenta.plan !== periodo.plan };
+    await this.audit.logFor(accountId, null, 'account.subscription_paid', 'Account', accountId, { plan, hasta: hasta.toISOString() });
+    return { plan, desde: ahora, hasta, eraDemo: cuenta.plan !== plan };
   }
 
   async setAgencyStatus(agencyId: string, status: 'ACTIVE' | 'SUSPENDED', actorId: string) {

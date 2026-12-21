@@ -19,7 +19,7 @@ describe('el precio que se cobra es el del plan de la cuenta (A6)', () => {
     const { c, billing, catalogo } = controlador(150_000);
     await c.pagar();
     expect(catalogo.precioMensual).toHaveBeenCalledWith('Profesional');
-    expect(billing.iniciarPago).toHaveBeenCalledWith('acc1', 'Sonrisa', 150_000);
+    expect(billing.iniciarPago).toHaveBeenCalledWith(expect.objectContaining({ id: 'acc1', name: 'Sonrisa', plan: 'Profesional' }), 150_000);
   });
 
   it('un plan sin precio definido no se cobra: avisa con claridad y no crea ningún pago', async () => {
@@ -42,7 +42,8 @@ describe('BillingService con el precio recibido (A6)', () => {
     const crearLink = vi.fn().mockResolvedValue('https://bold/p1');
     const prisma = { subscriptionPayment: { create, update: vi.fn() } };
     const service = new BillingService(prisma as never, {} as never, { crearLink } as never, {} as never);
-    await service.iniciarPago('acc1', 'Sonrisa', 150_000);
+    // 1 de enero, 08:00 en Colombia: el mes completo, así que el valor es el precio del plan tal cual.
+    await service.iniciarPago({ id: 'acc1', name: 'Sonrisa', plan: 'Profesional', planVenceEl: null }, 150_000, new Date('2027-01-01T13:00:00Z'));
     expect(create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ accountId: 'acc1', amountCop: 150_000, months: 1 }) }));
     expect(crearLink).toHaveBeenCalledWith(expect.objectContaining({ amountCop: 150_000 }));
   });

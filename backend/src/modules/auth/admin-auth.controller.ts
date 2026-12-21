@@ -2,6 +2,7 @@ import { Body, Controller, Get, HttpCode, Post, Req, Res } from '@nestjs/common'
 import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
 import { CurrentUser, Public, SesionAdmin, type AuthUser } from '../../common/decorators/auth.decorators.js';
+import { env } from '../../config/env.js';
 import { AuthService } from './auth.service.js';
 import { loginSchema, type LoginInput } from './auth.schemas.js';
 import { ADMIN_COOKIE_PATH, ADMIN_REFRESH_COOKIE, setAdminRefreshCookie } from './refresh-cookie.js';
@@ -16,7 +17,7 @@ export class AdminAuthController {
 
   @Public()
   // Límite propio y más estricto que el de clientes (10 por minuto).
-  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @Throttle({ default: { limit: () => env().ADMIN_LOGIN_PER_MINUTE, ttl: 60_000 } })
   @Post('login')
   @HttpCode(200)
   async login(@Body({ schema: loginSchema }) body: LoginInput, @Res({ passthrough: true }) res: Response) {

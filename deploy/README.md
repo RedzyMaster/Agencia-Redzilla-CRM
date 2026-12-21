@@ -102,3 +102,12 @@ Variables nuevas, opcionales, en las variables de entorno de Dokploy: `FACEBOOK_
 4. Copiar el identificador y la clave secreta de esa aplicación a `FACEBOOK_LOGIN_APP_ID` y `FACEBOOK_LOGIN_APP_SECRET`. **Redeploy** y probar con una cuenta de Facebook. El código de 6 números sale por correo: necesita el correo saliente (SMTP) configurado.
 5. Con la aplicación en modo «Desarrollo» solo entran quienes tengan rol en ella (Roles de la app). `email` empieza con acceso estándar: para que cualquier persona entre con su correo hace falta pedir el acceso avanzado y pasar la aplicación a «Activo».
 6. Dar permiso a Facebook y conectar WhatsApp siguen siendo dos permisos distintos, de dos aplicaciones distintas: no se pueden unir.
+
+## Dirección propia del administrador (X3)
+
+El administrador de la plataforma entra por su propia dirección, `https://admin.<dominio>`, con su propia sesión. Es la misma web: Traefik enruta también ese nombre a `redzilla-web` y `/api` y `/socket.io` al backend, con su certificado.
+
+1. Registro DNS `A` de `admin.<dominio>` hacia la IP del VPS, y la regla de Traefik con ese nombre (igual a la del dominio principal).
+2. Si el nombre no empieza por `admin.`, definir `NEXT_PUBLIC_ADMIN_HOST=<nombre>` **antes de compilar** la web.
+3. Cuando los operadores ya entren por esa dirección, poner `ADMIN_AUDIENCE_ENFORCED=true` en el backend. Desde ese momento las rutas de operador solo aceptan la sesión del administrador.
+4. Volver atrás: quitar `ADMIN_AUDIENCE_ENFORCED` (o ponerlo en `false`) y reiniciar el backend; los operadores vuelven a entrar como antes por el ingreso de clientes.

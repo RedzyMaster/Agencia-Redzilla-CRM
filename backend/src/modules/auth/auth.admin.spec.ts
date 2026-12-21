@@ -5,7 +5,7 @@ vi.mock('../../config/env.js', () => ({ env: () => ({ JWT_ACCESS_SECRET: 'x'.rep
 const { AuthService } = await import('./auth.service.js');
 
 /** X3 · El ingreso del administrador solo abre para operadores y anota su propia audiencia. */
-function montar(opts: { operador: boolean; claveBuena?: boolean; llave?: { audience: string; userId?: string } | null }) {
+function montar(opts: { operador: boolean; claveBuena?: boolean; llave?: { audience: string; userId?: string; revokedAt?: Date | null } | null }) {
   const usuario = { id: 'u1', email: 'op@redzy.co', passwordHash: 'h', failedLoginAttempts: 0, lockedUntil: null, isPlatformAdmin: opts.operador };
   const prisma = {
     user: { findUnique: vi.fn(async () => usuario), findMany: vi.fn(async () => []), update: vi.fn(async () => usuario) },
@@ -63,5 +63,30 @@ describe('AuthService · ingreso del administrador (X3)', () => {
   it('si la persona dejó de ser operador, su llave de administrador ya no renueva', async () => {
     const { servicio } = montar({ operador: false, llave: { audience: 'admin' } });
     await expect(servicio.refreshAdmin('x')).rejects.toBeInstanceOf(UnauthorizedException);
+  });
+
+  it('un reintento legítimo (llave gastada hace segundos) renueva con la MISMA audiencia', async () => {
+    const { servicio, jwt, prisma } = montar({ operador: true, llave: { audience: 'admin', revokedAt: new Date(Date.now() - 10_000) } });
+    await servicio.refreshAdmin('x');
+    expect((jwt.signAsync.mock.calls[0] as unknown[])[0]).toMatchObject({ aud: 'admin' });
+    expect(prisma.refreshToken.create).toHaveBeenCalledWith({ data: expect.objectContaining({ audience: 'admin' }) });
+  });
+
+  it('reusar una llave de administrador vieja cierra solo las del administrador, no las de cliente', async () => {
+    const { servicio, prisma } = montar({ operador: true, llave: { audience: 'admin', revokedAt: new Date(Date.now() - 120_000) } });
+    await expect(servicio.refreshAdmin('x')).rejects.toBeInstanceOf(UnauthorizedException);
+    expect(prisma.refreshToken.updateMany).toHaveBeenCalledWith({ where: { userId: 'u1', audience: 'admin', revokedAt: null }, data: { revokedAt: expect.any(Date) } });
+  });
+
+  it('la llave del administrador dura 7 días y la de clientes 30', async () => {
+    const dias = (ms: number) => Math.round(ms / 86_400_000);
+    const a = montar({ operador: true });
+    await a.servicio.loginAdmin({ email: 'op@redzy.co', password: 'x' });
+    const dataA = (a.prisma.refreshToken.create.mock.calls[0] as unknown as [{ data: { expiresAt: Date } }])[0].data;
+    expect(dias(dataA.expiresAt.getTime() - Date.now())).toBe(7);
+    const c = montar({ operador: false });
+    await c.servicio.login({ email: 'c@x.co', password: 'x' });
+    const dataC = (c.prisma.refreshToken.create.mock.calls[0] as unknown as [{ data: { expiresAt: Date } }])[0].data;
+    expect(dias(dataC.expiresAt.getTime() - Date.now())).toBe(30);
   });
 });

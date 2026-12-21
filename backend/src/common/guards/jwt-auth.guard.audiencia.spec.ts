@@ -2,7 +2,7 @@ import { ForbiddenException, UnauthorizedException, type ExecutionContext } from
 import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { IS_PUBLIC, PLATFORM_ADMIN, ROLES, SESION_ADMIN } from '../decorators/auth.decorators.js';
+import { IS_PUBLIC, PERSONA_PROPIA, PLATFORM_ADMIN, ROLES, SESION_ADMIN } from '../decorators/auth.decorators.js';
 
 const config = { JWT_ACCESS_SECRET: 'x'.repeat(32), ADMIN_AUDIENCE_ENFORCED: true };
 vi.mock('../../config/env.js', () => ({ env: () => config }));
@@ -61,6 +61,11 @@ describe('JwtAuthGuard · audiencia del token (X3)', () => {
 
   it('el token de administrador no sirve en una ruta que no es de operador ni de cuenta (la app de clientes)', async () => {
     expect(await intentar({ aud: 'admin', esOperador: true, marcas: {} })).toBeInstanceOf(ForbiddenException);
+  });
+
+  it('una ruta de la persona (bienvenida, tour) la abren ambas sesiones', async () => {
+    expect(await intentar({ aud: 'admin', esOperador: true, marcas: { [PERSONA_PROPIA]: true } })).toBe(true);
+    expect(await intentar({ aud: 'cliente', esOperador: false, marcas: { [PERSONA_PROPIA]: true } })).toBe(true);
   });
 
   it('la ruta propia de la sesión de administrador rechaza el token de cliente', async () => {

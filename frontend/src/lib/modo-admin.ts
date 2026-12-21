@@ -22,6 +22,21 @@ export function rutaAuth(): "/auth" | "/admin-auth" {
   return modoAdmin() ? "/admin-auth" : "/auth";
 }
 
+/**
+ * Vuelve solo a una página propia: se resuelve la dirección como lo hace el navegador (que ignora tabuladores y saltos de línea)
+ * y se exige que siga en el mismo origen. Cualquier otra cosa cae en `porDefecto`.
+ */
+export function destinoSeguro(next: string | null | undefined, porDefecto: string): string {
+  if (!next || !next.startsWith("/")) return porDefecto;
+  try {
+    const base = "http://origen.interno";
+    const url = new URL(next, base);
+    return url.origin === base ? `${url.pathname}${url.search}${url.hash}` : porDefecto;
+  } catch {
+    return porDefecto;
+  }
+}
+
 /** Páginas de la app de clientes que no existen en la dirección del administrador (se vuelve a su ingreso). */
 const SOLO_CLIENTES = ["/registro", "/invitacion", "/clave", "/ingreso"];
 

@@ -6,14 +6,10 @@ import { Eye, EyeOff, Loader2, ShieldCheck, TriangleAlert } from "lucide-react";
 import { Logo } from "@/components/brand/brand";
 import { authService } from "../api/auth.service";
 import { mensajeDeError } from "../mensaje-de-error";
+import { destinoSeguro } from "@/lib/modo-admin";
 import { useSession } from "../store/session.store";
 
 const DESTINO = "/admin/empresas";
-
-/** Solo se vuelve a una página propia: nunca a otra dirección escrita en el enlace. */
-function destinoSeguro(next: string | null): string {
-  return next && next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/\\") ? next : DESTINO;
-}
 
 const CAMPO =
   "h-12 w-full rounded-xl border border-zinc-600 bg-zinc-900 px-4 text-base text-white placeholder:text-zinc-400 outline-none transition focus:border-white focus:ring-4 focus:ring-white/20 disabled:opacity-60";
@@ -44,7 +40,7 @@ export function AdminLoginForm() {
     try {
       const res = await authService.login(correo.trim(), clave);
       setSession(res.accessToken, res.user);
-      router.replace(destinoSeguro(params.get("next")));
+      router.replace(destinoSeguro(params.get("next"), DESTINO));
     } catch (err) {
       setError(mensajeDeError(err));
       setEnviando(false);

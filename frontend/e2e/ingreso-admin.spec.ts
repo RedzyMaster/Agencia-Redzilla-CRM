@@ -3,7 +3,7 @@
  * Las barreras de la API se prueban con ADMIN_AUDIENCE_ENFORCED=true (E2E_ADMIN_ENFORCED=true); lo demás corre igual con el interruptor apagado.
  */
 import { expect, test, type APIRequestContext } from "@playwright/test";
-import { decidirRuta, esHostAdmin } from "../src/lib/modo-admin";
+import { decidirRuta, destinoSeguro, esHostAdmin } from "../src/lib/modo-admin";
 import { sesionDe } from "./fixtures";
 import { USUARIOS } from "./usuarios";
 
@@ -30,6 +30,14 @@ test.describe("decisión por dirección", () => {
     expect(decidirRuta("app.redzy.app", "/login")).toEqual({ tipo: "pasar" });
     expect(decidirRuta("app.redzy.app", "/ingreso-admin")).toEqual({ tipo: "reescribir", a: "/no-existe" });
   });
+});
+
+test("el destino tras ingresar nunca sale del sitio", () => {
+  const D = "/admin/empresas";
+  expect(destinoSeguro("/admin/auditoria?x=1", D)).toBe("/admin/auditoria?x=1");
+  for (const malo of ["//evil.com", "/\\evil.com", "/\t/evil.com", "/\n/evil.com", "/\r/evil.com", "https://evil.com", "evil.com", "", null, undefined]) {
+    expect(destinoSeguro(malo, D)).toBe(D);
+  }
 });
 
 test.describe("pantalla de ingreso del administrador", () => {

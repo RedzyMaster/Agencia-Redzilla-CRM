@@ -3,7 +3,7 @@ import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { env } from '../../config/env.js';
-import { IS_PUBLIC, PLATFORM_ADMIN, ROLES, SESION_ADMIN, type AuthUser } from '../decorators/auth.decorators.js';
+import { IS_PUBLIC, PERSONA_PROPIA, PLATFORM_ADMIN, ROLES, SESION_ADMIN, type AuthUser } from '../decorators/auth.decorators.js';
 
 /** X3 · A quién sirve un token: la app de clientes o el ingreso propio del administrador. */
 export type Audiencia = 'cliente' | 'admin';
@@ -51,12 +51,13 @@ export class JwtAuthGuard implements CanActivate {
     const aud: Audiencia = payload.aud === 'admin' ? 'admin' : 'cliente';
     const esRutaOperador = Boolean(this.reflector.getAllAndOverride<boolean>(PLATFORM_ADMIN, targets));
     const esRutaSesionAdmin = Boolean(this.reflector.getAllAndOverride<boolean>(SESION_ADMIN, targets));
+    const esRutaPersona = Boolean(this.reflector.getAllAndOverride<boolean>(PERSONA_PROPIA, targets));
     const esRutaCuenta = this.reflector.getAllAndOverride<unknown>(ROLES, targets) !== undefined;
     if (aud === 'admin') {
       // Un token de administrador de quien ya no es operador deja de valer al instante.
       if (!user.isPlatformAdmin) throw new UnauthorizedException('Tu sesión venció');
       // Solo abre las rutas de operador, la propia sesión y las de una cuenta (sesión de soporte; el servidor exige además el motivo).
-      if (!esRutaOperador && !esRutaSesionAdmin && !esRutaCuenta) throw new ForbiddenException('Esta sesión es del administrador de la plataforma');
+      if (!esRutaOperador && !esRutaSesionAdmin && !esRutaCuenta && !esRutaPersona) throw new ForbiddenException('Esta sesión es del administrador de la plataforma');
     } else {
       if (esRutaSesionAdmin) throw new ForbiddenException('Esta ruta es solo para la sesión del administrador');
       // Segunda barrera nueva: con el interruptor encendido, ni un operador abre rutas de operador con una sesión de cliente.

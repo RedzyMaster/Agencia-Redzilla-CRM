@@ -145,7 +145,13 @@ export class BillingService {
     if (!periodo.aplicado) {
       // El enlace ya no coincide con la cuenta (se pagó otro, o su fecha ya pasó): no se regala tiempo. La plata llegó; queda a la vista para revisarla.
       this.logger.warn(`Pago ${pago.id}: la fecha de su enlace ya no sirve para la cuenta ${pago.accountId}; no se activa y queda para revisar`);
-      await this.prisma.subscriptionPayment.update({ where: { id: pago.id }, data: { status: 'MISMATCH', failureReason: 'El enlace ya no coincide con el estado de la cuenta (otro pago o fecha pasada): revisar' } });
+      try {
+        await this.prisma.subscriptionPayment.update({ where: { id: pago.id }, data: { status: 'MISMATCH', failureReason: 'El enlace ya no coincide con el estado de la cuenta (otro pago o fecha pasada): revisar' } });
+      } catch (e) {
+        // Si no se pudo dejar a revisar, el pago vuelve a pendiente y el error sube para que Bold reenvíe el aviso: nunca queda aprobado sin activar.
+        await this.prisma.subscriptionPayment.update({ where: { id: pago.id }, data: { status: 'PENDING', boldEventId: null, paidAt: null } }).catch(() => undefined);
+        throw e;
+      }
       return;
     }
     await this.prisma.subscriptionPayment.update({ where: { id: pago.id }, data: { periodStart: pago.periodStart ?? periodo.desde, periodEnd: periodo.hasta } });

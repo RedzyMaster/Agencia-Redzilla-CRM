@@ -4,15 +4,15 @@ import { TenancyService } from './tenancy.service.js';
 const co = (s: string) => new Date(`${s.replace(' ', 'T')}:00-05:00`);
 
 function montar(cuenta: { plan: string; planVenceEl: Date | null }) {
-  const prisma = { account: { findUniqueOrThrow: vi.fn(async () => cuenta), update: vi.fn() }, broadcast: { updateMany: vi.fn() } };
+  const prisma = { account: { findUniqueOrThrow: vi.fn(async () => cuenta), updateMany: vi.fn(async () => ({ count: 1 })) }, broadcast: { updateMany: vi.fn() } };
   const audit = { logFor: vi.fn() };
   const tenancy = Object.create(TenancyService.prototype) as TenancyService;
   Object.assign(tenancy, { prisma, audit });
   return { tenancy, prisma, audit };
 }
-const escrito = (prisma: ReturnType<typeof montar>['prisma']) => (prisma.account.update.mock.calls[0]![0] as { data: { plan: string; planVenceEl: Date; planPeriodo: string } }).data;
+const escrito = (prisma: ReturnType<typeof montar>['prisma']) => (prisma.account.updateMany.mock.calls[0]![0] as { data: { plan: string; planVenceEl: Date; planPeriodo: string } }).data;
 const nadaEscrito = (m: ReturnType<typeof montar>) => {
-  expect(m.prisma.account.update).not.toHaveBeenCalled();
+  expect(m.prisma.account.updateMany).not.toHaveBeenCalled();
   expect(m.prisma.broadcast.updateMany).not.toHaveBeenCalled();
   expect(m.audit.logFor).not.toHaveBeenCalled();
 };
@@ -91,5 +91,24 @@ describe('activarSuscripcion · activa exactamente lo que el enlace vendió (P1)
     const b = montar({ plan: 'Básico', planVenceEl: febrero6 });
     await b.tenancy.activarSuscripcion('a1', co('2027-03-06 00:00'), ahora);
     expect(b.prisma.broadcast.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('la escritura se condiciona a la fecha que se leyó, y si otro pago cambió la cuenta lanza para que Bold reintente', async () => {
+    const m = montar({ plan: 'Básico', planVenceEl: co('2027-01-06 00:00') });
+    await m.tenancy.activarSuscripcion('a1', febrero6, ahora);
+    expect(m.prisma.account.updateMany).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'a1', planVenceEl: co('2027-01-06 00:00') } }));
+    const otro = montar({ plan: 'Básico', planVenceEl: co('2027-01-06 00:00') });
+    otro.prisma.account.updateMany.mockResolvedValue({ count: 0 });
+    await expect(otro.tenancy.activarSuscripcion('a1', febrero6, ahora)).rejects.toThrow(/cambió/);
+    expect(otro.audit.logFor).not.toHaveBeenCalled();
+  });
+
+  it('si falla anotar el pago o reiniciar las difusiones, la cuenta ya quedó activa y no se lanza error (un reintento no la vería activada)', async () => {
+    const m = montar({ plan: 'Básico', planVenceEl: co('2027-01-06 00:00') });
+    m.audit.logFor.mockRejectedValue(new Error('base lenta'));
+    await expect(m.tenancy.activarSuscripcion('a1', febrero6, ahora)).resolves.toMatchObject({ aplicado: true, hasta: febrero6 });
+    const n = montar({ plan: 'Básico', planVenceEl: co('2027-01-06 00:00') });
+    n.prisma.broadcast.updateMany.mockRejectedValue(new Error('base lenta'));
+    await expect(n.tenancy.activarSuscripcion('a1', febrero6, ahora)).resolves.toMatchObject({ aplicado: true });
   });
 });

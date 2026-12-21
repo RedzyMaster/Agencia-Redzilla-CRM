@@ -189,4 +189,12 @@ describe('BillingService · cobro por calendario (P1)', () => {
     expect(events.emit).not.toHaveBeenCalled();
     expect(sender.sendReceipt).not.toHaveBeenCalled();
   });
+
+  it('si no se pudo dejar el pago a revisar, vuelve a pendiente y el error sube para que Bold reintente (nunca queda aprobado sin activar)', async () => {
+    const { service, tenancy, prisma } = montar({ id: 'p1', accountId: 'acc1', status: 'PENDING', amountCop: 43_871, months: 1, periodStart: ahora, periodEnd: new Date('2027-02-06T05:00:00Z') });
+    tenancy.activarSuscripcion.mockResolvedValue({ aplicado: false });
+    prisma.subscriptionPayment.update.mockRejectedValueOnce(new Error('base caída')).mockResolvedValue({});
+    await expect(service.procesarAviso(aprobado({}, 43_871))).rejects.toThrow('base caída');
+    expect(prisma.subscriptionPayment.update).toHaveBeenLastCalledWith({ where: { id: 'p1' }, data: { status: 'PENDING', boldEventId: null, paidAt: null } });
+  });
 });

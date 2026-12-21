@@ -204,6 +204,10 @@ describe('parseEnv: tope diario de la IA de arranque (S5)', () => {
       expect(readFileSync(new URL(`../../${ruta}`, import.meta.url), 'utf8'), ruta).toMatch(/^AI_PLATFORM_DAILY_CAP=400$/m);
     }
   });
+  it('el compose de producción tampoco deja el respaldo en 300', async () => {
+    const { readFileSync } = await import('node:fs');
+    expect(readFileSync(new URL('../../../docker-compose.prod.yml', import.meta.url), 'utf8')).toMatch(/AI_PLATFORM_DAILY_CAP: \$\{AI_PLATFORM_DAILY_CAP:-400\}/);
+  });
   it('la migración siembra el Básico en 400 al día', async () => {
     const { readFileSync } = await import('node:fs');
     const sql = readFileSync(new URL('../../prisma/migrations/20261223090000_ia_arranque_tope_por_plan/migration.sql', import.meta.url), 'utf8');

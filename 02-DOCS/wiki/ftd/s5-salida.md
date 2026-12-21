@@ -23,7 +23,7 @@ responsable en el panel; nunca se escribe en el repositorio ni en el chat).
 
 ## Checklist
 - [x] El respaldo es 400 y la migración siembra el Básico en 400 — `backend/src/config/env.spec.ts`
-- [x] Los ejemplos de configuración dicen 400 — misma prueba
+- [x] Los ejemplos de configuración y el compose de producción dicen 400 — misma prueba
 - [x] PRD y bitácora dicen «a mano» — `etapa-01-prd.md`, `decisions.md`
 - [x] La pantalla no promete «sola» y no se desplaza de lado — `frontend/e2e/ia-entrenamiento.spec.ts`
 - [x] Controles de la constitución limpios (lint, pruebas, build)
@@ -35,3 +35,4 @@ responsable en el panel; nunca se escribe en el repositorio ni en el chat).
 
 ## Next
 Correr los controles, abrir el PR a `desarrollo` y guiar a la persona responsable con la llave.
+- Panel de nivel 2 (corrección, seguridad, pruebas): seguridad sin hallazgos. Corrección y pruebas hallaron dos defectos reales, ya corregidos: `docker-compose.prod.yml` inyectaba 300 al contenedor (ahora 400, con prueba que muere si vuelve a 300) y el PRD gráfico (`datos.mjs`, `generar.mjs`, `prd.html`) seguía diciendo «se suelta sola» (fuentes corregidas y página regenerada).

@@ -49,7 +49,7 @@ test.describe("Entrenamiento del agente de IA (dueño)", () => {
     await abrir(app, "/agente-ia?pestana=aprendizaje");
     const tarjeta = app.getByTestId("entrenamiento");
     await expect(app.getByTestId("recomendacion")).toContainText("Tú decides cuándo");
-    await expect(tarjeta).not.toContainText(/se suelta sola|se soltará sola|automáticamente/i);
+    await expect(tarjeta).not.toContainText(/se suelta sola|se soltará sola|se suelta solo|se activa sola|responderá sola|automáticamente/i);
     const interruptor = tarjeta.getByRole("switch", { name: "Modo entrenamiento" });
     await expect(interruptor).toHaveAttribute("aria-checked", "false");
     // Nada se desplaza de lado, ni a 375 px ni a 1366 px.

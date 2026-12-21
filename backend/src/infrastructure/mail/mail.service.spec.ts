@@ -44,4 +44,28 @@ describe('MailService', () => {
     expect(() => service.send({ to: 'a@empresa.test', subject: 'Hola', parrafos: [] })).not.toThrow();
     await new Promise((r) => setTimeout(r, 0));
   });
+
+  it('`enviar` espera al proveedor y, si falla, avisa a quien lo pidió (para el recibo)', async () => {
+    send.mockRejectedValueOnce(new Error('sin red'));
+    await expect(service.enviar({ to: 'a@empresa.test', subject: 'Recibo', parrafos: [] })).rejects.toThrow('sin red');
+  });
+
+  it('el detalle (valor, fecha, referencia) se apila en bloques y también va en el texto plano', async () => {
+    await service.enviar({ to: 'a@empresa.test', subject: 'Recibo', parrafos: ['Gracias'], detalle: [{ etiqueta: 'Valor pagado', valor: '$ 80.000 COP' }, { etiqueta: 'Referencia', valor: '<b>x</b>' }] });
+    const correo = send.mock.lastCall![0];
+    expect(correo.html).toContain('Valor pagado');
+    expect(correo.html).toContain('$ 80.000 COP');
+    expect(correo.html).not.toContain('<b>x</b>');
+    expect(correo.html).not.toContain('<table');
+    expect(correo.text).toContain('Valor pagado: $ 80.000 COP');
+  });
+
+  it('el correo se adapta al celular: ancho máximo, sin ancho fijo, botón táctil de al menos 44 px', async () => {
+    await service.enviar({ to: 'a@empresa.test', subject: 'Hola', parrafos: ['Hola'], enlaces: [{ texto: 'Ver', url: 'https://redzy.test' }] });
+    const { html } = send.mock.lastCall![0];
+    expect(html).toContain('max-width:480px');
+    expect(html).not.toMatch(/[^-]width:\d+px/);
+    expect(html).toContain('min-height:44px');
+    expect(html).toContain('name="viewport"');
+  });
 });

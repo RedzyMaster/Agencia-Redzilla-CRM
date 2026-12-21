@@ -142,6 +142,12 @@ export class BillingService {
       await this.prisma.subscriptionPayment.update({ where: { id: pago.id }, data: { status: 'PENDING', boldEventId: null, paidAt: null } });
       throw e;
     }
+    if (!periodo.aplicado) {
+      // El enlace ya no coincide con la cuenta (se pagó otro, o su fecha ya pasó): no se regala tiempo. La plata llegó; queda a la vista para revisarla.
+      this.logger.warn(`Pago ${pago.id}: la fecha de su enlace ya no sirve para la cuenta ${pago.accountId}; no se activa y queda para revisar`);
+      await this.prisma.subscriptionPayment.update({ where: { id: pago.id }, data: { status: 'MISMATCH', failureReason: 'El enlace ya no coincide con el estado de la cuenta (otro pago o fecha pasada): revisar' } });
+      return;
+    }
     await this.prisma.subscriptionPayment.update({ where: { id: pago.id }, data: { periodStart: pago.periodStart ?? periodo.desde, periodEnd: periodo.hasta } });
 
     const info: PagoConfirmadoEvento = { accountId: pago.accountId, paymentId: pago.id, amountCop: pago.amountCop, months: pago.months, periodEnd: periodo.hasta, primerPago: antes === 0 };

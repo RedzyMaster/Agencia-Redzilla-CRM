@@ -41,7 +41,7 @@ Pagar desde «Suscripción» y ver, antes, cuánto paga y por qué.
 Primer pago = 80.000 × días que faltan (contando hoy) ÷ días del mes, redondeado hacia arriba al peso; si faltan 7 días o menos, ese pedazo más el mes siguiente completo. Pago entre el 1 y el 5 cubre el mes que empezó; pago con el mes ya pagado cobra el siguiente; pago desde el día 6 con la cuenta cortada se trata como primer pago. `planVenceEl` queda siempre el día 6 a las 00:00 de Colombia del mes siguiente al último mes pagado.
 
 ## What it must respect
-El precio sale del catálogo de planes. Toda hora se calcula en `America/Bogota`. El redondeo vive en un solo lugar. `planVencido` no cambia. El monto y la fecha se fijan al crear el enlace, así el valor que avisa Bold coincide aunque la persona pague más tarde. Las cuentas de la regla vieja (fecha a 30 días) se leen como pagadas hasta el mes en que cae su fecha.
+El precio sale del catálogo de planes. Toda hora se calcula en `America/Bogota`. El redondeo vive en un solo lugar. `planVencido` no cambia. El monto y la fecha se fijan al crear el enlace, así el valor que avisa Bold coincide aunque la persona pague más tarde. Al confirmar solo se activa lo que el enlace vendió (su fecha guardada): si esa fecha ya pasó, o la cuenta ya está igual o más adelante porque se pagó otro enlace, no se regala tiempo; el pago queda en «MISMATCH» a la vista del equipo para revisarlo. Las cuentas de la regla vieja (fecha a 30 días) se leen como pagadas hasta el mes en que cae su fecha.
 
 ## How it proves it
 Tabla de fechas en Vitest (días 1, 5, 6, 15, 24, 25, 28, 29, 30, 31; febrero normal y bisiesto; cambio de año; pago antes del día 1; pago doble; cerca de medianoche UTC-5) y pruebas de «Pagar» y de la confirmación.
@@ -56,5 +56,6 @@ Ver «What result they get». Sin migración: el pago pendiente guarda `amountCo
 - `planVencido` no cambió.
 
 ## Points to clarify
+- Un pago confirmado con un enlace que ya no sirve queda para revisión manual del equipo (devolución o ajuste); no hay pantalla ni aviso para eso todavía.
 - «Días que faltan» cuenta el día de hoy (el último día del mes se cobra 1 día).
 - `DIAS_MINIMOS_PRIMER_PAGO = 7` es una constante fácil de cambiar.

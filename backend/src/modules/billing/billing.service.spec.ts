@@ -3,7 +3,7 @@ import { BillingService } from './billing.service.js';
 import { PAGO_CONFIRMADO, PAGO_FALLIDO } from './billing.constants.js';
 import type { BoldEvent } from './bold-event.js';
 
-const periodo = { plan: 'Básico', desde: new Date('2027-03-10'), hasta: new Date('2027-04-06T05:00:00Z'), eraDemo: true };
+const periodo = { aplicado: true, plan: 'Básico', desde: new Date('2027-03-10'), hasta: new Date('2027-04-06T05:00:00Z'), eraDemo: true };
 
 function montar(row: Record<string, unknown> | null = { id: 'p1', accountId: 'acc1', status: 'PENDING', amountCop: 80_000, months: 1 }) {
   const prisma = {
@@ -122,7 +122,7 @@ describe('BillingService · cobro por calendario (P1)', () => {
     const r = await service.iniciarPago(cuenta, 80_000, ahora);
     expect(crearLink).toHaveBeenCalledWith(expect.objectContaining({ amountCop: 43_871 })); // 17 días de 31
     expect(create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ amountCop: 43_871, months: 1, periodStart: ahora, periodEnd: new Date('2027-02-06T05:00:00Z') }) }));
-    expect(r.cobro.montoCop).toBe(43_871);
+    expect(r.cobro).toMatchObject({ montoCop: 43_871, primerPago: true, meses: 1, planVenceEl: new Date('2027-02-06T05:00:00Z') });
     expect(r.cobro.texto).toMatch(/17 días/);
   });
 
@@ -150,7 +150,7 @@ describe('BillingService · cobro por calendario (P1)', () => {
   it('al confirmar se guarda la fecha fijada en el pago (día 6, 00:00 de Colombia), no un mes sumado a la hora del pago', async () => {
     const periodEnd = new Date('2027-02-06T05:00:00Z');
     const { service, tenancy, prisma } = montar({ id: 'p1', accountId: 'acc1', status: 'PENDING', amountCop: 43_871, months: 1, periodStart: ahora, periodEnd });
-    tenancy.activarSuscripcion.mockResolvedValue({ plan: 'Básico', desde: ahora, hasta: periodEnd, eraDemo: true });
+    tenancy.activarSuscripcion.mockResolvedValue({ aplicado: true, plan: 'Básico', desde: ahora, hasta: periodEnd, eraDemo: true });
     await service.procesarAviso(aprobado({}, 43_871));
     expect(tenancy.activarSuscripcion).toHaveBeenCalledWith('acc1', periodEnd);
     expect(prisma.subscriptionPayment.update).toHaveBeenCalledWith({ where: { id: 'p1' }, data: { periodStart: ahora, periodEnd } });
@@ -165,8 +165,28 @@ describe('BillingService · cobro por calendario (P1)', () => {
   it('al confirmar un día después se conserva el inicio del período guardado en el pago', async () => {
     const periodEnd = new Date('2027-02-06T05:00:00Z');
     const { service, tenancy, prisma } = montar({ id: 'p1', accountId: 'acc1', status: 'PENDING', amountCop: 43_871, months: 1, periodStart: ahora, periodEnd });
-    tenancy.activarSuscripcion.mockResolvedValue({ plan: 'Básico', desde: new Date('2027-01-16T13:00:00Z'), hasta: periodEnd, eraDemo: true });
+    tenancy.activarSuscripcion.mockResolvedValue({ aplicado: true, plan: 'Básico', desde: new Date('2027-01-16T13:00:00Z'), hasta: periodEnd, eraDemo: true });
     await service.procesarAviso(aprobado({}, 43_871));
     expect(prisma.subscriptionPayment.update).toHaveBeenCalledWith({ where: { id: 'p1' }, data: { periodStart: ahora, periodEnd } });
+  });
+
+  it('un pago anterior a P1 (sin período guardado) escribe el que dejó la cuenta', async () => {
+    const hasta = new Date('2027-02-06T05:00:00Z');
+    const desde = new Date('2027-01-16T13:00:00Z');
+    const { service, tenancy, prisma } = montar({ id: 'p1', accountId: 'acc1', status: 'PENDING', amountCop: 80_000, months: 1, periodStart: null, periodEnd: null });
+    tenancy.activarSuscripcion.mockResolvedValue({ aplicado: true, plan: 'Básico', desde, hasta, eraDemo: true });
+    await service.procesarAviso(aprobado());
+    expect(tenancy.activarSuscripcion).toHaveBeenCalledWith('acc1', null);
+    expect(prisma.subscriptionPayment.update).toHaveBeenCalledWith({ where: { id: 'p1' }, data: { periodStart: desde, periodEnd: hasta } });
+  });
+
+  it('si el enlace ya no sirve para la cuenta, el pago queda a revisar: no se confirma, no avisa ni manda recibo', async () => {
+    const { service, tenancy, prisma, events, sender } = montar({ id: 'p1', accountId: 'acc1', status: 'PENDING', amountCop: 43_871, months: 1, periodStart: ahora, periodEnd: new Date('2027-02-06T05:00:00Z') });
+    tenancy.activarSuscripcion.mockResolvedValue({ aplicado: false });
+    await service.procesarAviso(aprobado({}, 43_871));
+    expect(prisma.subscriptionPayment.update).toHaveBeenCalledWith({ where: { id: 'p1' }, data: expect.objectContaining({ status: 'MISMATCH', failureReason: expect.stringContaining('revisar') }) });
+    expect(prisma.subscriptionPayment.update).not.toHaveBeenCalledWith({ where: { id: 'p1' }, data: expect.objectContaining({ periodEnd: expect.anything() }) });
+    expect(events.emit).not.toHaveBeenCalled();
+    expect(sender.sendReceipt).not.toHaveBeenCalled();
   });
 });

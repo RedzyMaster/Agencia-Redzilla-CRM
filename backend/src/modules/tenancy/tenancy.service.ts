@@ -277,21 +277,24 @@ export class TenancyService {
   /**
    * A3 · Un pago de suscripción confirmado: deja el plan activo hasta `planVenceEl` (la demo pasa a «Básico»). Lo llama el módulo de
    * cobro solo con el aviso de Bold ya verificado. La fecha la calcula `calcularCobro` al crear el enlace de pago (P1) y viaja
-   * guardada en el pago; si no trae fecha (pago anterior a P1) o ya no sirve, se calcula aquí con la regla del calendario.
+   * guardada en el pago: es lo que ese enlace vendió y lo que se cobró, y es lo único que se activa.
+   *
+   * Si esa fecha ya no sirve (ya pasó, o la cuenta ya está igual o más adelante porque se pagó otro enlace) NO se calcula otra: el monto
+   * cobrado fue el de entonces y regalaría tiempo. No se escribe nada y se devuelve `aplicado: false`; el cobro deja el pago a la vista
+   * del equipo para revisarlo. Un pago anterior a P1 (sin fecha) sí se calcula aquí con la regla del calendario.
    */
   async activarSuscripcion(accountId: string, planVenceEl: Date | null, ahora = new Date()) {
     const cuenta = await this.prisma.account.findUniqueOrThrow({ where: { id: accountId }, select: { plan: true, planVenceEl: true } });
     const esDemo = esPlanDemo(cuenta.plan);
-    // La fecha guardada en el pago vale solo si sigue siendo futura y adelanta la de la cuenta. Si no (el pago llegó tarde, o ya se pagó otro
-    // enlace pendiente), se calcula de nuevo con el estado de hoy: nunca queda vencida al pagar ni retrocede un mes ya pagado.
-    const guardadaVale = planVenceEl !== null && planVenceEl.getTime() > ahora.getTime() && (esDemo || !cuenta.planVenceEl || planVenceEl.getTime() > cuenta.planVenceEl.getTime());
-    const hasta = guardadaVale ? planVenceEl : calcularCobro({ ahora, planVenceEl: cuenta.planVenceEl, precioMensualCop: 0, esDemo }).planVenceEl;
+    const vigente = planVenceEl !== null && planVenceEl.getTime() > ahora.getTime() && (esDemo || !cuenta.planVenceEl || planVenceEl.getTime() > cuenta.planVenceEl.getTime());
+    if (planVenceEl !== null && !vigente) return { aplicado: false as const };
+    const hasta = planVenceEl ?? calcularCobro({ ahora, planVenceEl: cuenta.planVenceEl, precioMensualCop: 0, esDemo }).planVenceEl;
     const plan = planTrasPago(cuenta.plan);
     await this.prisma.account.update({ where: { id: accountId }, data: { plan, planVenceEl: hasta, planPeriodo: 'MENSUAL' } });
     // A4 · Si estaba bloqueada, las difusiones que quedaron detenidas empiezan de nuevo su día de plazo: el cierre por falta de avance no las da por fallidas al pagar.
     if (planVencido(cuenta.planVenceEl, ahora)) await this.prisma.broadcast.updateMany({ where: { accountId, status: 'SENDING' }, data: { startedAt: ahora } });
     await this.audit.logFor(accountId, null, 'account.subscription_paid', 'Account', accountId, { plan, hasta: hasta.toISOString() });
-    return { plan, desde: ahora, hasta, eraDemo: cuenta.plan !== plan };
+    return { aplicado: true as const, plan, desde: ahora, hasta, eraDemo: cuenta.plan !== plan };
   }
 
   async setAgencyStatus(agencyId: string, status: 'ACTIVE' | 'SUSPENDED', actorId: string) {

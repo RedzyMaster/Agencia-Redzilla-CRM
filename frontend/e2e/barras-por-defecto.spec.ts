@@ -1,29 +1,30 @@
 import { abrir, expect, test } from "./fixtures";
 
 /**
- * Bandeja, de fábrica: el menú lateral principal entra contraído (Modo Compacto), la ficha del contacto entra cerrada y de
- * los filtros solo Atención y Etiquetas entran abiertos. El Modo Compacto solo toca el menú lateral. Lo que la persona abra
- * o cierre se recuerda.
+ * Barras de la Bandeja: «Compactar» y «Ayuda» entran apagadas de fábrica; en la Bandeja el menú lateral siempre entra contraído, la ficha del
+ * contacto entra cerrada y de los filtros solo Atención y Etiquetas entran abiertos. Lo que la persona abra o cierre se recuerda.
  */
 const escritorio = (ancho: number | undefined) => (ancho ?? 1280) >= 1280;
 const menuLateral = (page: import("@playwright/test").Page) => page.locator("aside").first();
 const botonFicha = (page: import("@playwright/test").Page) => page.getByRole("button", { name: /^(Ver|Ocultar) ficha$/ });
 
-test.describe("Bandeja: barras de fábrica", () => {
+/** Las pruebas parten con «Compactar» y «Ayuda» encendidas; estas piden lo que entra de fábrica (la bandera «e2e.barra-de-fabrica»). */
+test.describe("Barras de fábrica: Compactar y Ayuda entran apagadas", () => {
   test.skip(({ viewport }) => !escritorio(viewport?.width), "Solo en pantallas de escritorio");
-
-  test("el Modo Compacto entra encendido y el menú lateral contraído", async ({ app }) => {
-    await abrir(app, "/bandeja");
-    const interruptor = app.getByRole("switch", { name: "Compactar" });
-    await expect(interruptor).toBeChecked();
-    expect((await menuLateral(app).boundingBox())!.width).toBeLessThan(100);
+  test.beforeEach(async ({ app }) => {
+    await app.addInitScript(() => window.localStorage.setItem("e2e.barra-de-fabrica", "1"));
   });
 
-  test("en la Bandeja el menú entra siempre contraído, aunque el Modo Compacto esté apagado, y un botón lo abre mientras se está ahí", async ({ app }) => {
+  test("«Compactar» y «Ayuda» entran apagadas y no hay botones flotantes; las notificaciones, encendidas", async ({ app }) => {
     await abrir(app, "/bandeja");
-    await app.getByRole("switch", { name: "Compactar" }).click();
     await expect(app.getByRole("switch", { name: "Compactar" })).not.toBeChecked();
-    // El interruptor no mueve el menú de la Bandeja.
+    await expect(app.getByRole("switch", { name: "Ayuda" })).not.toBeChecked();
+    await expect(app.getByRole("switch", { name: "Notificaciones" })).toBeChecked();
+    await expect(app.getByTestId("ayuda-flotante")).toHaveCount(0);
+  });
+
+  test("en la Bandeja el menú entra siempre contraído, aunque «Compactar» esté apagado, y un botón lo abre mientras se está ahí", async ({ app }) => {
+    await abrir(app, "/bandeja");
     expect((await menuLateral(app).boundingBox())!.width).toBeLessThan(100);
     await app.getByRole("button", { name: "Expandir menú" }).click();
     await expect.poll(async () => (await menuLateral(app).boundingBox())!.width).toBeGreaterThan(200);
@@ -35,21 +36,23 @@ test.describe("Bandeja: barras de fábrica", () => {
     await expect.poll(async () => (await menuLateral(app).boundingBox())!.width).toBeLessThan(100);
   });
 
-  test("fuera de la Bandeja sí cuenta el Modo Compacto", async ({ app }) => {
-    await abrir(app, "/bandeja");
-    await app.getByRole("switch", { name: "Compactar" }).click();
-    await app.goto("/inicio");
-    await expect(app.locator("main").first()).toBeVisible();
-    await expect.poll(async () => (await menuLateral(app).boundingBox())!.width).toBeGreaterThan(200);
+  test("fuera de la Bandeja «Compactar» contrae el menú y, apagado, lo abre", async ({ app }) => {
+    await abrir(app, "/inicio");
     await app.getByRole("switch", { name: "Compactar" }).click();
     await expect.poll(async () => (await menuLateral(app).boundingBox())!.width).toBeLessThan(100);
+    await app.getByRole("switch", { name: "Compactar" }).click();
+    await expect.poll(async () => (await menuLateral(app).boundingBox())!.width).toBeGreaterThan(200);
   });
+});
+
+test.describe("Bandeja: barras", () => {
+  test.skip(({ viewport }) => !escritorio(viewport?.width), "Solo en pantallas de escritorio");
 
   test("«Ayuda» muestra u oculta los tres botones flotantes (Soporte, Redzy y Tour) y se recuerda", async ({ app }) => {
     await abrir(app, "/bandeja");
     const flotantes = app.getByTestId("ayuda-flotante");
     const ayuda = app.getByRole("switch", { name: "Ayuda" });
-    // De fábrica entra encendida: los tres botones están abajo a la derecha.
+    // Las pruebas parten con «Ayuda» encendida: los tres botones están abajo a la derecha.
     await expect(ayuda).toBeChecked();
     await expect(flotantes.getByRole("link", { name: "Soporte por WhatsApp" })).toBeVisible();
     await expect(flotantes.getByRole("button", { name: "Redzy, tu asistente" })).toBeVisible();

@@ -131,7 +131,7 @@ test.describe("Fondo del chat", () => {
   test("sin ningún chat abierto no se pinta el fondo del chat: solo se ve dentro de una conversación", async ({ app }) => {
     test.skip(esMovil(app), "En el celular no hay pantalla vacía");
     await abrir(app, "/bandeja");
-    await expect(app.getByText("Elige una conversación")).toBeVisible();
+    await expect(app.getByText("Elige una Conversación")).toBeVisible();
     await expect(app.locator("div.chat-pattern")).toHaveCount(0);
   });
 });

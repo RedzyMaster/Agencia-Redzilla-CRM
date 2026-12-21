@@ -76,6 +76,17 @@ function useSeccionAbierta(id: string) {
   return { abierta, alternar };
 }
 
+/** Deja abiertas solo Atención y Etiquetas y cierra el resto (lo que hace «Compactar» en la Bandeja). Avisa a todas las copias de la columna. */
+export function colapsarSeccionesDeFiltros() {
+  const usuario = useSession.getState().user?.id ?? "anonimo";
+  try {
+    localStorage.setItem(CLAVE(usuario), JSON.stringify(ABIERTAS_AL_INICIO));
+  } catch {
+    /* sin almacenamiento: no se recuerda */
+  }
+  window.dispatchEvent(new Event(AVISO));
+}
+
 /**
  * Una sección de la columna de filtros: título pequeño que abre y cierra la sección (Atención y Etiquetas empiezan abiertas, el resto cerradas; se recuerda por
  * persona), con «Quitar» cuando hay algo marcado y, si está cerrada, cuántos hay marcados dentro.

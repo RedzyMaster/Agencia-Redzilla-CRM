@@ -17,6 +17,7 @@ import { formatPhone } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { cambiarTema } from "../cambiar-tema";
 import { marcarEntradaSinChat } from "../entrada";
+import { EVENTO_COMPACTAR_BANDEJA } from "../modo-compacto";
 import { colorDeCuenta } from "../color-de-cuenta";
 import { usePantallaAncha } from "../hooks/use-pantalla-ancha";
 import { useMenu } from "../hooks/use-menu";
@@ -133,6 +134,11 @@ export function Sidebar({ onOpenPalette }: { onOpenPalette: () => void }) {
     setVistoEnBandeja(enBandeja);
     setExpandidoAqui(false);
   }
+  useEffect(() => {
+    const contraer = () => setExpandidoAqui(false);
+    window.addEventListener(EVENTO_COMPACTAR_BANDEJA, contraer);
+    return () => window.removeEventListener(EVENTO_COMPACTAR_BANDEJA, contraer);
+  }, []);
   // Sin elección guardada, en tabletas (menos de 1024 px) el menú arranca contraído para dejar sitio al contenido.
   const ancha = usePantallaAncha();
   const compacto = enBandeja ? !expandidoAqui : (preferido ?? !ancha);

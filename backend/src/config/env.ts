@@ -48,6 +48,13 @@ const envSchema = z.object({
     .regex(/^\d{0,32}$/)
     .optional()
     .default(''),
+  /**
+   * P4 · Número de WhatsApp de soporte de Redzilla, desde el que se avisa a los dueños (nunca el canal que conecta el cliente).
+   * Opcionales: sin ellos los avisos quedan como fallidos («número de soporte sin configurar») y nada se envía. El token es secreto.
+   */
+  SOPORTE_WA_PHONE_NUMBER_ID: z.string().optional().default('').transform((v) => v.trim()),
+  SOPORTE_WA_WABA_ID: z.string().optional().default('').transform((v) => v.trim()),
+  SOPORTE_WA_ACCESS_TOKEN: z.string().optional().default('').transform((v) => v.trim()),
   /** Publica la documentación OpenAPI de /v1 (página y JSON), también en producción. Solo el texto `false` la apaga. */
   PUBLIC_API_DOCS: z
     .string()

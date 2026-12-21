@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { CryptoService } from '../../infrastructure/crypto/crypto.service.js';
 import { PasswordService } from '../auth/password.service.js';
@@ -9,7 +9,8 @@ import type { CreateAccountInput, CreateAgencyInput, UpdateAccountSettingsInput 
 import { AccountBootstrapService, createAccountDefaults } from './account-bootstrap.service.js';
 import { findUserByEmail } from '../auth/find-user-by-email.js';
 import { ChannelsService } from '../channels/channels.service.js';
-import { diaDeLaPrueba, periodoDePago, vencimientoDePrueba } from './suscripcion.js';
+import { calcularCobro } from './cobro-calendario.js';
+import { diaDeLaPrueba, esPlanDemo, planTrasPago, vencimientoDePrueba } from './suscripcion.js';
 import { estaBloqueada, planVencido } from './cuenta-bloqueada.js';
 import { estadoDeCuenta } from './estado-de-cuenta.js';
 
@@ -27,6 +28,8 @@ function identificadorDe(nombre: string) {
     .slice(0, 32);
   return base.length >= 3 ? base : `negocio-${base}`.replace(/-+$/, '');
 }
+
+const logger = new Logger('TenancyService');
 
 @Injectable()
 export class TenancyService {
@@ -274,17 +277,33 @@ export class TenancyService {
   }
 
   /**
-   * A3 · Un pago de suscripción confirmado: deja el plan al día por `meses` (la demo pasa a «Básico»). Lo llama el módulo de
-   * cobro solo con el aviso de Bold ya verificado. Devuelve el plan y el periodo que quedaron.
+   * A3 · Un pago de suscripción confirmado: deja el plan activo hasta `planVenceEl` (la demo pasa a «Básico»). Lo llama el módulo de
+   * cobro solo con el aviso de Bold ya verificado. La fecha la calcula `calcularCobro` al crear el enlace de pago (P1) y viaja
+   * guardada en el pago: es lo que ese enlace vendió y lo que se cobró, y es lo único que se activa.
+   *
+   * Si esa fecha ya no sirve (ya pasó, o la cuenta ya está igual o más adelante porque se pagó otro enlace) NO se calcula otra: el monto
+   * cobrado fue el de entonces y regalaría tiempo. No se escribe nada y se devuelve `aplicado: false`; el cobro deja el pago a la vista
+   * del equipo para revisarlo. Un pago anterior a P1 (sin fecha) sí se calcula aquí con la regla del calendario.
    */
-  async extendSubscription(accountId: string, meses: number, ahora = new Date()) {
+  async activarSuscripcion(accountId: string, planVenceEl: Date | null, ahora = new Date()) {
     const cuenta = await this.prisma.account.findUniqueOrThrow({ where: { id: accountId }, select: { plan: true, planVenceEl: true } });
-    const periodo = periodoDePago(cuenta, meses, ahora);
-    await this.prisma.account.update({ where: { id: accountId }, data: { plan: periodo.plan, planVenceEl: periodo.hasta, planPeriodo: 'MENSUAL' } });
-    // A4 · Si estaba bloqueada, las difusiones que quedaron detenidas empiezan de nuevo su día de plazo: el cierre por falta de avance no las da por fallidas al pagar.
-    if (planVencido(cuenta.planVenceEl, ahora)) await this.prisma.broadcast.updateMany({ where: { accountId, status: 'SENDING' }, data: { startedAt: ahora } });
-    await this.audit.logFor(accountId, null, 'account.subscription_paid', 'Account', accountId, { plan: periodo.plan, hasta: periodo.hasta.toISOString(), meses });
-    return { ...periodo, eraDemo: cuenta.plan !== periodo.plan };
+    const esDemo = esPlanDemo(cuenta.plan);
+        const vigente = planVenceEl !== null && planVenceEl.getTime() > ahora.getTime() && (esDemo || !cuenta.planVenceEl || planVenceEl.getTime() > cuenta.planVenceEl.getTime());
+    if (planVenceEl !== null && !vigente) return { aplicado: false as const };
+    const hasta = planVenceEl ?? calcularCobro({ ahora, planVenceEl: cuenta.planVenceEl, precioMensualCop: 0, esDemo }).planVenceEl;
+    const plan = planTrasPago(cuenta.plan);
+    // Escritura condicionada a la fecha que se leyó: si otro pago cambió la cuenta mientras tanto, no se pisa; el error hace que Bold reintente
+    // y el reintento ya ve la fecha nueva. Es la ÚLTIMA escritura que puede fallar: lo que sigue no lanza, así un reintento nunca ve la cuenta ya activada.
+    const escrito = await this.prisma.account.updateMany({ where: { id: accountId, planVenceEl: cuenta.planVenceEl }, data: { plan, planVenceEl: hasta, planPeriodo: 'MENSUAL' } });
+    if (escrito.count === 0) throw new ConflictException('La cuenta cambió mientras se activaba el pago; se reintenta');
+    try {
+      // A4 · Si estaba bloqueada, las difusiones que quedaron detenidas empiezan de nuevo su día de plazo: el cierre por falta de avance no las da por fallidas al pagar.
+      if (planVencido(cuenta.planVenceEl, ahora)) await this.prisma.broadcast.updateMany({ where: { accountId, status: 'SENDING' }, data: { startedAt: ahora } });
+      await this.audit.logFor(accountId, null, 'account.subscription_paid', 'Account', accountId, { plan, hasta: hasta.toISOString() });
+    } catch (e) {
+      logger.warn(`Cuenta ${accountId} activada, pero no se pudo reiniciar sus difusiones o anotar el pago: ${(e as Error).message}`);
+    }
+    return { aplicado: true as const, plan, desde: ahora, hasta, eraDemo: cuenta.plan !== plan };
   }
 
   async setAgencyStatus(agencyId: string, status: 'ACTIVE' | 'SUSPENDED', actorId: string) {

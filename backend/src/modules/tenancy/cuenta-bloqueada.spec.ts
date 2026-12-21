@@ -53,12 +53,12 @@ describe('cuentasBloqueadas y la regla de las secuencias (A4)', () => {
 describe('al pagar una cuenta bloqueada, sus difusiones detenidas empiezan de nuevo su plazo (A4)', () => {
   const pagar = async (planVenceEl: Date | null) => {
     const prisma = {
-      account: { findUniqueOrThrow: vi.fn(async () => ({ plan: 'Básico', planVenceEl })), update: vi.fn() },
+      account: { findUniqueOrThrow: vi.fn(async () => ({ plan: 'Básico', planVenceEl })), updateMany: vi.fn(async () => ({ count: 1 })) },
       broadcast: { updateMany: vi.fn() },
     };
     const tenancy = Object.create(TenancyService.prototype) as TenancyService;
     Object.assign(tenancy, { prisma, audit: { logFor: vi.fn() } });
-    await tenancy.extendSubscription('a1', 1, ahora);
+    await tenancy.activarSuscripcion('a1', new Date('2027-01-06T05:00:00Z'), ahora);
     return prisma;
   };
 

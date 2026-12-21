@@ -15,8 +15,8 @@ Los requisitos vienen de `assets/Proyecto_Pinguino_CRM_omnicanal_final.pdf` («P
 
 | Rama | Para qué |
 |---|---|
-| `main` | Producción y punto de regreso. Solo recibe `desarrollo`, cuando la persona responsable lo pide. |
-| `desarrollo` | Aquí se integra todo. Es la rama por defecto en GitHub y la que se despliega. |
+| `main` | Punto de regreso. No se despliega. Solo se toca si la persona responsable lo pide. |
+| `desarrollo` | **Producción.** Aquí se integra todo. Es la rama por defecto en GitHub y la que despliega Dokploy (ver `deploy/README.md`). |
 | Ramas de trabajo (`feat/…`, `fix/…`, `chore/…`) | Salen de `desarrollo` actualizado y vuelven a `desarrollo` por pull request (PR). |
 
 1. Antes de empezar: `git fetch origin` y crea la rama desde `origin/desarrollo`.

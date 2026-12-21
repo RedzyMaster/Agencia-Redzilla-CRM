@@ -5,12 +5,12 @@ description: Reglas no negociables del proyecto (Proyecto Pingüino / Redzy). Ra
 tags: [sdd, constitution]
 timestamp: 2026-12-01T22:00:00Z
 topic: sdd
-version: v1.2.0
+version: v1.3.0
 ratified: 2026-12-01
-last_amended: 2026-12-13
+last_amended: 2026-12-21
 ---
 
-# Redzilla CRM — Constitution v1.1.0
+# Redzilla CRM — Constitution v1.3.0
 
 Meta del proyecto: lanzar Proyecto Pingüino (CRM omnicanal marca blanca con tracking, Redzilla CRM) como producto para clientes. Requisitos: `assets/Proyecto_Pinguino_CRM_omnicanal_final.pdf`; arquitectura: `docs/arquitectura.md`.
 
@@ -29,7 +29,7 @@ Meta del proyecto: lanzar Proyecto Pingüino (CRM omnicanal marca blanca con tra
 
 ## 4. Branching & shipping
 
-5. Cada cambio sale de `desarrollo` en una rama nueva y vuelve a `desarrollo` por pull request. `main` es producción: solo recibe `desarrollo`, cuando la persona responsable lo decide. Los cambios en autenticación, cifrado, pagos, migraciones o verificación de webhooks necesitan aprobación humana (`rsc risk`, nivel 2). *Se comprueba:* guarda de ramas y `rsc risk`.
+5. Cada cambio sale de `desarrollo` en una rama nueva y vuelve a `desarrollo` por pull request. `desarrollo` es producción (Dokploy despliega esa rama); `main` no se despliega y no se toca sin que la persona responsable lo pida. Los cambios en autenticación, cifrado, pagos, migraciones o verificación de webhooks necesitan aprobación humana (`rsc risk`, nivel 2). *Se comprueba:* guarda de ramas y `rsc risk`.
 6. La autoría es de la persona responsable (el usuario de git configurado). Ningún commit ni PR lleva firma o pie de IA. *Se comprueba:* guarda al publicar.
 
 ## 5. Security & privacy floor
@@ -70,3 +70,4 @@ Un cambio está terminado cuando:
 | 2026-12-01 | v1.0.0 | Ratificada: 15 reglas y Definition of Done. | La persona responsable las aprobó antes de la primera spec (Entrega A del canal WhatsApp). |
 | 2026-12-01 | v1.1.0 | Reglas 1 y 2: las pruebas de la interfaz se hacen con Playwright (`pnpm test:e2e` en `frontend/`). | `analyze` halló que el frontend no tenía herramienta de pruebas; la persona responsable eligió Playwright. MINOR: endurece la regla 2. |
 | 2026-12-13 | v1.2.0 | Regla 12: se permite la coexistencia oficial de Meta con la app WhatsApp Business del teléfono; se mantiene la prohibición de Baileys y WhatsApp Web. | La persona responsable lo aprobó al planear la etapa 01: el cliente del plan Básico conserva la app de su teléfono (tarea B2). MINOR: amplía la regla 12 sin salir de la API oficial. |
+| 2026-12-21 | v1.3.0 | Regla 5: `desarrollo` es la rama de producción y `main` no se despliega. | La persona responsable confirmó el 2026-12-21 que Dokploy despliega `desarrollo`; la regla decía lo contrario (tarea S1). PATCH: corrige un hecho, no cambia el flujo de PR. |

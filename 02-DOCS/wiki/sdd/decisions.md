@@ -7,7 +7,7 @@
 
 ## 2026-12-01 — Constitución v1.0.0 ratificada
 - Nivel de pruebas: pruebas en todo lo nuevo.
-- Ramas: `desarrollo` integra, `main` es producción.
+- Ramas: `desarrollo` integra (corregido el 2026-12-21: también es producción, ver S1 abajo).
 - Las PR van a `desarrollo`; rsc no tiene ajuste para elegir la rama destino, se aplica por regla 5.
 
 ## 2026-12-01 — Primera funcionalidad: canal WhatsApp, Entrega A
@@ -539,3 +539,11 @@ Opciones   — Dirección: (a) la misma con ruta `/admin`, (b) un subdominio pro
 Decisión   — (b), (d) y (f), aprobadas por la persona responsable el 2026-12-21, junto con la migración `20270107090000_x3_audiencia_llaves` (columna `RefreshToken.audience`, por defecto «cliente»). `POST /admin-auth/login` (solo `isPlatformAdmin`, 5 intentos por minuto) emite un token con `aud: "admin"` y una cookie propia `redzy_art` (ruta `/api/admin-auth`, 7 días). Las rutas de operador y las de una cuenta (sesión de soporte) aceptan ese token; las de la app de clientes no. Una llave solo se renueva donde nació. El interruptor `ADMIN_AUDIENCE_ENFORCED` (apagado por defecto) decide si `@PlatformAdmin()` además rechaza los tokens de cliente; el 403 de «no es operador» se mantiene siempre.
 Why        — Reglas 5, 7 y 13. Un cliente con la clave buena recibe el mismo rechazo que con la mala (no se revela qué correos son de operadores). Con el interruptor apagado nada cambia para los operadores de hoy.
 Pendiente  — (1) Dirección `admin.<dominio>` en el DNS y en Traefik hacia la misma web. (2) Encender `ADMIN_AUDIENCE_ENFORCED=true` cuando los operadores ya entren por la dirección nueva. (3) Segundo factor para operadores: última pieza del paquete. (4) Aviso permanente «estás en la cuenta de otro», solo lectura por defecto y permiso de escritura: no entran en esta tarea.
+
+## 2026-12-21 — S1: Qué rama es producción  (feature: s1-salida)
+
+Contexto   — `CLAUDE.md` y la constitución decían que `main` es producción; `deploy/README.md` decía que Dokploy despliega `desarrollo`.
+Opciones   — (a) `main` es producción y Dokploy pasa a desplegar `main`; (b) `desarrollo` es producción, como está en el servidor.
+Decisión   — (b), confirmada por la persona responsable el 2026-12-21 (Dokploy despliega `desarrollo`). `main` no se despliega. Se corrigen `CLAUDE.md`, `README.md`, regla 5 de la constitución (v1.3.0) y `deploy/README.md`, donde queda la única explicación.
+Why        — Documentar lo que de verdad pasa evita que alguien crea que fusionar a `desarrollo` es seguro. Cada fusión a `desarrollo` llega a los clientes.
+Pendiente  — Si algún día se quiere un colchón entre integrar y publicar, habrá que decidir un cambio de rama en Dokploy.

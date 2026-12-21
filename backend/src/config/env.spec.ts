@@ -190,3 +190,23 @@ describe('parseEnv: llave secreta de Bold (A3)', () => {
     expect(p.BOLD_SECRET_KEY).toBe('');
   });
 });
+
+describe('parseEnv: tope diario de la IA de arranque (S5)', () => {
+  it('sin la variable, el respaldo es el tope del Básico: 400 al día', () => {
+    expect(parseEnv(base).AI_PLATFORM_DAILY_CAP).toBe(400);
+  });
+  it('con la variable puesta, manda la variable', () => {
+    expect(parseEnv({ ...base, AI_PLATFORM_DAILY_CAP: '250' }).AI_PLATFORM_DAILY_CAP).toBe(250);
+  });
+  it('los ejemplos de configuración dicen 400, igual que el código', async () => {
+    const { readFileSync } = await import('node:fs');
+    for (const ruta of ['.env.example', '../deploy/.env.production.example']) {
+      expect(readFileSync(new URL(`../../${ruta}`, import.meta.url), 'utf8'), ruta).toMatch(/^AI_PLATFORM_DAILY_CAP=400$/m);
+    }
+  });
+  it('la migración siembra el Básico en 400 al día', async () => {
+    const { readFileSync } = await import('node:fs');
+    const sql = readFileSync(new URL('../../prisma/migrations/20261223090000_ia_arranque_tope_por_plan/migration.sql', import.meta.url), 'utf8');
+    expect(sql).toMatch(/VALUES \('Básico', 400,/);
+  });
+});

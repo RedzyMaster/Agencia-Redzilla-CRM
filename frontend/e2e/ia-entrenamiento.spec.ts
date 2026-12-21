@@ -44,6 +44,18 @@ test.describe("Entrenamiento del agente de IA (dueño)", () => {
     expect(await interruptor.getAttribute("aria-checked")).toBe(antes);
   });
 
+  test("S5 · la liberación es a mano: lista no significa suelta, y el texto no promete lo contrario ni se desborda", async ({ app }) => {
+    await app.route("**/api/ai/training", (r) => r.fulfill({ json: stats(30, 28) }));
+    await abrir(app, "/agente-ia?pestana=aprendizaje");
+    const tarjeta = app.getByTestId("entrenamiento");
+    await expect(app.getByTestId("recomendacion")).toContainText("Tú decides cuándo");
+    await expect(tarjeta).not.toContainText(/se suelta sola|se soltará sola|automáticamente/i);
+    const interruptor = tarjeta.getByRole("switch", { name: "Modo entrenamiento" });
+    await expect(interruptor).toHaveAttribute("aria-checked", "false");
+    // Nada se desplaza de lado, ni a 375 px ni a 1366 px.
+    expect(await app.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  });
+
   test("al encender el entrenamiento se guarda al instante, sin «Guardar cambios»", async ({ app }) => {
     let estado = { trainingMode: false, enabled: false, autoReply: true };
     let enviado: Record<string, unknown> | null = null;

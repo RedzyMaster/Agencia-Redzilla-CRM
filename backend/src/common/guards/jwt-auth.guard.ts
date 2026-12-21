@@ -3,10 +3,15 @@ import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { env } from '../../config/env.js';
-import { IS_PUBLIC, PLATFORM_ADMIN, type AuthUser } from '../decorators/auth.decorators.js';
+import { IS_PUBLIC, PLATFORM_ADMIN, ROLES, SESION_ADMIN, type AuthUser } from '../decorators/auth.decorators.js';
+
+/** X3 · A quién sirve un token: la app de clientes o el ingreso propio del administrador. */
+export type Audiencia = 'cliente' | 'admin';
 
 export interface AccessTokenPayload {
   sub: string;
+  /** Los tokens anteriores a X3 no la traen: cuentan como de cliente. */
+  aud?: Audiencia;
 }
 
 /**
@@ -43,10 +48,25 @@ export class JwtAuthGuard implements CanActivate {
     });
     if (!user) throw new UnauthorizedException('Tu sesión venció');
 
+    const aud: Audiencia = payload.aud === 'admin' ? 'admin' : 'cliente';
+    const esRutaOperador = Boolean(this.reflector.getAllAndOverride<boolean>(PLATFORM_ADMIN, targets));
+    const esRutaSesionAdmin = Boolean(this.reflector.getAllAndOverride<boolean>(SESION_ADMIN, targets));
+    const esRutaCuenta = this.reflector.getAllAndOverride<unknown>(ROLES, targets) !== undefined;
+    if (aud === 'admin') {
+      // Un token de administrador de quien ya no es operador deja de valer al instante.
+      if (!user.isPlatformAdmin) throw new UnauthorizedException('Tu sesión venció');
+      // Solo abre las rutas de operador, la propia sesión y las de una cuenta (sesión de soporte; el servidor exige además el motivo).
+      if (!esRutaOperador && !esRutaSesionAdmin && !esRutaCuenta) throw new ForbiddenException('Esta sesión es del administrador de la plataforma');
+    } else {
+      if (esRutaSesionAdmin) throw new ForbiddenException('Esta ruta es solo para la sesión del administrador');
+      // Segunda barrera nueva: con el interruptor encendido, ni un operador abre rutas de operador con una sesión de cliente.
+      if (esRutaOperador && env().ADMIN_AUDIENCE_ENFORCED) throw new ForbiddenException('Solo el operador de la plataforma puede hacer esto');
+    }
+
     const authUser: AuthUser = { id: user.id, email: user.email, name: user.name, isPlatformAdmin: user.isPlatformAdmin };
     req.user = authUser;
 
-    if (this.reflector.getAllAndOverride<boolean>(PLATFORM_ADMIN, targets) && !user.isPlatformAdmin) {
+    if (esRutaOperador && !user.isPlatformAdmin) {
       throw new ForbiddenException('Solo el operador de la plataforma puede hacer esto');
     }
     return true;

@@ -116,6 +116,14 @@ const envSchema = z.object({
     .string()
     .optional()
     .transform((v) => v === 'true'),
+  /**
+   * X3 · «true»: las rutas de operador exigen un token con audiencia «admin» (el ingreso propio del administrador).
+   * Apagado (por defecto) los operadores siguen entrando como antes; es la vuelta atrás.
+   */
+  ADMIN_AUDIENCE_ENFORCED: z
+    .string()
+    .optional()
+    .transform((v) => v === 'true'),
   /** Solo para desarrollo local: acepta webhooks de Meta sin firma. Nunca en producción. */
   ALLOW_UNSIGNED_WEBHOOKS: z
     .string()

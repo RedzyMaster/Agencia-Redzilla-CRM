@@ -51,6 +51,17 @@ El cliente toca «Conectar WhatsApp» (Ajustes → Canales) y sigue el asistente
 - **Asistencia a la vista:** `NEXT_PUBLIC_SOPORTE_WHATSAPP` está en la lista de variables de compilación (arriba).
 - **El cliente paga a Meta con su propio medio de pago** (lo pide el asistente de Meta); Redzy no factura mensajes.
 
+## Avisos de WhatsApp desde el número de soporte (P4)
+Redzilla avisa al dueño de cada cuenta (cobro, gracia, corte) con plantillas aprobadas por Meta, **siempre desde el número de soporte de Redzilla** y nunca desde el número que el cliente conectó. Los datos del número viven solo en el **Environment de la API**, no en el código ni en la base:
+- `SOPORTE_WA_PHONE_NUMBER_ID`: identificador del número de soporte (en Meta → WhatsApp → Configuración de la API).
+- `SOPORTE_WA_WABA_ID`: identificador de la cuenta de WhatsApp Business de ese número (referencia; hoy no se usa para enviar).
+- `SOPORTE_WA_ACCESS_TOKEN`: token de acceso permanente de un usuario del sistema con el permiso `whatsapp_business_messaging`. **Es secreto**: solo en Environment.
+- `docker-compose.prod.yml` las reenvía al contenedor de la API (sin valor; el valor real solo vive en el Environment de Dokploy).
+- Tras cambiarlas, **Redeploy** de la API. Sin ellas la API arranca igual, pero cada aviso queda en el registro como «fallido» con el motivo «número de soporte sin configurar» y no se envía nada.
+- Las plantillas (nombre, idioma `es`, variables del cuerpo) se crean y aprueban en Meta con el número de soporte; el nombre que se use al pedir el aviso debe ser el mismo.
+- Cada aviso queda en la tabla `AvisoSoporte` (cuenta, tipo, período, estado, error). Un mismo aviso no se envía dos veces a la misma cuenta en el mismo período. Si Meta falla se reintenta 3 veces con espera (1 s, 3 s, 9 s) y el envío va a 10 avisos por segundo como máximo.
+- Si el dueño no dejó su WhatsApp, el aviso queda como «sin número» y el equipo lo ve en el recuadro de **Empresas**.
+
 ### Coexistencia: campos del webhook (B2)
 Además de `messages`, la app de Meta debe estar suscrita a `smb_message_echoes` (lo que se escribe desde el teléfono), `history` (el historial, una sola vez) y `smb_app_state_sync`. La app WhatsApp Business del teléfono debe ser 2.24.17 o más nueva. El servidor pide el historial al terminar la conexión en coexistencia.
 

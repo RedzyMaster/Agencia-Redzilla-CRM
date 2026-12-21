@@ -114,6 +114,15 @@ export interface PlatformAiAccount {
 
 const PLATAFORMA = "/admin/ai/platform";
 
+/** P4 · Un aviso de WhatsApp anotado como «sin número». */
+export interface AvisoSinNumero {
+  accountId: string;
+  accountName: string;
+  tipo: string;
+  periodo: string;
+  createdAt: string;
+}
+
 export const adminService = {
   platformKeys: () => api.get<PlatformKeysOverview>(`${PLATAFORMA}/keys`, { noAccount: true }),
   setPlatformKey: (provider: string, slot: KeySlot, key: string) => api.put<{ masked: string }>(`${PLATAFORMA}/keys/${provider}/${slot}`, { key }, { noAccount: true }),
@@ -137,6 +146,8 @@ export const adminService = {
   filtrosDeAuditoria: () => api.get<FiltrosAuditoria>("/admin/auditoria/filtros", { noAccount: true }),
   plans: () => api.get<{ items: PlanDelCatalogo[] }>("/admin/plans", { noAccount: true }),
   savePlan: (plan: string, data: Omit<PlanDelCatalogo, "plan">) => api.put<PlanDelCatalogo>(`/admin/plans/${encodeURIComponent(plan)}`, data, { noAccount: true }),
+  /** P4 · Avisos de WhatsApp que no salieron porque el dueño de la empresa no dejó su número. */
+  avisosSinNumero: () => api.get<{ items: AvisoSinNumero[] }>("/admin/avisos-soporte/sin-numero", { noAccount: true }),
   accountPayments: (id: string) => api.get<{ items: AdminPayment[] }>(`/admin/accounts/${id}/pagos`, { noAccount: true }),
   setAccountPlan: (id: string, plan: string) => api.patch(`/admin/accounts/${id}/plan`, { plan }, { noAccount: true }),
   setAccountPlanPeriod: (id: string, periodo: string) => api.patch(`/admin/accounts/${id}/plan-periodo`, { periodo }, { noAccount: true }),

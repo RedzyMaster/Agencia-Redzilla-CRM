@@ -18,9 +18,9 @@ const PASSWORD = resolveSeedPassword(process.env);
 const minutesAgo = (m: number) => new Date(Date.now() - m * 60_000);
 const daysAgo = (d: number) => new Date(Date.now() - d * 86_400_000);
 
-async function user(email: string, name: string, isPlatformAdmin = false) {
+async function user(email: string, name: string, isPlatformAdmin = false, whatsapp: string | null = null) {
   const passwordHash = await argon2.hash(PASSWORD, { type: argon2.argon2id });
-  return prisma.user.upsert({ where: { email }, create: { email, name, passwordHash, isPlatformAdmin, bienvenidaVistaAt: new Date() }, update: {} });
+  return prisma.user.upsert({ where: { email }, create: { email, name, passwordHash, isPlatformAdmin, bienvenidaVistaAt: new Date(), whatsapp }, update: {} });
 }
 
 async function main() {
@@ -46,12 +46,12 @@ async function main() {
 
   // ── Usuarios ──
   const operator = await user('operador@redzy.app', 'Operador Redzy', true);
-  const owner = await user('daniel@redzilla.co', 'Daniel Gómez');
+  const owner = await user('daniel@redzilla.co', 'Daniel Gómez', false, '+573001110001');
   const manager = await user('gerente@redzilla.co', 'Laura Martínez');
   const advisor1 = await user('asesor1@redzilla.co', 'Camilo Rojas');
   const advisor2 = await user('asesor2@redzilla.co', 'Valentina Ruiz');
   const viewer = await user('observador@redzilla.co', 'Andrés Observador');
-  const otherOwner = await user('dueno@sonrisa.co', 'Dra. Paula Sonrisa');
+  const otherOwner = await user('dueno@sonrisa.co', 'Dra. Paula Sonrisa', false, '+573001110002');
 
   // ── Agencia y cuentas ──
   const agency = await prisma.agency.create({

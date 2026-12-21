@@ -24,12 +24,12 @@ test.describe("Modo Compacto al iniciar sesión", () => {
   test("si la persona lo apagó, sigue apagado al volver a entrar", async ({ page }) => {
     await page.addInitScript(() => window.localStorage.setItem("redzy.barra", JSON.stringify({ state: { activas: { notificaciones: true, compacto: false } }, version: 1 })));
     await iniciarSesion(page);
-    await expect(page.getByRole("switch", { name: "Modo Compacto" })).not.toBeChecked();
+    await expect(page.getByRole("switch", { name: "Compactar" })).not.toBeChecked();
     expect(await compactoGuardado(page)).toBe(false);
   });
 
   test("sin elección guardada, entra con el Modo Compacto encendido", async ({ page }) => {
     await iniciarSesion(page);
-    await expect(page.getByRole("switch", { name: "Modo Compacto" })).toBeChecked();
+    await expect(page.getByRole("switch", { name: "Compactar" })).toBeChecked();
   });
 });

@@ -1,5 +1,5 @@
 import type { APIRequestContext, Page } from "@playwright/test";
-import { abrir, desplazamientoHorizontal, expect, sesionDe, test } from "./fixtures";
+import { abrir, desplazamientoHorizontal, expect, irAAyuda, sesionDe, test } from "./fixtures";
 
 /**
  * A7 · Soporte dedicado en el administrador: pendientes de grupo, número de asistencia y videos de «Aprende».
@@ -34,7 +34,7 @@ test.describe("Soporte del administrador", () => {
       expect(await alto(entrada)).toBeGreaterThanOrEqual(44);
       await entrada.click();
     } else {
-      await app.getByRole("link", { name: "Soporte" }).click();
+      await app.getByRole("link", { name: "Soporte", exact: true }).click();
     }
     await expect(app).toHaveURL(/\/admin\/soporte$/);
     await expect(app.getByRole("heading", { name: "Soporte", level: 1 })).toBeVisible();
@@ -214,7 +214,7 @@ test.describe("lo que ve el cliente", () => {
     await api(request, "post", "/admin/soporte/videos", { titulo: "Video de prueba A7", tema: `${TEMA} Tema`, url: "https://youtu.be/dQw4w9WgXcQ" });
     await abrir(app, "/contactos");
     // «Ayuda» es una página (C1): el botón de la barra es un enlace y lo que antes era la ventana es el contenido principal.
-    await app.getByRole("link", { name: "Ayuda", exact: true }).click();
+    await irAAyuda(app);
     await expect(app).toHaveURL(/\/ayuda$/);
     const panel = app.getByRole("main");
     await expect(panel.getByRole("link", { name: "Escribir por WhatsApp" })).toHaveAttribute("href", /^https:\/\/wa\.me\/573001234567\?text=/);

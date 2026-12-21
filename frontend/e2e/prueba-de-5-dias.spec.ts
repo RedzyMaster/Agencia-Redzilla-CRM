@@ -131,14 +131,14 @@ test.describe("A2 · dónde queda la pastilla", () => {
     await expect(app.getByTestId("encabezado-movil")).toHaveCount(0);
   });
 
-  test("en computador va en la barra de arriba, junto a Ayuda, y no sale el encabezado del celular", async ({ app }) => {
+  test("en computador va en la barra de arriba, junto a los interruptores, y no sale el encabezado del celular", async ({ app }) => {
     test.skip(enCelular(app), "Solo computador");
     await conPrueba(app, quedan(3));
     await abrir(app, "/bandeja");
     await expect(app.getByTestId("encabezado-movil")).toBeHidden();
     const barra = app.locator("header").filter({ has: pastilla(app) });
     await expect(barra).toBeVisible();
-    await expect(barra.getByRole("link", { name: "Ayuda", exact: true })).toBeVisible();
+    await expect(barra.getByRole("switch", { name: "Ayuda" })).toBeVisible();
     const caja = (await pastilla(app).boundingBox())!;
     expect(caja.x + caja.width).toBeLessThanOrEqual(app.viewportSize()!.width);
   });

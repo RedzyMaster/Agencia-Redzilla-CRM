@@ -176,3 +176,13 @@ export async function simularVentana(page: Page, abierta: boolean) {
     }
   });
 }
+
+/** Abre la sección «Ayuda»: en celular, con el botón de la barra de abajo; en computador, desde «Centro de ayuda» en el menú de la persona. */
+export async function irAAyuda(page: Page) {
+  if ((page.viewportSize()?.width ?? 1280) < 768) {
+    await page.getByRole("link", { name: "Ayuda", exact: true }).first().click();
+  } else {
+    await page.getByRole("button", { name: "Menú de mi perfil" }).click();
+    await page.getByRole("menuitem", { name: "Centro de ayuda" }).click();
+  }
+}

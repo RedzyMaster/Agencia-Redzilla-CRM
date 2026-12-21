@@ -3,12 +3,21 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type TouchEvent } from "react";
 import Image from "next/image";
 import { Dialog as DialogPrimitive } from "radix-ui";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { Contact, ChevronLeft, ChevronRight, Inbox, KanbanSquare, LifeBuoy, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useCerrarTour } from "../hooks/use-tour";
 import { useTour } from "../store/tour.store";
-import { anclajeVisible } from "../tour";
+import { anclajeVisible, type ZonaDelTour } from "../tour";
+
+/** El ícono de cada paso es el mismo de la zona que se señala (el del menú, o la imagen del botón de Redzy). */
+const ICONO_DEL_PASO: Record<ZonaDelTour, LucideIcon | string> = {
+  bandeja: Inbox,
+  contactos: Contact,
+  pipeline: KanbanSquare,
+  redzy: "/iconos/redzy.png",
+  ayuda: LifeBuoy,
+};
 
 /** Por debajo de este ancho (el `md` de Tailwind) no hay barra lateral: los pasos señalan la barra de abajo. */
 const ANCHO_COMPUTADOR = 768;
@@ -33,6 +42,8 @@ function posicionEnComputador(c: Caja): CSSProperties {
   const vw = window.innerWidth;
   const vh = window.innerHeight;
   if (c.left + c.width < 320) return { top: acotar(c.top - 8, MARGEN, vh - ALTO_TARJETA - MARGEN), left: c.left + c.width + 16 };
+  // Zona en la esquina de abajo a la derecha (botones flotantes de Ayuda): la tarjeta sale a su izquierda, centrada en ella.
+  if (c.top > vh / 2 && c.left > vw / 2) return { top: acotar(c.top + c.height / 2 - ALTO_TARJETA / 2, MARGEN, vh - ALTO_TARJETA - MARGEN), left: acotar(c.left - ANCHO_TARJETA - 16, MARGEN, vw - ANCHO_TARJETA - MARGEN) };
   return { top: acotar(c.top + c.height + 14, MARGEN, vh - ALTO_TARJETA - MARGEN), left: acotar(c.left + c.width - ANCHO_TARJETA, MARGEN, vw - ANCHO_TARJETA - MARGEN) };
 }
 
@@ -54,6 +65,7 @@ export function TourRedzy() {
   const toque = useRef<{ x: number; y: number } | null>(null);
 
   const paso = pasos[indice];
+  const Icono = ICONO_DEL_PASO[paso?.zona ?? "bandeja"];
   const esUltimo = indice === pasos.length - 1;
   const avanzar = useCallback(() => (esUltimo ? cerrarYAnotar() : siguiente()), [esUltimo, cerrarYAnotar, siguiente]);
 
@@ -146,7 +158,13 @@ export function TourRedzy() {
           )}
         >
           <div className="flex items-start gap-3">
-            <Image src="/redzy/saluda.webp" alt="" width={48} height={48} className="size-12 shrink-0 object-contain" />
+            {typeof Icono === "string" ? (
+              <Image src={Icono} alt="" width={96} height={96} data-testid="tour-icono" className="size-12 shrink-0 rounded-xl object-contain" />
+            ) : (
+              <span data-testid="tour-icono" aria-hidden className="grid size-12 shrink-0 place-items-center rounded-xl bg-brand/10 text-brand">
+                <Icono className="size-6" strokeWidth={2} />
+              </span>
+            )}
             <div className="min-w-0 flex-1">
               <p className="text-[12px] font-medium text-muted tabular" aria-live="polite">
                 Paso {indice + 1} de {pasos.length}

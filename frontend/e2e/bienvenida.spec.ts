@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { abrir, desplazamientoHorizontal, expect, sesionDe, test, type Rol } from "./fixtures";
+import { abrir, desplazamientoHorizontal, expect, irAAyuda, sesionDe, test, type Rol } from "./fixtures";
 
 /**
  * C1 · Ventana de bienvenida y sección «Ayuda». Corre en todos los anchos del proyecto; el celular (375 px) y el
@@ -76,7 +76,7 @@ test.describe("Ventana de bienvenida", () => {
       await expect(ventana(app)).toHaveCount(0);
       await expect.poll(() => avisos.vistas).toBe(1);
       // Cambiar de pantalla dentro de la app no la vuelve a abrir.
-      await app.getByRole("link", { name: "Ayuda", exact: true }).click();
+      await irAAyuda(app);
       await expect(app).toHaveURL(/\/ayuda$/);
       await expect(ventana(app)).toHaveCount(0);
       // Sigue siendo un solo aviso después de navegar: el sondeo de arriba pasa con el primero y no vería un segundo.
@@ -148,7 +148,7 @@ test.describe("Ventana de bienvenida", () => {
     await expect(app.getByTestId("pantalla-bloqueada")).toBeVisible();
     await expect(ventana(app)).toHaveCount(0);
     // La ayuda no se cierra con la cuenta en pausa.
-    await app.getByRole("link", { name: "Ayuda", exact: true }).first().click();
+    await irAAyuda(app);
     await expect(app).toHaveURL(/\/ayuda$/);
     await expect(app.getByRole("link", { name: "Escribir por WhatsApp" })).toBeVisible();
     await expect(app.getByTestId("pantalla-bloqueada")).toHaveCount(0);
@@ -182,18 +182,20 @@ test.describe("Bienvenida del asesor invitado", () => {
 test.describe("Sección «Ayuda»", () => {
   test.use({ rol: "propietario" });
 
-  test("el botón «Ayuda» de la barra lleva a la sección, en computador y en celular", async ({ app }) => {
+  test("la sección «Ayuda» se abre desde el botón de la barra de abajo (celular) o desde «Centro de ayuda» (computador)", async ({ app }) => {
     await conBienvenida(app, "propietario", true);
     await abrir(app, "/contactos");
-    const enlace = app.getByRole("link", { name: "Ayuda", exact: true });
-    await expect(enlace).toBeVisible();
-    if (celular(app)) expect((await enlace.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-    await enlace.click();
+    if (celular(app)) {
+      const enlace = app.getByRole("link", { name: "Ayuda", exact: true });
+      await expect(enlace).toBeVisible();
+      expect((await enlace.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    }
+    await irAAyuda(app);
     await expect(app).toHaveURL(/\/ayuda$/);
     await expect(app.getByRole("heading", { name: "Ayuda", level: 1 })).toBeVisible();
     await expect(app.getByRole("link", { name: "Escribir por WhatsApp" })).toBeVisible();
     await expect(app.getByText("Aprende", { exact: true })).toBeVisible();
-    await expect(app.getByRole("link", { name: "Ayuda", exact: true })).toHaveAttribute("aria-current", "page");
+    if (celular(app)) await expect(app.getByRole("link", { name: "Ayuda", exact: true })).toHaveAttribute("aria-current", "page");
     expect(await desplazamientoHorizontal(app)).toBe(0);
   });
 

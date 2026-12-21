@@ -264,15 +264,11 @@ export function LoginForm() {
           <span className="h-px flex-1 bg-zinc-200" /> <span className="login-aviso max-w-[16rem] text-center">o ingresa con</span> <span className="h-px flex-1 bg-zinc-200" />
         </div>
         {/* A8 · Google ya entra de verdad: es un enlace que abre el selector de cuentas de Google */}
-        <BotonGoogle origen="login" className="mb-2" />
+        {/* Web: los tres accesos en una sola línea · celular: uno debajo del otro, como antes */}
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+        <BotonGoogle origen="login" compacto />
         {/* A9 · Facebook entra de verdad: otro enlace, a su pantalla de permiso */}
-        <BotonFacebook origen="login" className="mb-2" />
-        {avisoGoogle ?? avisoFacebook ? (
-          <p role="alert" className="mb-2 rounded-md bg-danger/10 px-2 py-1.5 text-xs leading-4 break-words text-danger">
-            {avisoGoogle ?? avisoFacebook}
-          </p>
-        ) : null}
-        <div className="grid grid-cols-1 gap-2">
+        <BotonFacebook origen="login" compacto />
           {/* [O-1] Acceso con enlace por correo */}
           <button
             type="button"
@@ -286,6 +282,11 @@ export function LoginForm() {
             <Mail className="size-5" strokeWidth={1.75} /> Correo
           </button>
         </div>
+        {avisoGoogle ?? avisoFacebook ? (
+          <p role="alert" className="mt-2 rounded-md bg-danger/10 px-2 py-1.5 text-xs leading-4 break-words text-danger">
+            {avisoGoogle ?? avisoFacebook}
+          </p>
+        ) : null}
       </div>
       <p className="login-chat flex flex-wrap items-center justify-center gap-x-1 text-sm text-zinc-600" style={{ animationDelay: "480ms" }}>
         ¿No tienes cuenta?
@@ -294,14 +295,14 @@ export function LoginForm() {
         </Link>
       </p>
       {process.env.NODE_ENV !== "production" ? (
-        <div data-solo-desarrollo className="login-chat rounded-xl border border-dashed border-border p-2.5" style={{ animationDelay: "520ms" }}>
-          <p className="text-center text-xs text-muted">Demo · contraseña <code className="font-mono">Redzy2026!</code></p>
+        <div data-solo-desarrollo className="login-chat rounded-xl border border-dashed border-zinc-300 p-2.5" style={{ animationDelay: "520ms" }}>
+          <p className="text-center text-xs text-zinc-500">Demo · contraseña <code className="font-mono">Redzy2026!</code></p>
           <div className="mt-2 flex flex-wrap justify-center gap-1.5">
             {DEMO_USERS.map((u) => (
               <button
                 type="button"
                 key={u.email}
-                className="rounded-md bg-surface-2 px-2 py-1 text-xs hover:bg-border"
+                className="rounded-md bg-zinc-100 px-2 py-1 text-xs text-zinc-700 hover:bg-zinc-200"
                 onClick={() => {
                   form.setValue("email", u.email);
                   form.setValue("password", "Redzy2026!");

@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { Switch as SwitchPrimitive } from "radix-ui";
 import { toast } from "sonner";
 import Link from "next/link";
-import { Bell, Check, PanelLeftClose, Settings, type LucideIcon } from "lucide-react";
+import { Bell, Check, LifeBuoy, PanelLeftClose, Settings, type LucideIcon } from "lucide-react";
 import { useActiveAccount } from "@/features/auth/store/session.store";
 import { prepararSonido, sonarMensaje } from "@/features/inbox/lib/sonido";
 import { useChannels } from "@/features/settings/hooks/use-settings";
@@ -19,13 +19,14 @@ import { useEstadoDelPlan } from "../hooks/use-estado-del-plan";
 import { TEXTO_DEL_PLAN } from "./plan-estado";
 import { ContadorDePrueba } from "./contador-de-prueba";
 import { useBarra, type FuncionDeBarra } from "../store/barra.store";
-import { BotonAyuda, IconoDeAyuda, VERDE_DE_AYUDA } from "./boton-ayuda";
-import { BotonRedzy } from "@/features/redzy";
+import { AyudaFlotante } from "./ayuda-flotante";
 
 /** Funciones de la derecha. «Notificaciones» hace algo real (el tono de mensaje nuevo); aquí se sumarán las que se decidan. */
 const FUNCIONES: { id: FuncionDeBarra; label: string; icon: LucideIcon }[] = [
   { id: "notificaciones", label: "Notificaciones", icon: Bell },
-  { id: "compacto", label: "Modo Compacto", icon: PanelLeftClose },
+  { id: "compacto", label: "Compactar", icon: PanelLeftClose },
+  // Enciende o apaga los tres botones flotantes de abajo a la derecha: Soporte, Redzy y Tour.
+  { id: "ayuda", label: "Ayuda", icon: LifeBuoy },
 ];
 
 /** Separador gris fino, el mismo tono que las líneas del menú lateral. */
@@ -95,6 +96,7 @@ export function BarraSuperior() {
   }
 
   return (
+    <>
     <header className="hidden h-[50px] shrink-0 overflow-y-hidden bg-sidebar text-[13px] font-medium [scrollbar-gutter:stable] md:block">
       {/* Mismo ancho y márgenes que el contenido de las páginas (banners, tarjetas y botones), para que los bordes queden alineados. */}
       <div className="mx-auto flex h-full w-full max-w-7xl items-center px-8">
@@ -115,15 +117,8 @@ export function BarraSuperior() {
         ) : null}
         <div className="ml-auto flex shrink-0 items-center gap-3 pl-4 text-white xl:gap-5">
           <ContadorDePrueba />
-          {/* Redzy, la asistente: le pides una tarea en una frase desde cualquier pantalla (D1). */}
-          {cuenta?.role !== "VIEWER" ? <BotonRedzy /> : null}
-          {/* Ayuda, resaltada. En tableta (se toca con el dedo) mide 44 px; en computador, algo menos. */}
-          <BotonAyuda data-tour="ayuda" className={cn("inline-flex h-11 items-center gap-2 rounded-lg px-3.5 font-bold transition hover:brightness-110 lg:h-9", VERDE_DE_AYUDA)}>
-            <IconoDeAyuda />
-            Ayuda
-          </BotonAyuda>
           {FUNCIONES.map(({ id, label, icon: Icono }) => (
-            <label key={id} className={cn("flex cursor-pointer items-center gap-2 transition-opacity duration-500", !activas[id] && "opacity-55")}>
+            <label key={id} data-tour={id === "ayuda" ? "ayuda" : undefined} className={cn("flex cursor-pointer items-center gap-2 transition-opacity duration-500", !activas[id] && "opacity-55")}>
               <Icono className="size-4" aria-hidden />
               {/* Por debajo de 1280 px no caben los nombres: quedan el ícono y el interruptor. */}
               <span className="max-xl:sr-only">{label}</span>
@@ -152,5 +147,8 @@ export function BarraSuperior() {
         </div>
       </div>
     </header>
+    {/* Con «Ayuda» encendida salen abajo a la derecha: Soporte, Redzy y Tour. Apagada, se van (entrada al revés) y no se muestran. */}
+    <AyudaFlotante visible={activas.ayuda} />
+    </>
   );
 }

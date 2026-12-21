@@ -501,7 +501,7 @@ test.describe("Seguimientos", () => {
   test("el «Modo Compacto» pliega el panel derecho y el botón de la agenda lo vuelve a abrir", async ({ app }) => {
     test.skip((app.viewportSize()?.width ?? 0) < 1024, "El panel solo va al lado en pantallas anchas");
     await abrir(app, "/seguimientos");
-    const interruptor = app.getByRole("switch", { name: "Modo Compacto" });
+    const interruptor = app.getByRole("switch", { name: "Compactar" });
     await expect(app.getByText("Clasificación Tareas")).toBeVisible();
     await interruptor.click();
     await expect(app.getByText("Clasificación Tareas")).toBeHidden();

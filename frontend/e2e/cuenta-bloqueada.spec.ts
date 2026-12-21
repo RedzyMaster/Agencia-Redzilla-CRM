@@ -76,7 +76,8 @@ test.describe("Cuenta bloqueada", () => {
     for (const ruta of ["/contactos", "/suscripcion", "/pipeline"]) {
       await abrir(app, ruta);
       await expect(app.getByTestId("pantalla-bloqueada")).toBeVisible();
-      await expect(app.getByRole("link", { name: "Ayuda" }).first()).toBeVisible();
+      // En celular, el botón «Ayuda» de la barra de abajo; en computador, el botón flotante «Soporte».
+      await expect(app.getByRole("link", { name: "Ayuda" }).or(app.getByRole("link", { name: "Soporte por WhatsApp" })).first()).toBeVisible();
     }
   });
 

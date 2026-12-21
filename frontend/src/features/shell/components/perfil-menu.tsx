@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { CreditCard, LifeBuoy, LogOut, User, Zap } from "lucide-react";
+import { CircleHelp, CreditCard, LifeBuoy, LogOut, User, Zap } from "lucide-react";
 import { DropdownContent, DropdownItem, DropdownMenu, DropdownSeparator, DropdownTrigger } from "@/components/ui/overlays";
 import { useActiveAccount } from "@/features/auth/store/session.store";
 import { useCerrarSesion } from "../hooks/use-cerrar-sesion";
@@ -58,6 +58,10 @@ export function PerfilMenu({
         <DropdownItem onSelect={() => window.open(enlaceDeSoporte(undefined, numeroSoporte), "_blank", "noopener,noreferrer")} className={fila}>
           <LifeBuoy />
           Soporte
+        </DropdownItem>
+        <DropdownItem onSelect={() => router.push("/ayuda")} className={fila}>
+          <CircleHelp />
+          Centro de ayuda
         </DropdownItem>
         <DropdownSeparator />
         <DropdownItem onSelect={cerrarSesion} className={fila}>

@@ -554,6 +554,10 @@ body[data-login-exito] .login-exito { opacity: 1; transform: scale(1); }
 body[data-login-exito] .login-ups { opacity: 0; }
 
 /* [L-1] Interfaz de acceso más grande en pantallas amplias: la tarjeta crece por pasos según el ancho Y el alto disponibles. */
+/* [U-1] Pantallas de escritorio bajitas: la tarjeta se encoge para que todo quepa sin scroll */
+@media (min-width: 1024px) and (max-height: 800px) { .login-tarjeta { zoom: 0.9; } }
+@media (min-width: 1024px) and (max-height: 720px) { .login-tarjeta { zoom: 0.8; } }
+@media (min-width: 1024px) and (max-height: 670px) { .login-tarjeta { zoom: 0.72; } }
 @media (min-width: 1440px) and (min-height: 860px) { .login-tarjeta { zoom: 1.035; } }
 @media (min-width: 1536px) and (min-height: 900px) { .login-tarjeta { zoom: 1.1; } }
 @media (min-width: 1680px) and (min-height: 960px) { .login-tarjeta { zoom: 1.215; } }
@@ -578,3 +582,21 @@ html.tema-cambiando *::after {
     stroke 0.35s ease,
     box-shadow 0.35s ease !important;
 }
+
+/* ───────── Botones flotantes de Ayuda (Soporte, Redzy y Tour) ───────── */
+/* Entrada: cada botón salta desde la esquina con un rebote; salen uno tras otro (--retardo). */
+@keyframes ayuda-entra {
+  0% { opacity: 0; transform: translate(36px, 36px) scale(0.3) rotate(-14deg); }
+  55% { opacity: 1; transform: translate(0, -8px) scale(1.14) rotate(4deg); }
+  78% { transform: translate(0, 2px) scale(0.96) rotate(-1deg); }
+  100% { opacity: 1; transform: none; }
+}
+.ayuda-item { animation: ayuda-entra 800ms cubic-bezier(0.22, 1, 0.36, 1) backwards; animation-delay: var(--retardo, 0ms); }
+/* Salida: la entrada al revés. Cada botón se achica, gira y se va hacia la esquina; sale primero el de arriba. */
+@keyframes ayuda-sale {
+  0% { opacity: 1; transform: none; }
+  22% { transform: translate(0, 2px) scale(0.96) rotate(-1deg); }
+  45% { opacity: 1; transform: translate(0, -8px) scale(1.14) rotate(4deg); }
+  100% { opacity: 0; transform: translate(36px, 36px) scale(0.3) rotate(-14deg); }
+}
+[data-saliendo] .ayuda-item { animation: ayuda-sale 650ms cubic-bezier(0.55, 0, 0.8, 0.4) both; animation-delay: var(--retardo-salida, 0ms); pointer-events: none; }

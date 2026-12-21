@@ -7,7 +7,7 @@
 
 ## 2026-12-01 — Constitución v1.0.0 ratificada
 - Nivel de pruebas: pruebas en todo lo nuevo.
-- Ramas: `desarrollo` integra, `main` es producción.
+- Ramas: `desarrollo` integra (corregido el 2026-12-21: también es producción, ver S1 abajo).
 - Las PR van a `desarrollo`; rsc no tiene ajuste para elegir la rama destino, se aplica por regla 5.
 
 ## 2026-12-01 — Primera funcionalidad: canal WhatsApp, Entrega A
@@ -539,3 +539,11 @@ Opciones   — Tope: (a) 400, (b) 300. Liberación: (c) a mano, el dueño decide
 Decisión   — (a) y (c), elegidas por la persona responsable el 2026-12-21. El respaldo pasa a 400 (código y ejemplos de configuración); la migración ya sembraba el Básico en 400. La app avisa que la IA ya está lista (30 respuestas y 90 %), pero solo un dueño o administrador la suelta. El PRD (M10) se corrige para decirlo.
 Why        — Soltar la IA la pone a responder sola a clientes reales: lo decide una persona. Sin migración ni pantallas nuevas.
 Pendiente  — (1) La persona responsable pone la llave real de la IA de la plataforma en el panel «IA de la plataforma» (hoy no está puesta). (2) Si el servidor tiene `AI_PLATFORM_DAILY_CAP=300` puesto a mano, cambiarlo a 400 o quitarlo.
+
+## 2026-12-21 — S1: Qué rama es producción  (feature: s1-salida)
+
+Contexto   — `CLAUDE.md` y la constitución decían que `main` es producción; `deploy/README.md` decía que Dokploy despliega `desarrollo`.
+Opciones   — (a) `main` es producción y Dokploy pasa a desplegar `main`; (b) `desarrollo` es producción, como está en el servidor.
+Decisión   — (b), confirmada por la persona responsable el 2026-12-21 (Dokploy despliega `desarrollo`). `main` no se despliega. Se corrigen `CLAUDE.md`, `README.md`, regla 5 de la constitución (v1.3.0) y `deploy/README.md`, donde queda la única explicación.
+Why        — Documentar lo que de verdad pasa evita que alguien crea que fusionar a `desarrollo` es seguro. Cada fusión a `desarrollo` llega a los clientes.
+Pendiente  — Si algún día se quiere un colchón entre integrar y publicar, habrá que decidir un cambio de rama en Dokploy.

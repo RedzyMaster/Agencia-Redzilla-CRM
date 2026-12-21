@@ -19,7 +19,7 @@ Los correos de Redzy salen del dominio de la empresa (Google Workspace con SPF, 
 - Si el correo falla (sin propietario, sin SMTP, proveedor caído), el pago sigue confirmado, el recibo no se marca como enviado y el comprobante queda en la pantalla «Suscripción».
 
 ## Lista
-- [x] El recibo se envía solo al confirmar el pago, al propietario de esa cuenta — Vitest `receipt-mailer.spec.ts`, `users.service.propietario.spec.ts`; y a mano con un aviso firmado de Bold (API 4336): pago `APPROVED`, `receiptSentAt` lleno, correo escrito a `daniel@redzilla.co`.
+- [x] El recibo se envía solo al confirmar el pago, al propietario de esa cuenta — Vitest `receipt-mailer.spec.ts`, `users.service.propietario.spec.ts`; y a mano con un aviso firmado de Bold (API 4336): pago `APPROVED`, `receiptSentAt` lleno, correo escrito al propietario de prueba.
 - [x] Trae valor en pesos, hasta cuándo cubre (día de Colombia), referencia y botón «Ver mis pagos» — `receipt-mailer.spec.ts`.
 - [x] Si no sale, no se marca como enviado y no rompe la confirmación — `receipt-mailer.spec.ts` + `billing.service.spec.ts` (ya existente).
 - [x] El correo se lee en celular: una columna, sin desplazamiento, botón ≥ 44 px (52 px) — `mail.service.spec.ts` y Playwright `correo-celular.spec.ts` (375 px y 1366 px).

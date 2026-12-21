@@ -2,6 +2,8 @@ import { ServiceUnavailableException } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
 import { ReceiptMailer } from './receipt-mailer.js';
 
+// La máquina puede estar en cualquier zona: se fija UTC para que quitar la zona de Colombia del código se note.
+process.env.TZ = 'UTC';
 vi.mock('../../config/env.js', () => ({ env: () => ({ APP_URL: 'https://app.redzy.test' }) }));
 
 // 21:00 del 6 de enero en Colombia, que en UTC ya es el 7: si se quita la zona horaria de Colombia, la prueba falla.

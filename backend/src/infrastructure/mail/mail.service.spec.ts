@@ -69,10 +69,32 @@ describe('MailService', () => {
     const enlaces = html.match(/<a [^>]*>/g) ?? [];
     expect(enlaces).toHaveLength(2);
     for (const a of enlaces) expect(a).toContain('min-height:44px');
-    // Contraste AA: el rojo oscuro (blanco sobre él pasa 4,5:1) y los textos largos bajan de línea.
-    expect(html).toContain('background:#c81d23');
-    expect(html).not.toContain('#e52228');
+    // Los textos largos bajan de línea en vez de salirse.
     expect(html).toContain('overflow-wrap:anywhere');
     expect(html).toContain('name="viewport"');
+  });
+
+  it('contraste AA (4,5:1) en cada par de colores de texto del correo', async () => {
+    await service.enviar({ to: 'a@empresa.test', subject: 'Recibo', parrafos: ['Hola'], detalle: [{ etiqueta: 'Valor', valor: '1' }], enlaces: [{ texto: 'Ver', url: 'https://redzy.test' }, { texto: 'Otro', url: 'https://redzy.test/otro' }] });
+    const { html } = send.mock.lastCall![0];
+    const completo = (hex: string) => hex.replace(/^#(.)(.)(.)$/, '#$1$1$2$2$3$3');
+    const luz = (hex: string) => {
+      const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+    };
+    const contraste = (a: string, b: string) => (Math.max(luz(a), luz(b)) + 0.05) / (Math.min(luz(a), luz(b)) + 0.05);
+    const color = (re: RegExp) => completo(re.exec(html)?.[1] ?? '');
+    const pares: [string, string, string][] = [
+      ['texto del cuerpo', color(/color:(#[0-9a-f]{3,6});font-size:16px/), '#ffffff'],
+      ['nombre «Redzy»', color(/font-size:22px;font-weight:800;color:(#[0-9a-f]{3,6})/), '#ffffff'],
+      ['etiqueta del detalle', color(/font-size:13px;color:(#[0-9a-f]{3,6})/), color(/padding:4px 16px;background:(#[0-9a-f]{3,6})/)],
+      ['texto del botón', color(/background:#[0-9a-f]{3,6};color:(#[0-9a-f]{3,6});text-decoration/), color(/<a [^>]*style="background:(#[0-9a-f]{3,6})/)],
+      ['enlace secundario', color(/<a [^>]*style="color:(#[0-9a-f]{3,6});display:inline-block/), '#ffffff'],
+    ];
+    for (const [nombre, texto, fondo] of pares) {
+      expect(texto, nombre).toMatch(/^#[0-9a-f]{6}$/);
+      expect(fondo, nombre).toMatch(/^#[0-9a-f]{6}$/);
+      expect(contraste(texto, fondo), nombre).toBeGreaterThanOrEqual(4.5);
+    }
   });
 });

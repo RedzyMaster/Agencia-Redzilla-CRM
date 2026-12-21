@@ -22,8 +22,9 @@ describe('activarSuscripcion · activa exactamente lo que el enlace vendió (P1)
   const febrero6 = co('2027-02-06 00:00');
 
   it('escribe la fecha guardada en el pago (día 6, 00:00 de Colombia) y la demo pasa a Básico', async () => {
-    const { tenancy, prisma } = montar({ plan: 'Demo', planVenceEl: co('2027-01-18 08:00') });
+    const { tenancy, prisma, audit } = montar({ plan: 'Demo', planVenceEl: co('2027-01-18 08:00') });
     const r = await tenancy.activarSuscripcion('a1', febrero6, ahora);
+    expect(audit.logFor).toHaveBeenCalledWith('a1', null, 'account.subscription_paid', 'Account', 'a1', { plan: 'Básico', hasta: febrero6.toISOString() });
     expect(escrito(prisma)).toEqual({ plan: 'Básico', planVenceEl: febrero6, planPeriodo: 'MENSUAL' });
     expect(r).toEqual({ aplicado: true, plan: 'Básico', desde: ahora, hasta: febrero6, eraDemo: true });
   });

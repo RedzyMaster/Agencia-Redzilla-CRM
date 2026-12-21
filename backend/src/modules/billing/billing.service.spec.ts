@@ -64,7 +64,7 @@ describe('BillingService.procesarAviso', () => {
     const { service, prisma, tenancy } = montar();
     await service.procesarAviso(aprobado({}, 1_000));
     expect(tenancy.activarSuscripcion).not.toHaveBeenCalled();
-    expect(prisma.subscriptionPayment.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: 'MISMATCH' }) }));
+    expect(prisma.subscriptionPayment.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: 'MISMATCH', boldEventId: null, failureReason: 'El valor pagado no coincide' }) }));
   });
 
   it('si la cuenta no se pudo actualizar, el pago vuelve a pendiente y el error sube para que Bold reintente', async () => {

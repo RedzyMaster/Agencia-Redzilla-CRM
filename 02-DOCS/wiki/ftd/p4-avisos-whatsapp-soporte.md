@@ -3,7 +3,7 @@ type: ftd
 title: P4 · Número de soporte envía plantillas y WhatsApp del dueño
 author: RedzyIAjuanpablo
 branch: feat/p4-cobro-calendario
-status: ready-for-review
+status: done
 ---
 
 # P4 · Avisos de WhatsApp desde el número de soporte
@@ -37,6 +37,9 @@ Un solo camino para que Redzilla avise por WhatsApp al dueño de una cuenta, con
   - `recorrido-celular` (Canales y bandeja): auditoría de toques en pantallas que este cambio no toca.
   - No se comparó contra `origin/desarrollo` limpio; se descarta por lectura del código y de las capturas.
 - No se envió ningún mensaje real.
+- Fusionada en `desarrollo` (PR 343, commit `40fa1472`). Dokploy desplegó ese commit en verde (3 min 12 s).
+- Prueba manual en local (API y web de prueba, base `redzy_e2e_p4`): el dueño sin número ve la hoja «Deja tu WhatsApp»; `123` se rechaza con el mensaje de ayuda; `3001234567` guarda `+573001234567`.
+- Sin comprobar: la hoja en producción (no hubo sesión de dueño) y un envío real con el token (no hay plantilla aprobada ni quien dispare el aviso).
 
 ## Next
-Commits, PR con base `desarrollo` (sin fusionar). Quien dispare los avisos del calendario debe llamar a `AvisosSoporteService.avisar`.
+Cerrada. Quedan fuera de P4: las plantillas aprobadas en Meta y la pieza del calendario, que debe llamar a `AvisosSoporteService.avisar`.

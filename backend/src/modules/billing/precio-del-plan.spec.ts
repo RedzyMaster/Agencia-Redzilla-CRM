@@ -7,7 +7,7 @@ vi.mock('../../config/env.js', () => ({ env: () => ({ APP_URL: 'http://localhost
 vi.mock('../../common/context/tenant-context.js', () => ({ TenantContext: { current: () => ({ accountId: 'acc1' }) } }));
 
 function controlador(precio: number | null) {
-  const billing = { iniciarPago: vi.fn().mockResolvedValue({ id: 'p1', url: 'https://bold/p1' }), resumen: vi.fn().mockResolvedValue({ ok: true }) };
+  const billing = { calcularCobro: vi.fn().mockReturnValue({ montoCop: 43_871 }), iniciarPago: vi.fn().mockResolvedValue({ id: 'p1', url: 'https://bold/p1' }), resumen: vi.fn().mockResolvedValue({ ok: true }) };
   const tenancy = { getCurrentAccount: vi.fn().mockResolvedValue({ id: 'acc1', name: 'Sonrisa', plan: 'Profesional' }) };
   const catalogo = { precioMensual: vi.fn().mockResolvedValue(precio) };
   const c = new BillingController(billing as never, tenancy as never, {} as never, catalogo as never);
@@ -27,6 +27,13 @@ describe('el precio que se cobra es el del plan de la cuenta (A6)', () => {
     await expect(c.pagar()).rejects.toBeInstanceOf(ConflictException);
     await expect(c.pagar()).rejects.toThrow(/precio de tu plan todavía no está definido/);
     expect(billing.iniciarPago).not.toHaveBeenCalled();
+  });
+
+  it('el resumen trae «cobro» (lo que se pagaría hoy) calculado con el precio del catálogo, o null sin precio', async () => {
+    const con = controlador(80_000);
+    expect(await con.c.resumen()).toMatchObject({ ok: true, cobro: { montoCop: 43_871 } });
+    expect(con.billing.calcularCobro).toHaveBeenCalledWith(expect.objectContaining({ id: 'acc1' }), 80_000);
+    expect(await controlador(null).c.resumen()).toMatchObject({ cobro: null });
   });
 
   it('el resumen de «Suscripción» trae el precio del plan (o null si está por definir)', async () => {

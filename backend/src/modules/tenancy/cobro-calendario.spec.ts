@@ -37,6 +37,12 @@ describe('calcularCobro · primer pago (sin fecha, prueba o cuenta cortada)', ()
     expect(r.texto).toContain(String(faltan));
   });
 
+  it('el período del primer pago llega hasta el inicio del mes siguiente al último cubierto', () => {
+    const ahora = co('2027-01-15 08:00');
+    expect(cobrar(ahora).periodo).toEqual({ desde: ahora, hasta: co('2027-02-01 00:00') });
+    expect(cobrar(co('2027-01-25 08:00')).periodo.hasta).toEqual(co('2027-03-01 00:00'));
+  });
+
   it('el 25 faltan 7: se cobra ese pedazo más el mes siguiente completo y se explica', () => {
     const r = cobrar(co('2027-01-25 08:00'));
     expect(DIAS_MINIMOS_PRIMER_PAGO).toBe(7);

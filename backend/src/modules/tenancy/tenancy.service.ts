@@ -277,11 +277,15 @@ export class TenancyService {
   /**
    * A3 · Un pago de suscripción confirmado: deja el plan activo hasta `planVenceEl` (la demo pasa a «Básico»). Lo llama el módulo de
    * cobro solo con el aviso de Bold ya verificado. La fecha la calcula `calcularCobro` al crear el enlace de pago (P1) y viaja
-   * guardada en el pago; si ese pago es anterior a P1 y no la trae, se calcula aquí con la regla del calendario.
+   * guardada en el pago; si no trae fecha (pago anterior a P1) o ya no sirve, se calcula aquí con la regla del calendario.
    */
   async activarSuscripcion(accountId: string, planVenceEl: Date | null, ahora = new Date()) {
     const cuenta = await this.prisma.account.findUniqueOrThrow({ where: { id: accountId }, select: { plan: true, planVenceEl: true } });
-    const hasta = planVenceEl ?? calcularCobro({ ahora, planVenceEl: cuenta.planVenceEl, precioMensualCop: 0, esDemo: esPlanDemo(cuenta.plan) }).planVenceEl;
+    const esDemo = esPlanDemo(cuenta.plan);
+    // La fecha guardada en el pago vale solo si sigue siendo futura y adelanta la de la cuenta. Si no (el pago llegó tarde, o ya se pagó otro
+    // enlace pendiente), se calcula de nuevo con el estado de hoy: nunca queda vencida al pagar ni retrocede un mes ya pagado.
+    const guardadaVale = planVenceEl !== null && planVenceEl.getTime() > ahora.getTime() && (esDemo || !cuenta.planVenceEl || planVenceEl.getTime() > cuenta.planVenceEl.getTime());
+    const hasta = guardadaVale ? planVenceEl : calcularCobro({ ahora, planVenceEl: cuenta.planVenceEl, precioMensualCop: 0, esDemo }).planVenceEl;
     const plan = planTrasPago(cuenta.plan);
     await this.prisma.account.update({ where: { id: accountId }, data: { plan, planVenceEl: hasta, planPeriodo: 'MENSUAL' } });
     // A4 · Si estaba bloqueada, las difusiones que quedaron detenidas empiezan de nuevo su día de plazo: el cierre por falta de avance no las da por fallidas al pagar.

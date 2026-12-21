@@ -155,4 +155,18 @@ describe('BillingService · cobro por calendario (P1)', () => {
     expect(tenancy.activarSuscripcion).toHaveBeenCalledWith('acc1', periodEnd);
     expect(prisma.subscriptionPayment.update).toHaveBeenCalledWith({ where: { id: 'p1' }, data: { periodStart: ahora, periodEnd } });
   });
+
+  it('una cuenta en prueba paga proporcional aunque su fecha de fin de prueba esté a futuro', async () => {
+    const { service, crearLink } = conLink();
+    await service.iniciarPago({ ...cuenta, plan: 'Demo', planVenceEl: new Date('2027-01-18T13:00:00Z') }, 80_000, ahora);
+    expect(crearLink).toHaveBeenCalledWith(expect.objectContaining({ amountCop: 43_871 })); // no 80.000 de febrero
+  });
+
+  it('al confirmar un día después se conserva el inicio del período guardado en el pago', async () => {
+    const periodEnd = new Date('2027-02-06T05:00:00Z');
+    const { service, tenancy, prisma } = montar({ id: 'p1', accountId: 'acc1', status: 'PENDING', amountCop: 43_871, months: 1, periodStart: ahora, periodEnd });
+    tenancy.activarSuscripcion.mockResolvedValue({ plan: 'Básico', desde: new Date('2027-01-16T13:00:00Z'), hasta: periodEnd, eraDemo: true });
+    await service.procesarAviso(aprobado({}, 43_871));
+    expect(prisma.subscriptionPayment.update).toHaveBeenCalledWith({ where: { id: 'p1' }, data: { periodStart: ahora, periodEnd } });
+  });
 });

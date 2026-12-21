@@ -4,6 +4,28 @@ El VPS ya ejecuta Dokploy con Traefik en los puertos 80/443. Redzilla se desplie
 
 Servicios: `redzilla-db` (Postgres), `redzilla-cache` (Redis), `redzilla-backend` (NestJS) y `redzilla-web` (Next.js). Todos llevan prefijo propio porque los dos últimos se unen a la red compartida `dokploy-network`, donde el nombre del servicio es un alias DNS visible para los demás proyectos. Traefik enruta `https://<dominio>/api` y `/socket.io` al backend y el resto a la web, con certificado Let's Encrypt.
 
+## Qué rama es producción
+**`desarrollo` es producción.** Dokploy despliega esa rama (Provider → Branch = `desarrollo`). Cada pull request que se fusiona a `desarrollo` llega a los clientes en el siguiente Redeploy; con el auto-deploy activo, en cuanto GitHub avisa. `main` no se despliega: es solo un punto de regreso y no se toca sin que la persona responsable lo pida. Esta es la única explicación; `CLAUDE.md`, el README de la raíz y la constitución (regla 5) apuntan aquí.
+
+Cómo se despliega: fusionar el PR a `desarrollo` → en Dokploy, **Deploy** (o esperar al auto-deploy) → comprobar `https://<dominio>/api/health` (200).
+
+## Lista de variables (Environment de Dokploy)
+Los nombres y su explicación están en `deploy/.env.production.example`. Los valores reales solo se ponen en Dokploy, nunca en git ni en el chat.
+
+**Se incrustan al compilar la web → si las cambias hace falta Redeploy (reconstruir):**
+- [ ] `DOMAIN` (de ahí sale `NEXT_PUBLIC_SOCKET_URL`; si cambia el dominio, hay que reconstruir).
+- [ ] `NEXT_PUBLIC_SOPORTE_WHATSAPP`: número de asistencia con indicativo y solo números. Vacía, el botón de asistencia abre WhatsApp sin número.
+- [ ] `NEXT_PUBLIC_LLAMADA_URL`: enlace https del calendario de la llamada gratis. Vacía, el botón escribe por WhatsApp.
+
+**Se leen al arrancar la API → basta reiniciar/Redeploy de la API, sin recompilar la web:**
+- [ ] Obligatorias (sin ellas no arranca): `POSTGRES_PASSWORD`, `REDIS_PASSWORD`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `ENCRYPTION_KEY`, `WHATSAPP_VERIFY_TOKEN`, `META_APP_SECRET`, `BOLD_SECRET_KEY`.
+- [ ] Meta (conexión guiada): `META_APP_ID`, `META_EMBEDDED_CONFIG_ID`. Sin ellas el botón «Conectar WhatsApp» queda apagado.
+- [ ] Bold: `BOLD_IDENTITY_KEY` (y `BOLD_SECRET_KEY` de arriba).
+- [ ] Correo: `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM`. Sin ellas, registro público y «olvidé mi contraseña» quedan apagados.
+- [ ] Avisos push: `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` (las tres o ninguna).
+- [ ] Solo para la semilla (una vez): `SEED_PASSWORD`.
+- [ ] Opcionales: `API_RATE_LIMIT_PER_MINUTE`, `PUBLIC_API_DOCS`, llaves de IA, `GOOGLE_MAPS_API_KEY`.
+
 ## Requisitos
 - Registro DNS `A` del dominio (`redzy.agenciaredzilla.cloud`) apuntando a la IP del VPS.
 - Que el resolvedor de certificados de Traefik se llame `letsencrypt` (valor por defecto de Dokploy) y que exista la red externa `dokploy-network`.
@@ -13,7 +35,7 @@ Servicios: `redzilla-db` (Postgres), `redzilla-cache` (Redis), `redzilla-backend
 2. Origen: GitHub `ArquitectoIA/Agencia-Redzilla-CRM`, rama `desarrollo`, ruta del compose `./docker-compose.prod.yml`.
 3. Pestaña **Environment**: pegar las variables de `deploy/.env.production.example` con valores reales (secretos con `openssl rand`). Mientras no se conecte Meta, `META_APP_SECRET` y `WHATSAPP_VERIFY_TOKEN` llevan valores de relleno (aleatorios): la API arranca y rechaza todo webhook sin firma válida.
 4. **Deploy**. El backend aplica `prisma migrate deploy` al arrancar.
-5. Comprobar `https://<dominio>/api/health` (200).
+5. Comprobar `https://<dominio>/api/health`: debe responder 200 con `{"status":"ok","db":"ok","redis":"ok"}`. Si responde 503, el cuerpo dice qué parte falla (`db` o `redis`); el motivo exacto queda en los registros del contenedor `redzilla-backend`.
 6. **Semilla de demostración** (una sola vez; si ya hay datos no hace nada): definir antes `SEED_PASSWORD` (privada, mínimo 12 caracteres) en Environment. Luego, en el contenedor `redzilla-backend`, desde la terminal de Dokploy: `prisma db seed`. Crea `operador@redzy.app` (administrador de plataforma) y otros usuarios, todos con la contraseña de `SEED_PASSWORD`. En producción la semilla se niega a correr sin ella: la contraseña pública `Redzy2026!` del repositorio nunca se usa. La app aún no tiene pantalla ni endpoint para cambiar contraseñas.
 
 ## Actualizar
@@ -26,7 +48,7 @@ URL: `https://<dominio>/api/webhooks/whatsapp`, con `WHATSAPP_VERIFY_TOKEN` como
 El cliente toca «Conectar WhatsApp» (Ajustes → Canales) y sigue el asistente oficial de Meta; no pega ningún dato.
 - **Variables (Environment, solo la API):** `META_APP_ID` (App ID de la app de Meta), `META_EMBEDDED_CONFIG_ID` (id de la configuración del asistente, «Embedded Signup») y el `META_APP_SECRET` de siempre. Las dos primeras no son secretas. La web las pide a la API al abrir la hoja, así que **no hay que recompilar la web** al cambiarlas: basta **Redeploy** de la API. Sin ellas la hoja avisa «todavía no está lista» y el botón queda apagado (la conexión se hace con el equipo).
 - **En Meta (una sola vez):** la app necesita los permisos `whatsapp_business_management` y `whatsapp_business_messaging`, una configuración del asistente (con coexistencia habilitada para que sirvan los números que ya usan la app del teléfono) y el webhook de arriba apuntando a este servidor. Por cada cliente, el servidor suscribe la app a su cuenta de WhatsApp y registra su número: sin esos dos pasos se vería «Conectado» sin recibir mensajes.
-- **Asistencia a la vista:** `NEXT_PUBLIC_SOPORTE_WHATSAPP` ya se incrusta al compilar la web (arriba). Confirmar que esté puesto en Environment: si no, el botón «Escribir al WhatsApp de asistencia» abre WhatsApp sin número.
+- **Asistencia a la vista:** `NEXT_PUBLIC_SOPORTE_WHATSAPP` está en la lista de variables de compilación (arriba).
 - **El cliente paga a Meta con su propio medio de pago** (lo pide el asistente de Meta); Redzy no factura mensajes.
 
 ### Coexistencia: campos del webhook (B2)
@@ -83,9 +105,8 @@ Los avisos exigen HTTPS (lo da Traefik) y, en iPhone, la app instalada en la pan
 Desde el VPS: `docker exec <contenedor-redzilla-db> pg_dump -U redzy redzy | gzip > redzy-AAAA-MM-DD.sql.gz` (el contenedor es el del servicio `redzilla-db`; el nombre exacto se ve en Dokploy o con `docker ps`; no uses el de otro proyecto). Programarlo y guardar copias fuera del VPS.
 
 ## Notas
-- `NEXT_PUBLIC_SOPORTE_WHATSAPP` (número de asistencia, con indicativo) se define en **Environment** y también se incrusta al compilar: tras cambiarlo, **Redeploy**.
-- `NEXT_PUBLIC_LLAMADA_URL` (calendario de Google Meet de la llamada gratis, con https) también se incrusta al compilar: tras cambiarlo, **Redeploy**.
-- `NEXT_PUBLIC_SOCKET_URL` y `API_URL` se incrustan al compilar la web: si cambia el dominio hay que reconstruir.
+- Qué variables se incrustan al compilar y cuáles no: ver «Lista de variables» al principio.
+- `/api/health` revisa la base (conectada y migrada) y Redis (responde a un `PING` en menos de 2 s). Es la que usa el healthcheck del contenedor: si Redis cae, el contenedor se marca como no sano.
 - Swagger de la API interna (`/api/docs`) no se sirve en producción: debe responder 404. Es una de las comprobaciones tras desplegar.
 - La documentación de la **API pública** (solo las rutas `/v1`) sí se publica en producción, a propósito, para los integradores: la página en `/api/v1/docs` y el contrato en `/api/v1/openapi.json`, sin autenticación. Tras desplegar, ambas deben responder 200 y `/api/docs` seguir en 404. Para apagarla, `PUBLIC_API_DOCS=false` en Dokploy.
 - El backend confía en un proxy delante (`trust proxy`) en producción, para que el límite de velocidad cuente por IP real.

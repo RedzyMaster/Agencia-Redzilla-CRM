@@ -3,7 +3,8 @@
 ## Git (obligatorio)
 
 - Todo el trabajo se integra en `desarrollo`. Las ramas de trabajo salen de `origin/desarrollo` actualizado y vuelven a `desarrollo` por pull request.
-- `main` es producción. No se hace commit, merge ni push a `main` salvo que la persona responsable pida expresamente subir `desarrollo`.
+- `desarrollo` es producción: Dokploy despliega esa rama. Cómo se despliega y qué variables lleva: `deploy/README.md` (sección «Qué rama es producción»).
+- `main` no se despliega. No se hace commit, merge ni push a `main` salvo que la persona responsable lo pida expresamente.
 - Al dar el texto o el enlace de una PR, indicar siempre: base `desarrollo`.
 - Commits con gitmoji, sin firma ni pie de IA.
 - Antes de la PR pasan limpios los controles de la constitución.

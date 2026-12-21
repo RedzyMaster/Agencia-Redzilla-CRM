@@ -4,7 +4,8 @@ import { ReceiptMailer } from './receipt-mailer.js';
 
 vi.mock('../../config/env.js', () => ({ env: () => ({ APP_URL: 'https://app.redzy.test' }) }));
 
-const pago = { accountId: 'acc1', paymentId: 'pago-1', amountCop: 80_000, periodEnd: new Date('2027-01-06T05:00:00Z') };
+// 21:00 del 6 de enero en Colombia, que en UTC ya es el 7: si se quita la zona horaria de Colombia, la prueba falla.
+const pago = { accountId: 'acc1', paymentId: 'pago-1', amountCop: 80_000, periodEnd: new Date('2027-01-07T02:00:00Z') };
 
 function montar(dueno: { email: string; name: string } | null = { email: 'dueno@empresa.test', name: 'Laura Pérez' }) {
   const users = { propietarioDe: vi.fn().mockResolvedValue(dueno) };

@@ -28,9 +28,13 @@ Los correos de Redzy salen del dominio de la empresa (Google Workspace con SPF, 
 - [ ] (La persona responsable) DNS y variables del SMTP puestos; correos de recuperación y recibo llegan a la bandeja y no a spam.
 
 ## Evidencia
-- Backend: 324 archivos y 3689 pruebas pasan; lint y build limpios.
+- Backend: 325 archivos y 3698 pruebas pasan; lint y build limpios. La API arrancó con el módulo nuevo (la conexión de RECEIPT_SENDER y UsersModule funciona) y el aviso firmado de Bold produjo el recibo.
 - Frontend: lint y build limpios; `correo-celular.spec.ts` pasa en 375 px y 1366 px.
 - Capturas del recibo a 375 px y 1366 px: `02-DOCS/wiki/ftd/s4-capturas/`.
+
+## Revisión del panel (correctitud, seguridad, pruebas)
+Sin bloqueantes. Corregido tras el panel: el registro del fallo ya no copia el mensaje del proveedor (puede traer el correo); enviar y anotar `receiptSentAt` se separaron para no mentir en el registro; pruebas más estrictas (zona horaria con una fecha que distingue Colombia de UTC, anotación o no de `receiptSentAt`, 44 px en todo enlace, color y ajuste de línea).
+Abierto para la persona responsable: el recibo dice «Cubre hasta 6 de enero» (igual que la pantalla «Suscripción»), mientras el aviso antes de pagar dice «hasta el 5». El corte es el día 6 a las 00:00; decidir qué día se muestra en ambos sitios.
 
 ## Siguiente
 Abrir el PR hacia `desarrollo`. La persona responsable sigue `deploy/correo.md` en el servidor y confirma que llegan a la bandeja.

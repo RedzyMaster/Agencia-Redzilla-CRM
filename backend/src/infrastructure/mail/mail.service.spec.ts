@@ -61,11 +61,18 @@ describe('MailService', () => {
   });
 
   it('el correo se adapta al celular: ancho máximo, sin ancho fijo, botón táctil de al menos 44 px', async () => {
-    await service.enviar({ to: 'a@empresa.test', subject: 'Hola', parrafos: ['Hola'], enlaces: [{ texto: 'Ver', url: 'https://redzy.test' }] });
+    await service.enviar({ to: 'a@empresa.test', subject: 'Hola', parrafos: ['Hola'], enlaces: [{ texto: 'Ver', url: 'https://redzy.test' }, { texto: 'Otro', url: 'https://redzy.test/otro' }] });
     const { html } = send.mock.lastCall![0];
     expect(html).toContain('max-width:480px');
     expect(html).not.toMatch(/[^-]width:\d+px/);
-    expect(html).toContain('min-height:44px');
+    // Todo enlace (el botón y los de abajo) alcanza el toque de 44 px.
+    const enlaces = html.match(/<a [^>]*>/g) ?? [];
+    expect(enlaces).toHaveLength(2);
+    for (const a of enlaces) expect(a).toContain('min-height:44px');
+    // Contraste AA: el rojo oscuro (blanco sobre él pasa 4,5:1) y los textos largos bajan de línea.
+    expect(html).toContain('background:#c81d23');
+    expect(html).not.toContain('#e52228');
+    expect(html).toContain('overflow-wrap:anywhere');
     expect(html).toContain('name="viewport"');
   });
 });

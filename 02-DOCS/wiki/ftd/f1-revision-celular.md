@@ -1,7 +1,9 @@
 ---
 author: RedzyIAjuanpablo
 branch: feat/f1-revision-celular
-status: in-progress
+status: done
+merged: 2026-12-21
+pr: #337
 ---
 # F1 · Revisión completa en celular
 
@@ -62,4 +64,4 @@ Entorno propio: base `redzy_e2e_f1`, Redis `/12` (el `/6` lo usa otra ventana), 
 Ver el texto del PR (punto por punto).
 
 ## Next
-Revisar en un celular de verdad las pantallas listadas y fusionar el PR hacia `desarrollo`.
+Fusionado en desarrollo el 2026-12-21 (055f04fe).

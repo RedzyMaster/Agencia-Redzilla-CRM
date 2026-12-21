@@ -3,9 +3,11 @@ type: ftd
 title: C5 · Capacitación y tutorial de conexión (parte adelantada)
 author: RedzyIAjuanpablo
 branch: feat/c5-capacitacion
-status: in-progress
+status: done
 topic: ftd
 timestamp: 2026-12-16
+merged: 2026-12-17
+pr: #303
 ---
 
 # C5 · Capacitación y tutorial de conexión
@@ -47,5 +49,4 @@ Pendiente (no se hizo a propósito):
 - Capturas en `c5-capturas/` (sin videos, lista por tema, video visto; 375 y 1366 px).
 
 ## Siguiente
-
-Avisar a Fabián (C1/A7) y a Edwin (B1) del contrato y de los dos montajes pendientes.
+Fusionado en desarrollo el 2026-12-17 (6e7005ea).

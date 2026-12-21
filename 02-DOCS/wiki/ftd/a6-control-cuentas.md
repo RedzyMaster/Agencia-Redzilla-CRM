@@ -1,7 +1,9 @@
 ---
 author: RedzyIAjuanpablo
 branch: feat/a6-control-cuentas
-status: ready-for-pr
+status: done
+merged: 2026-12-17
+pr: #309
 ---
 
 # A6 · Control de cuentas y pagos
@@ -36,4 +38,4 @@ El equipo de Redzy ve en «Empresas» el estado de cada cuenta (en prueba, activ
 - Capturas: `frontend/e2e/capturas/control-cuentas/` (no van a git; se adjuntan al PR).
 
 ## Next
-Abrir el PR hacia `desarrollo`. Después: que Diego (G3) lea la auditoría (`account.suspended | trial_extended | activated`, `plan.updated`) y que se aplique la migración en el servidor.
+Fusionado en desarrollo el 2026-12-17 (c6745dc3).

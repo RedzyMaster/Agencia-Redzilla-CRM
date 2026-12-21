@@ -1,7 +1,9 @@
 ---
 author: RedzyIAjuanpablo
 branch: fix/u10-inicio-cuenta-vacia
-status: ready-for-pr
+status: done
+merged: 2026-12-19
+pr: #322
 ---
 
 # U10 · Inicio de la cuenta vacía
@@ -39,4 +41,4 @@ Que quien entra a una cuenta incompleta vea primero los «Primeros pasos»: lleg
 - Capturas: `docs/capturas/u10-inicio-cuenta-vacia/` (375 y 1366 px).
 
 ## Siguiente
-Revisión y fusión por la persona responsable.
+Fusionado en desarrollo el 2026-12-19 (5870adda).

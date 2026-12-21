@@ -6,6 +6,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/primitives";
 import { authService } from "../api/auth.service";
+import { destinoDeEntrada } from "../google";
 import { mensajeDeError } from "../mensaje-de-error";
 import { useSession } from "../store/session.store";
 import { useLlaveDelEnlace } from "../use-llave-del-enlace";
@@ -26,7 +27,7 @@ export function ClaveNuevaForm() {
     try {
       const res = await authService.resetPassword(llave ?? "", clave);
       useSession.getState().setSession(res.accessToken, res.user);
-      router.replace(res.user.accounts.length ? "/bandeja" : "/admin/empresas");
+      router.replace(destinoDeEntrada(res.user) ?? "/admin/empresas");
     } catch (err) {
       setError(mensajeDeError(err));
       setCargando(false);

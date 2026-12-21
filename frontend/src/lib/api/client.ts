@@ -111,6 +111,8 @@ async function request<T>(method: string, path: string, opts: RequestOptions = {
       const { user, setActiveAccount } = useSession.getState();
       const propia = user?.accounts.find((a) => !a.porOperador);
       if (propia) setActiveAccount(propia.id);
+      // X1 · Sin cuenta propia no queda ninguna activa: la ajena vencida no se sigue pidiendo y no rebota una y otra vez.
+      else useSession.setState({ activeAccountId: null });
       // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- recarga completa a propósito: reinicia la sesión de la cuenta que ya no sirve
       if (!window.location.pathname.startsWith("/admin")) window.location.href = "/admin/empresas";
     }

@@ -51,9 +51,14 @@ export const useSession = create<SessionState>((set, get) => ({
     const user = mismaPersona
       ? { ...usuario, bienvenidaVista: usuario.bienvenidaVista || previo.bienvenidaVista, tourVisto: Boolean(usuario.tourVisto || previo.tourVisto) }
       : usuario;
-    const stored = readStoredAccount();
-    const valid = user.accounts.find((a) => a.id === (get().activeAccountId ?? stored));
-    set({ accessToken, user, status: "authenticated", activeAccountId: valid?.id ?? user.accounts[0]?.id ?? null });
+    // X1 · Por defecto solo cuentan las propias: una ajena (porOperador) solo queda activa si ya lo estaba en esta sesión
+    // (la eligió con «Entrar» y motivo), nunca por haberse guardado de otra vez ni por ser la primera de la lista.
+    const actual = get().activeAccountId;
+    const guardada = readStoredAccount();
+    const valid =
+      user.accounts.find((a) => a.id === actual) ?? user.accounts.find((a) => a.id === guardada && !a.porOperador);
+    const primeraPropia = user.accounts.find((a) => !a.porOperador);
+    set({ accessToken, user, status: "authenticated", activeAccountId: valid?.id ?? primeraPropia?.id ?? null });
   },
   setAccessToken: (accessToken) => set({ accessToken }),
   setActiveAccount: (accountId) => {
@@ -66,7 +71,8 @@ export const useSession = create<SessionState>((set, get) => ({
   },
   marcarBienvenidaVista: () => set((s) => (s.user ? { user: { ...s.user, bienvenidaVista: true } } : s)),
   marcarTourVisto: () => set((s) => (s.user ? { user: { ...s.user, tourVisto: true } } : s)),
-  clear: () => set({ accessToken: null, user: null, status: "anonymous" }),
+  // X1 · Al cerrar sesión no queda cuenta activa: una ajena abierta con «Entrar» no pasa a la siguiente persona que ingrese en la pestaña.
+  clear: () => set({ accessToken: null, user: null, activeAccountId: null, status: "anonymous" }),
 }));
 
 export function useActiveAccount() {

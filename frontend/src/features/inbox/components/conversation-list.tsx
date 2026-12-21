@@ -27,7 +27,6 @@ import { BotonAdministrarEtiquetas, FilaDeFavoritos, SeccionDeAsesores, SeccionD
 import { BarraDeLote, BarraSuperiorDeLote } from "./barra-de-lote";
 import { MenuConfiguracion } from "./menu-configuracion";
 import { ConversationItem } from "./conversation-item";
-import { consumirEntradaSinChat } from "@/features/shell/entrada";
 
 export function ConversationList({ activeId }: { activeId?: string }) {
   const account = useActiveAccount();
@@ -68,21 +67,6 @@ export function ConversationList({ activeId }: { activeId?: string }) {
   };
   // Atajos de teclado: solo cuando el foco no está en un campo de texto.
   const router = useRouter();
-  // Al entrar a la Bandeja en una pantalla grande se abre el chat de arriba (el primero de la lista: un chat fijado va antes que el más reciente), para no ver el
-  // panel vacío. Una sola vez por visita: después, ni al buscar ni al cambiar de filtro se abre nada solo. En el celular y la tableta vertical no:
-  // allí la lista es la pantalla.
-  const yaAbrioElPrimero = useRef(false);
-  const primeroDeLaLista = items[0]?.id;
-  useEffect(() => {
-    if (yaAbrioElPrimero.current || !query.isSuccess) return;
-    yaAbrioElPrimero.current = true;
-    // Al llegar por el inicio de sesión o por un cambio de cuenta, la Bandeja se abre sin ningún chat elegido.
-    if (consumirEntradaSinChat()) return;
-    // Solo al entrar «limpio»: si la dirección trae algo (una búsqueda, una vista, Archivadas, Bloqueados…), es una lista
-    // elegida a propósito y no se abre nada solo.
-    if (activeId || window.location.search || !primeroDeLaLista || !window.matchMedia("(min-width: 1024px)").matches) return;
-    router.replace(`/bandeja/${primeroDeLaLista}${consulta ? `?${consulta}` : ""}`);
-  }, [query.isSuccess, activeId, primeroDeLaLista, consulta, router]);
   const campoDeBusqueda = useRef<HTMLInputElement>(null);
   const [ayuda, setAyuda] = useState(false);
   const puedeActuar = !!account && account.role !== "VIEWER";
@@ -90,6 +74,13 @@ export function ConversationList({ activeId }: { activeId?: string }) {
     const alTeclear = (e: KeyboardEvent) => {
       const el = e.target instanceof HTMLElement ? e.target : null;
       const escribiendo = !!el && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName) || !!el.closest("[role=dialog]"));
+      // Escape con un chat abierto vuelve a «Elige una conversación». No actúa si se está escribiendo, si hay un menú o ventana abiertos, si se está
+      // eligiendo varios chats o mensajes, o si la ficha está desplegada sobre el chat (ahí Escape solo la cierra).
+      if (e.key === "Escape") {
+        if (!activeId || escribiendo || seleccionando || e.defaultPrevented || document.querySelector("[role=menu], [role=dialog], [data-escape-pendiente]")) return;
+        router.push(consulta ? `/bandeja?${consulta}` : "/bandeja");
+        return;
+      }
       const accion = atajoDeTecla({ key: e.key, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey, escribiendo });
       if (!accion) return;
       e.preventDefault();

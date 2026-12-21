@@ -600,3 +600,9 @@ html.tema-cambiando *::after {
   100% { opacity: 0; transform: translate(36px, 36px) scale(0.3) rotate(-14deg); }
 }
 [data-saliendo] .ayuda-item { animation: ayuda-sale 650ms cubic-bezier(0.55, 0, 0.8, 0.4) both; animation-delay: var(--retardo-salida, 0ms); pointer-events: none; }
+
+/* Bandeja vacía: puntos del chat, apenas visibles (≈8 %), sin cambiar el gris de fondo. */
+.bandeja-puntos {
+  background-image: radial-gradient(color-mix(in oklab, var(--muted) 8%, transparent) 1px, transparent 1px);
+  background-size: 18px 18px;
+}

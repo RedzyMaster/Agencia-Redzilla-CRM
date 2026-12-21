@@ -3,41 +3,23 @@ import { abrir, expect, test } from "./fixtures";
 import { abrirFiltros, columnaDeFiltros, enColumna, esperarVista, panelDeFiltros } from "./ayudas-filtros";
 
 /**
- * Al entrar a la Bandeja: la vista es «Todas» (primera de los filtros) y, en pantalla grande, ya hay un chat abierto (el
- * de arriba), una sola vez por visita. Los filtros son sobrios: íconos de línea en gris, números en círculo, y solo el
+ * Al entrar a la Bandeja: la vista es «Todas» (primera de los filtros) y no se abre ningún chat solo. Los filtros son sobrios: íconos de línea en gris, números en círculo, y solo el
  * filtro activo lleva color y barrita.
  */
 const esMovil = (page: Page) => (page.viewportSize()?.width ?? 1280) < 768;
 
 test.describe("Entrar a la Bandeja", () => {
-  test("en pantalla grande se abre solo el chat de arriba; en el celular se queda la lista", async ({ app }) => {
+  test("al entrar no se abre ningún chat: se queda en «Elige una Conversación» (y en el celular, la lista)", async ({ app }) => {
     await abrir(app, "/bandeja");
-    if (esMovil(app)) {
-      await expect(app).toHaveURL(/\/bandeja$/);
-      await expect(app.locator('a[href^="/bandeja/"]').first()).toBeVisible();
-    } else {
-      await expect(app).toHaveURL(/\/bandeja\/[a-z0-9]+$/);
-      await expect(app.locator('header a[href^="/contactos/"]')).toBeVisible();
-      // El chat abierto es el primero de la lista.
-      const primero = await app.locator('a[href^="/bandeja/"]').first().getAttribute("href");
-      expect(app.url()).toContain(primero!);
-    }
+    await expect(app.locator('a[href^="/bandeja/"]').first()).toBeVisible();
+    await expect(app).toHaveURL(/\/bandeja$/);
+    if (!esMovil(app) && (app.viewportSize()?.width ?? 0) >= 1024) await expect(app.getByRole("heading", { name: "Elige una Conversación" })).toBeVisible();
   });
 
   test("con una búsqueda en la dirección no se abre nada solo", async ({ app }) => {
     await abrir(app, "/bandeja?q=Laura");
     await expect(app.locator('a[href^="/bandeja/"]').first()).toBeVisible();
     await expect(app).not.toHaveURL(/\/bandeja\/[a-z0-9]+/);
-  });
-
-  test("después de entrar, buscar o cambiar de filtro no abre otro chat", async ({ app }) => {
-    test.skip(esMovil(app), "En el celular no se abre nada al entrar");
-    await abrir(app, "/bandeja");
-    await expect(app).toHaveURL(/\/bandeja\/[a-z0-9]+$/);
-    const abierto = app.url();
-    await app.getByPlaceholder(/Nombre, @usuario/).fill("zzzz-sin-resultados");
-    await expect(app.getByRole("heading", { name: /zzzz-sin-resultados/ })).toBeVisible();
-    expect(app.url().split("?")[0]).toBe(abierto);
   });
 });
 

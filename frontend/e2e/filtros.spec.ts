@@ -43,8 +43,6 @@ test.describe("Filtros en la dirección", () => {
 
   test("el botón atrás del navegador vuelve a la lista con sus filtros", async ({ app }) => {
     await abrir(app, "/bandeja");
-    // En pantalla grande la Bandeja abre sola el chat de arriba un instante después de cargar: se espera, o el clic y esa apertura se pisan.
-    if (!esMovil(app)) await expect(app).toHaveURL(/\/bandeja\/[a-z0-9]+/);
     const enlace = new URL((await fila(app, carlos).getAttribute("href"))!, "http://localhost").pathname;
     await fila(app, carlos).click();
     // Se espera el chat de Carlos en concreto: la dirección del primero ya cumple «es un chat» y «atrás» saldría antes de tiempo.

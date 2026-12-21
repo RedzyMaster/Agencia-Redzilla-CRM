@@ -8,6 +8,8 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { ENTRADA_ESCALA_KEY, marcarEntradaSinChat } from "@/features/shell/entrada";
+import { aplicarModoCompacto } from "@/features/shell/modo-compacto";
+import { useBarra } from "@/features/shell/store/barra.store";
 import { Check, Eye, EyeOff, Loader2, Lock, Mail, TriangleAlert, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/primitives";
@@ -118,6 +120,9 @@ export function LoginForm() {
           /* almacenamiento no disponible: se entra sin el efecto */
         }
         marcarEntradaSinChat();
+        // «Compactar» y «Ayuda» entran siempre apagadas al iniciar sesión.
+        aplicarModoCompacto(false);
+        useBarra.getState().cambiar("ayuda", false);
         // Se entra de inmediato; la bienvenida sale cuando llega el dato (o, si tarda, sin cifra), sin hacer esperar a nadie.
         // En el primer ingreso saluda Redzy con la ventana de bienvenida (C1): este aviso se queda para los demás ingresos.
         if (res.user.bienvenidaVista)

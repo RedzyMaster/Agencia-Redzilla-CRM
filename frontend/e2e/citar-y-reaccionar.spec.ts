@@ -46,6 +46,8 @@ async function abrirChat(page: Page, ventanaAbierta = true) {
     if (route.request().method() !== "GET") return route.fallback();
     await route.fulfill({ json: [PREGUNTA] });
   });
+  // Sin los botones flotantes de «Ayuda» (que quedan abajo a la derecha, sobre el borde de la caja de escribir).
+  await page.addInitScript(() => window.localStorage.setItem("redzy.barra", JSON.stringify({ state: { activas: { notificaciones: true, compacto: true, ayuda: false } }, version: 3 })));
   await abrir(page, "/bandeja?vista=todas");
   await page.locator('a[href^="/bandeja/"]').first().click();
   await expect(page.getByText(PREGUNTA.body)).toBeVisible();

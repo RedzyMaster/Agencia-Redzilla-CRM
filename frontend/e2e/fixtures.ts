@@ -56,6 +56,11 @@ export const test = base.extend<Opciones & { app: Page; sesionVigente: void }>({
           if (valor === null && clave.startsWith("redzy:filtros-abiertos:") && original.call(this, "e2e.filtros-de-fabrica") === null) {
             return JSON.stringify(["asesores", "canales", "etapas", "etiquetas", "otros", "sistema", "atencion", "reparto"]);
           }
+          // De fábrica «Compactar» y «Ayuda» entran apagadas; las pruebas parten con las dos encendidas (como antes), salvo la que
+          // pone «e2e.barra-de-fabrica» (ver `barras-por-defecto.spec.ts`).
+          if (valor === null && clave === "redzy.barra" && original.call(this, "e2e.barra-de-fabrica") === null) {
+            return JSON.stringify({ state: { activas: { notificaciones: true, compacto: true, ayuda: true } }, version: 3 });
+          }
           return valor;
         };
       } catch {

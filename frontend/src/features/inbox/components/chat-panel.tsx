@@ -39,6 +39,7 @@ import { iaAgotadaEnChat } from "../lib/ia-agotada";
 import { ReenviarDialogo } from "./reenviar-dialogo";
 import { WindowCountdown } from "./window-countdown";
 import { BotonRedzyChat } from "@/features/redzy";
+import { EVENTO_COMPACTAR_BANDEJA } from "@/features/shell/modo-compacto";
 
 /** Los plazos que corren en el chat, cada uno con su nombre (primera respuesta, siguiente respuesta, resolución). */
 function InsigniasDePlazo({ conversation }: { conversation: Parameters<typeof plazosDelChat>[0] }) {
@@ -160,6 +161,12 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
   const modoFicha: ModoFicha = hayColumna ? "columna" : hayEscritorio ? "superpuesta" : "pantalla";
   const alternarFicha = () => (hayColumna ? setFichaEnColumna(!fichaEnColumna) : setFichaAbiertaDe((actual) => (actual === conversationId ? null : conversationId)));
   const cerrarFicha = () => (hayColumna ? setFichaEnColumna(false) : setFichaAbiertaDe(null));
+  // «Compactar» en la Bandeja cierra también la ficha desplegada sobre el chat.
+  useEffect(() => {
+    const cerrar = () => setFichaAbiertaDe(null);
+    window.addEventListener(EVENTO_COMPACTAR_BANDEJA, cerrar);
+    return () => window.removeEventListener(EVENTO_COMPACTAR_BANDEJA, cerrar);
+  }, []);
   useEffect(() => {
     if (!fichaAbierta || hayColumna) return;
     const alTeclear = (e: KeyboardEvent) => e.key === "Escape" && setFichaAbiertaDe(null);
@@ -320,7 +327,7 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
   const cuenta = conversation.channel.name.toLowerCase().startsWith(plataforma.toLowerCase()) ? conversation.channel.name : `${plataforma} · ${conversation.channel.name}`;
 
   return (
-    <div className="relative flex min-w-0 flex-1">
+    <div className="relative flex min-w-0 flex-1" data-escape-pendiente={idsMarcados || (fichaAbierta && !hayColumna) ? "" : undefined}>
       <div
         className="relative flex min-w-0 flex-1 flex-col"
         onDragOver={(e) => {

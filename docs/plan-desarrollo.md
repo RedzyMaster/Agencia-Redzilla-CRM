@@ -64,7 +64,7 @@ Son trámites que dependen de terceros y pueden tardar semanas. No esperan al c�
 
 1. **Un dueño por módulo.** Nadie cambia el módulo de otro sin avisarle.
 2. **El contrato primero.** El contrato de eventos (sección 8 del PRD) y el `person_id` se acuerdan por escrito en la etapa 0. Cambiarlos después requiere el visto bueno de los frentes que los usan.
-3. **Ramas cortas desde `desarrollo`.** Los pull requests van a `desarrollo` y los revisa otra persona del equipo. `main` es producción.
+3. **Ramas cortas desde `desarrollo`.** Los pull requests van a `desarrollo` y los revisa otra persona del equipo. `desarrollo` es producción; `main` no se despliega.
 4. **Pruebas en todo lo nuevo**, como pide la constitución del proyecto.
 5. **Una revisión semanal** de 30 minutos: qué se terminó, qué está trabado y qué trámite externo avanzó.
 

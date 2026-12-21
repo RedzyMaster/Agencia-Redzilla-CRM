@@ -8,7 +8,7 @@ import { env } from './config/env.js';
 import { InfrastructureModule } from './infrastructure/infrastructure.module.js';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard.js';
 import { TenantContextMiddleware } from './common/context/tenant-context.middleware.js';
-import { HealthController } from './health.controller.js';
+import { HealthController, REDIS_PING, RedisHealthClient } from './health.controller.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { AuditModule } from './modules/audit/audit.module.js';
 import { EventsModule } from './modules/events/events.module.js';
@@ -88,6 +88,8 @@ import { RedzyModule } from './modules/redzy/redzy.module.js';
   ],
   controllers: [HealthController],
   providers: [
+    RedisHealthClient,
+    { provide: REDIS_PING, useFactory: (cliente: RedisHealthClient) => () => cliente.ping(), inject: [RedisHealthClient] },
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: JwtAuthGuard },
   ],

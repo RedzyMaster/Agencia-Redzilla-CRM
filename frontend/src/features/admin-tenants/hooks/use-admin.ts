@@ -34,6 +34,11 @@ export function usePlanes() {
   return useQuery({ queryKey: ["admin", "plans"], queryFn: async () => (await adminService.plans()).items });
 }
 
+/** P4 · Avisos de WhatsApp sin enviar por falta de número del dueño. */
+export function useAvisosSinNumero() {
+  return useQuery({ queryKey: ["admin", "avisos-sin-numero"], queryFn: async () => (await adminService.avisosSinNumero()).items });
+}
+
 /** A6 · Pagos de Bold de una empresa; solo se piden cuando se abre su historial. */
 export function useAccountPayments(accountId: string | null) {
   return useQuery({ queryKey: ["admin", "payments", accountId], queryFn: () => adminService.accountPayments(accountId!), enabled: !!accountId });

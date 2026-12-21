@@ -40,6 +40,8 @@ export interface SessionUser {
   bienvenidaVista: boolean;
   /** Ya terminó o saltó el tour de bienvenida (C4): «Repetir tour» en Ayuda no lo borra. */
   tourVisto?: boolean;
+  /** P4 · Su WhatsApp con indicativo (+573001234567), para los avisos de cobro. Sin número = pendiente. */
+  whatsapp?: string | null;
   /** Tiene contraseña. Quien entró solo con Google puede no tenerla todavía (A8). */
   tienePassword: boolean;
   /** Entra con su cuenta de Google. */

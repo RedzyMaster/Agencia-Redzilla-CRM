@@ -20,6 +20,11 @@ interface SessionState {
   marcarBienvenidaVista: () => void;
   /** La persona ya hizo (o saltó) el tour: se anota también en el servidor. */
   marcarTourVisto: () => void;
+  /** P4 · El dueño dejó (o cambió) su WhatsApp. */
+  setWhatsapp: (whatsapp: string | null) => void;
+  /** P4 · «Ahora no» en el pedido del WhatsApp: no se vuelve a pedir hasta el próximo ingreso. */
+  whatsappPospuesto: boolean;
+  posponerWhatsapp: () => void;
   clear: () => void;
 }
 
@@ -66,7 +71,10 @@ export const useSession = create<SessionState>((set, get) => ({
   },
   marcarBienvenidaVista: () => set((s) => (s.user ? { user: { ...s.user, bienvenidaVista: true } } : s)),
   marcarTourVisto: () => set((s) => (s.user ? { user: { ...s.user, tourVisto: true } } : s)),
-  clear: () => set({ accessToken: null, user: null, status: "anonymous" }),
+  setWhatsapp: (whatsapp) => set((s) => (s.user ? { user: { ...s.user, whatsapp } } : s)),
+  whatsappPospuesto: false,
+  posponerWhatsapp: () => set({ whatsappPospuesto: true }),
+  clear: () => set({ accessToken: null, user: null, status: "anonymous", whatsappPospuesto: false }),
 }));
 
 export function useActiveAccount() {

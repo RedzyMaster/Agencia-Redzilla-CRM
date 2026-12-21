@@ -7,7 +7,7 @@
 
 ## 2026-12-01 — Constitución v1.0.0 ratificada
 - Nivel de pruebas: pruebas en todo lo nuevo.
-- Ramas: `desarrollo` integra, `main` es producción.
+- Ramas: `desarrollo` integra (corregido el 2026-12-21: también es producción, ver S1 abajo).
 - Las PR van a `desarrollo`; rsc no tiene ajuste para elegir la rama destino, se aplica por regla 5.
 
 ## 2026-12-01 — Primera funcionalidad: canal WhatsApp, Entrega A
@@ -531,6 +531,14 @@ Opciones   — Historial: (a) solo desde que se conecta, (b) también el histori
 Decisión   — (b), (d), (f) y (h), aprobadas por la persona responsable el 2026-12-19, junto con la migración `20270106100000_b2_coexistencia` (aprobada el mismo día): `Message.fromPhone` y `Message.imported` (falso por defecto). El eco se guarda como mensaje saliente «desde el teléfono» (el contacto es el destinatario), pausa la IA de ese chat (nota «Redzy se pausó porque respondieron desde el teléfono»), apaga `awaitingSince`, `slaDueAt` y los sin leer, y no abre la ventana de 24 h ni dispara «mensaje recibido». No se duplica lo que Redzy ya envió (se compara el id de Meta; si el eco llega antes de que Redzy guarde, el trabajo se reintenta). El historial entra con su fecha original, sin avisos ni reloj ni IA, y su avance se anota en `Channel.settings.history` (`PEDIDO`, `EN_CURSO`, `LISTO`, `NO_COMPARTIDO`, `ERROR`). Se pide una sola vez al terminar la conexión guiada en coexistencia (`POST /{phone_number_id}/smb_app_data`, `sync_type: history`). Solo Meta oficial (regla 12).
 Why        — Reglas 5, 7, 8, 9, 11 y 12. Un mensaje del teléfono que pausara la IA solo en cuentas sin entrenamiento respeta que la demostración nunca toque a la IA de verdad; el tope del plan se respeta solo en el historial porque un mensaje que llega siempre crea su contacto (A5).
 Pendiente  — (1) Edwin: confirmar que la app de Meta está suscrita a `history`, `smb_message_echoes` y `smb_app_state_sync`, y que se pidió el permiso de coexistencia. (2) La app del teléfono debe ser 2.24.17 o más nueva. (3) B1 envía `sessionInfoVersion: 3`: Meta retira las versiones 2 y 3 del registro integrado el 2026-10-15; revisar en la prueba con Meta real. (4) La prueba con un teléfono real (eco e historial) no se hace en automático. (5) Requiere aprobación humana antes de fusionar (webhooks y migración).
+
+## 2026-12-21 — S1: Qué rama es producción  (feature: s1-salida)
+
+Contexto   — `CLAUDE.md` y la constitución decían que `main` es producción; `deploy/README.md` decía que Dokploy despliega `desarrollo`.
+Opciones   — (a) `main` es producción y Dokploy pasa a desplegar `main`; (b) `desarrollo` es producción, como está en el servidor.
+Decisión   — (b), confirmada por la persona responsable el 2026-12-21 (Dokploy despliega `desarrollo`). `main` no se despliega. Se corrigen `CLAUDE.md`, `README.md`, regla 5 de la constitución (v1.3.0) y `deploy/README.md`, donde queda la única explicación.
+Why        — Documentar lo que de verdad pasa evita que alguien crea que fusionar a `desarrollo` es seguro. Cada fusión a `desarrollo` llega a los clientes.
+Pendiente  — Si algún día se quiere un colchón entre integrar y publicar, habrá que decidir un cambio de rama en Dokploy.
 
 ## 2026-12-21 — P4: Número de soporte envía plantillas y WhatsApp del dueño  (feature: p4-avisos-whatsapp-soporte)
 

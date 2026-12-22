@@ -34,4 +34,4 @@ Antes de vender: los términos dicen precio, cobro, gracia, corte, cancelación 
 - `terminos.spec.ts` y `privacidad-mapas.spec.ts`: antes del cambio fallaban 4 de 6 en `terminos.spec.ts`; después, 8 de 8 en 1366 y 375 px.
 
 ## Siguiente
-Terminar el Playwright completo. El texto ya está aprobado; la persona responsable fusiona. Detalle: `sdd/verifications/s8-terminos-aceptacion-2026-12-22.md`.
+Playwright completo hecho: sin fallos de S8. El texto ya está aprobado; la persona responsable fusiona. Detalle: `sdd/verifications/s8-terminos-aceptacion-2026-12-22.md`.

@@ -56,6 +56,35 @@ describe('acciones del equipo con autor (G3)', () => {
     expect(logPlatform).not.toHaveBeenCalled();
   });
 
+  it('X5 · el permiso de escritura se anota con su motivo solo si hay una entrada vigente', async () => {
+    const { service, logPlatform, prisma } = build();
+    const filas: { action: string; createdAt: Date }[] = [];
+    (prisma as unknown as { auditLog: unknown }).auditLog = { findMany: vi.fn(async () => filas) };
+    await expect(service.pedirPermisoDeEscritura('a1', 'Corregir la etiqueta', 'op1')).rejects.toThrow(/Primero entra/);
+    expect(logPlatform).not.toHaveBeenCalled();
+    filas.push({ action: 'account.entered', createdAt: new Date(Date.now() - 60_000) });
+    await service.pedirPermisoDeEscritura('a1', 'Corregir la etiqueta', 'op1');
+    expect(logPlatform).toHaveBeenCalledWith('op1', 'account.write_granted', 'Account', 'a1', undefined, { motivo: 'Corregir la etiqueta' });
+  });
+
+  it('X5 · salir se anota una vez: sin entrada vigente no anota nada', async () => {
+    const { service, logPlatform, prisma } = build();
+    const filas = [{ action: 'account.entered', createdAt: new Date(Date.now() - 60_000) }];
+    (prisma as unknown as { auditLog: unknown }).auditLog = { findMany: vi.fn(async () => filas) };
+    await service.salirDeCuenta('a1', 'op1');
+    expect(logPlatform).toHaveBeenCalledWith('op1', 'account.left', 'Account', 'a1');
+    filas.unshift({ action: 'account.left', createdAt: new Date() });
+    await service.salirDeCuenta('a1', 'op1');
+    expect(logPlatform).toHaveBeenCalledTimes(1);
+  });
+
+  it('X5 · el estado de soporte dice si está vigente y hasta cuándo escribe', async () => {
+    const { service, prisma } = build();
+    const entro = new Date(Date.now() - 60_000);
+    (prisma as unknown as { auditLog: unknown }).auditLog = { findMany: vi.fn(async () => [{ action: 'account.entered', createdAt: entro }]) };
+    expect(await service.estadoDeSoporte('a1', 'op1')).toEqual({ vigente: true, venceEl: new Date(entro.getTime() + 8 * 3600_000).toISOString(), escribeHasta: null });
+  });
+
   it('entrar pide el motivo de verdad (5 letras o más)', () => {
     expect(entrarCuentaSchema.safeParse({}).success).toBe(false);
     expect(entrarCuentaSchema.safeParse({ motivo: 'abcd' }).success).toBe(false);

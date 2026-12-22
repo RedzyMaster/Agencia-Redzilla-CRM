@@ -1,5 +1,5 @@
 import { Body, Controller, Get, HttpCode, Param, Post } from '@nestjs/common';
-import { AccountScoped } from '../../common/decorators/auth.decorators.js';
+import { AccountScoped, LecturaDeSoporte } from '../../common/decorators/auth.decorators.js';
 import { BroadcastsAccessService } from './broadcasts-access.service.js';
 import { BroadcastsService } from './broadcasts.service.js';
 import { BroadcastLifecycleService } from './lifecycle.service.js';
@@ -29,6 +29,7 @@ export class BroadcastsController {
 
   /** Qué falta y cuántos reciben o quedan fuera. No escribe nada (R37). */
   @AccountScoped()
+  @LecturaDeSoporte()
   @HttpCode(200)
   @Post('preview')
   async preview(@Body({ schema: definitionSchema }) body: Definition) {

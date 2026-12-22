@@ -47,6 +47,8 @@ const motivoSchema = z.string().trim().min(5, 'Escribe el motivo (mínimo 5 letr
 export const suspenderCuentaSchema = z.object({ motivo: motivoSchema });
 /** G3 · Entrar a ver una cuenta también pide su motivo. */
 export const entrarCuentaSchema = z.object({ motivo: motivoSchema });
+/** X5 · El permiso de escritura de la sesión de soporte pide su propio motivo. */
+export const permisoDeEscrituraSchema = z.object({ motivo: motivoSchema });
 export const extenderPruebaSchema = z.object({ dias: z.number().int().min(1).max(30), motivo: motivoSchema });
 /** «Activar» deja la cuenta al día hasta la fecha escrita (AAAA-MM-DD). */
 export const activarCuentaSchema = z.object({ hasta: z.iso.date(), motivo: motivoSchema });

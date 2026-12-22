@@ -6,6 +6,9 @@
 export const ETIQUETAS_DEL_EQUIPO: Record<string, string> = {
   'account.created': 'Creó la empresa',
   'account.entered': 'Entró a ver la empresa',
+  'account.write_granted': 'Pidió permiso para escribir en la empresa',
+  'account.support_write': 'Escribió en la empresa (soporte)',
+  'account.left': 'Salió de la empresa',
   'account.suspended': 'Suspendió la empresa',
   'account.activated': 'Activó la empresa',
   'account.trial_extended': 'Extendió la prueba',
@@ -42,3 +45,6 @@ export const ENTIDADES_DE_CUENTA = ['Account', 'SupportGroup'];
 
 /** Cuánto vale un «Entrar» con motivo: pasado ese tiempo el operador vuelve a indicar el motivo. */
 export const VIGENCIA_DE_ENTRADA_MS = 8 * 60 * 60 * 1000;
+
+/** X5 · Cuánto vale el permiso de escritura de una sesión de soporte: pasado ese tiempo vuelve sola a solo lectura. */
+export const VIGENCIA_DE_ESCRITURA_MS = 30 * 60 * 1000;

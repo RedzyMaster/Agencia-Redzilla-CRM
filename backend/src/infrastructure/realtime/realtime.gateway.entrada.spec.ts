@@ -10,7 +10,8 @@ function montar(o: { operador?: boolean; miembro?: { id: string; isActive: boole
     user: { findUnique: vi.fn(async () => ({ id: 'u1', isPlatformAdmin: o.operador ?? true })) },
     membership: { findUnique: vi.fn(async () => o.miembro ?? null), update: vi.fn(async () => undefined) },
     account: { findUnique: vi.fn(async () => ({ planVenceEl: null })) },
-    auditLog: { count: vi.fn(async () => (entradas.length > 1 ? entradas.shift()! : entradas[0]!)) },
+    // Cada consulta devuelve la entrada anotada (o nada): `entradas` dice, consulta por consulta, si sigue vigente.
+    auditLog: { findMany: vi.fn(async (_q: unknown) => ((entradas.length > 1 ? entradas.shift()! : entradas[0]!) ? [{ action: 'account.entered', createdAt: new Date() }] : [])) },
   };
   const realtime = { toAccount: vi.fn(), attach: vi.fn() };
   const jwt = { verifyAsync: vi.fn(async () => ({ sub: 'u1' })) };
@@ -22,7 +23,7 @@ function montar(o: { operador?: boolean; miembro?: { id: string; isActive: boole
     disconnected: false,
     disconnect: vi.fn(),
   };
-  return { g, client, prisma };
+  return { g, client, prisma, realtime };
 }
 const unirse = (c: ReturnType<typeof montar>) => c.g.handleConnection(c.client as never);
 const salas = (c: ReturnType<typeof montar>) => c.client.join.mock.calls.map((x) => (x as unknown as string[])[0]);
@@ -41,7 +42,7 @@ describe('RealtimeGateway · entrar a una cuenta con motivo (G3)', () => {
     const c = montar({ entradas: [1] });
     await unirse(c);
     expect(salas(c)).toContain('account:a1');
-    expect(c.prisma.auditLog.count).toHaveBeenCalledWith({ where: expect.objectContaining({ actorId: 'u1', entityId: 'a1', action: 'account.entered' }) });
+    expect(c.prisma.auditLog.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ actorId: 'u1', entityId: 'a1' }) }));
     c.g.handleDisconnect(c.client as never).catch(() => undefined);
   });
 
@@ -55,7 +56,7 @@ describe('RealtimeGateway · entrar a una cuenta con motivo (G3)', () => {
     const c = montar({ miembro: { id: 'm1', isActive: true }, entradas: [0] });
     await unirse(c);
     expect(salas(c)).toContain('account:a1');
-    expect(c.prisma.auditLog.count).not.toHaveBeenCalled();
+    expect(c.prisma.auditLog.findMany).not.toHaveBeenCalled();
     c.g.handleDisconnect(c.client as never).catch(() => undefined);
   });
 
@@ -77,8 +78,8 @@ describe('RealtimeGateway · entrar a una cuenta con motivo (G3)', () => {
     expect(c.client.disconnect).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(REVISION_DE_ENTRADA_MS * 2);
     expect(c.client.disconnect).toHaveBeenCalledWith(true);
-    for (const llamada of c.prisma.auditLog.count.mock.calls as unknown as unknown[][]) {
-      expect(llamada[0]).toEqual({ where: expect.objectContaining({ actorId: 'u1', entityId: 'a1', action: 'account.entered' }) });
+    for (const llamada of c.prisma.auditLog.findMany.mock.calls as unknown as unknown[][]) {
+      expect(llamada[0]).toEqual(expect.objectContaining({ where: expect.objectContaining({ actorId: 'u1', entityId: 'a1' }) }));
     }
   });
 
@@ -86,7 +87,7 @@ describe('RealtimeGateway · entrar a una cuenta con motivo (G3)', () => {
     vi.useFakeTimers();
     const c = montar({ entradas: [1] });
     await unirse(c);
-    c.prisma.auditLog.count.mockRejectedValueOnce(new Error('base caída'));
+    c.prisma.auditLog.findMany.mockRejectedValueOnce(new Error('base caída'));
     await vi.advanceTimersByTimeAsync(REVISION_DE_ENTRADA_MS);
     expect(c.client.disconnect).not.toHaveBeenCalled();
   });
@@ -95,10 +96,10 @@ describe('RealtimeGateway · entrar a una cuenta con motivo (G3)', () => {
     vi.useFakeTimers();
     const c = montar({ entradas: [1] });
     await unirse(c);
-    const consultas = c.prisma.auditLog.count.mock.calls.length;
+    const consultas = c.prisma.auditLog.findMany.mock.calls.length;
     await c.g.handleDisconnect({ ...c.client, nsp: { in: () => ({ fetchSockets: async () => [] }) } } as never).catch(() => undefined);
     await vi.advanceTimersByTimeAsync(REVISION_DE_ENTRADA_MS * 3);
-    expect(c.prisma.auditLog.count.mock.calls.length).toBe(consultas);
+    expect(c.prisma.auditLog.findMany.mock.calls.length).toBe(consultas);
   });
 
   it('si el socket ya se cerró mientras se comprobaba el permiso, no se deja reloj', async () => {
@@ -114,5 +115,23 @@ describe('RealtimeGateway · entrar a una cuenta con motivo (G3)', () => {
     const c = montar({ miembro: { id: 'm1', isActive: false }, entradas: [1] });
     await unirse(c);
     expect(c.prisma.membership.update).not.toHaveBeenCalled();
+  });
+
+  it('X5 · el operador en sesión de soporte recibe lo de la cuenta pero no publica que está viendo ni escribiendo', async () => {
+    const c = montar({ entradas: [1] });
+    await unirse(c);
+    expect(c.client.data.soporte).toBe(true);
+    await c.g.focusConversation(c.client as never, { conversationId: 'conv1', typing: true });
+    expect(c.realtime.toAccount).not.toHaveBeenCalled();
+    c.g.handleDisconnect(c.client as never).catch(() => undefined);
+  });
+
+  it('X5 · un miembro de la cuenta sí publica que está viendo la conversación', async () => {
+    const c = montar({ operador: false, miembro: { id: 'm1', isActive: true }, entradas: [0] });
+    await unirse(c);
+    c.realtime.toAccount.mockClear();
+    await c.g.focusConversation(c.client as never, { conversationId: 'conv1' });
+    expect(c.realtime.toAccount).toHaveBeenCalledWith('a1', 'conversation.presence', expect.objectContaining({ conversationId: 'conv1' }));
+    c.g.handleDisconnect(c.client as never).catch(() => undefined);
   });
 });

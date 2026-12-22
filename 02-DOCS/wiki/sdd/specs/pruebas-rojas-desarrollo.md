@@ -22,7 +22,8 @@ branch: claude/zealous-blackwell-86b7d6
 ## Lo que puede hacer la persona
 
 Tocar con el dedo, en el chat de celular, Volver, el interruptor de Redzy, las acciones de un mensaje y la caja de escribir
-sin fallar el toque.
+sin fallar el toque, y abrir la ficha tocando el nombre. En celular el teléfono del encabezado es solo texto
+(decidido por la persona responsable el 2026-12-22): se copia desde la ficha. En computador no cambia.
 
 ## El resultado que recibe
 
@@ -31,16 +32,16 @@ Las pruebas de la API y las dos de pantalla señaladas dicen la verdad sobre el 
 ## Lo que debe respetar
 
 - No cambia ninguna regla de cobro, de planes ni de permisos: en esas partes solo se corrigen pruebas.
-- Sin cambio visual. Regla 13 de la constitución.
+- Se ve igual, salvo que el teléfono en celular pierde el icono de copiar. Regla 13 de la constitución.
 - No se fusiona sin la persona responsable.
 
 ## Cómo lo demuestra
 
 - [ ] Las 7 pruebas de la API que fallaban pasan.
 - [ ] `frontend/e2e/redzy.spec.ts:39` pasa repetida en celular.
-- [ ] Los botones citados miden 44 px (`recorrido-celular.spec.ts`), con capturas a 375 px.
+- [ ] Los botones citados y el nombre miden 44 px (`recorrido-celular.spec.ts`), con capturas a 375 px.
+- [ ] En celular el teléfono no es botón y se copia desde la ficha (`encabezado-del-chat.spec.ts`).
 
 ## Fuera de alcance
 
-- El nombre y el teléfono del encabezado del chat (decisión pendiente).
 - Otras pruebas de pantalla que fallan y no estaban en la lista.

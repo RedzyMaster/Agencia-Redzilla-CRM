@@ -26,7 +26,7 @@ Fuera: otras pruebas de pantalla que fallan y no estaban en la lista; el diseño
 - [x] API: las 7 pasan y el resto sigue igual — prueba: `pnpm test:e2e`
 - [x] `redzy.spec.ts:39` estable — prueba: repetida en 375 y 390
 - [x] Botones del chat con zona de toque de 44 px sin cambio visual — prueba: `recorrido-celular` y capturas
-- [ ] Nombre y teléfono del encabezado — pendiente de decisión de la persona responsable
+- [x] Nombre a 44 px y teléfono como texto en celular — prueba: `encabezado-del-chat` y `recorrido-celular`
 - [ ] Lint, pruebas y build limpios en `backend/` y `frontend/`
 
 ## Evidence
@@ -34,4 +34,4 @@ Detalle en `../sdd/verifications/pruebas-rojas-desarrollo-2026-12-22.md`. Ademá
 que escogía al azar un chat abierto o resuelto. Capturas a 375 px en `pruebas-rojas-capturas/`.
 
 ## Next step
-La persona responsable decide qué hacer con el nombre y el teléfono del encabezado en celular.
+La persona responsable aprueba la spec `../sdd/specs/pruebas-rojas-desarrollo.md`; con eso se sube la rama y se abre la PR en borrador.

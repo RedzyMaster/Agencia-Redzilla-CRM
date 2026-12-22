@@ -595,3 +595,10 @@ Opciones   — (a) agrandar la zona de toque sin cambio visual, (b) dejar los bo
 Decisión   — (a), autorizada por la persona responsable el 2026-12-22, solo en celular donde en computador estorbaba.
 Why        — Regla 13 de la constitución.
 Pendiente  — Nombre y teléfono del encabezado van uno sobre otro y no caben los dos con 44 px: falta decidir si el teléfono deja de ser botón ahí (se copia desde la ficha).
+
+## 2026-12-22 — Teléfono del encabezado del chat en celular  (feature: pruebas-rojas-desarrollo)
+
+Contexto   — Nombre y teléfono van uno sobre otro y no caben los dos con 44 px.
+Opciones   — (a) el teléfono queda como texto y se copia desde la ficha, (b) sigue como botón pequeño.
+Decisión   — (a), decidida por la persona responsable el 2026-12-22: «Sí, como texto». Solo celular.
+Why        — Regla 13 de la constitución sin cambiar el alto del encabezado.

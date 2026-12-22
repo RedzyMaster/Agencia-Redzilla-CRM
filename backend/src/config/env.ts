@@ -123,6 +123,16 @@ const envSchema = z.object({
     .string()
     .optional()
     .transform((v) => v === 'true'),
+  /** X3 · Intentos de ingreso del administrador por minuto y por conexión. Más estricto que el de clientes (10); solo se sube en pruebas. */
+  ADMIN_LOGIN_PER_MINUTE: z.coerce.number().int().min(1).max(1000).default(5),
+  /**
+   * X3 · «true»: las rutas de operador exigen un token con audiencia «admin» (el ingreso propio del administrador).
+   * Apagado (por defecto) los operadores siguen entrando como antes; es la vuelta atrás.
+   */
+  ADMIN_AUDIENCE_ENFORCED: z
+    .string()
+    .optional()
+    .transform((v) => v === 'true'),
   /** Solo para desarrollo local: acepta webhooks de Meta sin firma. Nunca en producción. */
   ALLOW_UNSIGNED_WEBHOOKS: z
     .string()

@@ -1,7 +1,7 @@
 ---
 author: RedzyIAjuanpablo
 branch: feat/s6-salida
-status: in-progress
+status: ready-for-pr
 ---
 
 # S6 · Cabeceras de seguridad de la web
@@ -17,15 +17,20 @@ La web y la API envían las cabeceras de seguridad sin romper registro, bandeja,
 - Las cabeceras se ponen en la aplicación, no en Traefik: se prueban en local y viven junto al código que usa videos, mapas y el asistente de Meta.
 
 ## Lista
-- [ ] La API envía las cabeceras — Vitest `security-headers.spec.ts` y Playwright `cabeceras-seguridad.spec.ts`.
-- [ ] La web envía las cabeceras — Playwright `cabeceras-seguridad.spec.ts`.
-- [ ] CSP observada en modo solo reporte antes de activarla.
-- [ ] Con la CSP activa las pantallas principales cargan sin bloqueos, en computador y en celular (375 px).
-- [ ] `deploy/README.md` dice qué cabeceras hay y por qué.
+- [x] La API envía las cabeceras — Vitest `security-headers.spec.ts` y Playwright `cabeceras-seguridad.spec.ts`.
+- [x] La web envía las cabeceras — Playwright `cabeceras-seguridad.spec.ts`.
+- [x] CSP observada en modo solo reporte antes de activarla.
+- [x] Con la CSP activa las pantallas principales cargan sin bloqueos, en computador y en celular (375 px).
+- [x] `deploy/README.md` dice qué cabeceras hay y por qué.
 - [ ] Controles de la constitución.
 - [ ] Comprobación en producción con una herramienta de cabeceras (persona responsable).
 
 ## Evidencia
+- Detalle en `02-DOCS/wiki/sdd/verifications/s6-cabeceras-seguridad-2026-12-22.md`.
+- Cabeceras: Vitest `security-headers.spec.ts` y Playwright `cabeceras-seguridad.spec.ts` (60 de 60 en los 6 anchos).
+- Modo solo reporte: el único bloqueo fue `eval` de zod en ingreso y registro; se apagó su compilación (`zod-sin-eval.ts`).
+- Capturas a 375 y 1366 px en `s6-capturas/`.
+- Controles de la constitución: incompletos (no se corrió la tanda completa de pantalla; ver verificación).
 
 ## Siguiente
-Implementar en la API y en la web.
+Aprobación humana y fusión del PR; Redeploy y comprobación en producción.

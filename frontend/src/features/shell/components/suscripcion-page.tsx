@@ -32,7 +32,7 @@ function Comprobante({ pago }: { pago: PagoDeSuscripcion }) {
       </div>
       <p className="mt-1 break-words text-[13px] text-muted">
         {pago.paidAt ? fechaLarga(pago.paidAt) : fechaLarga(pago.createdAt)}
-        {pago.periodEnd ? ` · activo hasta antes del ${fechaLarga(pago.periodEnd)}` : ""}
+        {pago.status === "APPROVED" && pago.periodEnd ? ` · activo hasta antes del ${fechaLarga(pago.periodEnd)}` : ""}
       </p>
       {pago.status !== "APPROVED" && pago.failureReason ? <p className="mt-1 break-words text-[13px] text-danger">{pago.failureReason}</p> : null}
     </li>
@@ -135,6 +135,7 @@ export function SuscripcionPage() {
           </div>
         </div>
         {cobro ? <DesgloseDeCobro cobro={cobro} /> : null}
+        {resumen.isError && !cobro ? <Aviso tone="warning">No pudimos mostrar el total en este momento. Puedes pagar igual: Bold te muestra el valor antes de cobrar.</Aviso> : null}
         <div className="space-y-2">
           <Button variant="primary" size="lg" className="min-h-11 w-full sm:w-auto" onClick={() => pagar.mutate()} loading={pagar.isPending} disabled={sinPrecio}>
             <CreditCard /> {sinPrecio ? "Precio por definir" : cobro ? `Pagar ${pesos(cobro.montoCop)}` : "Pagar"}

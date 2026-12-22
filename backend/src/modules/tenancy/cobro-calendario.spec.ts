@@ -225,6 +225,26 @@ describe('calcularCobro · lo que muestra la pantalla (P3)', () => {
   });
 });
 
+describe('calcularCobro · el desglose usa el precio del plan, no un valor fijo (P3)', () => {
+  const con120 = (ahora: Date, planVenceEl: Date | null = null) => calcularCobro({ ahora, planVenceEl, precioMensualCop: 120_000 });
+
+  it('dos meses con un plan de 120.000', () => {
+    const r = con120(co('2026-12-25 08:00'));
+    expect(r.desglose).toEqual([
+      { concepto: '7 días de diciembre', montoCop: 27_097 }, // 120000*7/31 = 27096.7…
+      { concepto: 'Enero completo', montoCop: 120_000 },
+    ]);
+    expect(r.montoCop).toBe(147_097);
+    expect(r.explicacion).toBe('Pagas 7 días de diciembre ($27.097) más enero completo ($120.000) = $147.097. Tu plan queda activo hasta el 5 de febrero.');
+  });
+
+  it('mes completo con un plan de 120.000', () => {
+    const r = con120(co('2027-01-20 09:00'), corte(2027, 2));
+    expect(r.desglose).toEqual([{ concepto: 'Febrero completo', montoCop: 120_000 }]);
+    expect(r.explicacion).toBe('Pagas febrero completo: $120.000. Tu plan queda activo hasta el 5 de marzo.');
+  });
+});
+
 describe('calcularCobro · gracia del 1 al 5 (P3)', () => {
   it.each([
     ['01', 5, 'Te quedan 5 días.'],

@@ -157,12 +157,50 @@ test.describe("Pago explicado: cuánto, por qué y hasta cuándo", () => {
     await expect(pagar(app)).toBeDisabled({ timeout: 400 });
   });
 
+  test("si el cobro no se puede consultar lo dice con palabras claras, sin inventar un total", async ({ app }) => {
+    await conCuenta(app, { plan: "Básico", planVenceEl: dentroDe(20) });
+    await app.route("**/api/billing/subscription", (r) => r.fulfill({ status: 400, json: { message: "No disponible" } }));
+    await abrir(app, "/suscripcion");
+    await expect(app.getByText("No pudimos mostrar el total en este momento. Puedes pagar igual: Bold te muestra el valor antes de cobrar.")).toBeVisible();
+    await expect(pagar(app)).toHaveText("Pagar");
+    await expect(app.getByTestId("desglose-de-cobro")).toHaveCount(0);
+  });
+
+  test("un pago que Bold rechazó no dice «activo hasta»: ese pago no activó nada", async ({ app }) => {
+    await conCuenta(app, { plan: "Básico", planVenceEl: dentroDe(20) });
+    const base = { amountCop: 98_065, months: 2, periodStart: "2026-12-25T13:00:00.000Z", periodEnd: "2027-02-06T05:00:00.000Z", createdAt: "2026-12-25T13:00:00.000Z" };
+    const pagos = [
+      { ...base, id: "malo", status: "REJECTED", paidAt: null, failureReason: "Bold no pudo cobrar el pago" },
+      { ...base, id: "bueno", status: "APPROVED", paidAt: "2026-12-25T13:05:00.000Z", failureReason: null },
+    ];
+    await app.route("**/api/billing/subscription", (r) => r.fulfill({ json: { precioMensualCop: 80_000, meses: 1, pagos, cobro: { ...COBRO_EN_GRACIA, gracia: null } } }));
+    await abrir(app, "/suscripcion");
+    await expect(app.getByTestId("comprobante")).toHaveCount(2);
+    await expect(app.getByTestId("comprobante").nth(1)).toContainText("activo hasta antes del 6 de febrero de 2027");
+    await expect(app.getByTestId("comprobante").nth(0)).toContainText("No se pudo cobrar");
+    await expect(app.getByTestId("comprobante").nth(0)).not.toContainText("activo hasta");
+  });
+
+  test("una cuenta ya cortada ve la fecha como «Se cortó el», no como un corte por venir", async ({ app }) => {
+    // Solo el equipo de la plataforma entra a Suscripción con la cuenta cortada; el cliente ve la pantalla de bloqueo.
+    const sesion = JSON.parse(sesionDe("propietario"));
+    sesion.user.isPlatformAdmin = true;
+    sesion.user.accounts = sesion.user.accounts.map((c: object) => ({ ...c, plan: "Básico", planVenceEl: "2026-12-06T05:00:00.000Z" }));
+    await app.route("**/api/auth/refresh", (route) => route.fulfill({ json: sesion }));
+    await conCobro(app, COBRO_DOS_MESES);
+    await abrir(app, "/suscripcion");
+    await expect(app.getByTestId("desglose-de-cobro")).toBeVisible();
+    await expect(app.getByText("Se cortó el")).toBeVisible();
+    await expect(app.getByText("Fecha de corte si no pagas")).toHaveCount(0);
+    await expect(app.getByText("Tu servicio se cortó por falta de pago.", { exact: false })).toBeVisible();
+  });
+
   test("un plan sin precio no muestra desglose y no deja pagar", async ({ app }) => {
     await conCuenta(app, { plan: "Profesional", planVenceEl: dentroDe(20) });
     await app.route("**/api/billing/subscription", (r) => r.fulfill({ json: { precioMensualCop: null, meses: 1, pagos: [], cobro: null } }));
     await abrir(app, "/suscripcion");
-    await expect(app.getByTestId("desglose-de-cobro")).toHaveCount(0);
     await expect(app.getByRole("button", { name: "Precio por definir" })).toBeDisabled();
+    await expect(app.getByTestId("desglose-de-cobro")).toHaveCount(0);
   });
 });
 
@@ -221,11 +259,9 @@ test.describe("Aviso fijo de los días de gracia (del 1 al 5)", () => {
     test(`${caso} no sale`, async ({ app }) => {
       await conCuenta(app, cuenta);
       await conCobro(app, { ...COBRO_EN_GRACIA, gracia: null });
-      const llego = app.waitForResponse("**/api/billing/subscription");
-      await abrir(app, "/contactos");
-      await llego;
-      // El cobro ya llegó y se pintó lo demás: si el aviso fuera a salir, ya estaría.
-      await expect(app.getByRole("heading", { name: "Contactos" }).first()).toBeVisible();
+      await abrir(app, "/suscripcion");
+      // El desglose ya está pintado con ese mismo cobro: si el aviso fuera a salir, ya estaría.
+      await expect(app.getByTestId("desglose-de-cobro")).toBeVisible();
       await expect(app.getByTestId("aviso-de-gracia")).toHaveCount(0);
     });
   }
@@ -246,6 +282,20 @@ test.describe("Aviso fijo de los días de gracia (del 1 al 5)", () => {
     await app.locator('main a[href^="/bandeja/"]').first().click();
     await expect(app).toHaveURL(/\/bandeja\/.+/);
     await expect(app.getByTestId("aviso-de-gracia")).toHaveCount(0);
+  });
+
+  test("con la app abierta y a la vista se actualiza solo a los 10 minutos: de «Te quedan 2 días» a «Hoy es el último día»", async ({ app }) => {
+    await app.clock.install({ time: new Date() });
+    await conCuenta(app, { plan: "Básico", planVenceEl: dentroDe(2) });
+    let ultimoDia = false;
+    await app.route("**/api/billing/subscription", (r) =>
+      r.fulfill({ json: { precioMensualCop: 80_000, meses: 1, pagos: [], cobro: { ...COBRO_EN_GRACIA, gracia: { ...COBRO_EN_GRACIA.gracia, diasQueQuedan: ultimoDia ? 1 : 2, quedan: ultimoDia ? "Hoy es el último día." : "Te quedan 2 días." } } } }),
+    );
+    await abrir(app, "/contactos");
+    await expect(app.getByTestId("dias-de-gracia")).toHaveText("Te quedan 2 días.");
+    ultimoDia = true;
+    await app.clock.fastForward("10:30");
+    await expect(app.getByTestId("dias-de-gracia")).toHaveText("Hoy es el último día.");
   });
 
   test("se actualiza solo al volver a la pestaña: de «Te quedan 3 días» a pagado, sin recargar", async ({ app }) => {
@@ -324,6 +374,28 @@ test.describe("Cuenta bloqueada explicada", () => {
     });
     expect(sobra).toBeLessThanOrEqual(0);
     expect(await seCorta(app, "desglose-de-cobro")).toBe(false);
+  });
+
+  test("mientras el cobro no ha llegado, o si falla, el botón dice «Pagar» sin valor", async ({ app }) => {
+    await conCuenta(app, { plan: "Básico", planVenceEl: hace(30) });
+    await conCanales(app);
+    let soltar = () => {};
+    const espera = new Promise<void>((ok) => (soltar = ok));
+    let falla = false;
+    await app.route("**/api/billing/subscription", async (r) => {
+      if (falla) return r.fulfill({ status: 400, json: { message: "No disponible" } });
+      await espera;
+      return r.fulfill({ json: { precioMensualCop: 80_000, meses: 1, pagos: [], cobro: COBRO_DOS_MESES } });
+    });
+    await abrir(app, "/bandeja");
+    await expect(app.getByTestId("pantalla-bloqueada")).toBeVisible();
+    await expect(pagar(app)).toHaveText("Pagar");
+    soltar();
+    await expect(pagar(app)).toContainText("98.065");
+    falla = true;
+    await app.reload();
+    await expect(app.getByText("No pudimos mostrar el total en este momento.", { exact: false })).toBeVisible();
+    await expect(pagar(app)).toHaveText("Pagar");
   });
 
   test("la prueba vencida también ve cuánto pagar; quien no es dueño no ve el recordatorio de desconectar", async ({ app }) => {

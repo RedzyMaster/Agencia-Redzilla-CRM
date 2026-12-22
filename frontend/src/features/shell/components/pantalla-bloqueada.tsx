@@ -56,6 +56,7 @@ export function PantallaBloqueada() {
 
       <div className="flex w-full max-w-sm flex-col gap-2.5">
         {cobro ? <DesgloseDeCobro cobro={cobro} titulo="Para volver, hoy pagas" compacto /> : null}
+        {resumen.isError && !cobro ? <Aviso tone="warning">No pudimos mostrar el total en este momento. Puedes pagar igual: Bold te muestra el valor antes de cobrar.</Aviso> : null}
         <Button variant="primary" size="lg" className="h-12 w-full text-base" onClick={() => pagar.mutate()} loading={pagar.isPending} disabled={sinPrecio}>
           <CreditCard /> {sinPrecio ? "Precio por definir" : cobro ? `Pagar ${pesos(cobro.montoCop)}` : "Pagar"}
         </Button>

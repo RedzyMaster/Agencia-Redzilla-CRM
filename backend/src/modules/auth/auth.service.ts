@@ -8,10 +8,13 @@ import { ChannelsService } from '../channels/channels.service.js';
 import { SoporteService } from '../soporte/soporte.service.js';
 import { PasswordService } from './password.service.js';
 import { findUserByEmail } from './find-user-by-email.js';
+import type { Audiencia } from '../../common/guards/jwt-auth.guard.js';
 import type { AcceptInvitationInput, LoginInput } from './auth.schemas.js';
 
 const ACCESS_TTL_SECONDS = 15 * 60;
 export const REFRESH_TTL_DAYS = 30;
+/** X3 · La sesión del administrador dura menos: es la que más puede. */
+export const ADMIN_REFRESH_TTL_DAYS = 7;
 /** Una llave recién gastada se acepta un minuto más: el celular pudo perder la respuesta de la renovación y reintenta con la vieja. */
 const REFRESH_GRACE_MS = 60_000;
 const MAX_FAILED_ATTEMPTS = 5;
@@ -46,6 +49,21 @@ export class AuthService {
     return this.issueTokens(user!.id);
   }
 
+  /**
+   * X3 · Ingreso propio del operador. Un cliente con la clave buena recibe el mismo rechazo que con la mala:
+   * no se revela si el correo es de un operador.
+   */
+  async loginAdmin(input: LoginInput) {
+    const user = await findUserByEmail(this.prisma, input.email);
+    await this.checkPassword(user, input.password, 'Correo o contraseña incorrectos');
+    if (!user!.isPlatformAdmin) throw new UnauthorizedException('Correo o contraseña incorrectos');
+    await this.prisma.user.update({
+      where: { id: user!.id },
+      data: { failedLoginAttempts: 0, lockedUntil: null, lastLoginAt: new Date() },
+    });
+    return this.issueTokens(user!.id, 'admin');
+  }
+
   /** Comprueba la contraseña con el bloqueo por intentos fallidos. */
   private async checkPassword(user: { id: string; passwordHash: string | null; failedLoginAttempts: number; lockedUntil: Date | null } | null, password: string, rechazo: string) {
     // Siempre verificamos (hash ficticio si no hay usuario) antes de decidir.
@@ -70,16 +88,28 @@ export class AuthService {
   }
 
   /** Rota el refresh token. Si llega uno ya usado, se revocan todos (posible robo). */
-  async refresh(rawToken: string | undefined) {
+  refresh(rawToken: string | undefined) {
+    return this.renovar(rawToken, 'cliente');
+  }
+
+  /** X3 · Renueva la sesión del administrador con su propia llave. */
+  refreshAdmin(rawToken: string | undefined) {
+    return this.renovar(rawToken, 'admin');
+  }
+
+  private async renovar(rawToken: string | undefined, audiencia: Audiencia) {
     if (!rawToken) throw new UnauthorizedException('Inicia sesión de nuevo');
     const tokenHash = this.crypto.sha256(rawToken);
     const stored = await this.prisma.refreshToken.findUnique({ where: { tokenHash } });
-    if (!stored) throw new UnauthorizedException('Inicia sesión de nuevo');
+    // Cada llave solo se renueva donde nació: la de administrador no abre la app de clientes ni al revés.
+    if (!stored || stored.audience !== audiencia) throw new UnauthorizedException('Inicia sesión de nuevo');
+    // Un operador al que se le quitó el permiso no renueva su sesión de administrador.
+    if (audiencia === 'admin' && !(await this.esOperador(stored.userId))) throw new UnauthorizedException('Inicia sesión de nuevo');
     // Reintento legítimo (respuesta perdida, dos pestañas a la vez): se renueva sin cerrar nada. Una llave vieja de verdad sí cierra todo.
-    if (stored.revokedAt && Date.now() - stored.revokedAt.getTime() < REFRESH_GRACE_MS) return this.issueTokens(stored.userId);
+    if (stored.revokedAt && Date.now() - stored.revokedAt.getTime() < REFRESH_GRACE_MS) return this.issueTokens(stored.userId, audiencia);
     if (stored.revokedAt) {
       await this.prisma.refreshToken.updateMany({
-        where: { userId: stored.userId, revokedAt: null },
+        where: { userId: stored.userId, audience: audiencia, revokedAt: null },
         data: { revokedAt: new Date() },
       });
       throw new UnauthorizedException('Tu sesión se cerró por seguridad. Inicia sesión de nuevo.');
@@ -91,7 +121,7 @@ export class AuthService {
       data: { revokedAt: new Date() },
     });
     if (revoked.count === 0) throw new UnauthorizedException('Inicia sesión de nuevo');
-    return this.issueTokens(stored.userId);
+    return this.issueTokens(stored.userId, audiencia);
   }
 
   async logout(rawToken: string | undefined) {
@@ -209,9 +239,14 @@ export class AuthService {
     return this.issueTokens(userId);
   }
 
-  private async issueTokens(userId: string) {
+  private async esOperador(userId: string) {
+    const u = await this.prisma.user.findUnique({ where: { id: userId }, select: { isPlatformAdmin: true } });
+    return Boolean(u?.isPlatformAdmin);
+  }
+
+  private async issueTokens(userId: string, audiencia: Audiencia = 'cliente') {
     const accessToken = await this.jwt.signAsync(
-      { sub: userId },
+      { sub: userId, aud: audiencia },
       { secret: env().JWT_ACCESS_SECRET, expiresIn: ACCESS_TTL_SECONDS },
     );
     const refreshToken = this.crypto.randomToken(48);
@@ -219,7 +254,8 @@ export class AuthService {
       data: {
         userId,
         tokenHash: this.crypto.sha256(refreshToken),
-        expiresAt: new Date(Date.now() + REFRESH_TTL_DAYS * 86_400_000),
+        audience: audiencia,
+        expiresAt: new Date(Date.now() + (audiencia === 'admin' ? ADMIN_REFRESH_TTL_DAYS : REFRESH_TTL_DAYS) * 86_400_000),
       },
     });
     return { accessToken, refreshToken, expiresIn: ACCESS_TTL_SECONDS, user: await this.me(userId) };

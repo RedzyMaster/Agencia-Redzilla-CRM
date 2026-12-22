@@ -2,6 +2,7 @@
 
 import { useSession } from "@/features/auth/store/session.store";
 import type { AuthResponse } from "@/features/auth/types";
+import { rutaAuth } from "@/lib/modo-admin";
 
 /** Error de la API con mensaje en lenguaje claro y código opcional (p. ej. WINDOW_CLOSED). */
 export class ApiError extends Error {
@@ -36,7 +37,7 @@ async function renovar(): Promise<Response> {
   for (let intento = 0; intento < 3; intento++) {
     if (intento) await esperar(1_000 * intento);
     try {
-      const res = await fetch("/api/auth/refresh", { method: "POST", credentials: "include" });
+      const res = await fetch(`/api${rutaAuth()}/refresh`, { method: "POST", credentials: "include" });
       if (res.status < 500) return res;
       ultimo = res;
     } catch (e) {
@@ -94,7 +95,7 @@ async function request<T>(method: string, path: string, opts: RequestOptions = {
     signal: opts.signal,
   });
 
-  if (res.status === 401 && !retried && !path.startsWith("/auth/")) {
+  if (res.status === 401 && !retried && !path.startsWith("/auth/") && !path.startsWith("/admin-auth/")) {
     if (await refreshSession()) return request<T>(method, path, opts, true);
   }
   if (res.status === 204) return undefined as T;

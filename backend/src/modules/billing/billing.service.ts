@@ -135,7 +135,11 @@ export class BillingService {
     if (evento.data?.amount?.total !== pago.amountCop) {
       // Plata recibida por otro valor: no se activa sola; queda a la vista para revisarla.
       this.logger.warn(`Pago ${pago.id}: Bold avisa ${evento.data?.amount?.total ?? '?'} y se esperaban ${pago.amountCop}; no se activa`);
-      await this.prisma.subscriptionPayment.update({ where: { id: pago.id }, data: { status: 'MISMATCH', boldEventId: null, boldPaymentId: evento.data?.payment_id, failureReason: 'El valor pagado no coincide' } });
+      // Un pago que ya quedó aprobado no se toca: un aviso posterior por otro valor no borra lo que ya se cobró y activó.
+      await this.prisma.subscriptionPayment.updateMany({
+        where: { id: pago.id, status: { not: 'APPROVED' } },
+        data: { status: 'MISMATCH', boldEventId: null, boldPaymentId: evento.data?.payment_id, failureReason: 'El valor pagado no coincide' },
+      });
       return;
     }
     const antes = await this.prisma.subscriptionPayment.count({ where: { accountId: pago.accountId, status: 'APPROVED' } });

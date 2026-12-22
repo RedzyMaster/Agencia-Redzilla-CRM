@@ -113,8 +113,18 @@ describe('BillingService.procesarAviso', () => {
     expect(tenancy.activarSuscripcion).not.toHaveBeenCalled();
     expect(events.emit).not.toHaveBeenCalled();
     expect(sender.sendReceipt).not.toHaveBeenCalled();
-    expect(prisma.subscriptionPayment.updateMany).not.toHaveBeenCalled();
-    expect(prisma.subscriptionPayment.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: 'MISMATCH', boldEventId: null, failureReason: 'El valor pagado no coincide' }) }));
+    expect(prisma.subscriptionPayment.updateMany).toHaveBeenCalledTimes(1);
+    expect(prisma.subscriptionPayment.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: 'MISMATCH', boldEventId: null, failureReason: 'El valor pagado no coincide' }) }));
+  });
+
+  it('un pago ya aprobado no pasa a «valor distinto» por un aviso posterior con otro valor', async () => {
+    const { service, prisma, tenancy, events } = montar({ id: 'p1', accountId: 'acc1', status: 'APPROVED', amountCop: 80_000, months: 1 });
+    await service.procesarAviso(aprobado({ id: 'evt-tarde' }, 1_000));
+    // La marca solo se escribe si el pago no está aprobado: la condición va en la misma escritura, no en una lectura previa.
+    expect(prisma.subscriptionPayment.updateMany).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'p1', status: { not: 'APPROVED' } } }));
+    expect(prisma.subscriptionPayment.update).not.toHaveBeenCalled();
+    expect(tenancy.activarSuscripcion).not.toHaveBeenCalled();
+    expect(events.emit).not.toHaveBeenCalled();
   });
 
   it('si la cuenta no se pudo actualizar, el pago vuelve a pendiente y el error sube para que Bold reintente', async () => {

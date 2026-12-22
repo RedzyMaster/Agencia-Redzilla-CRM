@@ -167,6 +167,13 @@ describe('Cobro con Bold', () => {
     expect(fin.planVenceEl).toEqual(tras.planVenceEl);
     const pago = await prisma.subscriptionPayment.findUniqueOrThrow({ where: { id: p.id } });
     expect(pago).toMatchObject({ status: 'APPROVED', boldEventId: `pp1-${p.id}` });
+
+    // Un aviso posterior por otro valor tampoco daña un pago que ya quedó aprobado.
+    const tarde = aviso('SALE_APPROVED', `pp3-${p.id}`, p.reference, esperado.montoCop + 500);
+    await enviar(tarde, firmar(tarde)).expect(200);
+    const intacto = await prisma.subscriptionPayment.findUniqueOrThrow({ where: { id: p.id } });
+    expect(intacto).toMatchObject({ status: 'APPROVED', boldEventId: `pp1-${p.id}`, boldPaymentId: `bp-pp1-${p.id}`, failureReason: null });
+    expect((await prisma.account.findUniqueOrThrow({ where: { id: owner.accountId } })).planVenceEl).toEqual(tras.planVenceEl);
   });
 
   it('S3 · si Bold avisa con el código del enlace (LNK_…) en vez de nuestra referencia, el pago se reconoce igual; con firma mala o monto distinto, no', async () => {

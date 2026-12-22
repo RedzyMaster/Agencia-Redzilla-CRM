@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Bot, ChevronDown, Download, Sparkles } from "lucide-react";
+import { Bot, ChevronDown, Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Avatar, Badge, Card, CardHeader, Skeleton } from "@/components/ui/primitives";
 import { PageContainer, PageHeader } from "@/components/layout/page-header";
@@ -114,13 +114,7 @@ function BloqueIaYRedzy({ o }: { o: Overview }) {
         </div>
         <div>
           <dt className="text-[12.5px] text-muted">Tareas hechas por Redzy</dt>
-          {o.redzy?.available ? (
-            <dd className="font-display text-2xl font-bold tabular" data-testid="tareas-redzy">{o.redzy.tasksDone}</dd>
-          ) : (
-            <dd className="flex items-center gap-1.5 text-[13px] text-muted" data-testid="tareas-redzy-pronto">
-              <Sparkles className="size-4 shrink-0" aria-hidden /> Aquí verás lo que Redzy haga por ti.
-            </dd>
-          )}
+          <dd className="font-display text-2xl font-bold tabular" data-testid="tareas-redzy">{o.redzy?.tasksDone ?? 0}</dd>
         </div>
       </dl>
       <div className="border-t border-border/70 px-5 py-4">

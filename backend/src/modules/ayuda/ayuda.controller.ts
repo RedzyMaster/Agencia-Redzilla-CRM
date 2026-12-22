@@ -24,7 +24,7 @@ export class AyudaController {
     return this.bienvenida.marcarVista(user.id);
   }
 
-  /** C4: la persona terminó o saltó el tour. Igual que la bienvenida: es suya, sin X-Account-Id, y solo toca su fila. */
+  /** C4: la persona terminó el tour. Igual que la bienvenida: es suya, sin X-Account-Id, y solo toca su fila. */
   @Post('tour/visto')
   @HttpCode(200)
   tourVisto(@CurrentUser() user: AuthUser) {
@@ -38,7 +38,7 @@ export class AyudaController {
     return this.primerosPasos.estado();
   }
 
-  /** C2: se abrió la pantalla de IA. Cumple «revisar la IA» y «conocer a Redzy». */
+  /** C2: se abrió la pantalla de IA. Cumple «revisar la IA». */
   @AccountScoped()
   @Post('primeros-pasos/ia')
   @HttpCode(200)

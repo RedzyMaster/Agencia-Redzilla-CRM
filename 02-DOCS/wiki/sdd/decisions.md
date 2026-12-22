@@ -547,3 +547,11 @@ Opciones   — Quién envía: (a) un servicio propio que usa el constructor de m
 Decisión   — (a), (c), (f) y (h), según la tarea aprobada por la persona responsable el 2026-12-21, con la migración `20270107090000_p4_avisos_soporte` (aprobada el mismo día): `User.whatsapp` (opcional) y la tabla `AvisoSoporte` con llave única (cuenta, tipo, período). Un aviso enviado o en curso no se repite; uno fallido o «sin número» se puede volver a pedir. Reintentos 1 s, 3 s y 9 s, y 10 avisos por segundo como máximo. El número se guarda en formato +indicativo (Colombia: 10 dígitos que empiezan por 3). Se pide solo al propietario, justo después de la bienvenida, y se cambia en Perfil; «Ahora no» lo deja para el próximo ingreso.
 Why        — Reglas 4, 5, 7, 10 y 13: el token no está en el repositorio ni en la base; el módulo usa `UsersService` y `TenancyService` en vez de tocar tablas ajenas; los registros y errores no llevan teléfono ni token.
 Pendiente  — (1) Edwin pone `SOPORTE_WA_PHONE_NUMBER_ID`, `SOPORTE_WA_WABA_ID` y `SOPORTE_WA_ACCESS_TOKEN` en el servidor y aprueba las plantillas en Meta. (2) Quien dispare los avisos según el calendario (gracia, día 6) llama a `AvisosSoporteService.avisar`. (3) Con el aviso «sin número», el equipo contacta al dueño por otra vía: todavía no hay botón de recordatorio.
+
+## 2026-12-22 — S9: Informes de Redzy y «Conocer a Redzy»  (feature: s9-informes-redzy)
+
+Contexto   — «Tareas hechas por Redzy» salía sin cifra aunque el registro de acciones ya existía, y «Conocer a Redzy» se marcaba al abrir la pantalla de IA.
+Opciones   — Qué contar: (a) todas las acciones sin las deshechas, (b) solo algunas. Saltar el tour: (c) no cuenta, (d) cuenta. De quién es el tour: (e) de cualquier propietario o administrador activo, (f) de quien mira la lista.
+Decisión   — (a), (c) y (e), elegidas por la persona responsable el 2026-12-22. Una acción es una tarea, aunque afecte a muchos contactos. Sin migración: la web solo anota `tourVistoAt` al tocar «Terminar».
+Why        — La cifra no se infla con lo que se deshizo y el paso refleja que el tour se vio de verdad.
+Pendiente  — Quien saltó el tour antes de este cambio sigue contando como visto (no se guardaba la diferencia).

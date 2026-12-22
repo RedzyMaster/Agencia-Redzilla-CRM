@@ -83,6 +83,36 @@ Redzilla avisa al dueño de cada cuenta (cobro, gracia, corte) con plantillas ap
 ### Coexistencia: campos del webhook (B2)
 Además de `messages`, la app de Meta debe estar suscrita a `smb_message_echoes` (lo que se escribe desde el teléfono), `history` (el historial, una sola vez) y `smb_app_state_sync`. La app WhatsApp Business del teléfono debe ser 2.24.17 o más nueva. El servidor pide el historial al terminar la conexión en coexistencia.
 
+## Meta en producción
+Estado confirmado por la persona responsable el 21/12/2026. Esta sección no lleva ningún secreto: solo nombres de variables.
+
+**Estado de cada paso**
+| Paso | Estado |
+|---|---|
+| App de Meta «Redzy CRM» en modo **Activo** | Hecho |
+| Verificación del negocio | Hecho |
+| Coexistencia con la app WhatsApp Business del teléfono | Funcionando |
+| Número de soporte (avisos de cobro) dentro de la plataforma | Hecho |
+| Webhook configurado en Meta | Hecho |
+
+**Datos exactos para Meta**
+- **URL del webhook:** `https://redzy.agenciaredzilla.cloud/api/webhooks/whatsapp`. La misma dirección sirve para verificar (GET) y para recibir avisos (POST).
+- **Token de verificación:** el valor de `WHATSAPP_VERIFY_TOKEN` en Dokploy. Meta lo pide al guardar el webhook; si no coincide responde 403.
+- **Firma:** cada aviso trae la cabecera `X-Hub-Signature-256`, calculada con la clave secreta de la app (`META_APP_SECRET`). Si falta o no cuadra, la API responde 401 y no procesa nada. En producción no existe forma de saltarse esta revisión (`ALLOW_UNSIGNED_WEBHOOKS` va en `false`).
+- **Campos suscritos:** `messages`, `smb_message_echoes`, `history` y `smb_app_state_sync`. Con ellos entran los mensajes, lo que se escribe desde el teléfono, el historial inicial y el estado de la app del teléfono.
+- **Variables en Dokploy (la API):** `META_APP_SECRET` y `WHATSAPP_VERIFY_TOKEN` (secretas), `META_APP_ID`, `META_EMBEDDED_CONFIG_ID` y `META_GRAPH_VERSION` (no secretas). Los valores los pone solo la persona responsable en el servidor, nunca en git ni en chats.
+
+**Suscripción de la app a la cuenta de WhatsApp de cada cliente (`subscribed_apps`).** No se hace a mano: al terminar «Conectar WhatsApp», el servidor suscribe la app a la cuenta del cliente y registra su número. Si faltara, el canal se vería «Conectado» pero no llegarían mensajes.
+
+**Si algo falla, dónde mirar**
+1. Meta no deja guardar el webhook → el token no coincide con `WHATSAPP_VERIFY_TOKEN` (403).
+2. Meta dice que entrega, pero nada llega a la Bandeja → registros de la API: «Webhook de WhatsApp rechazado: firma inválida» indica que `META_APP_SECRET` no es el de la app activa.
+3. Llegan avisos, pero no mensajes → en los registros, la línea «WhatsApp: … a encolar: N». Si Meta mandó más de lo que se encoló, el número no está conectado en Redzy.
+4. Lo escrito desde el teléfono no aparece → falta el campo `smb_message_echoes` o la app del teléfono es anterior a la 2.24.17.
+5. Responder falla con un error de permisos de Meta → al usuario del sistema le falta algún activo (la cuenta de WhatsApp o la de mensajes).
+
+**Pendiente de otras tareas:** las 10 plantillas de aviso de cobro las entrega P5 y deben enviarse a aprobar en Meta; los avisos salen desde el número de soporte al número del dueño (P4).
+
 ## Webhook de Bold (cobro de la suscripción)
 URL que se registra en el panel de Bold: `https://<dominio>/api/webhooks/bold`.
 
@@ -152,3 +182,12 @@ Variables nuevas, opcionales, en las variables de entorno de Dokploy: `FACEBOOK_
 4. Copiar el identificador y la clave secreta de esa aplicación a `FACEBOOK_LOGIN_APP_ID` y `FACEBOOK_LOGIN_APP_SECRET`. **Redeploy** y probar con una cuenta de Facebook. El código de 6 números sale por correo: necesita el correo saliente (SMTP) configurado.
 5. Con la aplicación en modo «Desarrollo» solo entran quienes tengan rol en ella (Roles de la app). `email` empieza con acceso estándar: para que cualquier persona entre con su correo hace falta pedir el acceso avanzado y pasar la aplicación a «Activo».
 6. Dar permiso a Facebook y conectar WhatsApp siguen siendo dos permisos distintos, de dos aplicaciones distintas: no se pueden unir.
+
+## Dirección propia del administrador (X3)
+
+El administrador de la plataforma entra por su propia dirección, `https://admin.<dominio>`, con su propia sesión. Es la misma web: Traefik enruta también ese nombre a `redzilla-web` y `/api` y `/socket.io` al backend, con su certificado.
+
+1. Registro DNS `A` de `admin.<dominio>` hacia la IP del VPS, y la regla de Traefik con ese nombre (igual a la del dominio principal).
+2. Si el nombre no empieza por `admin.`, definir `NEXT_PUBLIC_ADMIN_HOST=<nombre>` **antes de compilar** la web.
+3. Cuando los operadores ya entren por esa dirección, poner `ADMIN_AUDIENCE_ENFORCED=true` en el backend. Desde ese momento las rutas de operador solo aceptan la sesión del administrador.
+4. Volver atrás: quitar `ADMIN_AUDIENCE_ENFORCED` (o ponerlo en `false`) y reiniciar el backend; los operadores vuelven a entrar como antes por el ingreso de clientes.

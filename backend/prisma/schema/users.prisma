@@ -89,6 +89,8 @@ model RefreshToken {
   expiresAt DateTime
   revokedAt DateTime?
   createdAt DateTime  @default(now())
+  /// X3 · «cliente» (app de clientes) o «admin» (ingreso propio del operador): cada llave solo se renueva donde nació.
+  audience  String    @default("cliente")
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 

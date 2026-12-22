@@ -7,6 +7,8 @@ const nextConfig: NextConfig = {
   // La app tras el inicio de sesión es interactiva (client components + TanStack Query):
   // no usamos Cache Components ni prerender de datos.
   cacheComponents: false,
+  // X3 · En desarrollo el administrador se abre en admin.localhost (otro origen que localhost).
+  allowedDevOrigins: ["admin.localhost"],
   // El circulito "N" de Next que solo sale al desarrollar se pone abajo a la izquierda y, en el móvil, tapa botones de esa esquina (p. ej. «Cancelar» al reenviar).
   devIndicators: false,
   // No anunciar con qué está hecha la web.

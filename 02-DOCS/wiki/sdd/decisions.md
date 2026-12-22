@@ -532,6 +532,14 @@ Decisión   — (b), (d), (f) y (h), aprobadas por la persona responsable el 202
 Why        — Reglas 5, 7, 8, 9, 11 y 12. Un mensaje del teléfono que pausara la IA solo en cuentas sin entrenamiento respeta que la demostración nunca toque a la IA de verdad; el tope del plan se respeta solo en el historial porque un mensaje que llega siempre crea su contacto (A5).
 Pendiente  — (1) Edwin: confirmar que la app de Meta está suscrita a `history`, `smb_message_echoes` y `smb_app_state_sync`, y que se pidió el permiso de coexistencia. (2) La app del teléfono debe ser 2.24.17 o más nueva. (3) B1 envía `sessionInfoVersion: 3`: Meta retira las versiones 2 y 3 del registro integrado el 2026-10-15; revisar en la prueba con Meta real. (4) La prueba con un teléfono real (eco e historial) no se hace en automático. (5) Requiere aprobación humana antes de fusionar (webhooks y migración).
 
+## 2026-12-21 — X3: Ingreso y sesión propios del administrador  (feature: x3-admin-aparte)
+
+Contexto   — El administrador de la plataforma era un usuario más de la app de clientes: mismo ingreso, misma sesión y misma cookie. Los datos ya estaban a salvo (todo `/admin` exige `@PlatformAdmin()`), pero faltaba la separación.
+Opciones   — Dirección: (a) la misma con ruta `/admin`, (b) un subdominio propio. Llave de renovación: (c) solo otro nombre de cookie, (d) anotar la audiencia en la tabla. Operadores actuales: (e) cortar de golpe, (f) interruptor de vuelta atrás.
+Decisión   — (b), (d) y (f), aprobadas por la persona responsable el 2026-12-21, junto con la migración `20270107090000_x3_audiencia_llaves` (columna `RefreshToken.audience`, por defecto «cliente»). `POST /admin-auth/login` (solo `isPlatformAdmin`, 5 intentos por minuto) emite un token con `aud: "admin"` y una cookie propia `redzy_art` (ruta `/api/admin-auth`, 7 días). Las rutas de operador y las de una cuenta (sesión de soporte) aceptan ese token; las de la app de clientes no. Una llave solo se renueva donde nació. El interruptor `ADMIN_AUDIENCE_ENFORCED` (apagado por defecto) decide si `@PlatformAdmin()` además rechaza los tokens de cliente; el 403 de «no es operador» se mantiene siempre.
+Why        — Reglas 5, 7 y 13. Un cliente con la clave buena recibe el mismo rechazo que con la mala (no se revela qué correos son de operadores). Con el interruptor apagado nada cambia para los operadores de hoy.
+Pendiente  — (1) Dirección `admin.<dominio>` en el DNS y en Traefik hacia la misma web. (2) Encender `ADMIN_AUDIENCE_ENFORCED=true` cuando los operadores ya entren por la dirección nueva. (3) Segundo factor para operadores: última pieza del paquete. (4) Aviso permanente «estás en la cuenta de otro», solo lectura por defecto y permiso de escritura: no entran en esta tarea.
+
 ## 2026-12-21 — S1: Qué rama es producción  (feature: s1-salida)
 
 Contexto   — `CLAUDE.md` y la constitución decían que `main` es producción; `deploy/README.md` decía que Dokploy despliega `desarrollo`.

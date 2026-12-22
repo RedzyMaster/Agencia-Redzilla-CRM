@@ -31,12 +31,14 @@ describe('Cambio de cargo con difusiones en curso (R43, e2e)', () => {
   const accountIds: string[] = [];
   const userIds: string[] = [];
   const server = () => app.getHttpServer();
+  // Plan propio: con los topes del Básico (3 personas) no se podría invitar.
+  const planDePrueba = `PlanCargo${suffix}`;
   const as = (w: Who) => ({ authorization: `Bearer ${w.token}`, 'x-account-id': w.accountId });
 
   async function makeAccount(label: string) {
     const agencyId = (await prisma.account.findFirstOrThrow({ select: { agencyId: true } })).agencyId;
     const template = await prisma.user.findUniqueOrThrow({ where: { email: 'daniel@redzilla.co' } });
-    const account = await prisma.account.create({ data: { agencyId, name: `Cargo ${label}`, slug: `cargo-${label}-${suffix}` } });
+    const account = await prisma.account.create({ data: { agencyId, name: `Cargo ${label}`, slug: `cargo-${label}-${suffix}`, plan: planDePrueba } });
     accountIds.push(account.id);
     const mk = async (tag: string, role: 'OWNER' | 'ADVISOR'): Promise<Who> => {
       const email = `cargo-${label}-${tag}-${suffix}@redzilla.test`;
@@ -63,6 +65,7 @@ describe('Cambio de cargo con difusiones en curso (R43, e2e)', () => {
     await app.init();
     for (const job of app.get(SchedulerRegistry).getCronJobs().values()) void job.stop();
     prisma = app.get(PrismaService);
+    await prisma.planLimit.create({ data: { plan: planDePrueba, maxChannels: 5, maxUsers: 20, maxActiveContacts: 100_000 } });
     const a = await makeAccount('a');
     owner = await a.mk('owner', 'OWNER');
     advisor = await a.mk('adv', 'ADVISOR');
@@ -74,6 +77,7 @@ describe('Cambio de cargo con difusiones en curso (R43, e2e)', () => {
 
   afterAll(async () => {
     await prisma.account.deleteMany({ where: { id: { in: accountIds } } });
+    await prisma.planLimit.deleteMany({ where: { plan: planDePrueba } });
     await prisma.user.deleteMany({ where: { id: { in: userIds } } });
     await app.close();
   }, 60_000);

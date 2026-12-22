@@ -127,9 +127,10 @@ describe('Cuenta bloqueada por falta de pago', () => {
   });
 
   it('el administrador de la plataforma nunca queda bloqueado', async () => {
-    const plataforma = await prisma.user.findFirst({ where: { isPlatformAdmin: true }, select: { email: true } });
-    if (!plataforma) return;
-    const s = await login(plataforma.email);
+    await vencer(owner.accountId, new Date(Date.now() - 1000));
+    const s = await login('operador@redzy.app');
+    // G3: quien no es miembro entra solo si antes anota el motivo.
+    await request(app.getHttpServer()).post(`/api/admin/accounts/${owner.accountId}/entrar`).set('authorization', `Bearer ${s.token}`).send({ motivo: 'Revisar la cuenta vencida' }).expect(200);
     await as('get', '/api/conversations', s, owner.accountId).expect(200);
   });
 

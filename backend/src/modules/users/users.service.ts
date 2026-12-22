@@ -64,6 +64,11 @@ export class UsersService {
     return (await this.prisma.invitation.count({ where: { accountId, role: { not: 'OWNER' }, acceptedAt: null, expiresAt: { gt: new Date() } } })) > 0;
   }
 
+  /** ¿Algún propietario o administrador activo de esta cuenta vio el tour de bienvenida? */
+  async alguienTerminoElTour(accountId: string): Promise<boolean> {
+    return (await this.prisma.membership.count({ where: { accountId, isActive: true, role: { in: ['OWNER', 'ADMIN'] }, user: { tourVistoAt: { not: null } } } })) > 0;
+  }
+
   /** ¿Se le puede encargar trabajo? Es del equipo de esta cuenta, está activo y no es solo observador. */
   async puedeRecibirTareas(accountId: string, userId: string): Promise<boolean> {
     const member = await this.prisma.membership.findFirst({ where: { accountId, userId, isActive: true, role: { not: 'VIEWER' } }, select: { id: true } });
@@ -234,6 +239,12 @@ export class UsersService {
       where: { accountId, isActive: true, role: { in: ['ADVISOR', 'MANAGER'] } },
       select: { userId: true, presence: true, attentionScore: true, role: true },
     });
+  }
+
+  /** Quién recibe lo que es de toda la cuenta y no de una persona (el recibo del pago): su propietario activo. Sin contexto de petición. */
+  async propietarioDe(accountId: string): Promise<{ email: string; name: string } | null> {
+    const fila = await this.prisma.membership.findFirst({ where: { accountId, role: 'OWNER', isActive: true }, select: { user: { select: { email: true, name: true } } } });
+    return fila ? { email: fila.user.email, name: fila.user.name } : null;
   }
 
   /**

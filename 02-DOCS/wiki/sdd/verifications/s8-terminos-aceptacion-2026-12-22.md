@@ -43,3 +43,6 @@ La persona responsable aprobó el texto. Se quitó el aviso de borrador y la ver
 - Conclusión: no se encontró ningún fallo causado por S8. `desarrollo` queda con 99 pruebas de pantalla que ya fallaban.
 
 ## Verdict final: criterios 1 a 5 cumplidos; la batería completa NO está en verde por fallos anteriores a S8. Sin revisión independiente.
+
+## Tras unir `desarrollo` (40 commits nuevos)
+Único choque: `decisions.md` (se conservan ambas entradas). Sin migraciones nuevas. Backend lint y build limpios; unitarias 3777 de 3779 y las 2 lentas pasan solas; e2e de registro/ingreso/aceptación 115/115. Frontend tsc, lint y build limpios; Playwright de términos, registro e ingreso: 71 pasan y falla `ingreso-google.spec.ts:222` (ventana «Deja tu WhatsApp»). La batería completa no se repitió sobre el código unido.

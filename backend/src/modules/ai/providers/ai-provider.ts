@@ -51,8 +51,8 @@ export const AI_PROVIDERS = Symbol('AI_PROVIDERS');
 export const SUGGESTED_MODELS: Record<string, string[]> = {
   anthropic: ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'],
   openai: [],
-  groq: ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant'],
-  gemini: ['gemini-2.0-flash', 'gemini-2.5-flash'],
+  groq: ['openai/gpt-oss-120b', 'openai/gpt-oss-20b'],
+  gemini: ['gemini-3.6-flash', 'gemini-3.8-flash'],
   openrouter: ['nvidia/nemotron-3-ultra-550b-a55b:free', 'nvidia/nemotron-3.5-super-vl:free', 'nvidia/nemotron-3.5-lightning:free', 'google/gemma-4-31b-it:free'],
   mock: ['mock-small', 'mock-backup'],
 };

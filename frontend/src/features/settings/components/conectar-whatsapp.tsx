@@ -10,6 +10,7 @@ import { useActiveAccount } from "@/features/auth/store/session.store";
 import { TutorialConexion } from "@/features/ayuda/components/tutorial-conexion";
 import { useNumeroSoporte } from "@/features/shell/hooks/use-numero-soporte";
 import { enlaceDeAyuda } from "@/features/shell/soporte";
+import { origenClientes } from "@/lib/modo-admin";
 import { cn } from "@/lib/utils";
 import { useConfigGuiada, useSettingsMutations } from "../hooks/use-settings";
 import type { Channel } from "../api/settings.service";
@@ -73,7 +74,7 @@ function Contenido({ onClose }: { onClose: () => void }) {
 
   /** En el celular, Meta a veces no deja terminar este paso: el enlace se manda a quien lo abrirá en un computador. */
   async function enviarEnlace() {
-    const url = `${window.location.origin}/ajustes?tab=canales`;
+    const url = `${origenClientes(window.location.origin)}/ajustes?tab=canales`;
     try {
       if (navigator.share) return await navigator.share({ title: "Conectar WhatsApp en Redzy", url });
       await navigator.clipboard.writeText(url);

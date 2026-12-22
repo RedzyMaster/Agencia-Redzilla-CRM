@@ -26,6 +26,8 @@ abstract class OpenAiCompatibleProvider implements AiProvider {
   hasPlatformKey() {
     return !!this.platformKey();
   }
+  /** Modelos que «piensan» antes de responder: lo pensado gasta del tope de la respuesta, así que se les pide poco. */
+  protected readonly razonan?: RegExp;
   private readonly clients = new Map<string, OpenAI>();
 
   private client(apiKey?: string) {
@@ -48,6 +50,7 @@ abstract class OpenAiCompatibleProvider implements AiProvider {
       const response = await client.chat.completions.create({
         model: input.model,
         max_tokens: input.maxTokens,
+        ...(this.razonan?.test(input.model) ? { reasoning_effort: 'low' as const } : {}),
         messages: [{ role: 'system', content: system }, ...input.messages],
         ...(input.schema ? { response_format: { type: 'json_object' as const } } : {}),
       });
@@ -57,6 +60,8 @@ abstract class OpenAiCompatibleProvider implements AiProvider {
         outputTokens: response.usage?.completion_tokens ?? 0,
         cachedTokens: response.usage?.prompt_tokens_details?.cached_tokens ?? 0,
       };
+      // Vacío no sirve (un modelo que razona puede gastarse el tope pensando); en «Probar» basta con que conteste.
+      if (!text && input.task !== 'LAB') throw new AiProviderError(`${this.name} respondió vacío`, this.name);
       if (!input.schema) return { text, ...usage };
       const parsed = input.schema.safeParse(JSON.parse(text));
       if (!parsed.success) throw new AiProviderError('El modelo devolvió JSON con otra forma', this.name);
@@ -83,6 +88,7 @@ export class OpenAiProvider extends OpenAiCompatibleProvider {
 export class GeminiProvider extends OpenAiCompatibleProvider {
   readonly name = 'gemini';
   protected readonly baseURL = 'https://generativelanguage.googleapis.com/v1beta/openai/';
+  protected readonly razonan = /^gemini-3/;
   protected serverEnvKey() {
     return env().GEMINI_API_KEY || undefined;
   }
@@ -101,6 +107,7 @@ export class OpenRouterProvider extends OpenAiCompatibleProvider {
 export class GroqProvider extends OpenAiCompatibleProvider {
   readonly name = 'groq';
   protected readonly baseURL = 'https://api.groq.com/openai/v1';
+  protected readonly razonan = /^openai\/gpt-oss/;
   protected serverEnvKey() {
     return env().GROQ_API_KEY || undefined;
   }

@@ -26,9 +26,9 @@ function setup(rows: Row[], defaults: { provider: string; model: string; key: nu
 describe('AiProvidersService', () => {
   it('cada paso trae si es gratuito y si el proveedor puede usar los datos; con llave propia deja de ser «gratuito de la plataforma» pero el aviso de datos se mantiene', async () => {
     const { service } = setup([
-      { id: 'a', accountId: 'acc-1', position: 0, provider: 'groq', model: 'llama-3.3-70b-versatile', apiKey: null },
-      { id: 'b', accountId: 'acc-1', position: 1, provider: 'gemini', model: 'gemini-2.0-flash', apiKey: null },
-      { id: 'c', accountId: 'acc-1', position: 2, provider: 'gemini', model: 'gemini-2.0-flash', apiKey: 'enc(AIza-1234567890)' },
+      { id: 'a', accountId: 'acc-1', position: 0, provider: 'groq', model: 'openai/gpt-oss-120b', apiKey: null },
+      { id: 'b', accountId: 'acc-1', position: 1, provider: 'gemini', model: 'gemini-3.6-flash', apiKey: null },
+      { id: 'c', accountId: 'acc-1', position: 2, provider: 'gemini', model: 'gemini-3.6-flash', apiKey: 'enc(AIza-1234567890)' },
     ]);
     const v = await service.view();
     // Una llave propia de un proveedor con plan gratuito también avisa: no sabemos si la llave es gratuita, la persona sí.
@@ -42,7 +42,7 @@ describe('AiProvidersService', () => {
   });
 
   it('sin pasos guardados muestra la cadena por defecto como tal', async () => {
-    const { service } = setup([], [{ provider: 'groq', model: 'llama-3.3-70b-versatile', key: null, isFallback: false }]);
+    const { service } = setup([], [{ provider: 'groq', model: 'openai/gpt-oss-120b', key: null, isFallback: false }]);
     expect(await service.view()).toMatchObject({ isDefault: true, usingTestAi: false });
   });
 
@@ -58,16 +58,16 @@ describe('AiProvidersService', () => {
   });
 
   it('probar con un stepId busca el paso solo en la cuenta de quien pide', async () => {
-    const { service, prisma, gateway } = setup([{ id: 'ajeno', accountId: 'otra', position: 0, provider: 'groq', model: 'llama-3.3-70b-versatile', apiKey: 'enc(llave-ajena-12345678)' }]);
-    await service.test({ provider: 'groq', model: 'llama-3.3-70b-versatile', stepId: 'ajeno' });
+    const { service, prisma, gateway } = setup([{ id: 'ajeno', accountId: 'otra', position: 0, provider: 'groq', model: 'openai/gpt-oss-120b', apiKey: 'enc(llave-ajena-12345678)' }]);
+    await service.test({ provider: 'groq', model: 'openai/gpt-oss-120b', stepId: 'ajeno' });
     expect(prisma.aiProviderStep.findFirst).toHaveBeenCalledWith({ where: { id: 'ajeno', accountId: 'acc-1' } });
-    expect(gateway.probe).toHaveBeenCalledWith('groq', 'llama-3.3-70b-versatile', undefined, 'acc-1');
+    expect(gateway.probe).toHaveBeenCalledWith('groq', 'openai/gpt-oss-120b', undefined, 'acc-1');
   });
 
   it('probar con la llave guardada de un paso de otro proveedor no la usa', async () => {
     const { service, gateway } = setup([{ id: 'a', accountId: 'acc-1', position: 0, provider: 'openai', model: 'gpt-x', apiKey: 'enc(llave-openai-12345678)' }]);
-    await service.test({ provider: 'groq', model: 'llama-3.3-70b-versatile', stepId: 'a' });
-    expect(gateway.probe).toHaveBeenCalledWith('groq', 'llama-3.3-70b-versatile', undefined, 'acc-1');
+    await service.test({ provider: 'groq', model: 'openai/gpt-oss-120b', stepId: 'a' });
+    expect(gateway.probe).toHaveBeenCalledWith('groq', 'openai/gpt-oss-120b', undefined, 'acc-1');
   });
 
   it('probar con una llave pegada la usa tal cual', async () => {
@@ -83,10 +83,10 @@ describe('AiProvidersService', () => {
   });
 
   it('al guardar, un paso con id conserva su llave solo si sigue siendo del mismo proveedor', async () => {
-    const { service, prisma } = setup([{ id: 'a', accountId: 'acc-1', position: 0, provider: 'gemini', model: 'gemini-2.0-flash', apiKey: 'enc(AIza-1234567890)' }]);
-    await service.replace('ATENCION', [{ id: 'a', provider: 'gemini', model: 'gemini-2.0-flash' }]);
+    const { service, prisma } = setup([{ id: 'a', accountId: 'acc-1', position: 0, provider: 'gemini', model: 'gemini-3.6-flash', apiKey: 'enc(AIza-1234567890)' }]);
+    await service.replace('ATENCION', [{ id: 'a', provider: 'gemini', model: 'gemini-3.6-flash' }]);
     expect(prisma.aiProviderStep.createMany.mock.calls[0][0].data[0].apiKey).toBe('enc(AIza-1234567890)');
-    await service.replace('ATENCION', [{ id: 'a', provider: 'groq', model: 'llama-3.3-70b-versatile' }]);
+    await service.replace('ATENCION', [{ id: 'a', provider: 'groq', model: 'openai/gpt-oss-120b' }]);
     expect(prisma.aiProviderStep.createMany.mock.calls[1][0].data[0].apiKey).toBeNull();
   });
 
@@ -114,7 +114,7 @@ describe('AiProvidersService', () => {
   });
 
   it('el trabajo interno sin pasos propios dice que usa la cadena de atención al cliente', async () => {
-    const { service, gateway } = setup([], [{ provider: 'groq', model: 'llama-3.3-70b-versatile', key: null, isFallback: false }]);
+    const { service, gateway } = setup([], [{ provider: 'groq', model: 'openai/gpt-oss-120b', key: null, isFallback: false }]);
     const v = await service.view('INTERNO');
     expect(v).toMatchObject({ role: 'INTERNO', usesAttentionChain: true, chain: [] });
     expect(gateway.resolveChain).toHaveBeenCalledWith('acc-1', 'INTERNO');
@@ -129,7 +129,7 @@ describe('AiProvidersService', () => {
 
   it('guardar un rol solo borra y crea los pasos de ese rol', async () => {
     const { service, prisma } = setup([]);
-    await service.replace('INTERNO', [{ provider: 'groq', model: 'llama-3.3-70b-versatile' }]);
+    await service.replace('INTERNO', [{ provider: 'groq', model: 'openai/gpt-oss-120b' }]);
     expect(prisma.aiProviderStep.deleteMany).toHaveBeenCalledWith({ where: { accountId: 'acc-1', role: 'INTERNO' } });
     expect(prisma.aiProviderStep.createMany.mock.calls[0][0].data[0]).toMatchObject({ role: 'INTERNO', accountId: 'acc-1', position: 0 });
   });
@@ -138,7 +138,7 @@ describe('AiProvidersService', () => {
     const { service } = setup([]);
     const v = await service.view();
     expect(v.catalog.find((c) => c.provider === 'openrouter')!.models).toEqual(['nvidia/nemotron-3-ultra-550b-a55b:free', 'x/vivo:free']);
-    expect(v.catalog.find((c) => c.provider === 'groq')!.models).toContain('llama-3.3-70b-versatile');
+    expect(v.catalog.find((c) => c.provider === 'groq')!.models).toContain('openai/gpt-oss-120b');
   });
 
   it('un modelo gratuito de OpenRouter que no está en la lista (pero termina en «:free») se acepta sin llave propia', async () => {
@@ -159,7 +159,7 @@ describe('AiProvidersService', () => {
 
   it('una llave propia de Groq, que no usa los datos, no avisa; la de pago de OpenAI tampoco', async () => {
     const { service } = setup([
-      { id: 'a', accountId: 'acc-1', position: 0, provider: 'groq', model: 'llama-3.3-70b-versatile', apiKey: 'enc(gsk_1234567890)' },
+      { id: 'a', accountId: 'acc-1', position: 0, provider: 'groq', model: 'openai/gpt-oss-120b', apiKey: 'enc(gsk_1234567890)' },
       { id: 'b', accountId: 'acc-1', position: 1, provider: 'openai', model: 'gpt-x', apiKey: 'enc(sk-1234567890)' },
     ]);
     const v = await service.view();
@@ -169,7 +169,7 @@ describe('AiProvidersService', () => {
   it('la cadena tiene como máximo tres pasos: con cuatro no guarda nada', async () => {
     const { service, prisma } = setup([]);
     const paso = (provider: string, model: string) => ({ provider, model });
-    const cuatro = [paso('groq', 'llama-3.3-70b-versatile'), paso('gemini', 'gemini-2.0-flash'), paso('openrouter', 'a/b:free'), paso('openrouter', 'c/d:free')];
+    const cuatro = [paso('groq', 'openai/gpt-oss-120b'), paso('gemini', 'gemini-3.6-flash'), paso('openrouter', 'a/b:free'), paso('openrouter', 'c/d:free')];
     await expect(service.replace('ATENCION', cuatro)).rejects.toThrow(/hasta 3/);
     expect(prisma.$transaction).not.toHaveBeenCalled();
     await expect(service.replace('ATENCION', cuatro.slice(0, 3))).resolves.toBeDefined();
@@ -177,7 +177,7 @@ describe('AiProvidersService', () => {
 
   it('el límite de tres pasos también vale para el trabajo interno', async () => {
     const { service } = setup([]);
-    const p = { provider: 'groq', model: 'llama-3.3-70b-versatile' };
+    const p = { provider: 'groq', model: 'openai/gpt-oss-120b' };
     await expect(service.replace('INTERNO', [p, p, p, p])).rejects.toThrow(/hasta 3/);
   });
 });

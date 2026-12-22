@@ -18,8 +18,8 @@ export interface Overview {
   daily: { day: string; inbound: number; outbound: number }[];
   /** Nulo para el asesor: lo de la IA es de toda la cuenta. */
   ai: { resolvedWithoutHuman: number; handedOff: number; usage: { callsUsed: number; callsAllowed: number; percentOfPlan: number | null; ownKeys: boolean } } | null;
-  /** Tareas hechas por Redzy (registro de D2). `available: false` mientras ese registro no exista. */
-  redzy: { available: boolean; tasksDone: number } | null;
+  /** Tareas hechas por Redzy en el periodo (registro de D2). Nulo para el asesor. */
+  redzy: { tasksDone: number } | null;
   sources: { source: string; conversations: number }[];
 }
 

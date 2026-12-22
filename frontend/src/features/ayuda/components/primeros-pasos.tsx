@@ -2,19 +2,20 @@
 
 import Link from "next/link";
 import { Check } from "lucide-react";
-import { buttonVariants } from "@/components/ui/button";
+import { useTour } from "@/features/bienvenida/store/tour.store";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, Skeleton } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
 import type { PasoId } from "../api/ayuda.service";
 import { usePrimerosPasos } from "../hooks/use-ayuda";
 
-/** Qué dice y a dónde lleva cada paso. El orden y si está hecho lo manda el servidor. */
-const PASOS: Record<PasoId, { titulo: string; detalle: string; boton: string; href: string }> = {
+/** Qué dice y a dónde lleva cada paso. Sin `href`, el botón abre el tour. El orden y si está hecho lo manda el servidor. */
+const PASOS: Record<PasoId, { titulo: string; detalle: string; boton: string; href?: string }> = {
   whatsapp: { titulo: "Conecta tu WhatsApp", detalle: "Para recibir y responder a tus clientes.", boton: "Conectar", href: "/ajustes?tab=canales" },
   ia: { titulo: "Revisa tu IA", detalle: "Mira cómo responde y ajústala a tu negocio.", boton: "Revisar", href: "/agente-ia" },
   equipo: { titulo: "Invita a tu equipo", detalle: "Suma a quienes atienden contigo.", boton: "Invitar", href: "/ajustes?tab=equipo" },
   mensaje: { titulo: "Envía tu primer mensaje", detalle: "Escribe a un cliente desde la Bandeja.", boton: "Escribir", href: "/bandeja" },
-  redzy: { titulo: "Conoce a Redzy", detalle: "Descubre qué puede hacer por ti.", boton: "Conocer", href: "/agente-ia" },
+  redzy: { titulo: "Conoce a Redzy", detalle: "Descubre qué puede hacer por ti.", boton: "Conocer" },
 };
 
 /** C2 · Lista «Primeros pasos» arriba del Resumen. Cada paso se marca solo; al completarlos, la lista desaparece. */
@@ -37,9 +38,12 @@ export function PrimerosPasos() {
 
 const PASO_IDS = Object.keys(PASOS) as PasoId[];
 
+const BOTON = "min-h-11 w-full sm:w-auto sm:min-w-28";
+
 /** `reserva`: la misma tarjeta sin identificadores ni rol, solo para guardar el sitio mientras llega la respuesta. */
 function Tarjeta({ data, reserva = false }: { data: { visible: boolean; hechos: number; total: number; pasos: { id: PasoId; hecho: boolean }[] }; reserva?: boolean }) {
   const porcentaje = Math.round((data.hechos / data.total) * 100);
+  const iniciarTour = useTour((s) => s.iniciar);
   return (
     <Card {...(reserva ? {} : { "data-testid": "primeros-pasos", "aria-labelledby": "primeros-pasos-titulo", role: "region" })} className="overflow-hidden">
       <div className="space-y-2.5 px-4 pt-4 pb-3 md:px-5">
@@ -74,10 +78,14 @@ function Tarjeta({ data, reserva = false }: { data: { visible: boolean; hechos: 
               </div>
               {p.hecho ? (
                 <span data-alto="igual-al-boton" className="flex min-h-11 items-center pl-9 text-[13px] font-medium text-success sm:pl-0">Hecho</span>
-              ) : (
-                <Link href={t.href} className={cn(buttonVariants({ variant: "secondary", size: "md" }), "min-h-11 w-full sm:w-auto sm:min-w-28")} aria-label={`${t.boton}: ${t.titulo}`}>
+              ) : t.href ? (
+                <Link href={t.href} className={cn(buttonVariants({ variant: "secondary", size: "md" }), BOTON)} aria-label={`${t.boton}: ${t.titulo}`}>
                   {t.boton}
                 </Link>
+              ) : (
+                <Button variant="secondary" size="md" className={BOTON} onClick={iniciarTour} aria-label={`${t.boton}: ${t.titulo}`}>
+                  {t.boton}
+                </Button>
               )}
             </li>
           );

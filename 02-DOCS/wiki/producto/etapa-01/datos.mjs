@@ -297,7 +297,7 @@ export const MODULOS = [
     obj: "Que toda cuenta tenga IA real desde el primer minuto y que el cliente pueda conectar la suya sin ser técnico.",
     hoy: "Cada cuenta elige «IA incluida» o «Mi propia IA» y puede conectar hasta tres llaves con una guía de tres pasos. Si no configura nada usa la IA de la plataforma; cada plan tiene un tope diario (Básico: 400 respuestas) y, si no hay IA disponible, la app lo dice. La pantalla habla de tokens, modelos y dólares.",
     ve: ["Pantalla simple: «IA incluida» o «Mi propia IA».", "Guía de tres pasos para conectar una llave gratuita, con botón «Probar».", "Consumo en porcentaje del plan.", "Modo entrenamiento con porcentaje de acierto.", "Lista de preguntas sin respuesta."],
-    flujo: ["La cuenta nace con la IA de arranque, en modo entrenamiento.", "El cliente revisa respuestas; cada corrección se vuelve lección.", "Tras 30 respuestas revisadas y 90 % de acierto, la IA se suelta sola.", "Si quiere más, Redzy lo guía para conectar su propia llave."],
+    flujo: ["La cuenta nace con la IA de arranque, en modo entrenamiento.", "El cliente revisa respuestas; cada corrección se vuelve lección.", "Tras 30 respuestas revisadas y 90 % de acierto, la app avisa que la IA ya está lista; el dueño o un administrador decide soltarla (apaga el entrenamiento y enciende «Responde solo»). Nunca se suelta sola.", "Si quiere más, Redzy lo guía para conectar su propia llave."],
     reglas: ["Decidido: IA de arranque de la plataforma con tope diario, más llave propia opcional.", "Una llave de plataforma sirve a todas las cuentas; no se genera una por cliente.", "Cada cuenta puede poner hasta tres llaves en cadena.", "Las llaves se guardan cifradas y nunca se muestran completas (regla 10).", "Las llaves gratuitas de Gemini y OpenRouter pueden usar las conversaciones para entrenar: el cliente lo ve y lo acepta.", "La IA de prueba nunca responde a un cliente real."],
     borde: ["Se agota el tope diario: el chat pasa a la persona y se ofrece conectar la IA propia.", "La llave del cliente falla: responde la siguiente de la cadena o la de arranque.", "Por decidir: si más adelante la IA incluida pasa a llave de pago."],
     redzy: ["Redzy guía la conexión de la llave paso a paso.", "Convierte las preguntas sin respuesta en lecciones por aprobar."],
@@ -407,7 +407,7 @@ export const POSES_NUEVAS = [
   { k: "ensena", n: "Enseña", uso: "Videos de capacitación y tutorial de conexión." },
   { k: "atiende", n: "Atiende", uso: "Ayuda, WhatsApp de asistencia y cuenta bloqueada." },
   { k: "trabaja", n: "Trabaja", uso: "Asistente Redzy: tareas hechas y auditoría." },
-  { k: "celebra", n: "Celebra", uso: "Pago recibido, primeros pasos completos e IA suelta." },
+  { k: "celebra", n: "Celebra", uso: "Pago recibido, primeros pasos completos e IA soltada por el dueño." },
 ];
 export const POSES_EXISTENTES = [
   ["mascota-orden.jpg", "Orden", "Estados vacíos"],

@@ -27,7 +27,7 @@ Spec aprobada: `specs/ia-proveedores-en-cadena.md`. Hoy `AiGatewayService.run` r
 - **Tabla nueva `AiProviderStep`** (accountId, position, provider, model, apiKey cifrada o nula, enabled). Llave nula = usa la llave de la plataforma.
 - **Cadena por defecto** (cuenta sin pasos): Groq → Gemini → OpenRouter (modelo gratuito), solo los que tengan llave de plataforma en el servidor. Si no hay ninguna llave de plataforma, queda `mock` (desarrollo) y la pantalla avisa «IA de prueba».
 - **Decisión principal**: la pausa se aplica a TODOS los pasos (hoy solo al principal), porque con 3 gratuitos un proveedor agotado debe saltarse rápido.
-- **Tope por cuenta** sobre la llave de plataforma: se cuentan llamadas exitosas del día en `AiUsage` con `usesPlatformKey` y se compara contra `AI_PLATFORM_DAILY_CAP` (por defecto 300). Evita que una cuenta agote el límite de todas.
+- **Tope por cuenta** sobre la llave de plataforma: se cuentan llamadas exitosas del día en `AiUsage` con `usesPlatformKey` y se compara contra `AI_PLATFORM_DAILY_CAP` (por defecto 400). Evita que una cuenta agote el límite de todas.
 - **Alternativa descartada**: guardar la cadena como JSON en `AiAgentConfig`. Más simple, pero no permite índice por cuenta ni migración limpia de llaves cifradas por paso.
 
 ## 3. Interfaces & contracts

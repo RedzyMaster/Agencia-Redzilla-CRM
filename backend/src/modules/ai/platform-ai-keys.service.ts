@@ -10,9 +10,9 @@ import { KEY_SLOTS, platformKeyStore, type KeySlot } from './providers/platform-
 const CATALOG_IDS = PROVIDER_CATALOG.map((c) => c.provider);
 
 /** Modelo barato con el que se prueba una llave de cada proveedor. */
-const TEST_MODEL: Record<string, string> = {
-  groq: 'llama-3.1-8b-instant',
-  gemini: 'gemini-2.0-flash',
+export const TEST_MODEL: Record<string, string> = {
+  groq: 'openai/gpt-oss-20b',
+  gemini: 'gemini-3.6-flash',
   openrouter: 'nvidia/nemotron-3.5-lightning:free',
   openai: 'gpt-4o-mini',
   anthropic: 'claude-haiku-5-5',

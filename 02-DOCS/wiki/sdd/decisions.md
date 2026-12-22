@@ -532,6 +532,14 @@ Decisión   — (b), (d), (f) y (h), aprobadas por la persona responsable el 202
 Why        — Reglas 5, 7, 8, 9, 11 y 12. Un mensaje del teléfono que pausara la IA solo en cuentas sin entrenamiento respeta que la demostración nunca toque a la IA de verdad; el tope del plan se respeta solo en el historial porque un mensaje que llega siempre crea su contacto (A5).
 Pendiente  — (1) Edwin: confirmar que la app de Meta está suscrita a `history`, `smb_message_echoes` y `smb_app_state_sync`, y que se pidió el permiso de coexistencia. (2) La app del teléfono debe ser 2.24.17 o más nueva. (3) B1 envía `sessionInfoVersion: 3`: Meta retira las versiones 2 y 3 del registro integrado el 2026-10-15; revisar en la prueba con Meta real. (4) La prueba con un teléfono real (eco e historial) no se hace en automático. (5) Requiere aprobación humana antes de fusionar (webhooks y migración).
 
+## 2026-12-21 — S5: tope del Básico y liberación de la IA  (feature: s5-salida)
+
+Contexto   — El respaldo `AI_PLATFORM_DAILY_CAP` decía 300 mientras el Básico sembrado y el PRD decían 400, y el PRD prometía que la IA se suelta sola tras 30 respuestas revisadas y 90 % de acierto, cuando la app siempre la dejó a mano.
+Opciones   — Tope: (a) 400, (b) 300. Liberación: (c) a mano, el dueño decide; (d) automática con aviso y bitácora.
+Decisión   — (a) y (c), elegidas por la persona responsable el 2026-12-21. El respaldo pasa a 400 (código y ejemplos de configuración); la migración ya sembraba el Básico en 400. La app avisa que la IA ya está lista (30 respuestas y 90 %), pero solo un dueño o administrador la suelta. El PRD (M10) se corrige para decirlo.
+Why        — Soltar la IA la pone a responder sola a clientes reales: lo decide una persona. Sin migración ni pantallas nuevas.
+Pendiente  — (1) La persona responsable pone la llave real de la IA de la plataforma en el panel «IA de la plataforma» (hoy no está puesta). (2) Si el servidor tiene `AI_PLATFORM_DAILY_CAP=300` puesto a mano, cambiarlo a 400 o quitarlo.
+
 ## 2026-12-21 — X3: Ingreso y sesión propios del administrador  (feature: x3-admin-aparte)
 
 Contexto   — El administrador de la plataforma era un usuario más de la app de clientes: mismo ingreso, misma sesión y misma cookie. Los datos ya estaban a salvo (todo `/admin` exige `@PlatformAdmin()`), pero faltaba la separación.
@@ -540,6 +548,14 @@ Decisión   — (b), (d) y (f), aprobadas por la persona responsable el 2026-12-
 Why        — Reglas 5, 7 y 13. Un cliente con la clave buena recibe el mismo rechazo que con la mala (no se revela qué correos son de operadores). Con el interruptor apagado nada cambia para los operadores de hoy.
 Pendiente  — (1) Dirección `admin.<dominio>` en el DNS y en Traefik hacia la misma web. (2) Encender `ADMIN_AUDIENCE_ENFORCED=true` cuando los operadores ya entren por la dirección nueva. (3) Segundo factor para operadores: última pieza del paquete. (4) Aviso permanente «estás en la cuenta de otro», solo lectura por defecto y permiso de escritura: no entran en esta tarea.
 
+## 2026-12-22 — X3: la dirección del administrador en producción  (feature: x3-admin-produccion)
+
+Contexto   — El compose de producción no enrutaba `admin.<dominio>` ni entregaba el interruptor a la API.
+Opciones   — Ante la lectura cruzada desde la app de clientes (CORS confía en `APP_URL` y ambos nombres son el mismo sitio): (a) quitar las cabeceras CORS en Traefik solo en `admin.`, (b) revisar el origen en el código de `/admin-auth`.
+Decisión   — (a). La web del administrador llama a su API desde su propia dirección y no necesita CORS. Routers aparte para `admin.`, así el dominio principal no cambia. Los enlaces para clientes se arman sin «admin.».
+Why        — Lo halló la revisión de seguridad; se cierra sin tocar la autenticación.
+Pendiente  — Comprobar las cabeceras en el servidor tras desplegar (no hubo Traefik local).
+
 ## 2026-12-21 — S1: Qué rama es producción  (feature: s1-salida)
 
 Contexto   — `CLAUDE.md` y la constitución decían que `main` es producción; `deploy/README.md` decía que Dokploy despliega `desarrollo`.
@@ -547,6 +563,14 @@ Opciones   — (a) `main` es producción y Dokploy pasa a desplegar `main`; (b) 
 Decisión   — (b), confirmada por la persona responsable el 2026-12-21 (Dokploy despliega `desarrollo`). `main` no se despliega. Se corrigen `CLAUDE.md`, `README.md`, regla 5 de la constitución (v1.3.0) y `deploy/README.md`, donde queda la única explicación.
 Why        — Documentar lo que de verdad pasa evita que alguien crea que fusionar a `desarrollo` es seguro. Cada fusión a `desarrollo` llega a los clientes.
 Pendiente  — Si algún día se quiere un colchón entre integrar y publicar, habrá que decidir un cambio de rama en Dokploy.
+
+## 2026-12-21 — S4: Correo que llegue y recibo por correo  (feature: s4-correo-y-recibo)
+
+Contexto   — Los correos (registro, contraseña) salían por SMTP pero sin guía de SPF, DKIM y DMARC, y el recibo del pago no tenía quién lo enviara: `RECEIPT_SENDER` no estaba implementado y solo se veía en la app.
+Opciones   — Proveedor: (a) Google Workspace por SMTP; (b) un servicio de correo transaccional. Recibo: (c) solo en la app; (d) también por correo al propietario.
+Decisión   — (a) y (d), elegidas por la persona responsable el 2026-12-21. `ReceiptMailer` implementa `RECEIPT_SENDER` y manda el recibo al propietario activo de la cuenta cuando el pago queda confirmado; si no sale, el error sube a Cobro, que no marca `receiptSentAt` y deja el pago confirmado. La plantilla de correo es de una columna, sin tablas, con botón de 52 px. Guía en `deploy/correo.md`. Sin migración.
+Why        — Regla 13 (celular y contraste AA) y regla 4 (Cobro no lee la tabla de usuarios: pide el propietario a `UsersService`). Se descartó (b) por ahora: Workspace basta para el volumen y el cambio futuro solo toca variables.
+Pendiente  — (1) Edwin: poner `SMTP_USER`, `SMTP_PASSWORD` y `MAIL_FROM` en Dokploy y los registros SPF, DKIM y DMARC en el DNS, siguiendo `deploy/correo.md`. (2) Comprobar que recuperación y recibo llegan a la bandeja y no a spam. (3) Toca pagos (Cobro): requiere aprobación humana antes de fusionar.
 
 ## 2026-12-21 — P4: Número de soporte envía plantillas y WhatsApp del dueño  (feature: p4-avisos-whatsapp-soporte)
 
@@ -562,3 +586,41 @@ Options    — A quién pedir la casilla: (a) solo registro público, (b) regist
 Decision   — (b) y (d), elegidas por la persona responsable. Texto aprobado por la persona responsable el 2026-12-22 (sin aviso de borrador). La aceptación se guarda en `TermsAcceptance` (módulo `legal`) en la misma transacción que crea el acceso; el registro por correo la lleva en `PendingSignup` hasta verificar. La versión vigente está en `backend/src/modules/legal/version.ts` y `frontend/src/features/legal/version.ts`: al cambiar el texto se cambian las dos. Endpoint nuevo `POST auth/invitations/preview` (público, por token; solo dice si mostrar la casilla). Migración `20270108090000_s8_aceptacion_terminos`, aprobada por la persona responsable.
 Why        — Sin versión guardada no hay prueba de qué se aceptó. (e) habría que programarlo y hoy no existe.
 Pendiente  — (2) Cuentas existentes y asesores no han aceptado. (3) El borrado de datos es manual y en máximo 15 días hábiles. (4) Los avisos de cobro por WhatsApp no se mencionan porque aún no están en `desarrollo`. (5) Un registro por correo sin verificar hecho antes del despliegue debe repetirse.
+## 2026-12-22 — S9: Informes de Redzy y «Conocer a Redzy»  (feature: s9-informes-redzy)
+
+Contexto   — «Tareas hechas por Redzy» salía sin cifra aunque el registro de acciones ya existía, y «Conocer a Redzy» se marcaba al abrir la pantalla de IA.
+Opciones   — Qué contar: (a) todas las acciones sin las deshechas, (b) solo algunas. Saltar el tour: (c) no cuenta, (d) cuenta. De quién es el tour: (e) de cualquier propietario o administrador activo, (f) de quien mira la lista.
+Decisión   — (a), (c) y (e), elegidas por la persona responsable el 2026-12-22. Una acción es una tarea, aunque afecte a muchos contactos. Sin migración: la web solo anota `tourVistoAt` al tocar «Terminar».
+Why        — La cifra no se infla con lo que se deshizo y el paso refleja que el tour se vio de verdad.
+Pendiente  — Quien saltó el tour antes de este cambio sigue contando como visto (no se guardaba la diferencia).
+
+## 2026-12-22 — S7: Copias de seguridad programadas  (feature: s7-salida)
+
+Contexto   — Solo había un comando manual para la base; los archivos de los chats (volumen `mediadata`) no tenían copia y nada avisaba de un fallo.
+Opciones   — Destino: (a) Cloudflare R2, (b) Backblaze B2, (c) otro servidor, (d) Google Drive. Frecuencia: (e) base cada 6 h y archivos diario, (f) todo diario, (g) base cada hora. Retención: (h) 7 días, 30 días y 6 meses, (i) 30 días, (j) con 12 meses. Aviso: (k) Healthchecks.io, (l) correo desde el servidor, (m) los dos. Restaura: (n) solo la persona responsable, (o) con suplente. Cifrado: (p) sí, (q) no.
+Decisión   — (a), (e), (h), (k), (n) y (p), aprobadas por la persona responsable el 2026-12-22.
+Why        — Fuera del VPS y cifradas porque llevan datos de clientes. Healthchecks avisa también cuando la tarea no llega a correr. Los programas usan rclone en un contenedor: el servidor no instala nada. La restauración solo escribe en destinos `_prueba`; pasar a producción es manual y conserva la base anterior.
+Pendiente  — (1) Guardar fuera del VPS `COPIAS_CLAVE` y `ENCRYPTION_KEY`. (2) Instalar y probar en el VPS. (3) Las tareas en cola de Redis no se copian.
+
+## 2026-12-22 — Modelos de la IA de arranque  (feature: groq-modelos)
+
+Contexto   — Groq apagó los dos modelos Llama para cuentas gratis y Google apagó gemini-2.0-flash; la IA de arranque pedía los tres.
+Opciones   — (a) Los reemplazos que indica cada proveedor, (b) modelos en variables del servidor.
+Decisión   — (a): openai/gpt-oss-120b para responder, openai/gpt-oss-20b para probar y gemini-3.6-flash.
+Why        — Es el arreglo más corto y no añade configuración. Regla 2: con pruebas.
+Pendiente  — (1) Probar con la llave real. (2) Revisar el límite del plan gratis de Groq frente al tope de 400.
+
+## 2026-12-22 — Zonas de toque del chat en celular  (feature: pruebas-rojas-desarrollo)
+
+Contexto   — La prueba de celular medía a veces la lista y no el chat; el chat tenía botones de menos de 44 px.
+Opciones   — (a) agrandar la zona de toque sin cambio visual, (b) dejar los botones y anotarlos como excepción.
+Decisión   — (a), autorizada por la persona responsable el 2026-12-22, solo en celular donde en computador estorbaba.
+Why        — Regla 13 de la constitución.
+Pendiente  — Nombre y teléfono del encabezado van uno sobre otro y no caben los dos con 44 px: falta decidir si el teléfono deja de ser botón ahí (se copia desde la ficha).
+
+## 2026-12-22 — Teléfono del encabezado del chat en celular  (feature: pruebas-rojas-desarrollo)
+
+Contexto   — Nombre y teléfono van uno sobre otro y no caben los dos con 44 px.
+Opciones   — (a) el teléfono queda como texto y se copia desde la ficha, (b) sigue como botón pequeño.
+Decisión   — (a), decidida por la persona responsable el 2026-12-22: «Sí, como texto». Solo celular.
+Why        — Regla 13 de la constitución sin cambiar el alto del encabezado.

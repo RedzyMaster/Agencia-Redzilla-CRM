@@ -236,6 +236,12 @@ export class UsersService {
     });
   }
 
+  /** Quién recibe lo que es de toda la cuenta y no de una persona (el recibo del pago): su propietario activo. Sin contexto de petición. */
+  async propietarioDe(accountId: string): Promise<{ email: string; name: string } | null> {
+    const fila = await this.prisma.membership.findFirst({ where: { accountId, role: 'OWNER', isActive: true }, select: { user: { select: { email: true, name: true } } } });
+    return fila ? { email: fila.user.email, name: fila.user.name } : null;
+  }
+
   /**
    * Miembros ACTIVOS de la cuenta, con su rol. Se puede acotar por personas y/o por roles. Para quien
    * necesita saber a quién avisar fuera de una petición (recibe la cuenta, no usa el contexto).

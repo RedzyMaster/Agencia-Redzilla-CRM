@@ -1,0 +1,5 @@
+# Copias de Redzilla. En el servidor va en /etc/cron.d/redzy-copias. Horas en UTC (Colombia = UTC-5).
+# Base de datos cada 6 horas (19:00, 01:00, 07:00 y 13:00 de Colombia).
+0 */6 * * * root bash /opt/redzy-copias/copia.sh base >>/var/log/redzy-copias.log 2>&1
+# Archivos una vez al día, a las 3:00 de Colombia.
+0 8 * * * root bash /opt/redzy-copias/copia.sh archivos >>/var/log/redzy-copias.log 2>&1

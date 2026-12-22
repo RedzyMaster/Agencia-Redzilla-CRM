@@ -154,14 +154,108 @@ Los avisos exigen HTTPS (lo da Traefik) y, en iPhone, la app instalada en la pan
 2. En **Environment** de Dokploy definir `GOOGLE_CLIENT_ID` y `GOOGLE_CLIENT_SECRET` (el secreto es una llave: no se sube a git). Sin los dos, «Continuar con Google» avisa que no está disponible.
 3. **Redeploy** y probar con una cuenta de Google. Crear la cuenta con Google no depende del correo saliente: el correo ya lo verificó Google.
 
-## Correo saliente (registro y recuperación de contraseña)
+## Correo saliente (registro, recuperación de contraseña y recibo del pago)
+
+Para que los correos salgan del dominio y lleguen a la bandeja (SPF, DKIM, DMARC) y para probarlos, sigue **[correo.md](correo.md)**. Resumen:
 
 1. En la cuenta de Google Workspace que va a enviar: activar la verificación en dos pasos y crear una **contraseña de aplicación**.
 2. En **Environment** de Dokploy definir `SMTP_USER` (el correo), `SMTP_PASSWORD` (la contraseña de aplicación) y, si se quiere, `MAIL_FROM`. Sin las dos primeras, «Crear cuenta» y «¿Olvidaste tu contraseña?» responden que todavía no están disponibles.
-3. Volver a desplegar y crear una cuenta de prueba.
+3. Volver a desplegar y crear una cuenta de prueba. El recibo del pago llega solo al propietario cuando Bold confirma el pago; si el correo no está listo, el pago sigue válido y el comprobante se ve en «Suscripción».
 
-## Copia de seguridad de la base de datos
-Desde el VPS: `docker exec <contenedor-redzilla-db> pg_dump -U redzy redzy | gzip > redzy-AAAA-MM-DD.sql.gz` (el contenedor es el del servicio `redzilla-db`; el nombre exacto se ve en Dokploy o con `docker ps`; no uses el de otro proyecto). Programarlo y guardar copias fuera del VPS.
+## Copias de seguridad y restauración
+
+Programas en `deploy/copias/`. Corren en el VPS y solo necesitan Docker y `curl`.
+
+| Qué | Cada cuánto | Cuánto se conserva |
+|---|---|---|
+| Base de datos (`pg_dump`) | cada 6 horas | todas las de 7 días, una diaria 30 días, una mensual 6 meses |
+| Archivos de los chats (volumen `mediadata`) | cada día, 3:00 de Colombia | los actuales siempre; los borrados, 30 días más |
+
+- **Dónde:** Cloudflare R2, fuera del VPS y **cifradas** antes de salir (nombres y contenido).
+- **Aviso si falla:** Healthchecks.io escribe al correo si una copia falla o si no llegó a correr.
+- **Quién restaura:** solo la persona responsable (o quien administre el servidor, con ella presente y su visto bueno).
+- **Pérdida máxima:** 6 horas de base y 1 día de archivos.
+- **No entran en la copia:** las tareas en cola de Redis y las variables de Environment de Dokploy.
+
+### Guarda esto fuera del servidor (gestor de contraseñas)
+1. La contraseña de cifrado de las copias (`COPIAS_CLAVE`): aleatoria y de 32 caracteres o más. Sin ella **las copias no se pueden abrir**.
+2. `ENCRYPTION_KEY` de Redzilla. Sin la misma llave, la base restaurada no puede leer los tokens de WhatsApp ni las demás llaves guardadas.
+3. El resto de variables del Environment de Dokploy y los datos de acceso a R2.
+
+### Instalación (una vez)
+1. **Cloudflare:** crear cuenta → **R2** → crear un *bucket* privado (ej. `redzy-copias`). En **Manage R2 API Tokens**, crear un token con permiso *Object Read & Write* **solo para ese bucket**. Anota el *Access Key ID*, el *Secret Access Key* y el *endpoint* (`https://<id-de-cuenta>.r2.cloudflarestorage.com`, sin el nombre del bucket).
+2. **Healthchecks.io:** crear cuenta y dos *checks*: `redzy-base` (Period 6 hours, Grace 1 hour) y `redzy-archivos` (Period 1 day, Grace 2 hours). Cada uno da su dirección `https://hc-ping.com/…`.
+3. **En el VPS**, como `root`, copiar los programas desde la carpeta que Dokploy ya descargó (después de un Deploy con este cambio):
+   ```bash
+   ls -d /etc/dokploy/compose/*redzilla*/code/deploy/copias   # debe salir UNA sola ruta, la de Redzilla
+   mkdir -p /opt/redzy-copias
+   cp <la-ruta-que-salió>/* /opt/redzy-copias/
+   install -m 600 /dev/null /var/log/redzy-copias.log          # el registro, solo para root
+   cp /opt/redzy-copias/copias.env.example /etc/redzy-copias.env
+   chmod 600 /etc/redzy-copias.env
+   nano /etc/redzy-copias.env    # completar las variables
+   ```
+   Si la ruta de Dokploy no coincide, se busca con `find /etc/dokploy -name copia.sh`. Al cambiar estos programas en el repositorio hay que volver a copiarlos.
+4. **Primera copia a mano:** `bash /opt/redzy-copias/copia.sh todo`. Debe terminar sin `ERROR` y los dos *checks* quedar en verde.
+5. **Programarla:** `timedatectl` debe decir UTC (si no, ajustar las horas del archivo). Luego:
+   ```bash
+   cp /opt/redzy-copias/redzy-copias.cron /etc/cron.d/redzy-copias
+   chmod 644 /etc/cron.d/redzy-copias
+   ```
+   El registro queda en `/var/log/redzy-copias.log`.
+6. **Probar el aviso** forzando un fallo, con un contenedor que no existe (no daña nada). Debe llegar el correo de fallo:
+   ```bash
+   COPIAS_DB_CONTAINER=no-existe bash /opt/redzy-copias/copia.sh base
+   ```
+   Después, `bash /opt/redzy-copias/copia.sh base` deja el *check* en verde.
+
+### Si llega un aviso de fallo
+El motivo está en `/var/log/redzy-copias.log`. Si la copia de archivos dice que se superó el tope de borrados (`max-delete`, más de 500 en un día), primero confirmar que ese borrado fue a propósito; lo apartado no se pierde. Para dejarlo pasar una vez: `COPIAS_MAX_BORRADOS=100000 bash /opt/redzy-copias/copia.sh archivos`.
+
+### Restaurar en una base de pruebas (no toca la real)
+Hacerlo al instalar y repetirlo cada mes. Desde el VPS, como `root`:
+```bash
+cd /opt/redzy-copias
+bash restaurar.sh listar
+bash restaurar.sh base ultima redzy_prueba
+bash restaurar.sh archivos redzy_media_prueba
+bash restaurar.sh revisar redzy_prueba redzy_media_prueba   # cada archivo que nombra la base debe estar
+```
+El programa rechaza nombres que no terminen en `_prueba` y no pisa nada que ya exista. **No conectes una API a la base de pruebas:** tiene clientes reales y podría enviarles mensajes. Al terminar, borrar las pruebas:
+```bash
+docker exec <contenedor-redzilla-db> dropdb -U redzy redzy_prueba
+docker volume rm redzy_media_prueba
+```
+
+### Recuperar la producción (desastre)
+Solo la persona responsable. Primero se restaura en pruebas (arriba) y se revisa; lo que entró después de esa copia se pierde. Para elegir una copia anterior, cambiar `ultima` por un nombre de `listar` y, si la copia es vieja, restaurar los archivos con `--con-borrados`.
+
+1. En el VPS, desactivar las copias mientras dura: `mv /etc/cron.d/redzy-copias /root/`.
+2. Detener la API (`docker stop <contenedor-redzilla-backend>`).
+3. Cambiar de base **sin borrar la anterior** (queda como respaldo):
+   ```bash
+   docker exec <contenedor-redzilla-db> psql -U redzy -d postgres -c 'ALTER DATABASE redzy RENAME TO redzy_anterior'
+   docker exec <contenedor-redzilla-db> psql -U redzy -d postgres -c 'ALTER DATABASE redzy_prueba RENAME TO redzy'
+   ```
+4. Devolver los archivos que falten al volumen real (no borra ni reemplaza ninguno) y dárselos a la aplicación. El nombre del volumen se ve con `docker volume ls | grep mediadata`:
+   ```bash
+   docker run --rm -v redzy_media_prueba:/origen:ro -v <volumen-mediadata>:/destino rclone/rclone:1.76.1@sha256:62dae32d3bf7a5d665b6bdb184ae8a154f94a4ef3481de0172d9f25768166134 copy /origen /destino --ignore-existing
+   docker run --rm -v <volumen-mediadata>:/destino --entrypoint chown rclone/rclone:1.76.1@sha256:62dae32d3bf7a5d665b6bdb184ae8a154f94a4ef3481de0172d9f25768166134 -R 1000:1000 /destino
+   ```
+5. Encender la API (`docker start <contenedor-redzilla-backend>`), comprobar `https://<dominio>/api/health`, entrar y abrir un chat con foto.
+6. Volver a programar las copias: `mv /root/redzy-copias /etc/cron.d/`. Cuando todo esté revisado, borrar `redzy_anterior` y los volúmenes de prueba.
+
+### Si el servidor se perdió por completo
+En el servidor nuevo la base está vacía: **no ejecutar `copia.sh` hasta terminar**, porque esa base vacía pasaría a ser «la última copia».
+1. Desplegar Redzilla con **las mismas variables** (sobre todo `ENCRYPTION_KEY`).
+2. De «Instalación», hacer **solo el paso 3** (copiar los programas y escribir las variables).
+3. `bash restaurar.sh listar` y elegir **por su nombre** una copia anterior al desastre (no `ultima`).
+4. `bash restaurar.sh base <carpeta/archivo.dump> redzy_prueba`, `bash restaurar.sh archivos redzy_media_prueba` (añadir `--con-borrados` si la copia elegida es antigua) y `bash restaurar.sh revisar redzy_prueba redzy_media_prueba`.
+5. Hacer los pasos 2 a 5 de «Recuperar la producción».
+6. Ahora sí: pasos 4 a 6 de «Instalación» (primera copia, programar y probar el aviso).
+
+### Probar los programas
+`bash deploy/copias/probar.sh` (necesita Docker; tarda unos 5 minutos). Crea base, archivos y un almacenamiento de mentira, comprueba copia, restauración, rechazos, retención y avisos, y lo borra todo. No usa cuentas reales.
 
 ## Notas
 - Qué variables se incrustan al compilar y cuáles no: ver «Lista de variables» al principio.

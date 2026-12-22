@@ -86,7 +86,7 @@ services:
       GROQ_API_KEY: ${GROQ_API_KEY:-}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
-      AI_PLATFORM_DAILY_CAP: ${AI_PLATFORM_DAILY_CAP:-300}
+      AI_PLATFORM_DAILY_CAP: ${AI_PLATFORM_DAILY_CAP:-400}
       GOOGLE_MAPS_API_KEY: ${GOOGLE_MAPS_API_KEY:-}
       # Ingreso con Google (A8): ID y secreto del cliente OAuth de Google Cloud. Sin los dos, «Continuar con Google» avisa que no está disponible.
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}

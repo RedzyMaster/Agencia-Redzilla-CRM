@@ -92,7 +92,7 @@ const envSchema = z.object({
   GEMINI_API_KEY: z.string().optional().default('').transform((v) => v.trim()),
   OPENROUTER_API_KEY: z.string().optional().default('').transform((v) => v.trim()),
   /** Llamadas al día que una cuenta puede gastar con la llave compartida de la plataforma. */
-  AI_PLATFORM_DAILY_CAP: z.coerce.number().int().min(0).max(1_000_000).default(300),
+  AI_PLATFORM_DAILY_CAP: z.coerce.number().int().min(0).max(1_000_000).default(400),
   /** Llave de la API de geocodificación de Google (solo ese servicio). Sin ella, «Enviar ubicación» no busca direcciones nuevas. */
   GOOGLE_MAPS_API_KEY: z.string().optional().default('').transform((v) => v.trim()),
   /** Ingreso con Google (A8): ID y secreto del «cliente OAuth» de Google Cloud. Sin los dos, el botón avisa que no está disponible. */

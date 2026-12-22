@@ -5,6 +5,7 @@ import { ThemeProvider } from "next-themes";
 import { Toaster } from "sonner";
 import { Tooltip } from "radix-ui";
 import type { ReactNode } from "react";
+import "@/lib/zod-sin-eval";
 import { ApiError } from "@/lib/api/client";
 import { sobreLaCaja } from "@/lib/caja-de-escribir";
 

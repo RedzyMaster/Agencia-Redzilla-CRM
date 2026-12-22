@@ -51,6 +51,25 @@ function ultimoMesPagado(planVenceEl: Date | null, ahora: Date): MesAbsoluto | n
 }
 
 const pesos = (n: number) => `$${n.toLocaleString('es-CO')}`;
+const conMayuscula = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+/** Hasta qué día queda activa la cuenta si paga hasta ese mes: el último día de gracia del mes siguiente («5 de febrero»). */
+const activoHastaDe = (ultimoMes: MesAbsoluto) => `${DIA_DE_CORTE - 1} de ${nombreDe(ultimoMes + 1)}`;
+
+/** Un renglón del desglose que ve el cliente antes de pagar. */
+export interface RenglonDeCobro {
+  /** Qué se paga, en palabras: «7 días de diciembre», «Enero completo». */
+  concepto: string;
+  montoCop: number;
+}
+
+/** Aviso de los días de gracia (del 1 al 5 con el mes sin pagar). */
+export interface GraciaDeCobro {
+  /** Días que quedan para pagar, contando hoy: el día 1 quedan 5 y el día 5 queda 1. */
+  diasQueQuedan: number;
+  texto: string;
+  /** Los días que quedan, en palabras: «Te quedan 3 días.» o «Hoy es el último día.». */
+  quedan: string;
+}
 
 export interface CobroCalculado {
   /** Lo que se cobra, en pesos. */
@@ -65,6 +84,16 @@ export interface CobroCalculado {
   planVenceEl: Date;
   /** Explicación del cálculo en palabras claras, para mostrarla antes de pagar. */
   texto: string;
+  /** P3 · Los renglones que suman `montoCop`. La pantalla los pinta tal cual: no calcula nada. */
+  desglose: RenglonDeCobro[];
+  /** P3 · Cuánto, por qué y hasta cuándo en una frase sencilla, sin la cuenta ni palabras técnicas. */
+  explicacion: string;
+  /** P3 · Por qué el pago lleva también el mes siguiente; null si no lo lleva. */
+  motivo: string | null;
+  /** P3 · Hasta qué día queda activa la cuenta al pagar: «5 de febrero». */
+  activoHasta: string;
+  /** P3 · Días de gracia que quedan si el mes ya empezó y no está pagado; null en cualquier otro caso. */
+  gracia: GraciaDeCobro | null;
 }
 
 export interface EntradaCobro {
@@ -89,7 +118,26 @@ export function calcularCobro({ ahora, planVenceEl, precioMensualCop: precio, es
       mes === hoy.mes
         ? `Pagas ${nombreDe(mes)} completo: ${pesos(precio)}. Ese mes ya empezó y tu cuenta sigue activa hasta que pagues; queda cubierto hasta el 5 de ${nombreDe(mes + 1)}.`
         : `Tu cuenta ya está pagada hasta ${nombreDe(pagado)}. Pagas ${nombreDe(mes)} completo: ${pesos(precio)}, y queda cubierta hasta el 5 de ${nombreDe(mes + 1)}.`;
-    return { montoCop: precio, meses: 1, primerPago: false, periodo: { desde: inicioDeDia(mes, 1), hasta: inicioDeDia(mes + 1, 1) }, planVenceEl: nuevaFecha, texto };
+    const activoHasta = activoHastaDe(mes);
+    // Gracia: el mes que se paga es el que ya empezó (solo pasa del 1 al 5, antes del corte).
+    const quedan = DIA_DE_CORTE - hoy.dia;
+    const gracia: GraciaDeCobro | null =
+      mes === hoy.mes
+        ? { diasQueQuedan: quedan, texto: `Ya empezó tu mes. Paga antes del ${DIA_DE_CORTE - 1} para no perder el servicio.`, quedan: quedan === 1 ? 'Hoy es el último día.' : `Te quedan ${quedan} días.` }
+        : null;
+    return {
+      montoCop: precio,
+      meses: 1,
+      primerPago: false,
+      periodo: { desde: inicioDeDia(mes, 1), hasta: inicioDeDia(mes + 1, 1) },
+      planVenceEl: nuevaFecha,
+      texto,
+      desglose: [{ concepto: `${conMayuscula(nombreDe(mes))} completo`, montoCop: precio }],
+      explicacion: `Pagas ${nombreDe(mes)} completo: ${pesos(precio)}. Tu plan queda activo hasta el ${activoHasta}.`,
+      motivo: null,
+      activoHasta,
+      gracia,
+    };
   }
 
   // Primer pago (o cuenta ya cortada): lo que falta del mes, contando hoy, y si es muy poco, más el mes siguiente completo.
@@ -103,7 +151,18 @@ export function calcularCobro({ ahora, planVenceEl, precioMensualCop: precio, es
   const texto = conSiguiente
     ? `Faltan ${diasTxt} para terminar ${nombreDe(hoy.mes)} (${calculo}). Como son 7 días o menos, pagas esos días más ${nombreDe(ultimo)} completo (${pesos(precio)}): total ${pesos(parte + precio)}. Queda cubierta hasta el 5 de ${nombreDe(ultimo + 1)}.`
     : `Pagas los ${diasTxt} que faltan de ${nombreDe(hoy.mes)} (${calculo}). Queda cubierta hasta el 5 de ${nombreDe(ultimo + 1)}.`;
+  const activoHasta = activoHastaDe(ultimo);
+  const diasDe = `${diasTxt} de ${nombreDe(hoy.mes)}`;
   return {
+    desglose: conSiguiente
+      ? [{ concepto: diasDe, montoCop: parte }, { concepto: `${conMayuscula(nombreDe(ultimo))} completo`, montoCop: precio }]
+      : [{ concepto: diasDe, montoCop: parte }],
+    explicacion: conSiguiente
+      ? `Pagas ${diasDe} (${pesos(parte)}) más ${nombreDe(ultimo)} completo (${pesos(precio)}) = ${pesos(parte + precio)}. Tu plan queda activo hasta el ${activoHasta}.`
+      : `Pagas los ${faltan === 1 ? '' : `${faltan} `}días que faltan de ${nombreDe(hoy.mes)}: ${pesos(parte)}. Tu plan queda activo hasta el ${activoHasta}.`,
+    motivo: conSiguiente ? `Como faltan ${DIAS_MINIMOS_PRIMER_PAGO} días o menos para terminar ${nombreDe(hoy.mes)}, este pago incluye ${nombreDe(ultimo)} completo.` : null,
+    activoHasta,
+    gracia: null,
     montoCop: conSiguiente ? parte + precio : parte,
     meses: conSiguiente ? 2 : 1,
     primerPago: true,

@@ -179,3 +179,77 @@ describe('calcularCobro · la regla de bloqueo no cambia', () => {
     expect(planVencido(r.planVenceEl, co('2027-02-06 00:00'))).toBe(true);
   });
 });
+
+describe('calcularCobro · lo que muestra la pantalla (P3)', () => {
+  it('pedazo más mes siguiente: dos renglones, la suma y hasta cuándo queda activo, sin fórmula', () => {
+    const r = cobrar(co('2026-12-25 08:00'));
+    expect(r.desglose).toEqual([
+      { concepto: '7 días de diciembre', montoCop: 18_065 },
+      { concepto: 'Enero completo', montoCop: 80_000 },
+    ]);
+    expect(r.activoHasta).toBe('5 de febrero');
+    expect(r.explicacion).toBe('Pagas 7 días de diciembre ($18.065) más enero completo ($80.000) = $98.065. Tu plan queda activo hasta el 5 de febrero.');
+    expect(r.motivo).toBe('Como faltan 7 días o menos para terminar diciembre, este pago incluye enero completo.');
+  });
+
+  it('un solo día: se dice «1 día», en singular', () => {
+    const r = cobrar(co('2027-01-31 08:00'));
+    // La razón nombra el tope (7), no los días que faltan hoy.
+    expect(r.motivo).toBe('Como faltan 7 días o menos para terminar enero, este pago incluye febrero completo.');
+    expect(r.desglose[0]).toEqual({ concepto: '1 día de enero', montoCop: 2_581 });
+    expect(r.explicacion).toMatch(/^Pagas 1 día de enero \(\$2\.581\) más febrero completo/);
+  });
+
+  it('primer pago con más de 7 días: un renglón con los días que faltan del mes', () => {
+    const r = cobrar(co('2027-01-15 08:00'));
+    expect(r.desglose).toEqual([{ concepto: '17 días de enero', montoCop: 43_871 }]);
+    expect(r.activoHasta).toBe('5 de febrero');
+    expect(r.explicacion).toBe('Pagas los 17 días que faltan de enero: $43.871. Tu plan queda activo hasta el 5 de febrero.');
+    expect(r.motivo).toBeNull();
+  });
+
+  it('mes completo: un renglón con el mes', () => {
+    const r = cobrar(co('2027-01-20 09:00'), corte(2027, 2));
+    expect(r.desglose).toEqual([{ concepto: 'Febrero completo', montoCop: 80_000 }]);
+    expect(r.activoHasta).toBe('5 de marzo');
+    expect(r.explicacion).toBe('Pagas febrero completo: $80.000. Tu plan queda activo hasta el 5 de marzo.');
+    expect(r.motivo).toBeNull();
+  });
+
+  it('el desglose siempre suma lo que se cobra y nunca dice «prorrateo» ni muestra la cuenta', () => {
+    for (const [fecha, vence] of [['2026-12-25 08:00', null], ['2027-01-15 08:00', null], ['2027-02-03 09:00', corte(2027, 2)], ['2027-04-24 08:00', null]] as const) {
+      const r = cobrar(co(fecha), vence);
+      expect(r.desglose.reduce((s, l) => s + l.montoCop, 0)).toBe(r.montoCop);
+      expect(`${r.explicacion} ${r.motivo ?? ''}`).not.toMatch(/prorrat|×|÷/i);
+    }
+  });
+});
+
+describe('calcularCobro · gracia del 1 al 5 (P3)', () => {
+  it.each([
+    ['01', 5, 'Te quedan 5 días.'],
+    ['03', 3, 'Te quedan 3 días.'],
+    ['04', 2, 'Te quedan 2 días.'],
+    ['05', 1, 'Hoy es el último día.'],
+  ])('el día %s con el mes sin pagar quedan %i días', (dia, quedan, frase) => {
+    const r = cobrar(co(`2027-02-${dia} 09:00`), corte(2027, 2)); // pagó enero, febrero ya empezó
+    expect(r.gracia).toEqual({ diasQueQuedan: quedan, texto: 'Ya empezó tu mes. Paga antes del 5 para no perder el servicio.', quedan: frase });
+  });
+
+  it('el último minuto del día 5 sigue en gracia; el 6 a las 00:00 ya no (cuenta cortada)', () => {
+    expect(cobrar(co('2027-02-05 23:59'), corte(2027, 2)).gracia?.diasQueQuedan).toBe(1);
+    expect(cobrar(co('2027-02-06 00:00'), corte(2027, 2)).gracia).toBeNull();
+  });
+
+  it('no hay gracia si el mes ya está pagado, si es la prueba o si no hay fecha', () => {
+    expect(cobrar(co('2027-02-03 09:00'), corte(2027, 3)).gracia).toBeNull(); // febrero pagado
+    expect(cobrar(co('2027-01-20 09:00'), corte(2027, 2)).gracia).toBeNull(); // enero pagado, aún no empieza febrero
+    expect(cobrar(co('2027-02-03 09:00'), co('2027-02-05 09:00'), true).gracia).toBeNull(); // prueba
+    expect(cobrar(co('2027-02-03 09:00')).gracia).toBeNull();
+  });
+
+  it('la gracia se cuenta con el día de Colombia, no con el del servidor', () => {
+    // 2027-02-04 03:00 UTC = 3 de febrero 22:00 en Colombia
+    expect(cobrar(new Date('2027-02-04T03:00:00Z'), corte(2027, 2)).gracia?.diasQueQuedan).toBe(3);
+  });
+});

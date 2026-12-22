@@ -128,9 +128,9 @@ export function AppShell({ children }: { children: ReactNode }) {
       <div className="flex min-w-0 flex-1 flex-col md:bg-sidebar">
         <BarraSuperior />
         {bloqueada || estaEnUnChat(pathname) ? null : <EncabezadoMovil />}
-        <main className={cn("relative flex min-w-0 flex-1 flex-col overflow-y-auto bg-background md:rounded-tl-[28px] md:pb-0", estaEnUnChat(pathname) ? "pb-0" : "pb-16")}>
-          {/* X5 · En la cuenta de otro, el aviso no se va en ninguna pantalla: queda pegado arriba del contenido y no tapa la barra de escribir. */}
-          <AvisoDeSoporte />
+        {/* X5 · En la cuenta de otro, el aviso no se va en ninguna pantalla: va fijo arriba, fuera de lo que se desplaza, así que no tapa títulos ni la barra de escribir. Con él, la esquina curva pasa del contenido al aviso. */}
+        <AvisoDeSoporte />
+        <main className={cn("relative flex min-w-0 flex-1 flex-col overflow-y-auto bg-background md:rounded-tl-[28px] md:pb-0 md:peer-data-[modo]:rounded-tl-none", estaEnUnChat(pathname) ? "pb-0" : "pb-16")}>
           {bloqueoVisible ? <PantallaBloqueada /> : (
             <>
               {/* U5: la franja de instalar/avisos va arriba del contenido, no sale en el primer ingreso y en celular se esconde dentro de un chat (la caja de escribir necesita el alto). El registro del dispositivo corre siempre. */}

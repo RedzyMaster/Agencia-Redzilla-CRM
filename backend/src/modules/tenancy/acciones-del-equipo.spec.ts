@@ -78,6 +78,14 @@ describe('acciones del equipo con autor (G3)', () => {
     expect(logPlatform).toHaveBeenCalledTimes(1);
   });
 
+  it('X5 · al salir se avisa al tiempo real para cortar ya las conexiones de soporte a esa cuenta', async () => {
+    const emit = vi.fn();
+    const prisma = { account: { findUnique: vi.fn(async () => ({ id: 'a1', status: 'ACTIVE', plan: 'Básico', planVenceEl: null })) }, auditLog: { findMany: vi.fn(async () => [{ action: 'account.entered', createdAt: new Date(Date.now() - 60_000) }]) } };
+    const service = new TenancyService(prisma as unknown as PrismaService, {} as never, {} as never, { logPlatform: vi.fn(async () => undefined) } as unknown as AuditService, {} as never, {} as never, { emit } as never);
+    await service.salirDeCuenta('a1', 'op1');
+    expect(emit).toHaveBeenCalledWith('soporte.terminado', { userId: 'op1', accountId: 'a1' });
+  });
+
   it('X5 · el estado de soporte dice si está vigente y hasta cuándo escribe', async () => {
     const { service, prisma } = build();
     const entro = new Date(Date.now() - 60_000);

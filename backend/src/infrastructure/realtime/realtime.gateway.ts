@@ -119,6 +119,8 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection {
     if (!userId || !accountId) return;
     // Cada cierre se avisa dentro del servidor (p. ej. llamadas): quien escucha decide si la persona de verdad se fue de esta cuenta.
     this.emitter.emit(USUARIO_DESCONECTADO, { accountId, userId });
+    // X5 · La sesión de soporte nunca figuró «en línea» en la cuenta del cliente: al cerrarse tampoco avisa «desconectado» ni toca membresías.
+    if (client.data?.soporte) return;
     const sockets = await client.nsp.in(`user:${userId}`).fetchSockets();
     if (sockets.length > 0) return;
     this.publishPresence(accountId, this.presence.leave(accountId, userId));

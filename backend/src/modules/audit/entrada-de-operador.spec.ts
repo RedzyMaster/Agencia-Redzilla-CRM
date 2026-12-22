@@ -53,6 +53,17 @@ describe('sesionDeSoporte (X5)', () => {
     expect((await sesionDeSoporte(base(filas).prisma, 'op1', 'a1', ahora)).escribeHasta).toEqual(new Date(hace(10).getTime() + 30 * 60_000));
   });
 
+  it('con dos permisos tras la misma entrada vale el más reciente: renovar el permiso sí alarga la escritura', async () => {
+    const filas = [{ action: 'account.entered', createdAt: hace(60) }, { action: 'account.write_granted', createdAt: hace(45) }, { action: 'account.write_granted', createdAt: hace(5) }];
+    expect((await sesionDeSoporte(base(filas).prisma, 'op1', 'a1', ahora)).escribeHasta).toEqual(new Date(hace(5).getTime() + 30 * 60_000));
+  });
+
+  it('pide suficientes anotaciones para no perder la entrada detrás de varios permisos', async () => {
+    const { prisma, findMany } = base([]);
+    await sesionDeSoporte(prisma, 'op1', 'a1', ahora);
+    expect((findMany.mock.calls[0]![0] as { take: number }).take).toBeGreaterThanOrEqual(100);
+  });
+
   it('pasados los 30 minutos vuelve a solo lectura (el minuto 30 exacto ya no escribe)', async () => {
     const filas = (min: number) => [{ action: 'account.entered', createdAt: hace(120) }, { action: 'account.write_granted', createdAt: hace(min) }];
     expect((await sesionDeSoporte(base(filas(30)).prisma, 'op1', 'a1', ahora)).escribeHasta).toBeNull();

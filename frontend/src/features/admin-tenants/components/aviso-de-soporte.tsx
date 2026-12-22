@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Eye, PencilLine } from "lucide-react";
@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Field, Textarea } from "@/components/ui/primitives";
 import { Dialog } from "@/components/ui/overlays";
 import { useActiveAccount, useSession } from "@/features/auth/store/session.store";
+import { disconnectRealtime } from "@/lib/realtime/socket";
 import { adminService, type EstadoDeSoporte } from "../api/admin.service";
 
 /** Mínimo de letras del motivo: el servidor pide lo mismo (tenancy.schemas.ts). */
@@ -71,18 +72,28 @@ export function AvisoDeSoporte() {
     onError: (e) => toast.error(e.message),
   });
 
+  /** Deja la cuenta del cliente en la web: vuelve a la propia (o a ninguna), corta el tiempo real, borra lo que había en pantalla y va a «Empresas». */
+  const volverAEmpresas = useCallback(() => {
+    const { user, setActiveAccount } = useSession.getState();
+    const propia = user?.accounts.find((a) => !a.porOperador);
+    if (propia) setActiveAccount(propia.id);
+    else useSession.setState({ activeAccountId: null });
+    disconnectRealtime();
+    qc.clear();
+    router.push("/admin/empresas");
+  }, [qc, router]);
+
   const salir = useMutation({
     mutationFn: () => adminService.salirDeCuenta(cuentaId!),
-    onSuccess: () => {
-      const { user, setActiveAccount } = useSession.getState();
-      const propia = user?.accounts.find((a) => !a.porOperador);
-      if (propia) setActiveAccount(propia.id);
-      else useSession.setState({ activeAccountId: null });
-      qc.clear();
-      router.push("/admin/empresas");
-    },
+    onSuccess: volverAEmpresas,
     onError: (e) => toast.error(e.message),
   });
+
+  // La entrada caducó (8 horas) o se cerró en otra pestaña: no se queda viendo datos del cliente sin aviso ni botón de salir.
+  const caducada = !!cuentaId && estado.data?.vigente === false;
+  useEffect(() => {
+    if (caducada) volverAEmpresas();
+  }, [caducada, volverAEmpresas]);
 
   // Sin entrada vigente no hay sesión de soporte que avisar (el servidor ya no deja pasar y la web vuelve a «Empresas»).
   if (!cuentaId || estado.data?.vigente === false || (!cuenta && !estado.data)) return null;
@@ -100,7 +111,7 @@ export function AvisoDeSoporte() {
         aria-label="Sesión de soporte"
         data-testid="aviso-de-soporte"
         data-modo={puedeEscribir ? "escritura" : "lectura"}
-        className="sticky top-0 z-20 flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b-2 border-amber-500 bg-amber-100 px-3 py-2 text-[13px] text-amber-950 md:px-8"
+        className="peer flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b-2 border-amber-500 bg-amber-100 px-3 py-2 text-[13px] text-amber-950 md:rounded-tl-[28px] md:px-8"
       >
         <p className="flex min-w-0 flex-1 basis-56 flex-wrap items-center gap-x-2 gap-y-1">
           {puedeEscribir ? <PencilLine className="size-4 shrink-0" aria-hidden /> : <Eye className="size-4 shrink-0" aria-hidden />}

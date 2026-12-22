@@ -53,6 +53,9 @@ function detalleDe(accion: string, diff: Record<string, unknown> | null): string
       return typeof diff.dias === 'number' ? `${diff.dias} día${diff.dias === 1 ? '' : 's'} más` : null;
     case 'account.activated':
       return texto(diff.hasta) ? `Activa hasta el ${diff.hasta as string}${texto(diff.plan) ? ` · plan ${diff.plan as string}` : ''}` : null;
+    case 'account.support_write':
+      // X5 · Qué tocó el operador en la cuenta del cliente: el método y la ruta de la petición.
+      return texto(diff.metodo) && texto(diff.ruta) ? `${diff.metodo as string} ${diff.ruta as string}` : null;
     case 'agency.created':
       return texto(diff.name) ? `Agencia: ${diff.name as string}` : null;
     case 'agency.status_changed':

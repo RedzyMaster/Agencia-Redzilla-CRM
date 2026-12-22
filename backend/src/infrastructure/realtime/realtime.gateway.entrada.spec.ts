@@ -126,6 +126,27 @@ describe('RealtimeGateway · entrar a una cuenta con motivo (G3)', () => {
     c.g.handleDisconnect(c.client as never).catch(() => undefined);
   });
 
+  it('X5 · de principio a fin, la sesión de soporte no publica nada en la cuenta: ni al conectar, ni al mirar, ni al desconectarse', async () => {
+    const c = montar({ miembro: { id: 'm1', isActive: false }, entradas: [1] });
+    await unirse(c);
+    expect(c.client.data.soporte).toBe(true);
+    await c.g.focusConversation(c.client as never, { conversationId: 'conv1', typing: true });
+    // Última pestaña: es justo cuando un miembro avisaría «desconectado».
+    await c.g.handleDisconnect({ ...c.client, nsp: { in: () => ({ fetchSockets: async () => [] }) } } as never);
+    expect(c.realtime.toAccount).not.toHaveBeenCalled();
+    expect(c.prisma.membership.update).not.toHaveBeenCalled();
+  });
+
+  it('X5 · el operador que es miembro activo de su propia cuenta no es sesión de soporte: publica como cualquiera', async () => {
+    const c = montar({ operador: true, miembro: { id: 'm1', isActive: true }, entradas: [0] });
+    await unirse(c);
+    expect(c.client.data.soporte).toBe(false);
+    c.realtime.toAccount.mockClear();
+    await c.g.focusConversation(c.client as never, { conversationId: 'conv1' });
+    expect(c.realtime.toAccount).toHaveBeenCalledWith('a1', 'conversation.presence', expect.objectContaining({ conversationId: 'conv1' }));
+    c.g.handleDisconnect(c.client as never).catch(() => undefined);
+  });
+
   it('X5 · un miembro de la cuenta sí publica que está viendo la conversación', async () => {
     const c = montar({ operador: false, miembro: { id: 'm1', isActive: true }, entradas: [0] });
     await unirse(c);

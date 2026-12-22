@@ -8,6 +8,9 @@ export const MENSAJE_ENTRADA_SIN_MOTIVO = 'Para entrar a esta cuenta indica el m
 export const SOPORTE_SOLO_LECTURA = 'SOPORTE_SOLO_LECTURA';
 export const MENSAJE_SOPORTE_SOLO_LECTURA = 'Estás en solo lectura. Pide permiso para escribir.';
 
+/** X5 · Evento interno: el operador salió de una cuenta; el tiempo real corta en el acto sus conexiones de soporte a ella. */
+export const SOPORTE_TERMINADO = 'soporte.terminado';
+
 const ENTRO = 'account.entered';
 const SALIO = 'account.left';
 const PERMISO = 'account.write_granted';

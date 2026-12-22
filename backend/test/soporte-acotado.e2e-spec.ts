@@ -127,7 +127,7 @@ describe('Sesión de soporte acotada (X5)', () => {
     const permiso = await as('get', `/api/admin/auditoria?cuentaId=${dueno.accountId}&accion=account.write_granted`, operador).expect(200);
     expect(permiso.body.items[0]).toMatchObject({ etiqueta: 'Pidió permiso para escribir en la empresa', motivo: 'Corregir el nombre de la empresa', persona: { id: operador.id }, cuenta: { id: dueno.accountId } });
     const escritura = await as('get', `/api/admin/auditoria?cuentaId=${dueno.accountId}&accion=account.support_write`, operador).expect(200);
-    expect(escritura.body.items[0]).toMatchObject({ etiqueta: 'Escribió en la empresa (soporte)', persona: { id: operador.id }, cuenta: { id: dueno.accountId } });
+    expect(escritura.body.items[0]).toMatchObject({ etiqueta: 'Escribió en la empresa (soporte)', detalle: 'PATCH /api/account', persona: { id: operador.id }, cuenta: { id: dueno.accountId } });
     expect(await prisma.auditLog.count({ where: { accountId: dueno.accountId, action: { in: ACCIONES }, createdAt: { gte: desde } } })).toBe(0);
   });
 
@@ -174,10 +174,15 @@ describe('Sesión de soporte acotada (X5)', () => {
   });
 
   it('la entrada caduca a las 8 horas', async () => {
+    // Parte limpia: sin la salida de la prueba anterior, que por sí sola ya cerraría la entrada y escondería un fallo de la vigencia.
+    await borrarAnotaciones();
     await as('post', `/api/admin/accounts/${dueno.accountId}/entrar`, operador).send({ motivo: 'Entrada que va a caducar' }).expect(200);
     await as('get', '/api/account', operador, dueno.accountId).expect(200);
     await prisma.auditLog.updateMany({ where: { action: 'account.entered', actorId: operador.id, entityId: dueno.accountId }, data: { createdAt: new Date(Date.now() - 8 * 3600_000 - 60_000) } });
     expect((await as('get', '/api/account', operador, dueno.accountId).expect(403)).body.code).toBe('ENTRADA_SIN_MOTIVO');
+    // Un minuto antes de las 8 horas todavía vale: lo que cierra es la vigencia, no otra cosa.
+    await prisma.auditLog.updateMany({ where: { action: 'account.entered', actorId: operador.id, entityId: dueno.accountId }, data: { createdAt: new Date(Date.now() - 8 * 3600_000 + 60_000) } });
+    await as('get', '/api/account', operador, dueno.accountId).expect(200);
   });
 
   it('el dueño y su equipo siguen escribiendo en su cuenta como siempre, sin anotaciones de soporte', async () => {

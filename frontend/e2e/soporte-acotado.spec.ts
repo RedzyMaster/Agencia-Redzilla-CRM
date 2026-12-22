@@ -48,7 +48,7 @@ async function entrar(app: Page, nombre: string) {
 
 const franja = (app: Page) => app.getByTestId("aviso-de-soporte");
 const acciones = async (request: APIRequestContext, cuentaId: string, accion: string) =>
-  ((await (await llamar(request, "GET", `/admin/auditoria?cuentaId=${cuentaId}&accion=${accion}`)).json()) as { items: { motivo: string | null; etiqueta: string }[] }).items;
+  ((await (await llamar(request, "GET", `/admin/auditoria?cuentaId=${cuentaId}&accion=${accion}`)).json()) as { items: { motivo: string | null; etiqueta: string; detalle: string | null }[] }).items;
 
 test.describe("Sesión de soporte acotada (X5)", () => {
   test.use({ rol: "operador" });
@@ -79,12 +79,18 @@ test.describe("Sesión de soporte acotada (X5)", () => {
       await expect(franja(app)).toContainText(empresa.nombre);
       expect(await desplazamientoHorizontal(app)).toBe(0);
     }
-    // No tapa la barra inferior del celular.
+    // El aviso no empuja la barra inferior del celular fuera de la pantalla ni se monta sobre ella.
     if (esCelular(app)) {
       const barra = app.locator("nav").last();
+      await expect(barra).toBeVisible();
       const [f, b] = [await franja(app).boundingBox(), await barra.boundingBox()];
       expect(f!.y + f!.height).toBeLessThanOrEqual(b!.y);
+      expect(b!.y + b!.height).toBeLessThanOrEqual(app.viewportSize()!.height);
     }
+    // El aviso va fijo: al desplazar el contenido sigue en su sitio.
+    const antes = (await franja(app).boundingBox())!.y;
+    await app.locator("main").first().evaluate((m) => m.scrollTo(0, 400));
+    expect((await franja(app).boundingBox())!.y).toBe(antes);
   });
 
   test("sin permiso el servidor no deja escribir; con el permiso (motivo obligatorio) sí, y todo queda anotado", async ({ app, request }, info) => {
@@ -125,8 +131,26 @@ test.describe("Sesión de soporte acotada (X5)", () => {
     await app.screenshot({ path: `e2e/capturas/soporte/${info.project.name}-con-permiso.png` });
 
     expect((await llamar(request, "PATCH", "/account", { saleLabel: "Pedido" }, empresa.id)).status()).toBe(200);
+    expect((await acciones(request, empresa.id, "account.support_write"))[0]).toMatchObject({ etiqueta: "Escribió en la empresa (soporte)", detalle: "PATCH /api/account" });
     expect((await acciones(request, empresa.id, "account.write_granted"))[0]).toMatchObject({ motivo: "Corregir la etiqueta de venta", etiqueta: "Pidió permiso para escribir en la empresa" });
     expect(await acciones(request, empresa.id, "account.support_write")).toHaveLength(1);
+
+    // Cuando el servidor dice que el permiso ya no vale (caducó), el aviso vuelve solo a «Solo lectura» y ofrece pedirlo otra vez.
+    await app.route("**/api/admin/accounts/*/soporte", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ cuenta: { id: empresa.id, name: empresa.nombre }, vigente: true, venceEl: new Date(Date.now() + 3600_000).toISOString(), escribeHasta: null }) }));
+    await app.evaluate(() => window.dispatchEvent(new Event("redzy:soporte-solo-lectura")));
+    await expect(app.getByTestId("modo-de-soporte")).toHaveText("Solo lectura");
+    await expect(franja(app).getByRole("button", { name: "Permiso para escribir" })).toBeVisible();
+  });
+
+  test("si la entrada caduca con la cuenta abierta, vuelve a «Empresas»: no se queda viendo datos del cliente sin aviso", async ({ app, request }) => {
+    const empresa = await crearEmpresa(request);
+    await sumarALaSesion(app, empresa);
+    await entrar(app, empresa.nombre);
+    await expect(franja(app)).toBeVisible();
+    await app.route("**/api/admin/accounts/*/soporte", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ cuenta: { id: empresa.id, name: empresa.nombre }, vigente: false, venceEl: null, escribeHasta: null }) }));
+    await app.evaluate(() => window.dispatchEvent(new Event("redzy:soporte-solo-lectura")));
+    await expect(app).toHaveURL(/\/admin\/empresas/);
+    await expect(franja(app)).toBeHidden();
   });
 
   test("cancelar la ventana del permiso no da permiso ni anota nada", async ({ app, request }) => {
@@ -180,9 +204,16 @@ test.describe("Sesión de soporte acotada (X5)", () => {
     await expect(franja(app).getByRole("button", { name: "Salir" })).toBeVisible();
   });
 
-  test("en su propia cuenta el operador no ve el aviso", async ({ app }) => {
+  test("en su propia cuenta el operador no ve el aviso ni se pregunta por ninguna sesión de soporte", async ({ app }) => {
+    let consultas = 0;
+    await app.route("**/api/admin/accounts/*/soporte", (route) => {
+      consultas++;
+      return route.continue();
+    });
     await abrir(app, "/bandeja");
     await expect(app.locator("main").first()).toBeVisible();
+    await app.waitForLoadState("networkidle");
     await expect(franja(app)).toHaveCount(0);
+    expect(consultas).toBe(0);
   });
 });

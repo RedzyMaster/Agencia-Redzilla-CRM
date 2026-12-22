@@ -1,4 +1,5 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { CryptoService } from '../../infrastructure/crypto/crypto.service.js';
 import { PasswordService } from '../auth/password.service.js';
@@ -14,7 +15,7 @@ import { diaDeLaPrueba, esPlanDemo, planTrasPago, vencimientoDePrueba } from './
 import { estaBloqueada, planVencido } from './cuenta-bloqueada.js';
 import { guardarAceptacion, type ViaDeAcceso } from '../legal/aceptacion.js';
 import { estadoDeCuenta } from './estado-de-cuenta.js';
-import { sesionDeSoporte } from '../audit/entrada-de-operador.js';
+import { SOPORTE_TERMINADO, sesionDeSoporte } from '../audit/entrada-de-operador.js';
 
 /** Agencia de las cuentas que se registran solas, aparte de la del equipo: sus miembros entrarían como administradores. */
 const AGENCIA_DE_REGISTRO = { slug: 'registro-publico', name: 'Redzy · Registro público', branding: { primaryColor: '#E52228', productName: 'Redzy' } };
@@ -42,6 +43,7 @@ export class TenancyService {
     private readonly audit: AuditService,
     private readonly bootstrap: AccountBootstrapService,
     private readonly channels: ChannelsService,
+    @Optional() private readonly emitter?: EventEmitter2,
   ) {}
 
   // ───────────── Panel central (operador de plataforma) ─────────────
@@ -354,6 +356,8 @@ export class TenancyService {
     if ((await sesionDeSoporte(this.prisma, actorId, accountId)).vigente) {
       await this.audit.logPlatform(actorId, 'account.left', 'Account', accountId);
     }
+    // El tiempo real no espera a su revisión de cada 5 minutos: las conexiones de soporte a esta cuenta se cortan ya.
+    this.emitter?.emit(SOPORTE_TERMINADO, { userId: actorId, accountId });
     return { id: accountId, ok: true };
   }
 

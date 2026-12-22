@@ -3,6 +3,8 @@ import { Reflector } from '@nestjs/core';
 import { describe, expect, it, vi } from 'vitest';
 import { TenantContext } from '../context/tenant-context.js';
 import { LECTURA_DE_SOPORTE } from '../decorators/auth.decorators.js';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { AccountGuard } from './account.guard.js';
 
 type Fila = { action: string; createdAt: Date };
@@ -78,6 +80,21 @@ describe('AccountGuard · entrar a una cuenta con motivo (G3)', () => {
   });
 });
 
+/** Todos los archivos de código (sin pruebas) bajo una carpeta. */
+function archivos(carpeta: string): string[] {
+  return readdirSync(carpeta, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? archivos(join(carpeta, e.name)) : e.name.endsWith('.ts') && !e.name.endsWith('.spec.ts') ? [join(carpeta, e.name)] : []));
+}
+
+describe('rutas marcadas como lectura de soporte (X5)', () => {
+  it('solo la vista previa de una difusión está marcada: marcar otra deja escribir al operador sin permiso ni anotación', () => {
+    const marcadas = archivos(join(import.meta.dirname, '..', '..', 'modules')).flatMap((ruta) => {
+      const lineas = readFileSync(ruta, 'utf8').split(/\r?\n/);
+      return lineas.flatMap((l, i) => (l.trim() === '@LecturaDeSoporte()' ? [`${ruta.replaceAll('\\', '/').split('/modules/')[1]} → ${lineas.slice(i, i + 4).find((x) => /@(Post|Put|Patch|Delete)\(/.test(x))?.trim()}`] : []));
+    });
+    expect(marcadas).toEqual(["broadcasts/broadcasts.controller.ts → @Post('preview')"]);
+  });
+});
+
 describe('AccountGuard · sesión de soporte en solo lectura (X5)', () => {
   it.each(['POST', 'PUT', 'PATCH', 'DELETE', 'post'])('sin permiso, %s se rechaza con SOPORTE_SOLO_LECTURA y no se anota nada', async (metodo) => {
     const m = montar({ filas: [ENTRO], metodo });
@@ -87,7 +104,7 @@ describe('AccountGuard · sesión de soporte en solo lectura (X5)', () => {
     expect(m.prisma.auditLog.create).not.toHaveBeenCalled();
   });
 
-  it.each(['GET', 'HEAD'])('sin permiso, %s pasa y no se anota como escritura', async (metodo) => {
+  it.each(['GET', 'HEAD', 'OPTIONS'])('sin permiso, %s pasa y no se anota como escritura', async (metodo) => {
     const m = montar({ filas: [ENTRO], metodo });
     expect(await pasar(m)).toBe(true);
     expect(m.prisma.auditLog.create).not.toHaveBeenCalled();

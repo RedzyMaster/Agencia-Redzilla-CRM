@@ -27,6 +27,12 @@ describe('consulta de auditoría del equipo (G3)', () => {
     expect(items[0]).toMatchObject({ persona: null, cuenta: { id: 'a1', name: 'Tienda Ñapa' }, etiqueta: 'Cambió el plan', detalle: 'Plan: Pro', motivo: null });
   });
 
+  it('X5 · una escritura de soporte dice qué se tocó: método y ruta', async () => {
+    const { service } = build([{ id: 'r9', createdAt: t('10:00:00'), accountId: null, actorId: 'op1', action: 'account.support_write', entity: 'Account', entityId: 'a1', diff: { metodo: 'PATCH', ruta: '/api/account' } }]);
+    const { items } = await service.consultar(q());
+    expect(items[0]).toMatchObject({ etiqueta: 'Escribió en la empresa (soporte)', detalle: 'PATCH /api/account', persona: { id: 'op1' }, cuenta: { id: 'a1' } });
+  });
+
   it('muestra quién, qué cuenta y el motivo', async () => {
     const { service } = build([{ id: 'r1', createdAt: t('10:00:00'), accountId: null, actorId: 'op1', action: 'account.suspended', entity: 'Account', entityId: 'a1', diff: { motivo: 'Contracargo' } }]);
     const { items } = await service.consultar(q());

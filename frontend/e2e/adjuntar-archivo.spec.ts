@@ -16,14 +16,19 @@ const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 /**
  * Los datos de la demostración envejecen y la ventana de 24 h de WhatsApp termina cerrándose: sin ella no hay caja para
  * escribir. Se simula abierta; lo que se prueba es el adjuntar, no la ventana.
+ *
+ * El borrador tampoco sale de la prueba ni entra en ella: el servidor lo guarda, y el texto que una prueba dejó escrito
+ * aparecía en la caja de la siguiente y se enviaba como pie de su archivo.
  */
 async function permitirEscribir(page: Page) {
+  await page.route(/\/api\/conversations\/[a-z0-9]+\/draft$/, (route) => route.fulfill({ status: 204 }));
   await page.route(/\/api\/conversations\/[a-z0-9]+$/, async (route) => {
     if (route.request().method() !== "GET") return route.fallback();
     try {
       const res = await route.fetch();
       const json = await res.json();
       if (json?.send) {
+        json.draft = null;
         json.send = { canSend: true, reason: null };
         json.window = { applies: true, expiresAt: null, isOpen: true };
       }
@@ -70,6 +75,25 @@ test.describe("Adjuntar un archivo", () => {
     await expect(tarjeta(app).locator("img")).toBeVisible();
     await tarjeta(app).getByRole("button", { name: "Quitar el archivo" }).click();
     await expect(tarjeta(app)).toHaveCount(0);
+  });
+
+  test("los botones de ayuda quedan encima de la barra de escribir, sin taparla", async ({ app }) => {
+    test.skip(app.viewportSize()!.width < 768, "En el celular no hay botones flotantes");
+    await abrirChat(app);
+    const ayuda = app.getByTestId("ayuda-flotante");
+    const barra = app.getByTestId("caja-de-escribir");
+    // Lo que el grupo de botones se mete dentro de la barra: cero o negativo significa que no la tapa.
+    const invade = async () => {
+      const a = (await ayuda.boundingBox())!;
+      return a.y + a.height - (await barra.boundingBox())!.y;
+    };
+    await expect(ayuda.getByRole("button", { name: "Repetir el tour" })).toBeVisible();
+    await expect.poll(invade).toBeLessThanOrEqual(0);
+    // Con un archivo pendiente y varias líneas la barra crece: los botones suben con ella.
+    await selector(app).setInputFiles({ name: "foto.png", mimeType: "image/png", buffer: PNG });
+    await caja(app).fill("uno\ndos\ntres\ncuatro");
+    await expect(tarjeta(app)).toBeVisible();
+    await expect.poll(invade).toBeLessThanOrEqual(0);
   });
 
   test("lo envía tal cual, con su nombre, su texto de pie y un identificador de envío", async ({ app }) => {

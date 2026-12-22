@@ -327,9 +327,11 @@ export class TenancyService {
 
   /** X5 · Cómo está la sesión de soporte de este operador en esta cuenta: lo lee la franja «estás en la cuenta de otro». */
   async estadoDeSoporte(accountId: string, actorId: string) {
-    await this.cuentaParaAccion(accountId);
+    const cuenta = await this.prisma.account.findUnique({ where: { id: accountId }, select: { id: true, name: true } });
+    if (!cuenta) throw new NotFoundException('No encontramos esa empresa');
     const s = await sesionDeSoporte(this.prisma, actorId, accountId);
-    return { vigente: s.vigente, venceEl: s.venceEl?.toISOString() ?? null, escribeHasta: s.escribeHasta?.toISOString() ?? null };
+    // El nombre viaja con el estado: la franja lo muestra aunque la sesión de la web todavía no traiga esa cuenta en su lista.
+    return { cuenta, vigente: s.vigente, venceEl: s.venceEl?.toISOString() ?? null, escribeHasta: s.escribeHasta?.toISOString() ?? null };
   }
 
   /**

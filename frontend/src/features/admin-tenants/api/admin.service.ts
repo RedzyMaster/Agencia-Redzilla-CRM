@@ -123,6 +123,16 @@ export interface AvisoSinNumero {
   createdAt: string;
 }
 
+/** X5 · Sesión de soporte del operador en una cuenta ajena, tal como la decide el servidor. */
+export interface EstadoDeSoporte {
+  cuenta: { id: string; name: string };
+  vigente: boolean;
+  /** Cuándo caduca la entrada (ISO). */
+  venceEl: string | null;
+  /** Hasta cuándo puede escribir (ISO); `null` = solo lectura. */
+  escribeHasta: string | null;
+}
+
 export const adminService = {
   platformKeys: () => api.get<PlatformKeysOverview>(`${PLATAFORMA}/keys`, { noAccount: true }),
   setPlatformKey: (provider: string, slot: KeySlot, key: string) => api.put<{ masked: string }>(`${PLATAFORMA}/keys/${provider}/${slot}`, { key }, { noAccount: true }),
@@ -142,6 +152,12 @@ export const adminService = {
   activateAccount: (id: string, hasta: string, motivo: string) => api.post(`/admin/accounts/${id}/activar`, { hasta, motivo }, { noAccount: true }),
   /** G3 · Entrar a ver una empresa: pide el motivo y lo anota; el servidor no deja pasar sin esto al operador que no es miembro. */
   enterAccount: (id: string, motivo: string) => api.post<{ ok: boolean }>(`/admin/accounts/${id}/entrar`, { motivo }, { noAccount: true }),
+  /** X5 · Cómo está la sesión de soporte del operador en esa empresa. */
+  soporte: (id: string) => api.get<EstadoDeSoporte>(`/admin/accounts/${id}/soporte`, { noAccount: true }),
+  /** X5 · Permiso de escritura de la sesión de soporte: pide su motivo, dura 30 minutos y queda anotado. */
+  pedirPermisoDeEscritura: (id: string, motivo: string) => api.post<EstadoDeSoporte>(`/admin/accounts/${id}/permiso-escritura`, { motivo }, { noAccount: true }),
+  /** X5 · Salir de la empresa: la entrada deja de valer en ese momento. */
+  salirDeCuenta: (id: string) => api.post<{ ok: boolean }>(`/admin/accounts/${id}/salir`, {}, { noAccount: true }),
   auditoria: (q: ConsultaAuditoria) => api.get<PaginaAuditoria>("/admin/auditoria", { query: q, noAccount: true }),
   filtrosDeAuditoria: () => api.get<FiltrosAuditoria>("/admin/auditoria/filtros", { noAccount: true }),
   plans: () => api.get<{ items: PlanDelCatalogo[] }>("/admin/plans", { noAccount: true }),

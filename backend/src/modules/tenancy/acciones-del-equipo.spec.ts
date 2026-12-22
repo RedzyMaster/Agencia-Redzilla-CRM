@@ -82,7 +82,7 @@ describe('acciones del equipo con autor (G3)', () => {
     const { service, prisma } = build();
     const entro = new Date(Date.now() - 60_000);
     (prisma as unknown as { auditLog: unknown }).auditLog = { findMany: vi.fn(async () => [{ action: 'account.entered', createdAt: entro }]) };
-    expect(await service.estadoDeSoporte('a1', 'op1')).toEqual({ vigente: true, venceEl: new Date(entro.getTime() + 8 * 3600_000).toISOString(), escribeHasta: null });
+    expect(await service.estadoDeSoporte('a1', 'op1')).toEqual({ cuenta: expect.objectContaining({ id: 'a1' }), vigente: true, venceEl: new Date(entro.getTime() + 8 * 3600_000).toISOString(), escribeHasta: null });
   });
 
   it('entrar pide el motivo de verdad (5 letras o más)', () => {

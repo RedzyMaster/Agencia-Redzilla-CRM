@@ -79,7 +79,7 @@ describe('Sesión de soporte acotada (X5)', () => {
 
   it('sin entrada no hay sesión ni permiso que pedir', async () => {
     const estado = await as('get', `/api/admin/accounts/${dueno.accountId}/soporte`, operador).expect(200);
-    expect(estado.body).toEqual({ vigente: false, venceEl: null, escribeHasta: null });
+    expect(estado.body).toEqual({ cuenta: { id: dueno.accountId, name: nombreDeLaCuenta }, vigente: false, venceEl: null, escribeHasta: null });
     await as('post', `/api/admin/accounts/${dueno.accountId}/permiso-escritura`, operador).send({ motivo: 'Corregir el nombre' }).expect(403);
     expect(await anotadas('account.write_granted')).toHaveLength(0);
     await as('get', `/api/admin/accounts/no-existe/soporte`, operador).expect(404);
@@ -164,7 +164,7 @@ describe('Sesión de soporte acotada (X5)', () => {
     await as('post', `/api/admin/accounts/${dueno.accountId}/permiso-escritura`, operador).send({ motivo: 'Permiso antes de salir' }).expect(200);
     await as('post', `/api/admin/accounts/${dueno.accountId}/salir`, operador).expect(200);
     expect(await anotadas('account.left')).toHaveLength(1);
-    expect((await as('get', `/api/admin/accounts/${dueno.accountId}/soporte`, operador).expect(200)).body).toEqual({ vigente: false, venceEl: null, escribeHasta: null });
+    expect((await as('get', `/api/admin/accounts/${dueno.accountId}/soporte`, operador).expect(200)).body).toMatchObject({ vigente: false, venceEl: null, escribeHasta: null });
     expect((await as('get', '/api/account', operador, dueno.accountId).expect(403)).body.code).toBe('ENTRADA_SIN_MOTIVO');
     expect((await as('patch', '/api/account', operador, dueno.accountId).send({ name: 'Después de salir' }).expect(403)).body.code).toBe('ENTRADA_SIN_MOTIVO');
     // Salir dos veces no anota dos salidas, y el otro operador sigue con su propia entrada.

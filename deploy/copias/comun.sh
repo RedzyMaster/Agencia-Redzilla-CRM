@@ -29,7 +29,8 @@ cargar_configuracion() {
   # shellcheck disable=SC1090
   . "$CONFIG"
   set +a
-  RCLONE_IMAGE="${RCLONE_IMAGE:-rclone/rclone:1.76.1}"
+  # Fijada por su huella: esta imagen recibe las llaves y los datos.
+  RCLONE_IMAGE="${RCLONE_IMAGE:-rclone/rclone:1.76.1@sha256:62dae32d3bf7a5d665b6bdb184ae8a154f94a4ef3481de0172d9f25768166134}"
 }
 
 # Deja listos los dos destinos de rclone (R2 y, encima, el cifrado) solo en variables de entorno:
@@ -44,14 +45,17 @@ preparar_destino() {
   export RCLONE_CONFIG_R2_NO_CHECK_BUCKET=true
   export RCLONE_CONFIG_COPIAS_TYPE=crypt
   export RCLONE_CONFIG_COPIAS_REMOTE="r2:$COPIAS_R2_BUCKET"
-  RCLONE_CONFIG_COPIAS_PASSWORD="$(printf '%s' "$COPIAS_CLAVE" | docker run --rm -i "$RCLONE_IMAGE" obscure -)"
+  RCLONE_CONFIG_COPIAS_PASSWORD="$(printf '%s' "$COPIAS_CLAVE" | docker run --rm -i --log-driver none "$RCLONE_IMAGE" obscure -)"
   export RCLONE_CONFIG_COPIAS_PASSWORD
 }
 
 # rclone corre en un contenedor desechable: el servidor solo necesita Docker.
 # VOLUMEN="nombre:/datos[:ro]" monta un volumen para esa llamada.
 rc() {
-  local args=(run --rm -i) v
+  # Sin registro de Docker: por la salida pasa la base sin cifrar al restaurar.
+  local args=(run --rm --log-driver none) v
+  # La entrada solo se conecta para subir; si no, se tragaría las órdenes que vengan detrás.
+  [ "$1" != rcat ] || args+=(-i)
   [ -z "${COPIAS_DOCKER_RED:-}" ] || args+=(--network "$COPIAS_DOCKER_RED")
   [ -z "${VOLUMEN:-}" ] || args+=(-v "$VOLUMEN")
   for v in $(compgen -v RCLONE_CONFIG); do args+=(-e "$v"); done

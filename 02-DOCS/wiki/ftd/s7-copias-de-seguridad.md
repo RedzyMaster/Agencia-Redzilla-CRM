@@ -21,8 +21,8 @@ Programas en `deploy/copias/` y guía en `deploy/README.md`. Sin cambios en back
 - [ ] Restauración de prueba en el VPS (la persona responsable, guiada).
 
 ## Evidencia (2026-12-22)
-- `bash deploy/copias/probar.sh`: 51 de 51 comprobaciones bien (almacenamiento S3 simulado con rclone; no se usó Cloudflare real).
-- Con las migraciones y la semilla reales: archivo subido por la API a un chat, copia, restauración en `redzy_prueba`, mismas cifras (2 cuentas, 5 personas, 17 mensajes), pasos manuales de recuperación ensayados y la API restaurada devolvió el mismo archivo byte por byte.
+- `bash deploy/copias/probar.sh`: 80 de 80 comprobaciones bien (almacenamiento S3 simulado con rclone; no se usó Cloudflare real).
+- Con las migraciones y la semilla reales: archivo subido por la API a un chat, copia, restauración en `redzy_prueba`, mismas cifras (2 cuentas, 5 personas, 17 mensajes), pasos manuales de recuperación ejecutados tal como están en la guía (vaciando antes el volumen) y la API, sobre ese volumen, devolvió el mismo archivo byte por byte.
 
 ## Sigue
 Fusionar el PR, desplegar e instalar en el VPS (pasos 1 a 6 de la guía).

@@ -22,14 +22,17 @@ exigir "$aviso_var"
 # Aviso a Healthchecks: /start al empezar, sin sufijo si salió bien, /fail si falló. Si además el servidor
 # está apagado y no llega nada, Healthchecks avisa por su cuenta. Un aviso que no sale no daña la copia.
 avisar() {
-  curl -fsS -m 10 --retry 3 -o /dev/null "${!aviso_var}${1:-}" || decir "no se pudo enviar el aviso"
+  # La dirección es secreta: entra por la entrada de curl, no por la línea de comandos.
+  printf 'url = "%s"\n' "${!aviso_var}${1:-}" | curl -fsS -m 10 --retry 3 -o /dev/null -K - || decir "no se pudo enviar el aviso"
 }
 
 temporal=""
+parcial=""
 db=""
 al_salir() {
   local codigo=$?
   [ -z "$temporal" ] || docker exec "$db" rm -f "$temporal" >/dev/null 2>&1 || true
+  [ -z "$parcial" ] || rc deletefile "$parcial" >/dev/null 2>&1 || true
   if [ "$codigo" -ne 0 ]; then
     decir "la copia de $trabajo FALLÓ" >&2
     avisar /fail
@@ -39,7 +42,9 @@ trap al_salir EXIT
 
 # No dejar que dos copias del mismo tipo se pisen (p. ej. una muy lenta y la siguiente del cron).
 if command -v flock >/dev/null; then
-  exec 9>"${TMPDIR:-/tmp}/redzy-copia-$trabajo.lock"
+  candados=/run # solo root puede escribir ahí
+  [ -w "$candados" ] || candados="${TMPDIR:-/tmp}"
+  exec 9>"$candados/redzy-copia-$trabajo.lock"
   flock -n 9 || fallar "ya hay una copia de $trabajo en curso"
 fi
 
@@ -47,26 +52,33 @@ avisar /start
 preparar_destino
 
 copiar_base() {
-  local hoy mes nombre tamano subido corte f
+  local hoy mes nombre tamano subido ya
   db="$(contenedor_base)"
   hoy="$(fecha now)"
   mes="${hoy%-*}"
   nombre="redzy-$(fecha now '+%F_%H%M%S').dump"
   temporal="/tmp/$nombre"
+  # Si un reinicio cortó una copia anterior, quedó un volcado sin cifrar: fuera.
+  docker exec "$db" sh -c 'rm -f /tmp/redzy-*.dump'
 
   decir "copiando la base desde $db"
   docker exec "$db" pg_dump -U redzy -d redzy -Fc -f "$temporal"
   docker exec "$db" pg_restore --list "$temporal" >/dev/null
   tamano="$(docker exec "$db" stat -c %s "$temporal")"
-  docker exec "$db" cat "$temporal" | rc rcat "copias:base/frecuente/$nombre"
-  subido="$(rc lsf "copias:base/frecuente/$nombre" --format s)"
+  # Se sube aparte y solo pasa a «frecuente» cuando está entera: restaurar nunca ve una a medias.
+  parcial="copias:base/subiendo/$nombre"
+  docker exec "$db" cat "$temporal" | rc rcat "$parcial"
+  subido="$(rc lsf "$parcial" --format s)"
   [ "$subido" = "$tamano" ] || fallar "la copia subida pesa «$subido» y la original «$tamano»"
+  rc moveto "$parcial" "copias:base/frecuente/$nombre"
+  parcial=""
 
   # La primera del día y la primera del mes se guardan aparte, con más plazo.
-  [ -n "$(listar "copias:base/diaria/redzy-$hoy.dump")" ] ||
-    rc copyto "copias:base/frecuente/$nombre" "copias:base/diaria/redzy-$hoy.dump"
-  [ -n "$(listar "copias:base/mensual/redzy-$mes.dump")" ] ||
-    rc copyto "copias:base/frecuente/$nombre" "copias:base/mensual/redzy-$mes.dump"
+  # La consulta va en su propia línea: si falla, se para aquí en vez de creer que no existe y sobrescribirla.
+  ya="$(listar "copias:base/diaria/redzy-$hoy.dump")"
+  [ -n "$ya" ] || rc copyto "copias:base/frecuente/$nombre" "copias:base/diaria/redzy-$hoy.dump"
+  ya="$(listar "copias:base/mensual/redzy-$mes.dump")"
+  [ -n "$ya" ] || rc copyto "copias:base/frecuente/$nombre" "copias:base/mensual/redzy-$mes.dump"
 
   # Retención, solo después de tener una copia nueva buena: 7 días, 30 días y 6 meses.
   borrar_antiguas frecuente "$(fecha '-7 days')"

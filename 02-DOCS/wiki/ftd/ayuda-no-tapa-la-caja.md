@@ -22,6 +22,8 @@ Fuera: cambiar el tamaño de los botones o su comportamiento en celular (allí n
 - Antes: en `escritorio-1366`, `<div data-testid="ayuda-flotante"> subtree intercepts pointer events`. La prueba nueva medía 114,5 px de invasión.
 - Después: `adjuntar-archivo.spec.ts` en los seis anchos: 69 pasan, 3 se saltan (celular).
 - `x-caption`: con un borrador «Mira esto» guardado en el servidor la prueba fallaba con `Mira%20esto`; sin él pasaba. La app muestra el borrador en la caja y lo envía como texto del archivo, que es lo previsto. La prueba ahora no lee ni guarda borradores.
+- Pruebas vecinas (1366, 1024 y 375): 306 pasan, 32 se saltan, 16 fallan, todas de `nota-de-voz.spec.ts`. Causa: `borrador.spec.ts` deja un borrador en el mismo chat y con texto escrito el micrófono se oculta. Sola, la de voz pasa 21 de 22 en 1366 y 1024; la que falla es porque el aviso de error tapa «Enviar la nota de voz» en 1024.
+- No se corrió la suite completa de Playwright. Backend (sin cambios): lint y build limpios; en `pnpm test` fallaron 2 pruebas de `import-reader.spec.ts` que miden tiempos y sola pasa 110 de 110. Frontend: lint sin errores y build limpio.
 
 ## Next
 Revisar y mezclar la PR hacia `desarrollo`.

@@ -532,6 +532,14 @@ Decisión   — (b), (d), (f) y (h), aprobadas por la persona responsable el 202
 Why        — Reglas 5, 7, 8, 9, 11 y 12. Un mensaje del teléfono que pausara la IA solo en cuentas sin entrenamiento respeta que la demostración nunca toque a la IA de verdad; el tope del plan se respeta solo en el historial porque un mensaje que llega siempre crea su contacto (A5).
 Pendiente  — (1) Edwin: confirmar que la app de Meta está suscrita a `history`, `smb_message_echoes` y `smb_app_state_sync`, y que se pidió el permiso de coexistencia. (2) La app del teléfono debe ser 2.24.17 o más nueva. (3) B1 envía `sessionInfoVersion: 3`: Meta retira las versiones 2 y 3 del registro integrado el 2026-10-15; revisar en la prueba con Meta real. (4) La prueba con un teléfono real (eco e historial) no se hace en automático. (5) Requiere aprobación humana antes de fusionar (webhooks y migración).
 
+## 2026-12-21 — S5: tope del Básico y liberación de la IA  (feature: s5-salida)
+
+Contexto   — El respaldo `AI_PLATFORM_DAILY_CAP` decía 300 mientras el Básico sembrado y el PRD decían 400, y el PRD prometía que la IA se suelta sola tras 30 respuestas revisadas y 90 % de acierto, cuando la app siempre la dejó a mano.
+Opciones   — Tope: (a) 400, (b) 300. Liberación: (c) a mano, el dueño decide; (d) automática con aviso y bitácora.
+Decisión   — (a) y (c), elegidas por la persona responsable el 2026-12-21. El respaldo pasa a 400 (código y ejemplos de configuración); la migración ya sembraba el Básico en 400. La app avisa que la IA ya está lista (30 respuestas y 90 %), pero solo un dueño o administrador la suelta. El PRD (M10) se corrige para decirlo.
+Why        — Soltar la IA la pone a responder sola a clientes reales: lo decide una persona. Sin migración ni pantallas nuevas.
+Pendiente  — (1) La persona responsable pone la llave real de la IA de la plataforma en el panel «IA de la plataforma» (hoy no está puesta). (2) Si el servidor tiene `AI_PLATFORM_DAILY_CAP=300` puesto a mano, cambiarlo a 400 o quitarlo.
+
 ## 2026-12-21 — X3: Ingreso y sesión propios del administrador  (feature: x3-admin-aparte)
 
 Contexto   — El administrador de la plataforma era un usuario más de la app de clientes: mismo ingreso, misma sesión y misma cookie. Los datos ya estaban a salvo (todo `/admin` exige `@PlatformAdmin()`), pero faltaba la separación.

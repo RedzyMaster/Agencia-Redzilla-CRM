@@ -1,18 +1,13 @@
 import {
   Bot,
-  Building2,
   CalendarCheck,
-  Coins,
-  KeyRound,
   Contact,
   Gauge,
-  Headset,
   Inbox,
   KanbanSquare,
   LineChart,
   ListOrdered,
   Megaphone,
-  ScrollText,
   Settings,
   Workflow,
   type LucideIcon,
@@ -100,21 +95,10 @@ export function contadoresDelMenu(role: AccountRole | undefined, inbox?: { mine:
   return { inbox: inbox ? (role === "ADVISOR" ? inbox.mine : inbox.unanswered) : 0, tasks: tareas?.overdue ?? 0 };
 }
 
-export const PLATFORM_NAV: NavItem[] = [
-  { href: "/admin/empresas", label: "Empresas", icon: Building2 },
-  { href: "/admin/consumo-ia", label: "Consumo IA", icon: Coins },
-  { href: "/admin/ia-plataforma", label: "IA de la plataforma", icon: KeyRound },
-  { href: "/admin/soporte", label: "Soporte", icon: Headset },
-  { href: "/admin/auditoria", label: "Auditoría", icon: ScrollText },
-];
-
 /** Nombre de la sección donde está la persona (para la barra de arriba); `undefined` si la ruta no es del menú. */
 export function tituloDeRuta(pathname: string): string | undefined {
   if (pathname === "/perfil") return "Perfil";
   if (pathname === "/suscripcion" || pathname.startsWith("/suscripcion/")) return "Suscripción";
-  const todas = [...PRIMARY_NAV, ...SECONDARY_NAV, ...PLATFORM_NAV];
+  const todas = [...PRIMARY_NAV, ...SECONDARY_NAV];
   return todas.find((i) => pathname === i.href || pathname.startsWith(`${i.href}/`))?.label;
 }
-
-/** El bloque del administrador de la plataforma: el celular lo suma al menú «Perfil» (solo si `isPlatformAdmin`). */
-export const GRUPO_PLATAFORMA: GrupoMenu = { id: "plataforma", titulo: "Administrador", items: PLATFORM_NAV };

@@ -28,8 +28,8 @@ test.describe("Soporte del administrador", () => {
   test("«Soporte» está en el menú del administrador y lleva a su pantalla", async ({ app }, info) => {
     await abrir(app, "/admin/empresas");
     if (esCelular(app)) {
-      await app.getByRole("button", { name: "Más secciones y perfil" }).click();
-      const entrada = app.getByRole("menuitem", { name: "Soporte" });
+      await app.getByRole("button", { name: "Menú del administrador" }).click();
+      const entrada = app.getByRole("dialog", { name: "Administración de la plataforma" }).getByRole("link", { name: "Soporte", exact: true });
       await expect(entrada).toBeVisible();
       expect(await alto(entrada)).toBeGreaterThanOrEqual(44);
       await entrada.click();

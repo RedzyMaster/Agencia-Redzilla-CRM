@@ -34,9 +34,9 @@ test.describe("IA de la plataforma (equipo)", () => {
     await app.screenshot({ path: `e2e/capturas/ia-plataforma/${info.project.name}-pantalla.png`, fullPage: true });
   });
 
-  test("el equipo la encuentra en el menú del administrador (barra lateral en computador)", async ({ app }) => {
+  test("el equipo la encuentra en el menú del administrador (su barra en computador)", async ({ app }) => {
     await abrir(app, "/admin/empresas");
-    if ((app.viewportSize()?.width ?? 0) < 768) test.skip(true, "En el celular el menú de administrador lo coordina U8 (mobile-nav.tsx).");
+    if ((app.viewportSize()?.width ?? 0) < 768) test.skip(true, "El menú del administrador en celular se prueba en admin-aparte.spec.ts (X4).");
     await app.getByRole("link", { name: "IA de la plataforma" }).click();
     await expect(app).toHaveURL(/\/admin\/ia-plataforma$/);
     await expect(app.getByRole("heading", { name: "IA de la plataforma", level: 1 })).toBeVisible();
@@ -178,8 +178,10 @@ test.describe("IA de la plataforma (cliente)", () => {
   test.use({ rol: "propietario" });
 
   test("el dueño de una empresa no ve las llaves ni la entrada en el menú", async ({ app }) => {
-    await abrir(app, RUTA);
-    await expect(app.getByText(/No se pudo cargar la IA de la plataforma/)).toBeVisible();
+    // X4 · Quien no es operador es sacado de las pantallas del administrador: vuelve a su Bandeja sin llegar a ver nada.
+    await app.goto(RUTA);
+    await expect(app).toHaveURL(/\/bandeja/, { timeout: 20_000 });
+    await expect(app.getByRole("heading", { name: "IA de la plataforma", level: 1 })).toHaveCount(0);
     await expect(app.getByTestId("proveedor-groq")).toHaveCount(0);
     await expect(app.getByRole("link", { name: "IA de la plataforma" })).toHaveCount(0);
   });

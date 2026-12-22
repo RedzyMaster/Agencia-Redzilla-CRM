@@ -75,7 +75,7 @@ export function TarjetaDeEmpresa({
       <div className="flex flex-wrap items-center gap-2 text-[13px]">
         <span className="font-semibold tabular">{valor}</span>
         {a.whatsappModes.map((m) => (
-          <span key={m} className={m === "API" ? "rounded-full bg-emerald-500/12 px-2 py-0.5 text-[12px] font-semibold text-emerald-700" : "rounded-full bg-violet-500/12 px-2 py-0.5 text-[12px] font-semibold text-violet-700"}>
+          <span key={m} className={m === "API" ? "rounded-full bg-emerald-500/12 px-2 py-0.5 text-[12px] font-semibold text-emerald-700 dark:text-emerald-300" : "rounded-full bg-violet-500/12 px-2 py-0.5 text-[12px] font-semibold text-violet-700 dark:text-violet-300"}>
             {m === "API" ? "API" : "Coexistente"}
           </span>
         ))}

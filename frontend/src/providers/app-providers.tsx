@@ -5,7 +5,9 @@ import { ThemeProvider } from "next-themes";
 import { Toaster } from "sonner";
 import { Tooltip } from "radix-ui";
 import type { ReactNode } from "react";
+import { usePathname } from "next/navigation";
 import { ApiError } from "@/lib/api/client";
+import { esRutaAdmin } from "@/features/admin-shell/navigation";
 
 let browserQueryClient: QueryClient | undefined;
 
@@ -28,8 +30,10 @@ export function getQueryClient() {
 }
 
 export function AppProviders({ children }: { children: ReactNode }) {
+  // X4 · El administrador va siempre en oscuro: es su aspecto propio y no toca el tema que la persona eligió en la app de clientes.
+  const enAdmin = esRutaAdmin(usePathname());
   return (
-    <ThemeProvider attribute="class" defaultTheme="light" enableSystem>
+    <ThemeProvider attribute="class" defaultTheme="light" enableSystem forcedTheme={enAdmin ? "dark" : undefined}>
       <QueryClientProvider client={getQueryClient()}>
         <Tooltip.Provider delayDuration={300}>
           {children}

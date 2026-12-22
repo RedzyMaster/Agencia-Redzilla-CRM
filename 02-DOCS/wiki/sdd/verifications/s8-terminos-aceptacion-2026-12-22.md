@@ -32,3 +32,6 @@ source_state: origin/desarrollo 0b7c7668 + cambios sin commit (dirty)
 - **NO EJECUTADA** — revisión independiente de 3 revisores (nivel 2): no se pidió usar agentes.
 
 ## Verdict: FAIL — falta el Playwright completo. El PR queda como borrador.
+
+## Tras aprobar el texto (2026-12-22)
+La persona responsable aprobó el texto. Se quitó el aviso de borrador y la versión pasó a `2026-12-22`. Repetido: e2e de registro, Google, Facebook y aceptación 105/105; Playwright de términos, registro, ingreso y recorrido (1366 y 375) 85 pasan y solo falla `ingreso-google.spec.ts:222`. Sigue pendiente el Playwright completo.

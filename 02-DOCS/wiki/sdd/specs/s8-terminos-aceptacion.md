@@ -30,7 +30,7 @@ Solo publicar el texto. No sirve: no queda constancia de quién lo aceptó.
 
 ## Goals
 
-- Términos y privacidad completos, en español sencillo, marcados como borrador hasta su aprobación legal.
+- Términos y privacidad completos, en español sencillo, aprobados por la persona responsable el 2026-12-22.
 - Nadie crea su acceso sin aceptar.
 - Queda guardado quién, cuándo, qué versión y por qué camino.
 
@@ -89,4 +89,4 @@ Quien se registra (correo, Google o Facebook) y el dueño que entra por invitaci
 
 ## Points to clarify
 
-- [decisión] Aprobación legal del texto y derecho de retracto: la hace la persona responsable antes de fusionar.
+Ninguno: el texto quedó aprobado el 2026-12-22.

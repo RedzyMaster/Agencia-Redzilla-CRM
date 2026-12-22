@@ -24,7 +24,7 @@ Antes de vender: los términos dicen precio, cobro, gracia, corte, cancelación 
 - El párrafo de avisos de cobro por WhatsApp se quita: esos avisos aún no están en `desarrollo`.
 
 ## Lista
-- [x] Términos y privacidad con el texto decidido, marcados como borrador (375 y 1366 px).
+- [x] Términos y privacidad con el texto decidido, aprobados el 2026-12-22, sin aviso de borrador (375 y 1366 px).
 - [x] Migración aprobada por la persona responsable (2026-12-22).
 - [x] El servidor rechaza crear acceso sin aceptar y guarda quién, cuándo y versión (4 caminos).
 - [x] Casilla obligatoria en las 4 pantallas, ≥ 44 px, sin desplazamiento lateral. La frase quedó «Acepto los términos y la privacidad» para que quepa en un renglón.
@@ -34,4 +34,4 @@ Antes de vender: los términos dicen precio, cobro, gracia, corte, cancelación 
 - `terminos.spec.ts` y `privacidad-mapas.spec.ts`: antes del cambio fallaban 4 de 6 en `terminos.spec.ts`; después, 8 de 8 en 1366 y 375 px.
 
 ## Siguiente
-Terminar el Playwright completo. La persona responsable aprueba el texto legal y fusiona. Detalle: `sdd/verifications/s8-terminos-aceptacion-2026-12-22.md`.
+Terminar el Playwright completo. El texto ya está aprobado; la persona responsable fusiona. Detalle: `sdd/verifications/s8-terminos-aceptacion-2026-12-22.md`.

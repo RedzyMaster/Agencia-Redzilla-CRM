@@ -44,9 +44,6 @@ export default function TermsPage() {
       <Logo className="h-9" />
       <h1 className="font-display mt-10 text-3xl font-extrabold tracking-tight">Términos del servicio</h1>
       <p className="mt-2 text-sm text-muted">Última actualización: {UPDATED}</p>
-      <p role="note" className="mt-4 rounded-md border border-border px-3 py-2 text-sm font-semibold">
-        Borrador pendiente de revisión legal. Todavía no es la versión definitiva.
-      </p>
 
       <Section title="1. Quién ofrece el servicio">
         <p>

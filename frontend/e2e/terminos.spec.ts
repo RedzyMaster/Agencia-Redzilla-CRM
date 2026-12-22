@@ -13,10 +13,10 @@ test("«Términos del servicio» abre sin sesión y enlaza a la política de pri
 });
 
 /** S8 · Lo que un cliente tiene que saber antes de pagar. */
-test("los términos dicen precio, cobro, gracia, corte, cancelación, datos y contacto, y están marcados como borrador", async ({ page, baseURL }) => {
+test("los términos dicen precio, cobro, gracia, corte, cancelación, datos y contacto, y ya no salen como borrador", async ({ page, baseURL }) => {
   await page.goto(`${baseURL ?? process.env.E2E_BASE_URL}/terminos`);
   const texto = page.getByRole("main");
-  await expect(page.getByRole("note")).toContainText("Borrador");
+  await expect(texto).not.toContainText("Borrador");
   for (const titulo of [/Precio y cobro/, /Si no pagas/, /Cancelación y devoluciones/, /Tus datos/, /Contacto/]) {
     await expect(page.getByRole("heading", { name: titulo })).toBeVisible();
   }
@@ -44,7 +44,7 @@ test("los términos dicen precio, cobro, gracia, corte, cancelación, datos y co
 test("la política de privacidad dice lo mismo sobre los datos y nombra la aceptación", async ({ page, baseURL }) => {
   await page.goto(`${baseURL ?? process.env.E2E_BASE_URL}/privacidad`);
   const texto = page.getByRole("main");
-  await expect(page.getByRole("note")).toContainText("Borrador");
+  await expect(texto).not.toContainText("Borrador");
   await expect(texto).toContainText("No se borran solos");
   await expect(texto).toContainText("máximo 15 días hábiles");
   await expect(texto).toContainText("fecha y la versión de los términos que aceptaste");

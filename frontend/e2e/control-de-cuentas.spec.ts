@@ -204,6 +204,28 @@ test.describe("Control de cuentas y pagos (A6)", () => {
     await expect(ventana).toBeHidden();
   });
 
+  test("S3 · un pago por otro valor se ve como «Valor distinto» con su motivo y su referencia, sin desbordar", async ({ app, request }, info) => {
+    const { id, nombre } = await crearEmpresa(request, "Demo", dia(3));
+    const hoy = new Date().toISOString();
+    await app.route(`**/api/admin/accounts/${id}/pagos`, (route) =>
+      route.fulfill({
+        json: { items: [{ id: "p1", status: "MISMATCH", amountCop: 25807, months: 1, reference: `rz-${id}-aabbccddeeff`, boldPaymentId: "bp-1", periodStart: hoy, periodEnd: hoy, paidAt: null, failureReason: "El valor pagado no coincide", createdAt: hoy }] },
+      }),
+    );
+    await abrir(app, "/admin/empresas");
+    await app.getByRole("button", { name: `Ver pagos de ${nombre}` }).click();
+    const ventana = app.getByRole("dialog", { name: "Pagos" });
+    const pago = ventana.getByTestId("pago-de-cuenta");
+    await expect(pago).toHaveCount(1);
+    await expect(pago).toContainText("Valor distinto");
+    await expect(pago).toContainText("El valor pagado no coincide");
+    await expect(pago).toContainText("25.807");
+    await expect(pago).toContainText(`rz-${id}-aabbccddeeff`);
+    await expect(ventana.getByText("Aprobado")).toHaveCount(0);
+    expect(await desplazamientoHorizontal(app)).toBe(0);
+    await app.screenshot({ path: `e2e/capturas/s3/${info.project.name}-empresas-valor-distinto.png` });
+  });
+
   test("una empresa sin pagos lo dice con claridad", async ({ app, request }) => {
     const { nombre } = await crearEmpresa(request, "Demo", dia(4));
     await abrir(app, "/admin/empresas");

@@ -20,6 +20,9 @@ import {
 
 const PUBLICO = { id: true, status: true, amountCop: true, months: true, periodStart: true, periodEnd: true, paidAt: true, createdAt: true, failureReason: true } as const;
 
+/** Código de un enlace de pago de Bold: `LNK_` y solo letras y números (sin comodines de búsqueda ni separadores de dirección). */
+const CODIGO_DE_ENLACE = /^LNK_[A-Za-z0-9]{6,60}$/;
+
 /** Cobro de la suscripción con Bold (A3). Este módulo es el dueño de los pagos; la cuenta solo se toca por TenancyService. */
 @Injectable()
 export class BillingService {
@@ -106,7 +109,7 @@ export class BillingService {
       this.logger.warn(`Aviso de Bold ${evento.id} sin referencia: se ignora`);
       return;
     }
-    const pago = await this.prisma.subscriptionPayment.findUnique({ where: { reference } });
+    const pago = await this.buscarPago(reference);
     if (!pago) {
       this.logger.warn(`Aviso de Bold ${evento.id} con una referencia que no es de ninguna cuenta: se ignora`);
       return;
@@ -114,11 +117,29 @@ export class BillingService {
     return aprobado ? this.confirmar(pago, evento) : this.rechazar(pago, evento);
   }
 
+  /**
+   * El pago al que se refiere un aviso. Lo normal es que traiga la referencia que mandó Redzy al crear el enlace; pero la documentación
+   * de Bold dice en otra parte que, en pagos por enlace, trae el código del enlace (`LNK_…`). Ese código es el final de la dirección de
+   * pago que Bold devolvió y que quedó guardada, así que se reconocen las dos formas. Solo se busca por enlace con un código bien formado.
+   */
+  private async buscarPago(reference: string) {
+    const porReferencia = await this.prisma.subscriptionPayment.findUnique({ where: { reference } });
+    if (porReferencia || !CODIGO_DE_ENLACE.test(reference)) return porReferencia;
+    return this.prisma.subscriptionPayment.findFirst({
+      where: { OR: [{ checkoutUrl: { endsWith: `/${reference}` } }, { checkoutUrl: { contains: `/${reference}?` } }, { checkoutUrl: { contains: `/${reference}/` } }] },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
   private async confirmar(pago: { id: string; accountId: string; amountCop: number; months: number; periodStart?: Date | null; periodEnd?: Date | null }, evento: BoldEvent) {
     if (evento.data?.amount?.total !== pago.amountCop) {
       // Plata recibida por otro valor: no se activa sola; queda a la vista para revisarla.
       this.logger.warn(`Pago ${pago.id}: Bold avisa ${evento.data?.amount?.total ?? '?'} y se esperaban ${pago.amountCop}; no se activa`);
-      await this.prisma.subscriptionPayment.update({ where: { id: pago.id }, data: { status: 'MISMATCH', boldEventId: null, boldPaymentId: evento.data?.payment_id, failureReason: 'El valor pagado no coincide' } });
+      // Un pago que ya quedó aprobado no se toca: un aviso posterior por otro valor no borra lo que ya se cobró y activó.
+      await this.prisma.subscriptionPayment.updateMany({
+        where: { id: pago.id, status: { not: 'APPROVED' } },
+        data: { status: 'MISMATCH', boldEventId: null, boldPaymentId: evento.data?.payment_id, failureReason: 'El valor pagado no coincide' },
+      });
       return;
     }
     const antes = await this.prisma.subscriptionPayment.count({ where: { accountId: pago.accountId, status: 'APPROVED' } });

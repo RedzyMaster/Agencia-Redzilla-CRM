@@ -20,7 +20,7 @@ Los nombres y su explicación están en `deploy/.env.production.example`. Los va
 **Se leen al arrancar la API → basta reiniciar/Redeploy de la API, sin recompilar la web:**
 - [ ] Obligatorias (sin ellas no arranca): `POSTGRES_PASSWORD`, `REDIS_PASSWORD`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `ENCRYPTION_KEY`, `WHATSAPP_VERIFY_TOKEN`, `META_APP_SECRET`, `BOLD_SECRET_KEY`.
 - [ ] Meta (conexión guiada): `META_APP_ID`, `META_EMBEDDED_CONFIG_ID`. Sin ellas el botón «Conectar WhatsApp» queda apagado.
-- [ ] Bold: `BOLD_IDENTITY_KEY` (y `BOLD_SECRET_KEY` de arriba).
+- [ ] Bold: `BOLD_IDENTITY_KEY` (y `BOLD_SECRET_KEY` de arriba). Paso a paso: `deploy/bold.md`.
 - [ ] Correo: `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM`. Sin ellas, registro público y «olvidé mi contraseña» quedan apagados.
 - [ ] Avisos push: `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` (las tres o ninguna).
 - [ ] Solo para la semilla (una vez): `SEED_PASSWORD`.
@@ -95,20 +95,34 @@ Estado confirmado por la persona responsable el 21/12/2026. Esta sección no lle
 
 **Pendiente de otras tareas:** las 10 plantillas de aviso de cobro las entrega P5 y deben enviarse a aprobar en Meta; los avisos salen desde el número de soporte al número del dueño (P4).
 
-## Webhook de Bold (cobro de la suscripción)
-URL que se registra en el panel de Bold: `https://<dominio>/api/webhooks/bold`.
+## Bold en producción
+Guía paso a paso, con el pago real de prueba y qué hacer si algo no cuadra: [`deploy/bold.md`](bold.md).
 
-**Qué es `BOLD_SECRET_KEY`.** Es la llave secreta que Bold da a la cuenta para firmar cada aviso de pago. Cuando un cliente paga, Bold avisa a Redzy por esa dirección pública; como cualquiera podría escribirla y mandar un aviso falso, Redzy comprueba la firma con esta llave y rechaza lo que no cuadre. Solo un aviso con firma válida activa una cuenta.
+**La dirección que se registra en Bold** (panel de Bold → Integraciones → Webhooks): `https://<dominio>/api/webhooks/bold`.
 
-- **En producción es obligatoria.** Sin ella la API no arranca (regla 9 de la constitución: sin forma de verificar el origen, no se aceptan avisos).
-- **Dónde se pone:** en las variables de entorno de Dokploy, igual que `META_APP_SECRET`. El compose de producción la reenvía al contenedor y falla si falta.
-- **De dónde sale:** del panel de Bold de la cuenta del negocio (sección de llaves de integración), junto con la llave de identidad.
-- **Mientras no exista la cuenta de Bold:** poner un valor aleatorio de relleno (`openssl rand -hex 24`). La API arranca y rechaza todo aviso, que es lo seguro. Al tener la cuenta, se cambia por la real.
-- **Es un secreto:** no se sube a git, no aparece en registros ni se comparte por chat.
+**Las dos llaves** van en las variables de entorno de Dokploy, copiadas del panel de Bold (Integraciones → Llaves de integración, las de producción). Nunca en git, en el chat ni en un archivo.
 
-**Qué es `BOLD_IDENTITY_KEY`.** Es la llave de identidad que usa Redzy para pedirle a Bold el link de pago al tocar «Pagar». No es la secreta. Sin ella, «Pagar» responde que el pago en línea aún no está disponible.
+| Variable | Qué es | Si falta |
+|---|---|---|
+| `BOLD_SECRET_KEY` | Llave secreta con la que Bold firma cada aviso de pago («Botón de pagos»; si no está activo, «API Datáfono») | La API no arranca en producción (regla 9) |
+| `BOLD_IDENTITY_KEY` | Llave de identidad para pedir el enlace de pago al tocar «Pagar» | «Pagar» responde que el pago en línea aún no está disponible |
+
+**Cómo se valida un aviso.** Bold manda la cabecera `x-bold-signature`. Redzy toma el cuerpo tal como llegó, lo pasa a base64 y calcula su HMAC-SHA256 en hexadecimal con `BOLD_SECRET_KEY`; compara en tiempo constante. Sin cabecera, con otra firma o sin llave, responde 401 y no hace nada. Solo un aviso con firma válida puede activar una cuenta; la vuelta del navegador nunca lo hace.
+
+**Qué pasa con cada aviso firmado.**
+- Aprobado y por el valor exacto del enlace: la cuenta queda activa hasta la fecha fijada al crear el enlace (día 6 a las 00:00 de Colombia), sale el recibo y el pago se ve en «Empresas» como «Aprobado».
+- Aprobado por otro valor: el pago queda «Valor distinto», la cuenta no cambia y no sale recibo. El equipo lo ve en «Empresas» con su motivo.
+- Repetido: no hace nada. Cada pago se aprueba una sola vez.
+- Rechazado: queda anotado y la persona puede volver a pagar.
+- El pago se reconoce por la referencia que mandó Redzy o por el código del enlace de Bold (`LNK_…`): la documentación de Bold nombra las dos.
+
+**Comprobar que la dirección está viva y cerrada:** un `POST` sin firma a esa dirección responde 401 «Firma inválida».
+
+**Mientras no exista la cuenta de Bold:** `BOLD_SECRET_KEY` lleva un valor aleatorio de relleno (`openssl rand -hex 24`). La API arranca y rechaza todo aviso, que es lo seguro.
 
 **Modo de pruebas (`BOLD_SANDBOX=true`).** Solo para desarrollo local con llaves de prueba, donde Bold firma con secreto vacío. Nunca vale en producción: el sistema no arranca si está activo.
+
+**Pendiente:** preguntar a Bold si la cuenta permite cobro recurrente con tarjeta guardada (el texto está en la guía). No bloquea la salida.
 
 ## Antes de activar el bloqueo automático (A4)
 Al desplegar, el bloqueo por fecha corre solo: toda cuenta con `planVenceEl` igual o anterior a hoy queda bloqueada de golpe, y las cuentas sin fecha no se bloquean nunca. Revísalas antes con estas consultas (solo leen; no cambian nada):

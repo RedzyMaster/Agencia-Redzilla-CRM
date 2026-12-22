@@ -104,6 +104,43 @@ test.describe("Suscripción: cobro con Bold", () => {
     await expect(boton(app)).toBeEnabled();
   });
 
+  // S3 · Lo que se revisa en el pago real desde un celular: el botón se ve sin buscarlo y al volver de Bold queda el resultado.
+  test("S3 · con la cuenta suspendida «Pagar» queda a la vista al abrir, sin desplazarse", async ({ app }, info) => {
+    await conCuenta(app, { plan: "Demo", planVenceEl: new Date(Date.now() - 86_400_000).toISOString() });
+    await app.route("**/api/billing/subscription", (r) => r.fulfill({ json: resumen() }));
+    await abrir(app, "/suscripcion");
+    await expect(boton(app)).toBeInViewport({ ratio: 1 });
+    expect(await desplazamientoHorizontal(app)).toBeLessThanOrEqual(0);
+    await app.screenshot({ path: `e2e/capturas/s3/${info.project.name}-pagar.png` });
+  });
+
+  test("S3 · al volver de Bold el resultado queda arriba, a la vista, con la fecha hasta la que cubre", async ({ app }, info) => {
+    await conCuenta(app, { plan: "Básico", planVenceEl: "2027-02-06T05:00:00.000Z" });
+    const pago = { ...PAGO, amountCop: 25_807, status: "APPROVED", periodEnd: "2027-02-06T05:00:00.000Z" };
+    await app.route("**/api/billing/payments/pago-1", (r) => r.fulfill({ json: pago }));
+    await app.route("**/api/billing/subscription", (r) => r.fulfill({ json: resumen([pago]) }));
+    await abrir(app, "/suscripcion?pago=pago-1");
+    const recibido = app.getByRole("status").filter({ hasText: "Pago recibido" });
+    await expect(recibido).toBeInViewport({ ratio: 1 });
+    await expect(recibido).toContainText("6 de febrero de 2027");
+    await expect(app.getByTestId("comprobante").first()).toContainText("25.807");
+    expect(await desplazamientoHorizontal(app)).toBeLessThanOrEqual(0);
+    await app.screenshot({ path: `e2e/capturas/s3/${info.project.name}-pago-recibido.png` });
+  });
+
+  test("S3 · si el valor pagado no coincide lo dice, no muestra «Pago recibido» y el comprobante queda «En revisión»", async ({ app }, info) => {
+    await conCuenta(app, { plan: "Demo", planVenceEl: enUnaSemana() });
+    const pago = { ...PAGO, status: "MISMATCH", paidAt: null, periodEnd: null, failureReason: "El valor pagado no coincide" };
+    await app.route("**/api/billing/payments/pago-1", (r) => r.fulfill({ json: pago }));
+    await app.route("**/api/billing/subscription", (r) => r.fulfill({ json: resumen([pago]) }));
+    await abrir(app, "/suscripcion?pago=pago-1");
+    await expect(app.getByRole("alert").filter({ hasText: "el valor no coincide" })).toBeVisible();
+    await expect(app.getByText("Pago recibido")).toHaveCount(0);
+    await expect(app.getByTestId("comprobante").first()).toContainText("En revisión");
+    expect(await desplazamientoHorizontal(app)).toBeLessThanOrEqual(0);
+    await app.screenshot({ path: `e2e/capturas/s3/${info.project.name}-valor-distinto.png` });
+  });
+
   test("los comprobantes son tarjetas: nada se desplaza de lado ni se corta", async ({ app }) => {
     await conCuenta(app, { plan: "Básico", planVenceEl: enUnaSemana() });
     const pagos = Array.from({ length: 4 }, (_, i) => ({ ...PAGO, id: `p${i}`, status: "APPROVED" }));

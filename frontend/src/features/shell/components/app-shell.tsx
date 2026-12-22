@@ -22,6 +22,7 @@ import { PushBootstrap } from "@/features/push";
 import { PantallaBloqueada } from "./pantalla-bloqueada";
 import { BienvenidaDePrimerIngreso } from "@/features/bienvenida/components/ventana-de-bienvenida";
 import { useBienvenidaPendiente } from "@/features/bienvenida/hooks/use-bienvenida-pendiente";
+import { PedirWhatsappDueno, useWhatsappPendiente } from "@/features/perfil/components/pedir-whatsapp-dueno";
 import { PanelRedzy } from "@/features/redzy";
 import { TourRedzy } from "@/features/bienvenida/components/tour-redzy";
 
@@ -60,6 +61,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   const bloqueoVisible = bloqueada && !pathname.startsWith("/ayuda");
   // Bienvenida (C1): primer ingreso de cada persona. Sale antes que el aviso de instalar la app, que espera a que la persona la haya visto (también en Suscripción).
   const bienvenidaPendiente = useBienvenidaPendiente(bloqueada, pathname);
+  // P4: el WhatsApp del dueño se pide justo después de la bienvenida.
+  const whatsappPendiente = useWhatsappPendiente(bloqueada, pathname, bienvenidaPendiente);
   // Si la bienvenida aún no estaba vista al entrar, este es el primer ingreso: las franjas esperan al siguiente.
   const [vistaAlEntrar, setVistaAlEntrar] = useState<boolean | null>(null);
   if (user && vistaAlEntrar === null) setVistaAlEntrar(Boolean(user.bienvenidaVista));
@@ -136,6 +139,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       </div>
       <MobileNav />
       <BienvenidaDePrimerIngreso open={bienvenidaPendiente} />
+      <PedirWhatsappDueno open={whatsappPendiente} />
       {bloqueada ? null : <TourRedzy />}
       {bloqueada ? null : <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />}
       {bloqueada || cuentaActiva?.role === "VIEWER" ? null : <PanelRedzy />}

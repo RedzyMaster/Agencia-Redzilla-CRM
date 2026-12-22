@@ -212,6 +212,22 @@ export class UsersService {
     return filas.map((f) => f.id);
   }
 
+  /** P4 · El dueño de la cuenta (el propietario activo más antiguo) y su WhatsApp, para avisarle desde el número de soporte. */
+  async duenoDeCuenta(accountId: string): Promise<{ userId: string; whatsapp: string | null } | null> {
+    const m = await this.prisma.membership.findFirst({
+      where: { accountId, isActive: true, role: 'OWNER' },
+      orderBy: { createdAt: 'asc' },
+      select: { user: { select: { id: true, whatsapp: true } } },
+    });
+    return m ? { userId: m.user.id, whatsapp: m.user.whatsapp } : null;
+  }
+
+  /** P4 · Guarda (o quita, con null) el WhatsApp de la persona. Es suyo: solo toca su propia fila. El número ya viene validado. */
+  async guardarWhatsapp(userId: string, whatsapp: string | null) {
+    await this.prisma.user.update({ where: { id: userId }, data: { whatsapp } });
+    return { whatsapp };
+  }
+
   /** Asesores activos de la cuenta, para el reparto. */
   advisorsForRouting(accountId: string) {
     return this.prisma.membership.findMany({

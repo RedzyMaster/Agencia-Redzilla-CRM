@@ -83,7 +83,7 @@ Referencia aprobada por la persona responsable en la conversación del 2026-12-2
 - `POST /admin/accounts/:id/salir`: anota `account.left`; desde ahí la entrada no vale.
 - `GET /admin/accounts/:id/soporte`: `{ vigente, venceEl, escribeHasta }` para la franja.
 - Cada escritura permitida anota `account.support_write` con método y ruta antes de ejecutarse; si no se puede anotar, no se ejecuta.
-- Tiempo real: el socket del operador en soporte recibe los eventos de la cuenta y nunca publica «viendo» ni «escribiendo»; al salir o caducar se corta en la siguiente revisión.
+- Tiempo real: el socket del operador en soporte recibe los eventos de la cuenta y nunca publica «viendo», «escribiendo» ni «desconectado»; al pulsar «Salir» se corta en el acto y al caducar, en la siguiente revisión (cada 5 minutos).
 
 ## Acceptance criteria
 
@@ -101,7 +101,7 @@ Referencia aprobada por la persona responsable en la conversación del 2026-12-2
 
 - El permiso de escritura lo pide el propio operador con un segundo motivo (decidido el 2026-12-22).
 - El permiso dura 30 minutos (decidido el 2026-12-22).
-- La vista previa de una difusión es la única ruta POST que se marca como lectura; exportar contactos pide permiso.
+- Solo dos rutas que no son GET pasan sin permiso: la vista previa de una difusión y quitar el propio dispositivo de los avisos (al cerrar sesión). Exportar contactos pide permiso.
 
 ## Points to clarify
 

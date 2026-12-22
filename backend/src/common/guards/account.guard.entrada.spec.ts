@@ -86,12 +86,12 @@ function archivos(carpeta: string): string[] {
 }
 
 describe('rutas marcadas como lectura de soporte (X5)', () => {
-  it('solo la vista previa de una difusión está marcada: marcar otra deja escribir al operador sin permiso ni anotación', () => {
+  it('solo están marcadas la vista previa de una difusión y quitar el propio dispositivo: marcar otra deja escribir al operador sin permiso ni anotación', () => {
     const marcadas = archivos(join(import.meta.dirname, '..', '..', 'modules')).flatMap((ruta) => {
       const lineas = readFileSync(ruta, 'utf8').split(/\r?\n/);
-      return lineas.flatMap((l, i) => (l.trim() === '@LecturaDeSoporte()' ? [`${ruta.replaceAll('\\', '/').split('/modules/')[1]} → ${lineas.slice(i, i + 4).find((x) => /@(Post|Put|Patch|Delete)\(/.test(x))?.trim()}`] : []));
+      return lineas.flatMap((l, i) => (l.includes('@LecturaDeSoporte()') ? [`${ruta.replaceAll('\\', '/').split('/modules/')[1]} → ${lineas.slice(i, i + 4).find((x) => /@(Post|Put|Patch|Delete)\(/.test(x))?.trim()}`] : []));
     });
-    expect(marcadas).toEqual(["broadcasts/broadcasts.controller.ts → @Post('preview')"]);
+    expect(marcadas.sort((a, b) => a.localeCompare(b))).toEqual(["broadcasts/broadcasts.controller.ts → @Post('preview')", "notifications/push.controller.ts → @Delete('subscriptions')"]);
   });
 });
 

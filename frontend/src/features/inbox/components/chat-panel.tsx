@@ -374,7 +374,7 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
               <X className="size-5" />
             </button>
           ) : (
-            <Link href={volverHref} className="rounded-md p-1.5 text-muted hover:bg-surface-2 lg:hidden" aria-label="Volver">
+            <Link href={volverHref} className="relative rounded-md p-1.5 text-muted before:absolute before:-inset-1.5 before:content-[''] hover:bg-surface-2 lg:hidden" aria-label="Volver">
               <ArrowLeft className="size-5" />
             </Link>
           )}
@@ -414,7 +414,7 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
               disabled={actions.setAi.isPending}
               onClick={() => actions.setAi.mutate(!botAtiende(conversation))}
               className={cn(
-                "inline-flex h-8 shrink-0 items-center gap-1 rounded-lg px-2 text-[13px] font-semibold ring-1 ring-inset transition disabled:opacity-50 max-sm:size-8 max-sm:justify-center max-sm:px-0",
+                "inline-flex h-8 shrink-0 items-center gap-1 rounded-lg px-2 text-[13px] font-semibold ring-1 ring-inset transition disabled:opacity-50 max-sm:relative max-sm:size-8 max-sm:justify-center max-sm:px-0 max-sm:before:absolute max-sm:before:-inset-1.5 max-sm:before:content-['']",
                 botAtiende(conversation) ? "bg-success/15 text-success ring-success/40" : "bg-surface-2 text-muted ring-border hover:text-foreground",
               )}
             >

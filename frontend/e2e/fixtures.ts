@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { expect, test as base, type Page } from "@playwright/test";
+import { expect, test as base, type APIResponse, type Page } from "@playwright/test";
 import iniciarSesiones, { ARCHIVO_SESIONES } from "./global-setup";
 import type { Rol } from "./usuarios";
 
@@ -21,6 +21,28 @@ export function sesionDe(rol: Rol): string {
   return sesion;
 }
 
+/**
+ * El borrador de la respuesta se guarda en el servidor: lo que una prueba dejó escrito aparecía en la caja de la siguiente,
+ * y con texto en la caja el micrófono ya es «Enviar». Antes de cada prueba se borran los de la persona con la que entra.
+ */
+async function borrarBorradores(page: Page, sesion: string) {
+  const { accessToken, user } = JSON.parse(sesion) as { accessToken: string; user: { accounts: { id: string }[] } };
+  const cuenta = user.accounts[0];
+  if (!cuenta) return; // El operador de la plataforma no tiene bandeja.
+  const headers = { authorization: `Bearer ${accessToken}`, "x-account-id": cuenta.id };
+  let cursor: string | null = null;
+  do {
+    const res: APIResponse = await page.request.get("/api/conversations", { headers, params: cursor ? { cursor } : {} });
+    expect(res.ok(), `listar conversaciones para borrar borradores (HTTP ${res.status()})`).toBe(true);
+    const { items, nextCursor }: { items: { id: string; draft: string | null }[]; nextCursor: string | null } = await res.json();
+    for (const { id } of items.filter((c) => c.draft)) {
+      const borrado = await page.request.put(`/api/conversations/${id}/draft`, { headers, data: { text: "" } });
+      expect(borrado.ok(), `borrar el borrador de ${id} (HTTP ${borrado.status()})`).toBe(true);
+    }
+    cursor = nextCursor;
+  } while (cursor);
+}
+
 interface Opciones {
   /** Rol con el que se abre la aplicación. Por defecto, gerente. */
   rol: Rol;
@@ -40,9 +62,11 @@ export const test = base.extend<Opciones & { app: Page; sesionVigente: void }>({
   /**
    * Página ya autenticada. La web arranca por su flujo normal (pide renovar la sesión al abrir) y aquí se le
    * contesta esa petición con la sesión real del rol. No se rota ninguna cookie ni se toca el código de la aplicación.
+   * Arranca sin borradores guardados (ver `borrarBorradores`).
    */
   app: async ({ page, rol }, usar) => {
     const sesion = sesionDe(rol);
+    await borrarBorradores(page, sesion);
     await page.addInitScript(() => {
       // Avisos de instalación y de notificaciones ya vistos: no son parte de lo que se prueba.
       try {

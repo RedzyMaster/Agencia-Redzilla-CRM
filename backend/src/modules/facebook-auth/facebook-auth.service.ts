@@ -149,7 +149,7 @@ export class FacebookAuthService {
     const email = p.email;
     const existente = await findUserByEmail(this.prisma, email);
     try {
-      const userId = existente ? await this.unir(existente.id, p) : await this.crear(email, p);
+      const userId = existente ? await this.unir(existente.id, p) : await this.crear(email, p, input.termsVersion);
       return await this.auth.openSession(userId);
     } catch (e) {
       // Dos peticiones a la vez con el mismo ingreso o el mismo correo: la que pierde choca con un único de la base.
@@ -173,9 +173,9 @@ export class FacebookAuthService {
     return userId;
   }
 
-  private crear(email: string, p: { id: string; subject: string; name: string; businessName: string | null }) {
+  private crear(email: string, p: { id: string; subject: string; name: string; businessName: string | null }, termsVersion: string) {
     return this.tenancy.createSelfServiceAccount(
-      { email, businessName: p.businessName!, passwordHash: null, ownerName: p.name },
+      { email, businessName: p.businessName!, passwordHash: null, ownerName: p.name, aceptacion: { version: termsVersion, via: 'facebook' } },
       async (tx) => {
         const gastado = await tx.pendingFacebookSignup.deleteMany({ where: { id: p.id } });
         if (gastado.count !== 1) throw new BadRequestException(ENLACE_INVALIDO);

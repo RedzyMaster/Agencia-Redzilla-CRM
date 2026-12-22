@@ -21,5 +21,10 @@ export const acceptInvitationSchema = z.object({
   token: z.string().min(10),
   name: z.string().trim().min(2),
   password: z.string().min(10, 'La contraseña debe tener al menos 10 caracteres'),
+  /** S8 · Solo lo exige la invitación de un dueño; se comprueba en el servicio. */
+  termsVersion: z.string().max(40).optional(),
 });
 export type AcceptInvitationInput = z.infer<typeof acceptInvitationSchema>;
+
+export const previewInvitationSchema = z.object({ token: z.string().min(10).max(200) });
+export type PreviewInvitationInput = z.infer<typeof previewInvitationSchema>;

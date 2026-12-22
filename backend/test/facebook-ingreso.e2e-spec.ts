@@ -11,6 +11,7 @@ import cookieParser from 'cookie-parser';
 import request from 'supertest';
 import { AppModule } from '../src/app.module.js';
 import { PrismaService } from '../src/infrastructure/prisma/prisma.service.js';
+import { VERSION_TERMINOS } from '../src/modules/legal/version.js';
 import { env } from '../src/config/env.js';
 import { FacebookOAuthClient } from '../src/modules/facebook-auth/facebook-oauth.client.js';
 
@@ -82,9 +83,21 @@ describe('Ingreso con Facebook (A9)', () => {
     await post('/auth/facebook/code', { token, email, businessName: negocio }).expect(200);
     await vi.waitFor(() => expect(buzon.filter({ to: email }).length).toBeGreaterThan(antes), { timeout: 5000 });
     const code = await ultimoCodigo(email);
-    const res = await post('/auth/facebook/confirm', { token, code }).expect(200);
+    const res = await post('/auth/facebook/confirm', { token, code, termsVersion: VERSION_TERMINOS }).expect(200);
     return { perfil, email, token: res.body.accessToken as string, user: res.body.user, cookie: res.headers['set-cookie'] as unknown as string[] };
   }
+
+  it('S8 · sin aceptar los términos no se crea la cuenta; al aceptar queda guardado', async () => {
+    const email = correoDe('s8-terminos');
+    const { token } = await pendiente('s8-terminos');
+    await post('/auth/facebook/code', { token, email, businessName: 'Negocio S8' }).expect(200);
+    await vi.waitFor(() => expect(buzon.filter({ to: email }).length).toBeGreaterThan(0), { timeout: 5000 });
+    const code = await ultimoCodigo(email);
+    await post('/auth/facebook/confirm', { token, code }).expect(400);
+    expect(await prisma.user.count({ where: { email } })).toBe(0);
+    await post('/auth/facebook/confirm', { token, code, termsVersion: VERSION_TERMINOS }).expect(200);
+    expect(await prisma.termsAcceptance.findMany({ where: { user: { email } } })).toMatchObject([{ version: VERSION_TERMINOS, via: 'facebook' }]);
+  });
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
@@ -213,15 +226,15 @@ describe('Ingreso con Facebook (A9)', () => {
       expect(await prisma.authIdentity.count({ where: { userId: existente.id } })).toBe(0);
       // El atacante pide el código: llega al buzón de la víctima, no a él; sin verlo no hay forma de seguir.
       await post('/auth/facebook/code', { token, email: correoDe('victima'), businessName: 'Del atacante' }).expect(200);
-      await post('/auth/facebook/confirm', { token, code: '000000' }).expect(400);
-      await post('/auth/facebook/confirm', { token, code: '123456' }).expect(400);
+      await post('/auth/facebook/confirm', { token, code: '000000', termsVersion: VERSION_TERMINOS }).expect(400);
+      await post('/auth/facebook/confirm', { token, code: '123456', termsVersion: VERSION_TERMINOS }).expect(400);
       expect(await prisma.authIdentity.count({ where: { userId: existente.id } })).toBe(0);
       expect(await prisma.authIdentity.count({ where: { provider: 'facebook', subject: perfil.id as string } })).toBe(0);
     });
 
     it('«confirmar» sin haber pedido el código no sirve', async () => {
       const { token } = await pendiente('sin-pedir');
-      await post('/auth/facebook/confirm', { token, code: '123456' }).expect(400);
+      await post('/auth/facebook/confirm', { token, code: '123456', termsVersion: VERSION_TERMINOS }).expect(400);
     });
   });
 
@@ -277,11 +290,11 @@ describe('Ingreso con Facebook (A9)', () => {
       await post('/auth/facebook/code', { token, email, businessName: 'Negocio' }).expect(200);
       const bueno = await ultimoCodigo(email);
       const malo = bueno === '000000' ? '111111' : '000000';
-      for (let i = 0; i < 5; i++) await post('/auth/facebook/confirm', { token, code: malo }).expect(400);
-      await post('/auth/facebook/confirm', { token, code: bueno }).expect(400);
+      for (let i = 0; i < 5; i++) await post('/auth/facebook/confirm', { token, code: malo, termsVersion: VERSION_TERMINOS }).expect(400);
+      await post('/auth/facebook/confirm', { token, code: bueno, termsVersion: VERSION_TERMINOS }).expect(400);
       expect(await prisma.user.count({ where: { email } })).toBe(0);
       // La fila se queda (bloqueada) hasta que venza: borrarla reiniciaría los intentos.
-      await post('/auth/facebook/confirm', { token, code: bueno }).expect(400);
+      await post('/auth/facebook/confirm', { token, code: bueno, termsVersion: VERSION_TERMINOS }).expect(400);
     });
 
     it('con 4 intentos malos el código bueno todavía sirve (el tope es exactamente 5)', async () => {
@@ -290,8 +303,8 @@ describe('Ingreso con Facebook (A9)', () => {
       await post('/auth/facebook/code', { token, email, businessName: 'Negocio' }).expect(200);
       const bueno = await ultimoCodigo(email);
       const malo = bueno === '000000' ? '111111' : '000000';
-      for (let i = 0; i < 4; i++) await post('/auth/facebook/confirm', { token, code: malo }).expect(400);
-      await post('/auth/facebook/confirm', { token, code: bueno }).expect(200);
+      for (let i = 0; i < 4; i++) await post('/auth/facebook/confirm', { token, code: malo, termsVersion: VERSION_TERMINOS }).expect(400);
+      await post('/auth/facebook/confirm', { token, code: bueno, termsVersion: VERSION_TERMINOS }).expect(200);
     });
 
     it('el correo en mayúsculas cuenta como el mismo buzón para el tope de 3 códigos', async () => {
@@ -350,7 +363,7 @@ describe('Ingreso con Facebook (A9)', () => {
       await post('/auth/facebook/code', { token, email, businessName: 'Negocio' }).expect(200);
       const code = await ultimoCodigo(email);
       await prisma.pendingFacebookSignup.updateMany({ where: { email }, data: { codeExpiresAt: new Date(Date.now() - 1000) } });
-      await post('/auth/facebook/confirm', { token, code }).expect(400);
+      await post('/auth/facebook/confirm', { token, code, termsVersion: VERSION_TERMINOS }).expect(400);
       expect(await prisma.user.count({ where: { email } })).toBe(0);
     });
 
@@ -363,13 +376,13 @@ describe('Ingreso con Facebook (A9)', () => {
       await vi.waitFor(() => expect(buzon.filter({ to: email })).toHaveLength(2), { timeout: 5000 });
       const segundo = await ultimoCodigo(email);
       // Dos códigos al azar pueden coincidir una vez en un millón: entonces no hay nada que invalidar.
-      if (segundo !== primero) await post('/auth/facebook/confirm', { token, code: primero }).expect(400);
-      await post('/auth/facebook/confirm', { token, code: segundo }).expect(200);
+      if (segundo !== primero) await post('/auth/facebook/confirm', { token, code: primero, termsVersion: VERSION_TERMINOS }).expect(400);
+      await post('/auth/facebook/confirm', { token, code: segundo, termsVersion: VERSION_TERMINOS }).expect(200);
     });
 
     it('el código tiene que tener 6 números', async () => {
       const { token } = await pendiente('formato');
-      for (const code of ['12345', '1234567', 'abcdef', '', '12 456']) await post('/auth/facebook/confirm', { token, code }).expect(400);
+      for (const code of ['12345', '1234567', 'abcdef', '', '12 456']) await post('/auth/facebook/confirm', { token, code, termsVersion: VERSION_TERMINOS }).expect(400);
     });
   });
 
@@ -392,9 +405,9 @@ describe('Ingreso con Facebook (A9)', () => {
       const email = correoDe('una-vez');
       await post('/auth/facebook/code', { token, email, businessName: 'Una vez' }).expect(200);
       const code = await ultimoCodigo(email);
-      const [a, b] = await Promise.all([post('/auth/facebook/confirm', { token, code }), post('/auth/facebook/confirm', { token, code })]);
+      const [a, b] = await Promise.all([post('/auth/facebook/confirm', { token, code, termsVersion: VERSION_TERMINOS }), post('/auth/facebook/confirm', { token, code, termsVersion: VERSION_TERMINOS })]);
       expect([a.status, b.status].sort((x, y) => x - y)).toEqual([200, 400]);
-      await post('/auth/facebook/confirm', { token, code }).expect(400);
+      await post('/auth/facebook/confirm', { token, code, termsVersion: VERSION_TERMINOS }).expect(400);
       expect(await prisma.membership.count({ where: { user: { email } } })).toBe(1);
     });
 
@@ -403,7 +416,7 @@ describe('Ingreso con Facebook (A9)', () => {
       await prisma.pendingFacebookSignup.updateMany({ where: { name: 'Persona enlace-vencido' }, data: { expiresAt: new Date(Date.now() - 1000) } });
       await post('/auth/facebook/pending', { token }).expect(400);
       await post('/auth/facebook/code', { token, email: correoDe('enlace-vencido'), businessName: 'Tarde' }).expect(400);
-      await post('/auth/facebook/confirm', { token, code: '123456' }).expect(400);
+      await post('/auth/facebook/confirm', { token, code: '123456', termsVersion: VERSION_TERMINOS }).expect(400);
     });
 
     it('un registro con correo y contraseña sin verificar de ese correo ya no vale: gana quien demostró el correo', async () => {
@@ -443,7 +456,7 @@ describe('Ingreso con Facebook (A9)', () => {
       const cuentas = await prisma.account.count();
       const { perfil, token } = await pendiente('existente');
       await post('/auth/facebook/code', { token, email, businessName: 'Ignorado' }).expect(200);
-      const res = await post('/auth/facebook/confirm', { token, code: await ultimoCodigo(email) }).expect(200);
+      const res = await post('/auth/facebook/confirm', { token, code: await ultimoCodigo(email), termsVersion: VERSION_TERMINOS }).expect(200);
       expect(res.body.user.id).toBe(usuario.id);
       expect(await prisma.account.count()).toBe(cuentas);
       expect(await prisma.authIdentity.count({ where: { userId: usuario.id, provider: 'facebook', subject: perfil.id as string } })).toBe(1);
@@ -456,9 +469,9 @@ describe('Ingreso con Facebook (A9)', () => {
       const { perfil, token } = await pendiente('unir-una-vez');
       await post('/auth/facebook/code', { token, email, businessName: 'Ignorado' }).expect(200);
       const code = await ultimoCodigo(email);
-      const [a, b] = await Promise.all([post('/auth/facebook/confirm', { token, code }), post('/auth/facebook/confirm', { token, code })]);
+      const [a, b] = await Promise.all([post('/auth/facebook/confirm', { token, code, termsVersion: VERSION_TERMINOS }), post('/auth/facebook/confirm', { token, code, termsVersion: VERSION_TERMINOS })]);
       expect([a.status, b.status].sort((x, y) => x - y)).toEqual([200, 400]);
-      await post('/auth/facebook/confirm', { token, code }).expect(400);
+      await post('/auth/facebook/confirm', { token, code, termsVersion: VERSION_TERMINOS }).expect(400);
       expect(await prisma.authIdentity.count({ where: { userId: usuario.id, provider: 'facebook', subject: perfil.id as string } })).toBe(1);
     });
 
@@ -467,7 +480,7 @@ describe('Ingreso con Facebook (A9)', () => {
       const usuario = await prisma.user.create({ data: { email, name: 'Bloqueado', passwordHash: 'hash', failedLoginAttempts: 7, lockedUntil: new Date(Date.now() + 3_600_000) } });
       const { token } = await pendiente('bloqueado');
       await post('/auth/facebook/code', { token, email, businessName: 'Ignorado' }).expect(200);
-      await post('/auth/facebook/confirm', { token, code: await ultimoCodigo(email) }).expect(200);
+      await post('/auth/facebook/confirm', { token, code: await ultimoCodigo(email), termsVersion: VERSION_TERMINOS }).expect(200);
       const despues = await prisma.user.findUniqueOrThrow({ where: { id: usuario.id } });
       expect(despues.failedLoginAttempts).toBe(0);
       expect(despues.lockedUntil).toBeNull();
@@ -478,7 +491,7 @@ describe('Ingreso con Facebook (A9)', () => {
       const { token } = await pendiente('impostor');
       await post('/auth/facebook/code', { token, email: dueno.email, businessName: 'Otro' }).expect(200);
       const code = await ultimoCodigo(dueno.email);
-      const res = await post('/auth/facebook/confirm', { token, code }).expect(400);
+      const res = await post('/auth/facebook/confirm', { token, code, termsVersion: VERSION_TERMINOS }).expect(400);
       expect(res.headers['set-cookie']).toBeUndefined();
       expect(await prisma.authIdentity.count({ where: { userId: dueno.user.id, provider: 'facebook' } })).toBe(1);
     });
@@ -506,7 +519,7 @@ describe('Ingreso con Facebook (A9)', () => {
       const confirmaciones: number[] = [];
       for (let i = 0; i < 25; i++) {
         codigos.push((await post('/auth/facebook/code', { ...falso, email: correoDe('x'), businessName: 'Negocio' }, fija)).status);
-        confirmaciones.push((await post('/auth/facebook/confirm', { ...falso, code: '123456' }, '10.252.252.252')).status);
+        confirmaciones.push((await post('/auth/facebook/confirm', { ...falso, code: '123456', termsVersion: VERSION_TERMINOS }, '10.252.252.252')).status);
       }
       expect(codigos).toContain(429);
       expect(confirmaciones).toContain(429);

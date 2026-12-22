@@ -1,0 +1,16 @@
+/// S8 · Quién aceptó los términos y la política de privacidad, cuándo, qué versión y por qué camino creó su acceso.
+model TermsAcceptance {
+  id         String   @id @default(cuid())
+  accountId  String
+  userId     String
+  version    String
+  /// correo, google, facebook o invitacion
+  via        String
+  acceptedAt DateTime @default(now())
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([accountId])
+  @@index([userId])
+}

@@ -10,7 +10,7 @@ const COMPANY = "REDZILLA AGENCIA IA - DIGITAL MARKETING S.A.S";
 const NIT = "901954093-7";
 const ADDRESS = "Calle 11a # 25-35, Colombia";
 const EMAIL = "gerencia@agenciaredzilla.com";
-const UPDATED = "2 de diciembre de 2026";
+const UPDATED = "22 de diciembre de 2026";
 
 function Section({ id, title, children }: { id?: string; title: string; children: React.ReactNode }) {
   return (
@@ -62,6 +62,7 @@ export default function PrivacyPage() {
             "Usuarios de la plataforma: nombre, correo, empresa, función, contraseña (guardada únicamente como huella irreversible) y registros de actividad y seguridad.",
             "Ingreso con Google: si la persona elige «Continuar con Google», Google nos entrega su nombre, su correo (que Google ya verificó) y un identificador de su cuenta de Google. Solo los usamos para crear su cuenta o reconocerla al volver a entrar; no recibimos su contraseña de Google ni leemos su correo, contactos o archivos.",
             "Ingreso con Facebook: si la persona elige «Continuar con Facebook», Facebook nos entrega su nombre, un identificador de su cuenta de Facebook y, si lo tiene, su correo. Como Facebook no garantiza que ese correo sea verificado, lo confirmamos con un código que enviamos a ese buzón antes de crear o unir una cuenta. No leemos sus publicaciones, amigos ni mensajes, y solo pedimos los permisos de nombre y correo.",
+            "Aceptación de los términos: la fecha y la versión de los términos que aceptaste, y la forma en que creaste tu acceso.",
             "Contactos de las empresas: nombre, número de teléfono, nombre de usuario o identificador del canal, correo si se registra, etiquetas, notas, oportunidades y tareas de seguimiento.",
             "Conversaciones: contenido de los mensajes, fecha y hora, y estados de envío, entrega y lectura.",
             "Origen del contacto: si la persona llega desde un anuncio o un enlace, la información de esa referencia (por ejemplo, el anuncio y su identificador de clic).",
@@ -109,7 +110,8 @@ export default function PrivacyPage() {
 
       <Section title="6. Cuánto tiempo se conservan y cómo se protegen">
         <p>
-          Los datos se conservan mientras la cuenta de la empresa esté activa y sean necesarios para las finalidades descritas, o por el tiempo que exija la ley. El acceso al
+          Los datos se conservan mientras exista la cuenta de la empresa y sean necesarios para las finalidades descritas, o por el tiempo que exija la ley. Si la cuenta se bloquea o
+          deja de pagar, se guardan para que pueda volver. No se borran solos: se eliminan cuando el dueño de la cuenta lo pide, y pueden seguir un tiempo en las copias de respaldo. El acceso al
           servicio usa conexiones cifradas; además, el servicio guarda cifradas las credenciales de los canales, separa la información de cada empresa y limita el acceso según la función de cada usuario. Ningún
           sistema es infalible.
         </p>
@@ -126,7 +128,7 @@ export default function PrivacyPage() {
       <Section id="eliminacion" title="8. Cómo pedir la eliminación de tus datos">
         <p>
           Escribe a {mail} con el asunto «Eliminación de datos», indicando tu nombre, el número o usuario con el que escribiste y la empresa con la que conversaste. Podremos pedirte
-          confirmar que la información es tuya. Eliminaremos los datos, salvo los que debamos conservar por obligación legal. Si Redzilla actúa como encargada, trasladaremos la
+          confirmar que la información es tuya. Eliminaremos los datos en máximo 15 días hábiles, salvo los que debamos conservar por obligación legal. Si Redzilla actúa como encargada, trasladaremos la
           solicitud a la empresa responsable.
         </p>
         <p>

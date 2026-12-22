@@ -580,6 +580,12 @@ Decisión   — (a), (c), (f) y (h), según la tarea aprobada por la persona res
 Why        — Reglas 4, 5, 7, 10 y 13: el token no está en el repositorio ni en la base; el módulo usa `UsersService` y `TenancyService` en vez de tocar tablas ajenas; los registros y errores no llevan teléfono ni token.
 Pendiente  — (1) Edwin pone `SOPORTE_WA_PHONE_NUMBER_ID`, `SOPORTE_WA_WABA_ID` y `SOPORTE_WA_ACCESS_TOKEN` en el servidor y aprueba las plantillas en Meta. (2) Quien dispare los avisos según el calendario (gracia, día 6) llama a `AvisosSoporteService.avisar`. (3) Con el aviso «sin número», el equipo contacta al dueño por otra vía: todavía no hay botón de recordatorio.
 
+## 2026-12-22 — S8: Términos legales y aceptación al registrarse  (feature: s8-terminos-aceptacion)
+Context   — Los términos no decían precio, cobro, gracia, cancelación ni qué pasa con los datos, y nadie aceptaba nada al crear su cuenta.
+Options    — A quién pedir la casilla: (a) solo registro público, (b) registro público y dueño invitado, (c) todos, incluidas las cuentas actuales. Datos: (d) borrado a pedido, (e) borrado automático a plazo.
+Decision   — (b) y (d), elegidas por la persona responsable. Texto aprobado por la persona responsable el 2026-12-22 (sin aviso de borrador). La aceptación se guarda en `TermsAcceptance` (módulo `legal`) en la misma transacción que crea el acceso; el registro por correo la lleva en `PendingSignup` hasta verificar. La versión vigente está en `backend/src/modules/legal/version.ts` y `frontend/src/features/legal/version.ts`: al cambiar el texto se cambian las dos. Endpoint nuevo `POST auth/invitations/preview` (público, por token; solo dice si mostrar la casilla). Migración `20270108090000_s8_aceptacion_terminos`, aprobada por la persona responsable.
+Why        — Sin versión guardada no hay prueba de qué se aceptó. (e) habría que programarlo y hoy no existe.
+Pendiente  — (2) Cuentas existentes y asesores no han aceptado. (3) El borrado de datos es manual y en máximo 15 días hábiles. (4) Los avisos de cobro por WhatsApp no se mencionan porque aún no están en `desarrollo`. (5) Un registro por correo sin verificar hecho antes del despliegue debe repetirse.
 ## 2026-12-22 — S9: Informes de Redzy y «Conocer a Redzy»  (feature: s9-informes-redzy)
 
 Contexto   — «Tareas hechas por Redzy» salía sin cifra aunque el registro de acciones ya existía, y «Conocer a Redzy» se marcaba al abrir la pantalla de IA.

@@ -45,7 +45,7 @@ export class SignupService {
       const recientes = await tx.pendingSignup.count({ where: { email: input.email, createdAt: { gt: new Date(ahora - VENTANA_DE_CORREOS_MS) } } });
       if (recientes >= MAX_CORREOS_POR_VENTANA) return false;
       await tx.pendingSignup.create({
-        data: { email: input.email, businessName: input.businessName, passwordHash, tokenHash: this.crypto.sha256(token), expiresAt: new Date(ahora + VIGENCIA_MS) },
+        data: { email: input.email, businessName: input.businessName, passwordHash, tokenHash: this.crypto.sha256(token), expiresAt: new Date(ahora + VIGENCIA_MS), termsVersion: input.termsVersion, termsAcceptedAt: new Date(ahora) },
       });
       return true;
     });
@@ -67,14 +67,20 @@ export class SignupService {
   /** El enlace prueba que el buzón es suyo; la contraseña, que fue esa persona quien pidió la cuenta. */
   async verify(input: VerifyInput) {
     const pending = await this.prisma.pendingSignup.findFirst({ where: { tokenHash: this.crypto.sha256(input.token), expiresAt: { gt: new Date() } } });
-    if (!pending) throw new BadRequestException(ENLACE_INVALIDO);
+    // Sin aceptación guardada (registro de antes de S8) no se crea la cuenta: hay que registrarse otra vez.
+    if (!pending?.termsVersion || !pending.termsAcceptedAt) throw new BadRequestException(ENLACE_INVALIDO);
     if (!(await this.passwords.verify(input.password, pending.passwordHash))) {
       throw new BadRequestException('Esa no es la contraseña que elegiste al crear la cuenta. Si no la recuerdas, pide otro enlace.');
     }
     if (await this.resets.findByEmail(pending.email)) throw new BadRequestException('Ya tienes una cuenta con este correo. Entra con tu contraseña.');
 
     const userId = await this.tenancy.createSelfServiceAccount(
-      { email: pending.email, businessName: pending.businessName, passwordHash: pending.passwordHash },
+      {
+        email: pending.email,
+        businessName: pending.businessName,
+        passwordHash: pending.passwordHash,
+        aceptacion: { version: pending.termsVersion, via: 'correo', acceptedAt: pending.termsAcceptedAt },
+      },
       // Se gasta el enlace en la misma transacción que crea la cuenta: solo una petición gana.
       async (tx) => {
         const spent = await tx.pendingSignup.deleteMany({ where: { id: pending.id } });

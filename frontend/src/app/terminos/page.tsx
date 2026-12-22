@@ -10,7 +10,7 @@ const COMPANY = "REDZILLA AGENCIA IA - DIGITAL MARKETING S.A.S";
 const NIT = "901954093-7";
 const ADDRESS = "Calle 11a # 25-35, Colombia";
 const EMAIL = "gerencia@agenciaredzilla.com";
-const UPDATED = "15 de diciembre de 2026";
+const UPDATED = "22 de diciembre de 2026";
 
 function Section({ id, title, children }: { id?: string; title: string; children: React.ReactNode }) {
   return (
@@ -89,7 +89,41 @@ export default function TermsPage() {
         </p>
       </Section>
 
-      <Section title="6. Tus datos y los de tus clientes">
+      <Section title="6. Precio y cobro">
+        <p>El plan Básico cuesta $80.000 pesos colombianos al mes. Tienes 5 días de prueba gratis desde que creas tu cuenta.</p>
+        <p>
+          El cobro es por mes calendario, del día 1 al último. Tu primer pago cubre solo los días que faltan del mes. Si faltan 7 días o menos, pagas esos días más el mes siguiente
+          completo. Antes de pagar ves el valor exacto.
+        </p>
+        <p>Pagas con un enlace de Bold que sirve una sola vez. No guardamos los datos de tu tarjeta ni te cobramos de forma automática.</p>
+        <p>Si el precio cambia, te avisamos con 30 días de anticipación.</p>
+      </Section>
+
+      <Section title="7. Si no pagas">
+        <p>
+          Del día 1 al 5 de cada mes tienes plazo para pagar y tu cuenta sigue funcionando. Si no has pagado, se bloquea el día 6 a las 00:00, hora de Colombia. La prueba gratis no
+          tiene días de plazo: al terminar, la cuenta se bloquea hasta que pagues.
+        </p>
+        <p>
+          Con la cuenta bloqueada solo puedes pagar, desconectar tu WhatsApp y escribir a asistencia. Se detienen la inteligencia artificial, los flujos, las secuencias, los
+          recordatorios y los envíos. Los mensajes que te escriban se siguen guardando.
+        </p>
+        <p>
+          Al pagar, la cuenta vuelve como estaba. No cobramos como deuda los meses que estuvo bloqueada: pagas desde el día en que vuelves. Los envíos que dejaste programados pueden
+          salir en ese momento, aunque su fecha ya haya pasado.
+        </p>
+      </Section>
+
+      <Section title="8. Cancelación y devoluciones">
+        <p>
+          Puedes cancelar cuando quieras, sin multa y sin permanencia mínima. Basta con no hacer el siguiente pago: no te cobramos nada de forma automática, y la cuenta se bloquea el
+          día 6 del mes que no pagues.
+        </p>
+        <p>Si además quieres cerrar la cuenta, escríbenos por el canal de contacto. Antes de cerrarla confirmamos que quien lo pide sea el dueño.</p>
+        <p>Lo que ya pagaste no se devuelve por los días que no uses, salvo cuando la ley obligue o haya un cobro equivocado de nuestra parte.</p>
+      </Section>
+
+      <Section title="9. Tus datos y los de tus clientes">
         <p>
           La información que cargas o recibes en tu cuenta sigue siendo tuya. Redzilla la trata para prestarte el servicio, según se explica en la{" "}
           <a href="/privacidad" className="font-semibold underline underline-offset-2">
@@ -97,33 +131,44 @@ export default function TermsPage() {
           </a>
           . Tú eres el responsable frente a tus clientes de que ese tratamiento esté autorizado.
         </p>
+        <p>Si tu cuenta se bloquea o dejas de pagar, guardamos tus contactos, conversaciones y configuración para que puedas volver. No se borran solos.</p>
+        <p>
+          Si quieres que los borremos, pídelo por correo. Confirmamos que eres el dueño de la cuenta y los eliminamos en máximo 15 días hábiles, salvo lo que la ley nos obligue a
+          conservar. Antes del borrado puedes pedirnos una copia de tus contactos. Lo borrado no se puede recuperar, y puede seguir un tiempo en las copias de respaldo.
+        </p>
       </Section>
 
-      <Section title="7. Disponibilidad y cambios del servicio">
+      <Section title="10. Disponibilidad y cambios del servicio">
         <p>
           Hacemos lo posible por mantener Redzy disponible, pero no garantizamos que funcione sin interrupciones ni errores, y puede depender de servicios de terceros como Meta, los
           proveedores de alojamiento o los de inteligencia artificial. Podemos mejorar, cambiar o retirar funciones.
         </p>
       </Section>
 
-      <Section title="8. Suspensión y terminación">
+      <Section title="11. Suspensión y terminación">
         <p>
           Puedes dejar de usar Redzy cuando quieras. Podemos suspender o cerrar una cuenta que incumpla estos términos o ponga en riesgo la seguridad del servicio o de otras empresas.
           Al cerrar la cuenta, trataremos los datos como indica la política de privacidad.
         </p>
       </Section>
 
-      <Section title="9. Responsabilidad">
+      <Section title="12. Responsabilidad">
         <p>
           Redzy se ofrece «tal como es». En la medida que la ley lo permita, Redzilla no responde por pérdidas indirectas, por la interrupción de servicios de terceros ni por el uso que
           cada empresa haga de la plataforma. Nada de lo anterior limita los derechos que la ley colombiana te reconoce.
         </p>
       </Section>
 
-      <Section title="10. Cambios a estos términos y ley aplicable">
+      <Section title="13. Cambios a estos términos y ley aplicable">
         <p>
-          Si estos términos cambian, publicaremos la versión vigente en esta misma página con su fecha de actualización. Estos términos se rigen por las leyes de Colombia. Para cualquier
-          duda escríbenos a {mail}.
+          Si estos términos cambian, publicaremos la versión vigente en esta misma página con su fecha de actualización. Estos términos se rigen por las leyes de Colombia.
+        </p>
+      </Section>
+
+      <Section title="14. Contacto">
+        <p>
+          Para dudas, pagos o cancelación, escríbenos al WhatsApp de asistencia, desde la sección «Ayuda» de Redzy, o al correo {mail}. Para pedir el borrado de tus datos, escribe al
+          correo, para que quede constancia.
         </p>
       </Section>
     </main>

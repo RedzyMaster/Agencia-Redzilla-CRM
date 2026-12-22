@@ -10,6 +10,8 @@ import { entrarACuentaNueva } from "../entrar-cuenta-nueva";
 import { mensajeDeError } from "../mensaje-de-error";
 import { useLlaveDelEnlace } from "../use-llave-del-enlace";
 import { AccesoMarco, BOTON_ACCESO, CAMPO_ACCESO, ENLACE_ACCESO } from "./acceso-marco";
+import { CasillaTerminos, FALTA_ACEPTAR } from "@/features/legal/casilla-terminos";
+import { VERSION_TERMINOS } from "@/features/legal/version";
 
 /**
  * Último paso de quien entra con Google por primera vez: el nombre del negocio, ya escrito con el nombre de la persona.
@@ -20,6 +22,8 @@ export function GoogleNegocio() {
   const llave = useLlaveDelEnlace();
   const [datos, setDatos] = useState<{ name: string; email: string } | null>(null);
   const [negocio, setNegocio] = useState("");
+  const [acepto, setAcepto] = useState(false);
+  const [falta, setFalta] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [vencido, setVencido] = useState(false);
   const [cargando, setCargando] = useState(false);
@@ -48,10 +52,11 @@ export function GoogleNegocio() {
     e.preventDefault();
     const nombre = negocio.trim();
     if (nombre.length < 2) return setError("Escribe el nombre de tu negocio.");
+    if (!acepto) return setFalta(true);
     setCargando(true);
     setError(null);
     try {
-      entrarACuentaNueva(await authService.googleComplete(llave ?? "", nombre), (ruta) => router.replace(ruta));
+      entrarACuentaNueva(await authService.googleComplete(llave ?? "", nombre, VERSION_TERMINOS), (ruta) => router.replace(ruta));
     } catch (e) {
       setError(mensajeDeError(e));
       setCargando(false);
@@ -87,6 +92,7 @@ export function GoogleNegocio() {
             className={CAMPO_ACCESO}
           />
         </Field>
+        <CasillaTerminos checked={acepto} onChange={(e) => { setAcepto(e.target.checked); setFalta(false); }} error={falta ? FALTA_ACEPTAR : undefined} />
         {sinEnlace && !error ? <p role="alert" className="text-sm text-danger">Este enlace está incompleto. Entra con Google otra vez.</p> : null}
         {error ? <p role="alert" className="text-sm text-danger">{error}</p> : null}
         <Button type="submit" variant="primary" size="lg" className={BOTON_ACCESO} loading={cargando} disabled={!datos}>

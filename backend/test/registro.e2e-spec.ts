@@ -10,6 +10,7 @@ import cookieParser from 'cookie-parser';
 import request from 'supertest';
 import { AppModule } from '../src/app.module.js';
 import { PrismaService } from '../src/infrastructure/prisma/prisma.service.js';
+import { VERSION_TERMINOS } from '../src/modules/legal/version.js';
 import { env } from '../src/config/env.js';
 
 const CLAVE = 'ClaveSegura-2026';
@@ -26,7 +27,7 @@ describe('Registro público y recuperación de contraseña (A1)', () => {
   const post = (ruta: string, cuerpo: object, desde = `10.1.${Math.floor(ip / 250)}.${(ip++ % 250) + 1}`) =>
     request(app.getHttpServer()).post(`/api${ruta}`).set('x-forwarded-for', desde).send(cuerpo);
   const login = (email: string, password: string) => post('/auth/login', { email, password });
-  const registrar = (email: string, extra: object = {}) => post('/auth/register', { businessName: 'Tienda La Ñapa', email, password: CLAVE, ...extra });
+  const registrar = (email: string, extra: object = {}) => post('/auth/register', { businessName: 'Tienda La Ñapa', email, password: CLAVE, termsVersion: VERSION_TERMINOS, ...extra });
   const correosA = (email: string) => buzon.filter({ to: email });
   /** El correo sale sin hacer esperar la respuesta: se espera a que llegue. */
   const esperarCorreos = async (email: string, cuantos: number) => {

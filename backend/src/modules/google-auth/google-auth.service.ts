@@ -104,7 +104,7 @@ export class GoogleAuthService {
     if (await findUserByEmail(this.prisma, p.email)) throw new BadRequestException('Ya tienes una cuenta con este correo. Entra con Google desde el ingreso.');
     const userId = await this.tenancy
       .createSelfServiceAccount(
-      { email: p.email, businessName: input.businessName, passwordHash: null, ownerName: p.name },
+      { email: p.email, businessName: input.businessName, passwordHash: null, ownerName: p.name, aceptacion: { version: input.termsVersion, via: 'google' } },
       async (tx) => {
         // Se gasta el enlace en la misma transacción que crea la cuenta: solo una petición gana.
         const gastado = await tx.pendingGoogleSignup.deleteMany({ where: { id: p.id } });

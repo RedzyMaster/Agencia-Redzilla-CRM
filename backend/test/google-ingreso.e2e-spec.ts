@@ -10,6 +10,7 @@ import cookieParser from 'cookie-parser';
 import request from 'supertest';
 import { AppModule } from '../src/app.module.js';
 import { PrismaService } from '../src/infrastructure/prisma/prisma.service.js';
+import { VERSION_TERMINOS } from '../src/modules/legal/version.js';
 import { env } from '../src/config/env.js';
 import { GoogleOAuthClient } from '../src/modules/google-auth/google-oauth.client.js';
 import { GOOGLE_ISSUERS } from '../src/modules/google-auth/google-claims.js';
@@ -79,9 +80,18 @@ describe('Ingreso con Google (A8)', () => {
   /** Cuenta nueva con Google, de punta a punta: devuelve la sesión. */
   async function crearCuenta(n: string, negocio = `Negocio ${n}`) {
     const vuelta = await volver(persona(n)).then((r) => r.expect(302));
-    const res = await post('/auth/google/complete', { token: tokenDe(vuelta), businessName: negocio }).expect(200);
+    const res = await post('/auth/google/complete', { token: tokenDe(vuelta), businessName: negocio, termsVersion: VERSION_TERMINOS }).expect(200);
     return { email: correoDe(n), token: res.body.accessToken as string, user: res.body.user, cookie: res.headers['set-cookie'] as unknown as string[] };
   }
+
+  it('S8 · sin aceptar los términos no se crea la cuenta; al aceptar queda guardado', async () => {
+    const email = correoDe('s8-terminos');
+    const vuelta = await volver(persona('s8-terminos')).then((r) => r.expect(302));
+    await post('/auth/google/complete', { token: tokenDe(vuelta), businessName: 'Negocio S8' }).expect(400);
+    expect(await prisma.user.count({ where: { email } })).toBe(0);
+    await post('/auth/google/complete', { token: tokenDe(vuelta), businessName: 'Negocio S8', termsVersion: VERSION_TERMINOS }).expect(200);
+    expect(await prisma.termsAcceptance.findMany({ where: { user: { email } } })).toMatchObject([{ version: VERSION_TERMINOS, via: 'google' }]);
+  });
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
@@ -249,16 +259,16 @@ describe('Ingreso con Google (A8)', () => {
 
     it('el nombre del negocio es obligatorio y se valida', async () => {
       const token = tokenDe(await (await volver(persona('sin-nombre'))).expect(302));
-      await post('/auth/google/complete', { token, businessName: ' ' }).expect(400);
-      await post('/auth/google/complete', { token, businessName: 'x'.repeat(81) }).expect(400);
-      await post('/auth/google/complete', { token }).expect(400);
+      await post('/auth/google/complete', { token, businessName: ' ', termsVersion: VERSION_TERMINOS }).expect(400);
+      await post('/auth/google/complete', { token, businessName: 'x'.repeat(81), termsVersion: VERSION_TERMINOS }).expect(400);
+      await post('/auth/google/complete', { token, termsVersion: VERSION_TERMINOS }).expect(400);
       // Con el nombre bien escrito, el mismo enlace todavía sirve: lo malo no lo gasta.
-      await post('/auth/google/complete', { token, businessName: 'Mi negocio' }).expect(200);
+      await post('/auth/google/complete', { token, businessName: 'Mi negocio', termsVersion: VERSION_TERMINOS }).expect(200);
     });
 
     it('el enlace sirve una sola vez, aunque lleguen dos peticiones a la vez', async () => {
       const token = tokenDe(await (await volver(persona('una-vez'))).expect(302));
-      const crear = () => post('/auth/google/complete', { token, businessName: 'Una vez' });
+      const crear = () => post('/auth/google/complete', { token, businessName: 'Una vez', termsVersion: VERSION_TERMINOS });
       const [a, b] = await Promise.all([crear(), crear()]);
       expect([a.status, b.status].sort((x, y) => x - y)).toEqual([200, 400]);
       await crear().expect(400);
@@ -269,8 +279,8 @@ describe('Ingreso con Google (A8)', () => {
       const token = tokenDe(await (await volver(persona('vencido'))).expect(302));
       await prisma.pendingGoogleSignup.updateMany({ where: { email: correoDe('vencido') }, data: { expiresAt: new Date(Date.now() - 1000) } });
       await post('/auth/google/pending', { token }).expect(400);
-      await post('/auth/google/complete', { token, businessName: 'Tarde' }).expect(400);
-      await post('/auth/google/complete', { token: 'inventado-inventado-inventado', businessName: 'Falso' }).expect(400);
+      await post('/auth/google/complete', { token, businessName: 'Tarde', termsVersion: VERSION_TERMINOS }).expect(400);
+      await post('/auth/google/complete', { token: 'inventado-inventado-inventado', businessName: 'Falso', termsVersion: VERSION_TERMINOS }).expect(400);
       expect(await prisma.user.count({ where: { email: correoDe('vencido') } })).toBe(0);
     });
 
@@ -325,15 +335,15 @@ describe('Ingreso con Google (A8)', () => {
       const token = tokenDe(await (await volver(persona('carrera'))).expect(302));
       // Otra vuelta de la misma persona termina antes y crea la cuenta.
       const otro = tokenDe(await (await volver(persona('carrera'))).expect(302));
-      await post('/auth/google/complete', { token: otro, businessName: 'Primera' }).expect(200);
-      await post('/auth/google/complete', { token, businessName: 'Segunda' }).expect(400);
+      await post('/auth/google/complete', { token: otro, businessName: 'Primera', termsVersion: VERSION_TERMINOS }).expect(200);
+      await post('/auth/google/complete', { token, businessName: 'Segunda', termsVersion: VERSION_TERMINOS }).expect(400);
       expect(await prisma.membership.count({ where: { user: { email: correoDe('carrera') } } })).toBe(1);
     });
 
     it('con un enlace válido, si mientras tanto ya existe un usuario con ese correo, no se crea otra cuenta y se le dice con claridad', async () => {
       const token = tokenDe(await (await volver(persona('ya-existe'))).expect(302));
       await prisma.user.create({ data: { email: correoDe('ya-existe'), name: 'Ya existía', passwordHash: null } });
-      const res = await post('/auth/google/complete', { token, businessName: 'Otra' }).expect(400);
+      const res = await post('/auth/google/complete', { token, businessName: 'Otra', termsVersion: VERSION_TERMINOS }).expect(400);
       expect(res.body.message).toContain('Ya tienes una cuenta');
       expect(await prisma.membership.count({ where: { user: { email: correoDe('ya-existe') } } })).toBe(0);
     });
@@ -404,7 +414,7 @@ describe('Ingreso con Google (A8)', () => {
 
     it('frena muchos intentos seguidos desde la misma IP', async () => {
       const estados: number[] = [];
-      for (let i = 0; i < 24; i++) estados.push((await post('/auth/google/complete', { token: 'x'.repeat(30), businessName: 'Mucho' }, '10.9.7.7')).status);
+      for (let i = 0; i < 24; i++) estados.push((await post('/auth/google/complete', { token: 'x'.repeat(30), businessName: 'Mucho', termsVersion: VERSION_TERMINOS }, '10.9.7.7')).status);
       expect(estados).toContain(429);
       const inicios: number[] = [];
       for (let i = 0; i < 24; i++) inicios.push((await get('/auth/google/start', '10.9.7.8')).status);

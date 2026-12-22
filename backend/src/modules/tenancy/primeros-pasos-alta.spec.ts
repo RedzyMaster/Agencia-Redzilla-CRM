@@ -13,6 +13,7 @@ function build() {
     user: { findMany: vi.fn(async () => []), create: vi.fn(async () => ({ id: 'u1' })), findFirst: vi.fn(async () => null), findUnique: vi.fn(async () => null) },
     membership: { create: vi.fn(async () => ({})) },
     invitation: { create: vi.fn(async () => ({})) },
+    termsAcceptance: { create: vi.fn(async () => ({})) },
   };
   const prisma = { $transaction: vi.fn(async (fn: (t: typeof tx) => unknown) => fn(tx)), account: { count: vi.fn(async () => 0) } };
   const crypto = { randomToken: () => 'token-de-prueba-largo', sha256: (s: string) => `h-${s}` };
@@ -39,7 +40,7 @@ describe('Alta de cuentas y primeros pasos (C2)', () => {
 
   it('la cuenta que se registra sola nace con los primeros pasos encendidos', async () => {
     const { service, creadas } = build();
-    await service.createSelfServiceAccount({ email: 'a@b.co', businessName: 'Negocio', passwordHash: null }, async () => undefined);
+    await service.createSelfServiceAccount({ email: 'a@b.co', businessName: 'Negocio', passwordHash: null, aceptacion: { version: 'v1', via: 'correo' } }, async () => undefined);
     expect(creadas[0]!.data.primerosPasosActivos).toBe(true);
   });
 });

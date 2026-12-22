@@ -45,6 +45,7 @@ model User {
   savedViews              SavedView[]
   passwordResets          PasswordReset[]
   identities              AuthIdentity[]
+  termsAcceptances TermsAcceptance[]
 }
 
 model AgencyMember {
@@ -133,6 +134,9 @@ model UserViewPreference {
 /// A1 · Registro que aún no verificó su correo: la cuenta no existe hasta que se abre el enlace.
 model PendingSignup {
   id           String   @id @default(cuid())
+  /// S8 · Lo que aceptó al registrarse; pasa a TermsAcceptance cuando verifica el correo.
+  termsVersion    String?
+  termsAcceptedAt DateTime?
   email        String
   businessName String
   passwordHash String

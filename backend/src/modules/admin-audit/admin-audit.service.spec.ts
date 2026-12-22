@@ -33,6 +33,17 @@ describe('consulta de auditoría del equipo (G3)', () => {
     expect(items[0]).toMatchObject({ etiqueta: 'Escribió en la empresa (soporte)', detalle: 'PATCH /api/account', persona: { id: 'op1' }, cuenta: { id: 'a1' } });
   });
 
+  it('P2 · el paso al calendario y su reversa se leen con la fecha anterior y la nueva en hora de Colombia', async () => {
+    const diff = { corrida: 'p2-x', cuenta: 'Tienda Ñapa', antes: '2027-01-14T20:30:00.000Z', despues: '2027-02-06T05:00:00.000Z' };
+    const { service } = build([
+      { id: 'r2', createdAt: t('11:00:00'), accountId: null, actorId: null, action: 'account.plan_due_calendar_reverted', entity: 'Account', entityId: 'a1', diff: { ...diff, antes: diff.despues, despues: diff.antes } },
+      { id: 'r1', createdAt: t('10:00:00'), accountId: null, actorId: null, action: 'account.plan_due_calendar', entity: 'Account', entityId: 'a1', diff },
+    ]);
+    const { items } = await service.consultar(q());
+    expect(items[1]).toMatchObject({ persona: null, cuenta: { id: 'a1' }, etiqueta: 'Pasó la fecha de corte al calendario', detalle: 'Del 14 ene 2027 15:30 al 6 feb 2027 00:00' });
+    expect(items[0]).toMatchObject({ etiqueta: 'Devolvió la fecha de corte anterior', detalle: 'Del 6 feb 2027 00:00 al 14 ene 2027 15:30' });
+  });
+
   it('muestra quién, qué cuenta y el motivo', async () => {
     const { service } = build([{ id: 'r1', createdAt: t('10:00:00'), accountId: null, actorId: 'op1', action: 'account.suspended', entity: 'Account', entityId: 'a1', diff: { motivo: 'Contracargo' } }]);
     const { items } = await service.consultar(q());

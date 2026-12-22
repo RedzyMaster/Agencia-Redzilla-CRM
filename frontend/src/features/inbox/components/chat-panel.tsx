@@ -19,6 +19,7 @@ import { useMemberMap } from "@/features/team";
 import { SelectorDeAsesor } from "./selector-de-asesor";
 import { dayLabel } from "@/lib/format";
 import { ANCHO, useMediaQuery } from "@/lib/use-media";
+import { medirCajaDeEscribir } from "@/lib/caja-de-escribir";
 import { useCargarAnteriores, useConversation, useConversationActions, useEstadoPersonal, useGuardarStickerDeMensaje, useMessages, useReaccionar, useDestacarMensaje } from "../hooks/use-inbox";
 import { textoDePresencia, usePresenciaDeConversacion } from "../hooks/use-presencia";
 import type { Message } from "../types";
@@ -530,7 +531,7 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
         ) : null}
         {enCelular && !idsMarcados ? insignias : null}
         {!idsMarcados && iaAgotadaEnChat(conversation.aiState, messages) ? <AvisoIaAgotada /> : null}
-        <div hidden={!!idsMarcados}>
+        <div ref={medirCajaDeEscribir} data-testid="zona-de-escribir" hidden={!!idsMarcados}>
           <Composer key={conversation.id} manejoRef={composer} conversation={conversation} readOnly={readOnly} cita={citado} onQuitarCita={() => setCitaElegida(null)} />
         </div>
       </div>

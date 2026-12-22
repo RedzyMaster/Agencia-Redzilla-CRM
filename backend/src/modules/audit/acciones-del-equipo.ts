@@ -15,6 +15,8 @@ export const ETIQUETAS_DEL_EQUIPO: Record<string, string> = {
   'account.plan_changed': 'Cambió el plan',
   'account.plan_due_changed': 'Cambió la fecha de renovación',
   'account.plan_period_changed': 'Cambió el periodo de renovación',
+  'account.plan_due_calendar': 'Pasó la fecha de corte al calendario',
+  'account.plan_due_calendar_reverted': 'Devolvió la fecha de corte anterior',
   'agency.created': 'Creó la agencia',
   'agency.status_changed': 'Cambió el estado de la agencia',
   'plan.updated': 'Cambió el precio o los topes de un plan',

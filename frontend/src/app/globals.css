@@ -606,3 +606,8 @@ html.tema-cambiando *::after {
   background-image: radial-gradient(color-mix(in oklab, var(--muted) 8%, transparent) 1px, transparent 1px);
   background-size: 18px 18px;
 }
+
+/* Con los botones de ayuda a la vista (de 768 px en adelante), los avisos salen a su izquierda y no los tapan. */
+@media (min-width: 48rem) {
+  :root:has([data-testid="ayuda-flotante"]) { --ancho-de-la-ayuda: 74px; }
+}

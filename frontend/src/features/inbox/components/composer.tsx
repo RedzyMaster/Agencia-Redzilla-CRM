@@ -10,6 +10,7 @@ import { Tip } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
 import { inboxService } from "../api/inbox.service";
 import { ApiError } from "@/lib/api/client";
+import { librarDeLaAyuda } from "@/features/shell/components/ayuda-flotante";
 import { useCorregirPropuestaIa, useDescartarPropuestaIa, useEnviarArchivo, useGuardarBorrador, usePedirPropuestaIa, usePropuestaIa, useQuickReplies, useSendMessage } from "../hooks/use-inbox";
 import { useGrabadora } from "../hooks/use-grabadora";
 import { PanelDeVoz } from "./panel-de-voz";
@@ -515,7 +516,7 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
   );
 
   return (
-    <div className="border-t border-border bg-surface">
+    <div ref={librarDeLaAyuda} data-testid="caja-de-escribir" className="border-t border-border bg-surface">
       {/* Pestañas como las del navegador: la elegida se une al cuadro de abajo y las otras quedan hundidas en la barra. */}
       {enCelular ? null : (
       <div className="flex items-end gap-1 border-b border-border bg-surface-2 px-3 pt-2">

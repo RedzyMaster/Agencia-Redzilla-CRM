@@ -41,6 +41,24 @@ Los nombres y su explicación están en `deploy/.env.production.example`. Los va
 ## Actualizar
 Redeploy desde Dokploy (o activar el auto-deploy por webhook de GitHub).
 
+## Cabeceras de seguridad (S6)
+Son instrucciones que el servidor le da al navegador. Las pone la aplicación, no Traefik: no hay nada que configurar en Dokploy y se prueban en local (`frontend/e2e/cabeceras-seguridad.spec.ts`). La web las define en `frontend/cabeceras.ts`; la API, en `backend/src/common/security-headers.ts`.
+
+| Cabecera | Valor | Para qué |
+|---|---|---|
+| `Strict-Transport-Security` | `max-age=31536000` | El navegador entra siempre por https durante un año. Sin `includeSubDomains` ni `preload`: solo afecta a este dominio. |
+| `X-Frame-Options` | `DENY` | Nadie puede meter Redzy dentro de otra página para engañar con los clics. |
+| `X-Content-Type-Options` | `nosniff` | Un archivo no se ejecuta como si fuera otra cosa. |
+| `Referrer-Policy` | web `strict-origin-when-cross-origin`; API `no-referrer` | A otros sitios no les llega la dirección completa de la pantalla. |
+| `Permissions-Policy` | cámara, pagos y USB apagados; micrófono y ubicación solo para la web de Redzy | Nadie de fuera los puede pedir. |
+| `Content-Security-Policy` (CSP) | ver los dos archivos | Lista de sitios desde los que la app puede cargar cosas. |
+
+**Si algo nuevo de fuera no aparece** (un video, un mapa, un programa de un tercero), casi siempre es la CSP de la web: en el navegador, la consola (F12) dice «Content Security Policy» y el sitio bloqueado. Se añade en `frontend/cabeceras.ts` y se vuelve a publicar. Hoy se permite, además del propio dominio: el asistente de Meta (`*.facebook.com`, `*.facebook.net`), los videos de YouTube (sin cookies) y Vimeo, el mapa de Google y las imágenes de cualquier sitio con https (fotos de anuncios y logos). El pago con Bold y el ingreso con Google o Facebook abren otra página: no necesitan permiso.
+
+**Límite conocido:** la web permite los programas escritos dentro de la propia página (`'unsafe-inline'`), que Next.js necesita. Quitarlo obligaría a generar cada página en cada visita.
+
+**Comprobar en producción** (tras el Redeploy): pegar `https://<dominio>` y `https://<dominio>/api/health` en <https://securityheaders.com> y marcar «Hide results».
+
 ## Webhook de WhatsApp (Meta)
 URL: `https://<dominio>/api/webhooks/whatsapp`, con `WHATSAPP_VERIFY_TOKEN` como token de verificación. Con `NODE_ENV=production` la API exige `META_APP_SECRET` y rechaza webhooks sin firma.
 
@@ -121,6 +139,55 @@ SELECT id, name, plan, "internalTeam" FROM "Account" WHERE "planVenceEl" IS NULL
 ```
 
 Para no bloquear a un cliente que sí pagó, corrige su fecha desde el panel de plataforma antes de desplegar. Para bloquear a mano a un cliente sin fecha, ponle una fecha pasada.
+
+## Pasar las cuentas existentes al cobro por calendario (P2)
+Las cuentas que ya pagaron con el sistema anterior tienen una fecha de corte a 30 días del pago. Este comando les pone la fecha del calendario (día 6 a las 00:00 de Colombia). Se corre **una sola vez**, a mano, dentro del contenedor de la API (en Dokploy: la aplicación de la API → «Terminal»). No corre solo al desplegar.
+
+**Qué hace con cada cuenta**
+
+| Cuenta | Qué le pasa |
+|---|---|
+| De pago, con fecha del sistema anterior (por ejemplo, vence el 14 de enero) | Se alarga al día 6 del mes siguiente (6 de febrero): se cuenta como pagada hasta el mes en que cae su fecha |
+| Ya está en día 6 a las 00:00 | No cambia |
+| En prueba (plan Demo) | No cambia: conserva sus días |
+| Ya vencida (de pago o de prueba) | No cambia: ya estaba bloqueada |
+| Sin fecha | No cambia: sigue sin bloquearse nunca |
+| Interna del equipo | No se toca |
+
+A nadie se le acorta el plazo y nadie queda bloqueado por el cambio: la fecha nueva siempre es igual o posterior a la que tenía.
+
+**Paso 1 · Mirar la tabla (no cambia nada)**
+
+```sh
+pnpm cobro:calendario
+```
+
+Sale una fila por cuenta con su fecha actual y la nueva, en hora de Colombia, y al final un código. Revisa sobre todo las cuentas «Sin fecha» (¿alguna debería pagar?), las internas y las de plan Demo. Lo que haya que corregir a mano se corrige en el panel de plataforma y se vuelve a mirar la tabla.
+
+**Paso 2 · Aplicar la tabla aprobada**
+
+```sh
+pnpm cobro:calendario --aplicar --codigo=<el código del paso 1>
+```
+
+Solo aplica exactamente la tabla que se vio. Si entre mirar y aplicar alguien pagó, llegó una cuenta nueva o venció una fecha, se niega y no escribe nada: se repite el paso 1. Al terminar dice el nombre de la **corrida** (por ejemplo `p2-2026-12-22-3f13a8`): guárdalo, es lo que se necesita para volver atrás. Cada cambio queda en el panel «Auditoría» del equipo como «Pasó la fecha de corte al calendario», con la fecha anterior y la nueva.
+
+**Cómo volver atrás**
+
+```sh
+pnpm cobro:calendario --revertir=<corrida>              # solo muestra qué volvería
+pnpm cobro:calendario --revertir=<corrida> --confirmar  # lo devuelve
+```
+
+Si la fecha anterior de una cuenta ya pasó, volver atrás la deja bloqueada en ese instante: el comando lo avisa con «QUEDARÍA BLOQUEADA» antes de confirmar. Por eso, si hay que volver atrás, mejor pronto.
+
+Las fechas anteriores salen de la auditoría, no de un archivo. Solo vuelve la cuenta que sigue con la fecha que el cambio le puso: si pagó después (o el equipo le movió la fecha), no se toca, para no quitarle lo pagado. Si se perdió el nombre de la corrida, está en el detalle de la auditoría:
+
+```sql
+SELECT DISTINCT diff->>'corrida' FROM "AuditLog" WHERE action = 'account.plan_due_calendar';
+```
+
+Antes del paso 2 conviene tener una copia de seguridad reciente (ver «Copias de seguridad y restauración»).
 
 ## Avisos push de la PWA
 Para que los asesores reciban avisos en el celular (conversación asignada, respuesta vencida):

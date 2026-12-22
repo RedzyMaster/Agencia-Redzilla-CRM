@@ -30,8 +30,8 @@ describe('Cadena de proveedores por rol (HTTP)', () => {
     request(app.getHttpServer()).put(`/api/ai/providers${role ? `?role=${role}` : ''}`).set(como(u)).send({ chain });
   const pasos = (accountId: string, role: 'ATENCION' | 'INTERNO') => prisma.aiProviderStep.findMany({ where: { accountId, role }, orderBy: { position: 'asc' } });
 
-  const groq = { provider: 'groq', model: 'llama-3.3-70b-versatile' };
-  const gemini = { provider: 'gemini', model: 'gemini-2.0-flash' };
+  const groq = { provider: 'groq', model: 'openai/gpt-oss-120b' };
+  const gemini = { provider: 'gemini', model: 'gemini-3.6-flash' };
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
@@ -82,9 +82,9 @@ describe('Cadena de proveedores por rol (HTTP)', () => {
   });
 
   it('el mismo lugar puede existir en los dos roles (la unicidad incluye el rol)', async () => {
-    await prisma.aiProviderStep.create({ data: { accountId: propietario.accountId, role: 'ATENCION', position: 0, provider: 'groq', model: 'llama-3.3-70b-versatile' } });
-    await expect(prisma.aiProviderStep.create({ data: { accountId: propietario.accountId, role: 'INTERNO', position: 0, provider: 'groq', model: 'llama-3.3-70b-versatile' } })).resolves.toBeDefined();
-    await expect(prisma.aiProviderStep.create({ data: { accountId: propietario.accountId, role: 'INTERNO', position: 0, provider: 'gemini', model: 'gemini-2.0-flash' } })).rejects.toThrow();
+    await prisma.aiProviderStep.create({ data: { accountId: propietario.accountId, role: 'ATENCION', position: 0, provider: 'groq', model: 'openai/gpt-oss-120b' } });
+    await expect(prisma.aiProviderStep.create({ data: { accountId: propietario.accountId, role: 'INTERNO', position: 0, provider: 'groq', model: 'openai/gpt-oss-120b' } })).resolves.toBeDefined();
+    await expect(prisma.aiProviderStep.create({ data: { accountId: propietario.accountId, role: 'INTERNO', position: 0, provider: 'gemini', model: 'gemini-3.6-flash' } })).rejects.toThrow();
   });
 
   it('la migración deja los pasos que ya existían como atención al cliente (el SQL fija el valor por defecto y no toca posiciones ni llaves)', () => {
@@ -94,7 +94,7 @@ describe('Cadena de proveedores por rol (HTTP)', () => {
   });
 
   it('un paso sin rol indicado queda como atención al cliente (lo que hacen las filas anteriores a la migración)', async () => {
-    const fila = await prisma.aiProviderStep.create({ data: { accountId: propietario.accountId, position: 0, provider: 'groq', model: 'llama-3.3-70b-versatile' } });
+    const fila = await prisma.aiProviderStep.create({ data: { accountId: propietario.accountId, position: 0, provider: 'groq', model: 'openai/gpt-oss-120b' } });
     expect(fila.role).toBe('ATENCION');
   });
 

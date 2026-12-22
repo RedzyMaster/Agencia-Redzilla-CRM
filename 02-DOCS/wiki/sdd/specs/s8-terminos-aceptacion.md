@@ -83,6 +83,10 @@ Quien se registra (correo, Google o Facebook) y el dueño que entra por invitaci
 | Invitación de dueño | Muestra la casilla y la exige |
 | Invitación de otro cargo | Sin casilla |
 
-## Open points
+## Assumptions
+
+- El precio vigente del Básico es $80.000; si el administrador lo cambia, el texto se actualiza a mano.
+
+## Points to clarify
 
 - [decisión] Aprobación legal del texto y derecho de retracto: la hace la persona responsable antes de fusionar.

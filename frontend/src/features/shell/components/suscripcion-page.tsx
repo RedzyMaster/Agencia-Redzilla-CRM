@@ -14,6 +14,7 @@ import { HASTA_MS, usePagar, usePagoDeVuelta, useResumenDeCobro } from "../hooks
 import { useEstadoDelPlan } from "../hooks/use-estado-del-plan";
 import { PRECIO_MENSUAL_COP, pesos } from "../planes";
 import { UsoDelPlan } from "./uso-del-plan";
+import { DesgloseDeCobro } from "./desglose-de-cobro";
 import { insigniaDePlan } from "./perfil-menu";
 import { ESTILO_DEL_PLAN, PALABRA_DEL_PLAN } from "./plan-estado";
 
@@ -31,7 +32,7 @@ function Comprobante({ pago }: { pago: PagoDeSuscripcion }) {
       </div>
       <p className="mt-1 break-words text-[13px] text-muted">
         {pago.paidAt ? fechaLarga(pago.paidAt) : fechaLarga(pago.createdAt)}
-        {pago.periodEnd ? ` · cubre hasta el ${fechaLarga(pago.periodEnd)}` : ""}
+        {pago.periodEnd ? ` · activo hasta antes del ${fechaLarga(pago.periodEnd)}` : ""}
       </p>
       {pago.status !== "APPROVED" && pago.failureReason ? <p className="mt-1 break-words text-[13px] text-danger">{pago.failureReason}</p> : null}
     </li>
@@ -61,7 +62,7 @@ export function VueltaDeBold({ id }: { id: string }) {
     return (
       <div role="status" className="max-w-xl space-y-1 rounded-xl border border-success/30 bg-success/10 px-3 py-3 text-[13px] text-foreground">
         <p className="flex items-center gap-2 text-base font-semibold"><CheckCircle2 className="size-5 text-success" aria-hidden /> Pago recibido</p>
-        <p>Tu cuenta quedó activa{pago?.periodEnd ? ` hasta el ${fechaLarga(pago.periodEnd)}` : " por un mes"}. Abajo está tu comprobante.</p>
+        <p>Tu cuenta quedó activa.{pago?.periodEnd ? ` Tu próximo pago va antes del ${fechaLarga(pago.periodEnd)}.` : ""} Abajo está tu comprobante.</p>
       </div>
     );
   if (pago?.status === "REJECTED" || pago?.status === "MISMATCH")
@@ -89,16 +90,20 @@ export function SuscripcionPage() {
   // A6 · El precio es el del plan de la cuenta. Mientras carga se muestra el del Básico; si el plan no tiene precio definido (null) no se puede pagar.
   const precio = resumen.data ? resumen.data.precioMensualCop : (PRECIO_MENSUAL_COP.Básico ?? null);
   const sinPrecio = precio === null;
+  const cobro = resumen.data?.cobro ?? null;
+  const esDemo = cuenta?.plan?.toLowerCase() === "demo";
   const aviso =
     estado === "suspendido"
       ? cuenta?.plan && cuenta.plan.toLowerCase() === "demo"
         ? "Tu prueba gratuita terminó. Realiza el pago para entrar a la bandeja y seguir usando el CRM."
-        : "Tu cuenta está suspendida por falta de pago. Realiza el pago para volver a entrar a la bandeja y seguir usando el CRM."
+        : "Tu servicio se cortó por falta de pago. Realiza el pago para volver a entrar a la bandeja y seguir usando el CRM."
       : estado === "demo"
         ? `Estás en la prueba gratuita${dias !== null ? `: termina ${enDias(dias)}` : ""}. Paga antes de que termine para no perder el acceso.`
         : estado === "vence"
-          ? `Tu plan se renueva ${enDias(dias ?? 0)}. Paga a tiempo: ese día la cuenta se bloquea si no hay pago.`
+          ? `Tu plan vence ${enDias(dias ?? 0)}. Paga a tiempo para no perder el servicio.`
           : null;
+  // P3 · En los días de gracia el aviso fijo de arriba ya lo dice (con los días que da el servidor): aquí no se repite.
+  const avisoVisible = aviso && !vuelta && !cobro?.gracia;
   const comprobantes = resumen.data?.pagos ?? [];
   const ultimoFallo = comprobantes[0]?.status === "REJECTED" && !vuelta;
 
@@ -106,7 +111,7 @@ export function SuscripcionPage() {
     <PageContainer className="space-y-6">
       <PageHeader title="Suscripción" description={cuenta?.name} />
       {vuelta ? <VueltaDeBold id={vuelta} /> : null}
-      {aviso && !vuelta ? <Aviso tone={estado === "activo" ? "info" : estado === "vence" ? "warning" : "danger"}>{aviso}</Aviso> : null}
+      {avisoVisible ? <Aviso tone={estado === "activo" ? "info" : estado === "vence" ? "warning" : "danger"}>{aviso}</Aviso> : null}
       {ultimoFallo ? <Aviso tone="danger">Tu último cobro no se pudo completar. Vuelve a intentarlo con «Pagar»; si el problema sigue, escríbenos.</Aviso> : null}
       <Card className="max-w-xl space-y-5 p-4 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -125,16 +130,17 @@ export function SuscripcionPage() {
             <p className="text-lg font-semibold" data-testid="precio-mensual">{sinPrecio ? "Precio por definir" : pesos(precio)} {sinPrecio ? null : <span className="text-[13px] font-normal text-muted">al mes</span>}</p>
           </div>
           <div>
-            <p className="text-[12px] text-muted">{estado === "demo" || (estado === "suspendido" && cuenta?.plan?.toLowerCase() === "demo") ? "La prueba termina" : "Fecha de renovación"}</p>
+            <p className="text-[12px] text-muted">{estado === "demo" || (estado === "suspendido" && esDemo) ? "La prueba termina" : estado === "suspendido" ? "Se cortó el" : "Fecha de corte si no pagas"}</p>
             <p className="font-medium">{venceEl ? fechaLarga(venceEl) : "Sin fecha: tu plan está al día"}</p>
           </div>
         </div>
+        {cobro ? <DesgloseDeCobro cobro={cobro} /> : null}
         <div className="space-y-2">
           <Button variant="primary" size="lg" className="min-h-11 w-full sm:w-auto" onClick={() => pagar.mutate()} loading={pagar.isPending} disabled={sinPrecio}>
-            <CreditCard /> {sinPrecio ? "Precio por definir" : `Pagar ${pesos(precio)}`}
+            <CreditCard /> {sinPrecio ? "Precio por definir" : cobro ? `Pagar ${pesos(cobro.montoCop)}` : "Pagar"}
           </Button>
           {pagar.isError ? <Aviso tone="danger">{pagar.error.message}</Aviso> : null}
-          <p className="text-[12px] text-muted">El pago se hace en la página segura de Bold, desde tu celular o tu computador. Al terminar, tu cuenta se activa sola por un mes{bloqueada ? " y se levanta la suspensión" : ""}. Cada mes Bold vuelve a cobrar; si un cobro falla, te avisamos aquí.</p>
+          <p className="text-[12px] text-muted">El pago se hace en la página segura de Bold, desde tu celular o tu computador. Al terminar, tu cuenta se activa sola{bloqueada ? " y vuelve el servicio" : ""}. Es un pago de una sola vez: cada mes pagas desde aquí, del 1 al 5.</p>
         </div>
       </Card>
       <UsoDelPlan />

@@ -41,6 +41,24 @@ Los nombres y su explicación están en `deploy/.env.production.example`. Los va
 ## Actualizar
 Redeploy desde Dokploy (o activar el auto-deploy por webhook de GitHub).
 
+## Cabeceras de seguridad (S6)
+Son instrucciones que el servidor le da al navegador. Las pone la aplicación, no Traefik: no hay nada que configurar en Dokploy y se prueban en local (`frontend/e2e/cabeceras-seguridad.spec.ts`). La web las define en `frontend/cabeceras.ts`; la API, en `backend/src/common/security-headers.ts`.
+
+| Cabecera | Valor | Para qué |
+|---|---|---|
+| `Strict-Transport-Security` | `max-age=31536000` | El navegador entra siempre por https durante un año. Sin `includeSubDomains` ni `preload`: solo afecta a este dominio. |
+| `X-Frame-Options` | `DENY` | Nadie puede meter Redzy dentro de otra página para engañar con los clics. |
+| `X-Content-Type-Options` | `nosniff` | Un archivo no se ejecuta como si fuera otra cosa. |
+| `Referrer-Policy` | web `strict-origin-when-cross-origin`; API `no-referrer` | A otros sitios no les llega la dirección completa de la pantalla. |
+| `Permissions-Policy` | cámara, pagos y USB apagados; micrófono y ubicación solo para la web de Redzy | Nadie de fuera los puede pedir. |
+| `Content-Security-Policy` (CSP) | ver los dos archivos | Lista de sitios desde los que la app puede cargar cosas. |
+
+**Si algo nuevo de fuera no aparece** (un video, un mapa, un programa de un tercero), casi siempre es la CSP de la web: en el navegador, la consola (F12) dice «Content Security Policy» y el sitio bloqueado. Se añade en `frontend/cabeceras.ts` y se vuelve a publicar. Hoy se permite, además del propio dominio: el asistente de Meta (`*.facebook.com`, `*.facebook.net`), los videos de YouTube (sin cookies) y Vimeo, el mapa de Google y las imágenes de cualquier sitio con https (fotos de anuncios y logos). El pago con Bold y el ingreso con Google o Facebook abren otra página: no necesitan permiso.
+
+**Límite conocido:** la web permite los programas escritos dentro de la propia página (`'unsafe-inline'`), que Next.js necesita. Quitarlo obligaría a generar cada página en cada visita.
+
+**Comprobar en producción** (tras el Redeploy): pegar `https://<dominio>` y `https://<dominio>/api/health` en <https://securityheaders.com> y marcar «Hide results».
+
 ## Webhook de WhatsApp (Meta)
 URL: `https://<dominio>/api/webhooks/whatsapp`, con `WHATSAPP_VERIFY_TOKEN` como token de verificación. Con `NODE_ENV=production` la API exige `META_APP_SECRET` y rechaza webhooks sin firma.
 

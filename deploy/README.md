@@ -169,9 +169,11 @@ Variables nuevas, opcionales, en las variables de entorno de Dokploy: `FACEBOOK_
 
 ## Dirección propia del administrador (X3)
 
-El administrador de la plataforma entra por su propia dirección, `https://admin.<dominio>`, con su propia sesión. Es la misma web: Traefik enruta también ese nombre a `redzilla-web` y `/api` y `/socket.io` al backend, con su certificado.
+El administrador de la plataforma entra por su propia dirección, `https://admin.<dominio>`, con su propia sesión. Es la misma web: `docker-compose.prod.yml` ya le pide a Traefik enrutar ese nombre (web, `/api` y `/socket.io`) con su certificado.
 
-1. Registro DNS `A` de `admin.<dominio>` hacia la IP del VPS, y la regla de Traefik con ese nombre (igual a la del dominio principal).
-2. Si el nombre no empieza por `admin.`, definir `NEXT_PUBLIC_ADMIN_HOST=<nombre>` **antes de compilar** la web.
-3. Cuando los operadores ya entren por esa dirección, poner `ADMIN_AUDIENCE_ENFORCED=true` en el backend. Desde ese momento las rutas de operador solo aceptan la sesión del administrador.
-4. Volver atrás: quitar `ADMIN_AUDIENCE_ENFORCED` (o ponerlo en `false`) y reiniciar el backend; los operadores vuelven a entrar como antes por el ingreso de clientes.
+1. Registro DNS `A` de `admin.<dominio>` hacia la IP del VPS (con el dominio `redzy.agenciaredzilla.cloud`, el nombre del registro en la zona es `admin.redzy`).
+2. **Deploy** en Dokploy y comprobar `https://admin.<dominio>`: debe mostrar el ingreso del administrador con candado válido.
+3. Cuando los operadores ya entren por esa dirección, agregar `ADMIN_AUDIENCE_ENFORCED=true` en Environment y volver a desplegar. Desde ese momento las rutas de operador solo aceptan la sesión del administrador.
+4. Volver atrás: quitar `ADMIN_AUDIENCE_ENFORCED` (o ponerlo en `false`) y volver a desplegar; los operadores entran como antes por el ingreso de clientes.
+
+`ADMIN_LOGIN_PER_MINUTE` (por defecto 5) limita los intentos de ese ingreso; no hace falta tocarlo.

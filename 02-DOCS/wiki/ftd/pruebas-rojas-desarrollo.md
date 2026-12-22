@@ -34,4 +34,4 @@ Detalle en `../sdd/verifications/pruebas-rojas-desarrollo-2026-12-22.md`. Ademá
 que escogía al azar un chat abierto o resuelto. Capturas a 375 px en `pruebas-rojas-capturas/`.
 
 ## Next step
-La persona responsable aprueba la spec `../sdd/specs/pruebas-rojas-desarrollo.md`; con eso se sube la rama y se abre la PR en borrador.
+Spec aprobada el 2026-12-22. Revisión de la persona responsable sobre la PR en borrador; no se fusiona sin ella.

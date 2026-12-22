@@ -46,6 +46,7 @@ persona responsable, que registra el aviso en Bold y pone las llaves en el servi
 
 - El aviso de Bold se busca primero por la referencia que mandó Redzy. Si no existe y la referencia tiene forma de
   código de enlace (`LNK_` seguido solo de letras y números), se busca el pago cuya dirección de pago termina en ese código.
+- Un pago ya aprobado no pasa a «valor distinto» por un aviso posterior con otro valor (decidido por la persona responsable el 2026-12-22).
 - Todo lo demás no cambia: firma obligatoria, monto exacto, un pago se aprueba una sola vez.
 
 ## What the user can do
@@ -83,7 +84,8 @@ persona responsable, que registra el aviso en Bold y pone las llaves en el servi
 5. Un aviso con el código `LNK_` del enlace activa el mismo pago que activaría la referencia propia; con firma mala (401), monto distinto o un código parecido, no.
 6. Una referencia que no tiene forma de código de enlace nunca dispara la búsqueda por dirección.
 7. En 375 px y 1366 px «Pagar» mide 44 px o más, nada se desplaza de lado y la vuelta de Bold muestra el resultado.
-8. `deploy/README.md` tiene la sección «Bold en producción» y la guía, sin secretos.
+8. Un pago ya aprobado no cambia de estado por un aviso posterior con otro valor.
+9. `deploy/README.md` tiene la sección «Bold en producción» y la guía, sin secretos.
 
 ## Non-goals / out of scope
 

@@ -169,15 +169,15 @@ Programas en `deploy/copias/`. Corren en el VPS y solo necesitan Docker y `curl`
 2. **Healthchecks.io:** crear cuenta y dos *checks*: `redzy-base` (Period 6 hours, Grace 1 hour) y `redzy-archivos` (Period 1 day, Grace 2 hours). Cada uno da su dirección `https://hc-ping.com/…`.
 3. **En el VPS**, como `root`, copiar los programas desde la carpeta que Dokploy ya descargó (después de un Deploy con este cambio):
    ```bash
-   ls -d /etc/dokploy/compose/*redzilla*/code/deploy/copias   # debe salir UNA sola ruta, la de Redzilla
+   find /etc/dokploy -type f -name copia.sh   # debe salir UNA sola línea, la de Redzilla
    mkdir -p /opt/redzy-copias
-   cp <la-ruta-que-salió>/* /opt/redzy-copias/
+   cp <carpeta-de-esa-línea>/* /opt/redzy-copias/   # la ruta sin el «copia.sh» del final
    install -m 600 /dev/null /var/log/redzy-copias.log          # el registro, solo para root
    cp /opt/redzy-copias/copias.env.example /etc/redzy-copias.env
    chmod 600 /etc/redzy-copias.env
    nano /etc/redzy-copias.env    # completar las variables
    ```
-   Si la ruta de Dokploy no coincide, se busca con `find /etc/dokploy -name copia.sh`. Al cambiar estos programas en el repositorio hay que volver a copiarlos.
+   El nombre de la carpeta lo pone Dokploy (en el servidor actual empieza por `redzy-crm-`). Al cambiar estos programas en el repositorio hay que volver a copiarlos.
 4. **Primera copia a mano:** `bash /opt/redzy-copias/copia.sh todo`. Debe terminar sin `ERROR` y los dos *checks* quedar en verde.
 5. **Programarla:** `timedatectl` debe decir UTC (si no, ajustar las horas del archivo). Luego:
    ```bash
@@ -261,9 +261,13 @@ Variables nuevas, opcionales, en las variables de entorno de Dokploy: `FACEBOOK_
 
 ## Dirección propia del administrador (X3)
 
-El administrador de la plataforma entra por su propia dirección, `https://admin.<dominio>`, con su propia sesión. Es la misma web: Traefik enruta también ese nombre a `redzilla-web` y `/api` y `/socket.io` al backend, con su certificado.
+El administrador de la plataforma entra por su propia dirección, `https://admin.<dominio>`, con su propia sesión. Es la misma web: `docker-compose.prod.yml` ya le pide a Traefik enrutar ese nombre (web, `/api` y `/socket.io`) con su certificado.
 
-1. Registro DNS `A` de `admin.<dominio>` hacia la IP del VPS, y la regla de Traefik con ese nombre (igual a la del dominio principal).
-2. Si el nombre no empieza por `admin.`, definir `NEXT_PUBLIC_ADMIN_HOST=<nombre>` **antes de compilar** la web.
-3. Cuando los operadores ya entren por esa dirección, poner `ADMIN_AUDIENCE_ENFORCED=true` en el backend. Desde ese momento las rutas de operador solo aceptan la sesión del administrador.
-4. Volver atrás: quitar `ADMIN_AUDIENCE_ENFORCED` (o ponerlo en `false`) y reiniciar el backend; los operadores vuelven a entrar como antes por el ingreso de clientes.
+1. Registro DNS `A` de `admin.<dominio>` hacia la IP del VPS (con el dominio `redzy.agenciaredzilla.cloud`, el nombre del registro en la zona es `admin.redzy`).
+2. **Deploy** en Dokploy y comprobar `https://admin.<dominio>`: debe mostrar el ingreso del administrador con candado válido.
+3. Cuando los operadores ya entren por esa dirección, agregar `ADMIN_AUDIENCE_ENFORCED=true` en Environment y volver a desplegar. Desde ese momento las rutas de operador solo aceptan la sesión del administrador.
+4. Volver atrás: quitar `ADMIN_AUDIENCE_ENFORCED` (o ponerlo en `false`) y volver a desplegar; los operadores entran como antes por el ingreso de clientes.
+
+En `admin.<dominio>` Traefik quita los permisos de CORS, para que la app de clientes no pueda leer la sesión del administrador. Si el equipo va a usar «Conectar WhatsApp» desde una sesión de soporte en esa dirección, hay que añadirla también a los dominios permitidos de la app de Meta.
+
+`ADMIN_LOGIN_PER_MINUTE` (por defecto 5) limita los intentos de ese ingreso; no hace falta tocarlo.

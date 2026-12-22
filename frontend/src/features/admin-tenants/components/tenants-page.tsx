@@ -8,6 +8,7 @@ import { Aviso, Card, CardHeader, Field, Input, Select, Skeleton } from "@/compo
 import { Dialog } from "@/components/ui/overlays";
 import { PERIODOS, valorConCatalogo } from "@/features/shell/planes";
 import { PageContainer, PageHeader } from "@/components/layout/page-header";
+import { origenClientes } from "@/lib/modo-admin";
 import { formatNumber, formatUsd, timeAgo } from "@/lib/format";
 import type { AdminAccount } from "../api/admin.service";
 import { AccionDeCuenta, type TipoDeAccion } from "./accion-de-cuenta";
@@ -314,7 +315,7 @@ export function TenantsPage() {
                   { ...form, slug: slugify(form.name), niche: form.niche || undefined, ownerPassword: form.ownerPassword || undefined },
                   {
                     onSuccess: (r) => {
-                      if (r.invitationToken) setInvite(`${window.location.origin}/invitacion/${r.invitationToken}`);
+                      if (r.invitationToken) setInvite(`${origenClientes(window.location.origin)}/invitacion/${r.invitationToken}`);
                       else setNewAccount(false);
                     },
                   },

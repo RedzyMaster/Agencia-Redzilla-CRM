@@ -6,14 +6,14 @@ tags: [sdd, verification, billing]
 timestamp: 2026-12-22T23:30:00Z
 topic: sdd
 slug: p3-pantallas-de-pago
-source_state: el commit que agrega este registro (código de la ronda de cierre incluido; con origin/desarrollo integrado en 4f3995e8)
+source_state: b790e1b4 (clean; código de la ronda de cierre incluido, con origin/desarrollo integrado en 4f3995e8)
 ---
 
 # Verification — p3-pantallas-de-pago — 2026-12-22
 
-Spec: [p3-pantallas-de-pago](../specs/p3-pantallas-de-pago.md). Todo corrió sobre el código de este commit, con API (4345), web (3345), base `redzy_e2e_p3` y Redis `/6` propios.
+Spec: [p3-pantallas-de-pago](../specs/p3-pantallas-de-pago.md). Todo corrió sobre el código de `b790e1b4`, con API (4345), web (3345), base `redzy_e2e_p3` y Redis `/6` propios.
 
-## Controles (una sola corrida después del último cambio)
+## Controles (sobre el código final; el servidor necesitó varias corridas y ninguna completa quedó limpia: ver la salvedad)
 - Backend `vitest run` → PASS con una salvedad: 3795/3795 en la corrida limpia sobre `4f3995e8`. Sobre el código final (que en el servidor solo agrega 2 pruebas a `cobro-calendario.spec.ts`), con otras ventanas probando en la misma máquina, dos corridas dieron 3793/3797 con 4 fallos cada una, distintos entre sí y todos por tiempo agotado en módulos que este cambio no toca (`import-reader`, `web-push.client.node`, `trust-proxy`, `video-converter`). Corridos aparte junto con `tenancy` y `billing`: 355/356, solo `web-push.client.node` agotó sus 5 s. `cobro-calendario.spec.ts`: 41/41.
 - Backend `nest build` → PASS. `oxlint --type-aware src/ test/` → PASS (0 errores; avisos que ya existían).
 - Frontend `tsc --noEmit` → PASS. `eslint` → PASS (0 errores, 5 avisos que ya existían). `next build` → PASS.
@@ -48,7 +48,12 @@ Spec: [p3-pantallas-de-pago](../specs/p3-pantallas-de-pago.md). Todo corrió sob
 ## Hallazgos descartados
 - «Un asesor ve Pagar ahora y no puede pagar» — no se cambia: la spec dice que el aviso lo ve todo el equipo y el aviso de la prueba hace lo mismo (`aviso-de-prueba.tsx`); el servidor sigue limitando el pago (`billing.controller.ts`, `@AccountScoped('OWNER', 'ADMIN')`).
 
+## Revisión final (sobre b790e1b4, registrada en el libro de revisiones)
+- Corrección, seguridad y pruebas: 0 hallazgos importantes.
+
 ## Aceptado sin cambio (menores)
+- En un plan sin precio, si la consulta del cobro falla al refrescarse, el aviso dice «Puedes pagar igual» junto al botón desactivado «Precio por definir». La condición de ese aviso (`resumen.isError && !cobro`) no tiene prueba que fije sus dos lados.
+- Ninguna prueba cubre un comprobante «En revisión» (MISMATCH) sin «activo hasta»; el código solo lo muestra en aprobados.
 - Al cambiar el día con la pantalla abierta y a la vista, el total del botón puede tardar hasta 10 minutos en actualizarse; Bold muestra el valor real antes de cobrar y el servidor fija el monto.
 - El recordatorio dice «tus canales», pero el botón (que ya existía) solo desconecta WhatsApp: una cuenta con solo Instagram o Messenger no ve el recordatorio.
 - Quien ya está al día ve «Lo que pagas hoy» con el mes siguiente, sin una frase que diga que todavía no debe nada. Queda como pregunta para la persona responsable.

@@ -38,6 +38,8 @@ test.describe("Redzy · el botón y el panel", () => {
 
   test("el panel cabe: sin desplazarse de lado y con todo lo táctil de al menos 44 px", async ({ app }) => {
     await abrirRedzy(app);
+    // El panel sube con animación: se mide cuando ya se quedó quieto.
+    await panel(app).evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined))));
     expect(await desplazamientoHorizontal(app)).toBe(0);
     const caja = (await panel(app).boundingBox())!;
     if (enCelular(app)) {

@@ -735,6 +735,8 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
                 <EmojiPicker alElegir={insertar} ranura={ranuraDelPanel} />
               </div>
             )}
+            {/* En el celular la etiqueta ocupa todo el alto de la caja (44 px) sin cambiar lo que se ve: tocarla enfoca el campo. */}
+            <label className="min-w-0 flex-1 max-sm:-my-1.5 max-sm:py-2.5">
             <textarea
               ref={ref}
               value={text}
@@ -757,8 +759,9 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
                 }
               }}
               placeholder={mode === "note" ? (enCelular ? "Nota visible solo para el equipo" : "Nota visible solo para el equipo…") : enCelular ? "Escribe un mensaje" : "Escribe un mensaje · «/» para respuestas rápidas"}
-              className="max-h-44 min-h-6 min-w-0 flex-1 resize-none bg-transparent text-[14px] leading-6 outline-none max-sm:my-1 placeholder:text-muted max-sm:[&::placeholder]:overflow-hidden max-sm:[&::placeholder]:text-ellipsis max-sm:[&::placeholder]:whitespace-nowrap"
+              className="block max-h-44 min-h-6 w-full resize-none bg-transparent text-[14px] leading-6 outline-none placeholder:text-muted max-sm:[&::placeholder]:overflow-hidden max-sm:[&::placeholder]:text-ellipsis max-sm:[&::placeholder]:whitespace-nowrap"
             />
+            </label>
             {/* En el celular, a la derecha del cuadro: el clip (con la biblioteca). Respuestas rápidas y nota interna van en el «+». */}
             {enCelular && mode === "reply" ? menuAdjuntar : null}
             {/* La nota interna se elige desde el «+»; mientras está activa, este botón (encendido) sirve para volver al mensaje. */}

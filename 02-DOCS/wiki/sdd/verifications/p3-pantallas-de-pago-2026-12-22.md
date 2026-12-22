@@ -6,19 +6,19 @@ tags: [sdd, verification, billing]
 timestamp: 2026-12-22T23:30:00Z
 topic: sdd
 slug: p3-pantallas-de-pago
-source_state: 4f3995e8 (clean, con origin/desarrollo integrado; después solo se agregan documentos y capturas)
+source_state: el commit que agrega este registro (código de la ronda de cierre incluido; con origin/desarrollo integrado en 4f3995e8)
 ---
 
 # Verification — p3-pantallas-de-pago — 2026-12-22
 
-Spec: [p3-pantallas-de-pago](../specs/p3-pantallas-de-pago.md). Todo corrió sobre `4f3995e8`, con API (4345), web (3345), base `redzy_e2e_p3` y Redis `/6` propios.
+Spec: [p3-pantallas-de-pago](../specs/p3-pantallas-de-pago.md). Todo corrió sobre el código de este commit, con API (4345), web (3345), base `redzy_e2e_p3` y Redis `/6` propios.
 
 ## Controles (una sola corrida después del último cambio)
-- Backend `vitest run` → PASS: 338 archivos, 3795 pruebas.
+- Backend `vitest run` → PASS con una salvedad: 3795/3795 en la corrida limpia sobre `4f3995e8`. Sobre el código final (que en el servidor solo agrega 2 pruebas a `cobro-calendario.spec.ts`), con otras ventanas probando en la misma máquina, dos corridas dieron 3793/3797 con 4 fallos cada una, distintos entre sí y todos por tiempo agotado en módulos que este cambio no toca (`import-reader`, `web-push.client.node`, `trust-proxy`, `video-converter`). Corridos aparte junto con `tenancy` y `billing`: 355/356, solo `web-push.client.node` agotó sus 5 s. `cobro-calendario.spec.ts`: 41/41.
 - Backend `nest build` → PASS. `oxlint --type-aware src/ test/` → PASS (0 errores; avisos que ya existían).
 - Frontend `tsc --noEmit` → PASS. `eslint` → PASS (0 errores, 5 avisos que ya existían). `next build` → PASS.
-- Playwright, 6 anchos (1440, 1366, 1024, 390, 375, 360), contra la web compilada: `cobro-explicado`, `cuenta-bloqueada`, `suscripcion-cobro`, `prueba-de-5-dias`, `aviso-no-tapa-la-caja` → PASS: 336 pasan, 18 saltadas por diseño (`test.skip` de «solo celular» / «solo computador» que ya traían esos archivos; ninguna de P3).
-- Rojo antes de verde: la prueba del servidor falló 12 de 39 sin el cambio; la de «se actualiza al volver a la pestaña» falló hasta poner el refresco. Las demás pruebas de pantalla se escribieron después del código: no se vieron en rojo.
+- Playwright, 6 anchos (1440, 1366, 1024, 390, 375, 360), contra la web compilada: `cobro-explicado`, `cuenta-bloqueada`, `suscripcion-cobro`, `prueba-de-5-dias`, `aviso-no-tapa-la-caja` → PASS: 366 pasan, 18 saltadas por diseño (`test.skip` de «solo celular» / «solo computador» que ya traían esos archivos; ninguna de P3).
+- Rojo antes de verde: la prueba del servidor falló 12 de 39 sin el cambio; la de «se actualiza al volver a la pestaña» falló hasta poner el refresco. La del refresco a los 10 minutos y las demás pruebas de pantalla se escribieron después del código: no se vieron en rojo.
 - `rsc spec gate` → PASS. `rsc risk` → nivel 2 (cobro): tres revisores de contexto nuevo (corrección, seguridad, pruebas).
 
 ## Criterios de aceptación
@@ -33,6 +33,7 @@ Spec: [p3-pantallas-de-pago](../specs/p3-pantallas-de-pago.md). Todo corrió sob
 - Seguridad: nada importante. Menor: total viejo en el botón → corregido (refresco al volver a la pestaña y cada 10 min; sin valor de respaldo).
 - Corrección: importante, el aviso y los montos no se refrescaban con la app abierta → corregido y con prueba. Menores: valor de respaldo de $80.000 → corregido; rótulo de la cuenta ya cortada → «Se cortó el».
 - Pruebas: 5 huecos y 3 menores → 8 pruebas nuevas (espera de la respuesta antes de afirmar ausencia, asesor, chat, aviso «vence» sin gracia, 44 px en computador, motivo con 1 día, recordatorio tras desconectar, total del servidor en bloqueada, textos nuevos).
+- Ronda de cierre (sobre 283e1416): seguridad y corrección sin hallazgos importantes; pruebas con un hueco importante. Corregido en esta ronda: «activo hasta» solo en comprobantes aprobados; aviso claro si el cobro no se puede consultar; y pruebas del botón sin valor en la cuenta bloqueada, del refresco a los 10 minutos, del rótulo «Se cortó el», del desglose con otro precio (120.000) y de las ausencias afirmadas después de pintar.
 
 ## Rollback plan
 - `git revert` del commit de fusión del PR. Sin migración, sin variables nuevas y sin interruptor. Los campos nuevos de `cobro` son de solo lectura: volver atrás no deja datos que limpiar.
@@ -47,7 +48,12 @@ Spec: [p3-pantallas-de-pago](../specs/p3-pantallas-de-pago.md). Todo corrió sob
 ## Hallazgos descartados
 - «Un asesor ve Pagar ahora y no puede pagar» — no se cambia: la spec dice que el aviso lo ve todo el equipo y el aviso de la prueba hace lo mismo (`aviso-de-prueba.tsx`); el servidor sigue limitando el pago (`billing.controller.ts`, `@AccountScoped('OWNER', 'ADMIN')`).
 
+## Aceptado sin cambio (menores)
+- Al cambiar el día con la pantalla abierta y a la vista, el total del botón puede tardar hasta 10 minutos en actualizarse; Bold muestra el valor real antes de cobrar y el servidor fija el monto.
+- El recordatorio dice «tus canales», pero el botón (que ya existía) solo desconecta WhatsApp: una cuenta con solo Instagram o Messenger no ve el recordatorio.
+- Quien ya está al día ve «Lo que pagas hoy» con el mes siguiente, sin una frase que diga que todavía no debe nada. Queda como pregunta para la persona responsable.
+
 ## Pendiente de decisión (no bloquea, es de P1)
 - Una fecha puesta a mano desde el panel se guarda a las 12:00 UTC del día, no a las 00:00 de Colombia. P1 la lee como «mes ya pagado»: esa cuenta no ve el aviso de gracia y se le cobraría el mes siguiente (`tenancy.service.ts` + `cobro-calendario.ts` `ultimoMesPagado`). Queda para la persona responsable.
 
-## Verdict: PASS — todos los criterios con evidencia; tres capas sustituidas declaradas arriba.
+## Verdict: PASS — todos los criterios con evidencia; tres capas sustituidas y la salvedad de los tiempos agotados del servidor, declaradas arriba.

@@ -27,9 +27,9 @@ El servidor ya calcula el cobro por calendario (P1), pero las pantallas siguen m
 
 ## Evidence
 - Promovida a la cadena con especificación: `rsc risk` dio nivel 2 (toca el cobro). Spec: `../sdd/specs/p3-pantallas-de-pago.md`; registro completo: `../sdd/verifications/p3-pantallas-de-pago-2026-12-22.md`.
-- Servidor: la prueba nueva falló 12 de 39 sin el cambio; después `vitest run` 3795/3795, `nest build` y lint sin errores.
-- Pantallas: Playwright en 6 anchos, 336 pasan y 18 saltadas por diseño (ninguna de P3). Web: tipos, lint y compilación sin errores.
-- Tres revisores (corrección, seguridad, pruebas): hallazgos corregidos y 8 pruebas más.
+- Servidor: la prueba nueva falló 12 de 39 sin el cambio; después `vitest run` 3795/3795 en la corrida limpia (con la máquina cargada, tiempos agotados en módulos ajenos: ver el registro), `nest build` y lint sin errores.
+- Pantallas: Playwright en 6 anchos, 366 pasan y 18 saltadas por diseño (ninguna de P3). Web: tipos, lint y compilación sin errores.
+- Tres revisores (corrección, seguridad, pruebas): hallazgos corregidos y 8 pruebas más; ronda de cierre con 2 arreglos menores y 9 pruebas más.
 - Capturas a 375 px y 1366 px: `p3-capturas/`.
 
 ### Estándar de celular

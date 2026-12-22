@@ -548,6 +548,14 @@ Decisión   — (b), confirmada por la persona responsable el 2026-12-21 (Dokplo
 Why        — Documentar lo que de verdad pasa evita que alguien crea que fusionar a `desarrollo` es seguro. Cada fusión a `desarrollo` llega a los clientes.
 Pendiente  — Si algún día se quiere un colchón entre integrar y publicar, habrá que decidir un cambio de rama en Dokploy.
 
+## 2026-12-21 — S4: Correo que llegue y recibo por correo  (feature: s4-correo-y-recibo)
+
+Contexto   — Los correos (registro, contraseña) salían por SMTP pero sin guía de SPF, DKIM y DMARC, y el recibo del pago no tenía quién lo enviara: `RECEIPT_SENDER` no estaba implementado y solo se veía en la app.
+Opciones   — Proveedor: (a) Google Workspace por SMTP; (b) un servicio de correo transaccional. Recibo: (c) solo en la app; (d) también por correo al propietario.
+Decisión   — (a) y (d), elegidas por la persona responsable el 2026-12-21. `ReceiptMailer` implementa `RECEIPT_SENDER` y manda el recibo al propietario activo de la cuenta cuando el pago queda confirmado; si no sale, el error sube a Cobro, que no marca `receiptSentAt` y deja el pago confirmado. La plantilla de correo es de una columna, sin tablas, con botón de 52 px. Guía en `deploy/correo.md`. Sin migración.
+Why        — Regla 13 (celular y contraste AA) y regla 4 (Cobro no lee la tabla de usuarios: pide el propietario a `UsersService`). Se descartó (b) por ahora: Workspace basta para el volumen y el cambio futuro solo toca variables.
+Pendiente  — (1) Edwin: poner `SMTP_USER`, `SMTP_PASSWORD` y `MAIL_FROM` en Dokploy y los registros SPF, DKIM y DMARC en el DNS, siguiendo `deploy/correo.md`. (2) Comprobar que recuperación y recibo llegan a la bandeja y no a spam. (3) Toca pagos (Cobro): requiere aprobación humana antes de fusionar.
+
 ## 2026-12-21 — P4: Número de soporte envía plantillas y WhatsApp del dueño  (feature: p4-avisos-whatsapp-soporte)
 
 Contexto   — El cobro pasa a calendario con gracia y avisos por WhatsApp. Hacía falta un solo camino para avisar al dueño desde el número de soporte de Redzilla (no desde el canal que conecta el cliente) y un lugar donde el dueño deje su WhatsApp: hoy el usuario no guarda ningún teléfono.

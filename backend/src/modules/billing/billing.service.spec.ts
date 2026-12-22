@@ -102,6 +102,40 @@ describe('BillingService.procesarAviso', () => {
     await expect(service.procesarAviso(aprobado())).resolves.toBeUndefined();
     expect(events.emit).toHaveBeenCalledWith(PAGO_CONFIRMADO, expect.anything());
   });
+
+  const anotaciones = (prisma: ReturnType<typeof montar>['prisma']) => prisma.subscriptionPayment.update.mock.calls.filter(([a]) => 'receiptSentAt' in (a as { data: object }).data);
+
+  it('si el recibo sale, anota la hora de envío en ese pago', async () => {
+    const { service, prisma } = montar();
+    await service.procesarAviso(aprobado());
+    expect(anotaciones(prisma)).toHaveLength(1);
+    expect(anotaciones(prisma)[0]![0]).toMatchObject({ where: { id: 'p1' }, data: { receiptSentAt: expect.any(Date) } });
+  });
+
+  it('si el recibo no sale, NO se anota como enviado y el pago sigue aprobado', async () => {
+    const { service, prisma, sender } = montar();
+    sender.sendReceipt.mockRejectedValue(new Error('sin correo'));
+    await service.procesarAviso(aprobado());
+    expect(anotaciones(prisma)).toHaveLength(0);
+    expect(prisma.subscriptionPayment.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: 'APPROVED' }) }));
+  });
+
+  it('el registro del fallo no copia el mensaje del proveedor (puede traer la dirección de la persona)', async () => {
+    const { service, sender } = montar();
+    const aviso = vi.spyOn((service as unknown as { logger: { warn: (m: string) => void } }).logger, 'warn').mockImplementation(() => undefined);
+    sender.sendReceipt.mockRejectedValue(new Error('Recipient address rejected: dueno@empresa.test'));
+    await service.procesarAviso(aprobado());
+    expect(aviso).toHaveBeenCalledTimes(1);
+    expect(String(aviso.mock.calls[0]![0])).not.toContain('dueno@empresa.test');
+  });
+
+  it('si el recibo sale pero falla anotar la hora, no dice que el recibo no salió', async () => {
+    const { service, prisma } = montar();
+    const aviso = vi.spyOn((service as unknown as { logger: { warn: (m: string) => void } }).logger, 'warn').mockImplementation(() => undefined);
+    prisma.subscriptionPayment.update.mockImplementation(((a: { data: object }) => ('receiptSentAt' in a.data ? Promise.reject(new Error('bd')) : Promise.resolve({}))) as never);
+    await expect(service.procesarAviso(aprobado())).resolves.toBeUndefined();
+    expect(String(aviso.mock.calls[0]![0])).not.toContain('No se pudo enviar');
+  });
 });
 
 describe('BillingService · cobro por calendario (P1)', () => {

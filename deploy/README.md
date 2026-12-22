@@ -136,11 +136,13 @@ Los avisos exigen HTTPS (lo da Traefik) y, en iPhone, la app instalada en la pan
 2. En **Environment** de Dokploy definir `GOOGLE_CLIENT_ID` y `GOOGLE_CLIENT_SECRET` (el secreto es una llave: no se sube a git). Sin los dos, «Continuar con Google» avisa que no está disponible.
 3. **Redeploy** y probar con una cuenta de Google. Crear la cuenta con Google no depende del correo saliente: el correo ya lo verificó Google.
 
-## Correo saliente (registro y recuperación de contraseña)
+## Correo saliente (registro, recuperación de contraseña y recibo del pago)
+
+Para que los correos salgan del dominio y lleguen a la bandeja (SPF, DKIM, DMARC) y para probarlos, sigue **[correo.md](correo.md)**. Resumen:
 
 1. En la cuenta de Google Workspace que va a enviar: activar la verificación en dos pasos y crear una **contraseña de aplicación**.
 2. En **Environment** de Dokploy definir `SMTP_USER` (el correo), `SMTP_PASSWORD` (la contraseña de aplicación) y, si se quiere, `MAIL_FROM`. Sin las dos primeras, «Crear cuenta» y «¿Olvidaste tu contraseña?» responden que todavía no están disponibles.
-3. Volver a desplegar y crear una cuenta de prueba.
+3. Volver a desplegar y crear una cuenta de prueba. El recibo del pago llega solo al propietario cuando Bold confirma el pago; si el correo no está listo, el pago sigue válido y el comprobante se ve en «Suscripción».
 
 ## Copia de seguridad de la base de datos
 Desde el VPS: `docker exec <contenedor-redzilla-db> pg_dump -U redzy redzy | gzip > redzy-AAAA-MM-DD.sql.gz` (el contenedor es el del servicio `redzilla-db`; el nombre exacto se ve en Dokploy o con `docker ps`; no uses el de otro proyecto). Programarlo y guardar copias fuera del VPS.

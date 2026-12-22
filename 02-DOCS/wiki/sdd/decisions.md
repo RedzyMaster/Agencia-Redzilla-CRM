@@ -548,6 +548,14 @@ Decisión   — (b), (d) y (f), aprobadas por la persona responsable el 2026-12-
 Why        — Reglas 5, 7 y 13. Un cliente con la clave buena recibe el mismo rechazo que con la mala (no se revela qué correos son de operadores). Con el interruptor apagado nada cambia para los operadores de hoy.
 Pendiente  — (1) Dirección `admin.<dominio>` en el DNS y en Traefik hacia la misma web. (2) Encender `ADMIN_AUDIENCE_ENFORCED=true` cuando los operadores ya entren por la dirección nueva. (3) Segundo factor para operadores: última pieza del paquete. (4) Aviso permanente «estás en la cuenta de otro», solo lectura por defecto y permiso de escritura: no entran en esta tarea.
 
+## 2026-12-22 — X3: la dirección del administrador en producción  (feature: x3-admin-produccion)
+
+Contexto   — El compose de producción no enrutaba `admin.<dominio>` ni entregaba el interruptor a la API.
+Opciones   — Ante la lectura cruzada desde la app de clientes (CORS confía en `APP_URL` y ambos nombres son el mismo sitio): (a) quitar las cabeceras CORS en Traefik solo en `admin.`, (b) revisar el origen en el código de `/admin-auth`.
+Decisión   — (a). La web del administrador llama a su API desde su propia dirección y no necesita CORS. Routers aparte para `admin.`, así el dominio principal no cambia. Los enlaces para clientes se arman sin «admin.».
+Why        — Lo halló la revisión de seguridad; se cierra sin tocar la autenticación.
+Pendiente  — Comprobar las cabeceras en el servidor tras desplegar (no hubo Traefik local).
+
 ## 2026-12-21 — S1: Qué rama es producción  (feature: s1-salida)
 
 Contexto   — `CLAUDE.md` y la constitución decían que `main` es producción; `deploy/README.md` decía que Dokploy despliega `desarrollo`.

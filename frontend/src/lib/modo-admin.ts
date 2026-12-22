@@ -17,6 +17,13 @@ export function modoAdmin(): boolean {
   return typeof window !== "undefined" && esHostAdmin(window.location.hostname);
 }
 
+/** La dirección de la app de clientes: un enlace que se le manda a un cliente nunca puede salir con «admin.». */
+export function origenClientes(origen: string): string {
+  const url = new URL(origen);
+  if (url.hostname.startsWith(PREFIJO)) url.hostname = url.hostname.slice(PREFIJO.length);
+  return url.origin;
+}
+
 /** Dónde vive el ingreso y la sesión: la ruta de clientes o la propia del administrador. */
 export function rutaAuth(): "/auth" | "/admin-auth" {
   return modoAdmin() ? "/admin-auth" : "/auth";

@@ -596,6 +596,14 @@ Decisión   — (a), (e), (h), (k), (n) y (p), aprobadas por la persona responsa
 Why        — Fuera del VPS y cifradas porque llevan datos de clientes. Healthchecks avisa también cuando la tarea no llega a correr. Los programas usan rclone en un contenedor: el servidor no instala nada. La restauración solo escribe en destinos `_prueba`; pasar a producción es manual y conserva la base anterior.
 Pendiente  — (1) Guardar fuera del VPS `COPIAS_CLAVE` y `ENCRYPTION_KEY`. (2) Instalar y probar en el VPS. (3) Las tareas en cola de Redis no se copian.
 
+## 2026-12-22 — Modelos de la IA de arranque  (feature: groq-modelos)
+
+Contexto   — Groq apagó los dos modelos Llama para cuentas gratis y Google apagó gemini-2.0-flash; la IA de arranque pedía los tres.
+Opciones   — (a) Los reemplazos que indica cada proveedor, (b) modelos en variables del servidor.
+Decisión   — (a): openai/gpt-oss-120b para responder, openai/gpt-oss-20b para probar y gemini-3.6-flash.
+Why        — Es el arreglo más corto y no añade configuración. Regla 2: con pruebas.
+Pendiente  — (1) Probar con la llave real. (2) Revisar el límite del plan gratis de Groq frente al tope de 400.
+
 ## 2026-12-22 — Zonas de toque del chat en celular  (feature: pruebas-rojas-desarrollo)
 
 Contexto   — La prueba de celular medía a veces la lista y no el chat; el chat tenía botones de menos de 44 px.

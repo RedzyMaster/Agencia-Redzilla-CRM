@@ -59,8 +59,8 @@ interface ChainStep {
 
 /** Cadena gratuita que recibe toda cuenta sin pasos propios; entran solo los proveedores con llave de la plataforma. */
 export const DEFAULT_CHAIN: { provider: string; model: string }[] = [
-  { provider: 'groq', model: 'llama-3.3-70b-versatile' },
-  { provider: 'gemini', model: 'gemini-2.0-flash' },
+  { provider: 'groq', model: 'openai/gpt-oss-120b' },
+  { provider: 'gemini', model: 'gemini-3.6-flash' },
   { provider: 'openrouter', model: 'nvidia/nemotron-3-ultra-550b-a55b:free' },
 ];
 

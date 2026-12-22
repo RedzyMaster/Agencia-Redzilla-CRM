@@ -58,7 +58,7 @@ describe('Cadena de proveedores de IA (HTTP)', () => {
     it('gerente, asesor y observador no ven ni cambian la cadena (403)', async () => {
       for (const u of [gerente, asesor, observador]) {
         await ver(u).expect(403);
-        await guardar(u, [{ provider: 'groq', model: 'llama-3.3-70b-versatile' }]).expect(403);
+        await guardar(u, [{ provider: 'groq', model: 'openai/gpt-oss-120b' }]).expect(403);
         await request(app.getHttpServer()).post('/api/ai/providers/test').set(como(u)).send({ provider: 'groq', model: 'm' }).expect(403);
       }
       expect(await pasos(propietario.accountId)).toHaveLength(0);
@@ -87,8 +87,8 @@ describe('Cadena de proveedores de IA (HTTP)', () => {
   describe('guardar la cadena', () => {
     it('guarda los pasos en orden, cifra la llave y nunca devuelve la llave completa', async () => {
       const res = await guardar(propietario, [
-        { provider: 'groq', model: 'llama-3.3-70b-versatile' },
-        { provider: 'gemini', model: 'gemini-2.0-flash', apiKey: 'AIza-secreta-1234567890' },
+        { provider: 'groq', model: 'openai/gpt-oss-120b' },
+        { provider: 'gemini', model: 'gemini-3.6-flash', apiKey: 'AIza-secreta-1234567890' },
         { provider: 'openrouter', model: 'meta-llama/llama-3.3-70b-instruct:free' },
       ]).expect(200);
       expect(JSON.stringify(res.body)).not.toContain('secreta');
@@ -110,7 +110,7 @@ describe('Cadena de proveedores de IA (HTTP)', () => {
         { provider: 'gemini', model: 'm2', apiKey: 'llave-dos-bbbbbbbb' },
       ]).expect(200);
       const [uno, dos] = a.body.chain as { id: string }[];
-      const b = await guardar(propietario, [{ id: dos.id, provider: 'gemini', model: 'm2' }, { id: uno.id, provider: 'groq', model: 'llama-3.3-70b-versatile', apiKey: null }]).expect(200);
+      const b = await guardar(propietario, [{ id: dos.id, provider: 'gemini', model: 'm2' }, { id: uno.id, provider: 'groq', model: 'openai/gpt-oss-120b', apiKey: null }]).expect(200);
       expect(b.body.chain.map((c: { provider: string; hasOwnKey: boolean }) => [c.provider, c.hasOwnKey])).toEqual([['gemini', true], ['groq', false]]);
       const filas = await pasos(propietario.accountId);
       expect(crypto.decrypt(filas[0].apiKey as string)).toBe('llave-dos-bbbbbbbb');
@@ -119,7 +119,7 @@ describe('Cadena de proveedores de IA (HTTP)', () => {
 
     it('un id de otra cuenta no sirve para llevarse su llave', async () => {
       const ajeno = await prisma.aiProviderStep.create({ data: { accountId: otraEmpresa.accountId, position: 0, provider: 'groq', model: 'm', apiKey: crypto.encrypt('llave-ajena-zzzzzzzz') } });
-      const res = await guardar(propietario, [{ id: ajeno.id, provider: 'groq', model: 'llama-3.3-70b-versatile' }]).expect(200);
+      const res = await guardar(propietario, [{ id: ajeno.id, provider: 'groq', model: 'openai/gpt-oss-120b' }]).expect(200);
       expect(res.body.chain[0].hasOwnKey).toBe(false);
       const mia = await pasos(propietario.accountId);
       expect(mia[0].apiKey).toBeNull();
@@ -148,12 +148,12 @@ describe('Cadena de proveedores de IA (HTTP)', () => {
     it('una llave guardada no viaja a otro proveedor si se cambia el proveedor del paso', async () => {
       const a = await guardar(propietario, [{ provider: 'openai', model: 'gpt-x', apiKey: 'llave-openai-cccccccc' }]).expect(200);
       const id = a.body.chain[0].id as string;
-      await guardar(propietario, [{ id, provider: 'groq', model: 'llama-3.3-70b-versatile' }]).expect(200);
+      await guardar(propietario, [{ id, provider: 'groq', model: 'openai/gpt-oss-120b' }]).expect(200);
       expect((await pasos(propietario.accountId))[0].apiKey).toBeNull();
     });
 
     it('guardar de nuevo reemplaza la cadena entera (no se acumulan pasos)', async () => {
-      await guardar(propietario, [{ provider: 'groq', model: 'llama-3.3-70b-versatile' }, { provider: 'gemini', model: 'gemini-2.0-flash' }, { provider: 'openrouter', model: 'x/y:free' }]).expect(200);
+      await guardar(propietario, [{ provider: 'groq', model: 'openai/gpt-oss-120b' }, { provider: 'gemini', model: 'gemini-3.6-flash' }, { provider: 'openrouter', model: 'x/y:free' }]).expect(200);
       await guardar(propietario, [{ provider: 'anthropic', model: 'claude-sonnet-5-5', apiKey: 'llave-anthropic-aaaa' }]).expect(200);
       expect((await pasos(propietario.accountId)).map((p) => p.provider)).toEqual(['anthropic']);
     });

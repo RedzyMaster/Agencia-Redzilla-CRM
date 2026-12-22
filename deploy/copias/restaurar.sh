@@ -15,7 +15,7 @@ exigir_base_de_pruebas() {
 exigir_volumen_de_pruebas() {
   [[ "${1:-}" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*_prueba$ ]] || fallar "el nombre del volumen debe terminar en _prueba (ej. redzy_media_prueba)"
 }
-sql() { docker exec -i "$db" psql -U redzy -d "$1" -v ON_ERROR_STOP=1 -tAc "$2"; }
+sql() { docker exec "$db" psql -U redzy -d "$1" -v ON_ERROR_STOP=1 -tAc "$2"; }
 
 listar_copias() {
   local carpeta

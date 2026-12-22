@@ -157,7 +157,7 @@ Programas en `deploy/copias/`. Corren en el VPS y solo necesitan Docker y `curl`
    ```bash
    COPIAS_DB_CONTAINER=no-existe bash /opt/redzy-copias/copia.sh base
    ```
-   Después, `bash /opt/redzy-copias/copia.sh base` deja el *check* en verde. (Si escribiste `COPIAS_DB_CONTAINER` en el archivo de variables, coméntala durante esta prueba.)
+   Después, `bash /opt/redzy-copias/copia.sh base` deja el *check* en verde.
 
 ### Si llega un aviso de fallo
 El motivo está en `/var/log/redzy-copias.log`. Si la copia de archivos dice que se superó el tope de borrados (`max-delete`, más de 500 en un día), primero confirmar que ese borrado fue a propósito; lo apartado no se pierde. Para dejarlo pasar una vez: `COPIAS_MAX_BORRADOS=100000 bash /opt/redzy-copias/copia.sh archivos`.
@@ -189,8 +189,8 @@ Solo la persona responsable. Primero se restaura en pruebas (arriba) y se revisa
    ```
 4. Devolver los archivos que falten al volumen real (no borra ni reemplaza ninguno) y dárselos a la aplicación. El nombre del volumen se ve con `docker volume ls | grep mediadata`:
    ```bash
-   docker run --rm -v redzy_media_prueba:/origen:ro -v <volumen-mediadata>:/destino rclone/rclone:1.76.1 copy /origen /destino --ignore-existing
-   docker run --rm -v <volumen-mediadata>:/destino --entrypoint chown rclone/rclone:1.76.1 -R 1000:1000 /destino
+   docker run --rm -v redzy_media_prueba:/origen:ro -v <volumen-mediadata>:/destino rclone/rclone:1.76.1@sha256:62dae32d3bf7a5d665b6bdb184ae8a154f94a4ef3481de0172d9f25768166134 copy /origen /destino --ignore-existing
+   docker run --rm -v <volumen-mediadata>:/destino --entrypoint chown rclone/rclone:1.76.1@sha256:62dae32d3bf7a5d665b6bdb184ae8a154f94a4ef3481de0172d9f25768166134 -R 1000:1000 /destino
    ```
 5. Encender la API (`docker start <contenedor-redzilla-backend>`), comprobar `https://<dominio>/api/health`, entrar y abrir un chat con foto.
 6. Volver a programar las copias: `mv /root/redzy-copias /etc/cron.d/`. Cuando todo esté revisado, borrar `redzy_anterior` y los volúmenes de prueba.
@@ -200,7 +200,7 @@ En el servidor nuevo la base está vacía: **no ejecutar `copia.sh` hasta termin
 1. Desplegar Redzilla con **las mismas variables** (sobre todo `ENCRYPTION_KEY`).
 2. De «Instalación», hacer **solo el paso 3** (copiar los programas y escribir las variables).
 3. `bash restaurar.sh listar` y elegir **por su nombre** una copia anterior al desastre (no `ultima`).
-4. `bash restaurar.sh base <carpeta/archivo.dump> redzy_prueba`, `bash restaurar.sh archivos redzy_media_prueba` y `bash restaurar.sh revisar redzy_prueba redzy_media_prueba`.
+4. `bash restaurar.sh base <carpeta/archivo.dump> redzy_prueba`, `bash restaurar.sh archivos redzy_media_prueba` (añadir `--con-borrados` si la copia elegida es antigua) y `bash restaurar.sh revisar redzy_prueba redzy_media_prueba`.
 5. Hacer los pasos 2 a 5 de «Recuperar la producción».
 6. Ahora sí: pasos 4 a 6 de «Instalación» (primera copia, programar y probar el aviso).
 

@@ -96,6 +96,7 @@ cat >"$TRABAJO/falsos/docker" <<'FIN'
 #!/usr/bin/env bash
 case "${FALLO:-}:$*" in
   volcado:exec*pg_dump*) exit 1 ;;
+  lectura:exec*"pg_restore --list"*) exit 1 ;;
   cortar:exec*" cat /tmp/redzy-"*) "$DOCKER_REAL" "$@" | head -c 100; exit 0 ;;
   listar-mensual:run*" lsf copias:base/mensual/"*) exit 1 ;;
 esac
@@ -207,9 +208,12 @@ borrar_avisos
 comprobar "falla si no se puede volcar la base" no con_fallo volcado base
 comprobar "y avisa" grep -qx https://aviso.invalid/base/fail "$TRABAJO/avisos.log"
 comprobar "sin borrar antes las copias antiguas" igual "$(cifrado lsf c:base/frecuente | sort)" "$frecuentes"
+comprobar "falla si el volcado no se puede leer" no con_fallo lectura base
+comprobar "y esa copia no queda como disponible" igual "$(cifrado lsf c:base/frecuente | sort)" "$frecuentes"
+sembrar "base/subiendo/redzy-2000-01-01_000000.dump"
 comprobar "falla si lo subido queda cortado" no con_fallo cortar base
 comprobar "y la copia cortada no queda como disponible" igual "$(cifrado lsf c:base/frecuente | sort)" "$frecuentes"
-comprobar "ni a medio subir" igual "$(cifrado lsf -R --files-only c:base/subiendo 2>/dev/null)" ""
+comprobar "ni quedan restos de subidas anteriores" igual "$(cifrado lsf -R --files-only c:base/subiendo 2>/dev/null)" ""
 mes_actual="base/mensual/redzy-$(dia now | cut -c1-7).dump"
 cifrado deletefile "c:$mes_actual"
 echo ORIGINAL | cifrado rcat "c:$mes_actual"
@@ -220,6 +224,9 @@ antes="$(cifrado lsf -R c:base | sort)"
 sed "s/^COPIAS_DB_CONTAINER=.*/COPIAS_DB_CONTAINER='no-existe'/" "$TRABAJO/copias.env" >"$TRABAJO/roto.env"
 borrar_avisos
 comprobar "falla si el contenedor de la base no está" no env COPIAS_CONFIG="$TRABAJO/roto.env" bash "$AQUI/copia.sh" base
+comprobar "lo escrito delante de la orden manda sobre el archivo" no env COPIAS_DB_CONTAINER=tampoco COPIAS_CONFIG="$TRABAJO/copias.env" bash "$AQUI/copia.sh" base
+borrar_avisos
+env COPIAS_CONFIG="$TRABAJO/roto.env" bash "$AQUI/copia.sh" base >/dev/null 2>&1
 comprobar "y avisa del fallo" contiene "$(avisos)" "https://aviso.invalid/base/fail"
 comprobar "sin tocar las copias que había" igual "$(cifrado lsf -R c:base | sort)" "$antes"
 

@@ -25,10 +25,16 @@ fecha() { TZ='<-05>5' date -d "$1" "${2:-+%F}"; }
 
 cargar_configuracion() {
   [ -r "$CONFIG" ] || fallar "no se puede leer $CONFIG (copia copias.env.example y complétalo)"
+  # Lo que se escriba delante de la orden manda sobre el archivo (pruebas y casos puntuales).
+  local v antes=()
+  for v in COPIAS_DB_CONTAINER COPIAS_MEDIA_VOLUME COPIAS_MAX_BORRADOS; do
+    [ -z "${!v:-}" ] || antes+=("$v=${!v}")
+  done
   set -a
   # shellcheck disable=SC1090
   . "$CONFIG"
   set +a
+  for v in ${antes[@]+"${antes[@]}"}; do export "$v"; done
   # Fijada por su huella: esta imagen recibe las llaves y los datos.
   RCLONE_IMAGE="${RCLONE_IMAGE:-rclone/rclone:1.76.1@sha256:62dae32d3bf7a5d665b6bdb184ae8a154f94a4ef3481de0172d9f25768166134}"
 }

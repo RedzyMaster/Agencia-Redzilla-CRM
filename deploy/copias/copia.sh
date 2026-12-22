@@ -52,7 +52,7 @@ avisar /start
 preparar_destino
 
 copiar_base() {
-  local hoy mes nombre tamano subido ya
+  local hoy mes nombre tamano subido ya lista f
   db="$(contenedor_base)"
   hoy="$(fecha now)"
   mes="${hoy%-*}"
@@ -65,6 +65,9 @@ copiar_base() {
   docker exec "$db" pg_dump -U redzy -d redzy -Fc -f "$temporal"
   docker exec "$db" pg_restore --list "$temporal" >/dev/null
   tamano="$(docker exec "$db" stat -c %s "$temporal")"
+  # Restos de una subida que un reinicio dejó a medias (hay candado: nadie más está subiendo).
+  lista="$(listar copias:base/subiendo)"
+  for f in $lista; do rc deletefile "copias:base/subiendo/$f"; done
   # Se sube aparte y solo pasa a «frecuente» cuando está entera: restaurar nunca ve una a medias.
   parcial="copias:base/subiendo/$nombre"
   docker exec "$db" cat "$temporal" | rc rcat "$parcial"

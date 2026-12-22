@@ -172,6 +172,9 @@ test.describe("Grabar una nota de voz", () => {
     await expect(app.getByText(/todavía no puede convertir grabaciones/)).toBeVisible();
     await expect(app.getByTestId("voz-lista")).toBeVisible();
     await expect(app.getByRole("button", { name: "Enviar la nota de voz" })).toBeEnabled();
+    // En escritorio el aviso sale encima del botón y, con el puntero sobre él, no se va solo: se cierra antes de reintentar.
+    await app.getByRole("button", { name: "Close toast" }).click();
+    await expect(app.getByText(/todavía no puede convertir grabaciones/)).toHaveCount(0);
     await app.getByRole("button", { name: "Enviar la nota de voz" }).click();
     await expect(app.getByTestId("voz-lista")).toHaveCount(0);
     expect(ids).toHaveLength(2);

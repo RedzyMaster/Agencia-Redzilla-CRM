@@ -45,6 +45,33 @@ const Imagen = ({ src }: { src: string }) => (
 /** Cada botón entra (y sale) con su propio retardo. Entran de abajo hacia arriba y salen al revés: primero el de arriba. */
 const estilo = (entra: number, sale: number) => ({ "--retardo": `${entra}ms`, "--retardo-salida": `${sale}ms` }) as CSSProperties;
 
+/** Alto que ocupa, desde abajo, la barra que los botones no deben tapar. */
+const ALTO_A_LIBRAR = "--ayuda-alto-a-librar";
+/** Ancho de la columna de botones contando su margen derecho: una barra que no llega hasta ahí no estorba. */
+const ANCHO_DE_LA_COLUMNA = 82;
+
+/**
+ * `ref` para una barra pegada abajo (la caja de escribir del chat): mientras quede debajo de los botones flotantes, estos
+ * suben por encima de ella y la siguen si crece (archivo pendiente, varias líneas).
+ */
+export function librarDeLaAyuda(barra: HTMLElement | null) {
+  if (!barra) return;
+  const raiz = document.documentElement;
+  const medir = () => {
+    const caja = barra.getBoundingClientRect();
+    const debajo = caja.height > 0 && caja.right > raiz.clientWidth - ANCHO_DE_LA_COLUMNA;
+    raiz.style.setProperty(ALTO_A_LIBRAR, `${debajo ? Math.round(window.innerHeight - caja.top) : 0}px`);
+  };
+  const observador = new ResizeObserver(medir);
+  observador.observe(barra);
+  window.addEventListener("resize", medir);
+  return () => {
+    observador.disconnect();
+    window.removeEventListener("resize", medir);
+    raiz.style.removeProperty(ALTO_A_LIBRAR);
+  };
+}
+
 /**
  * Tres botones flotantes abajo a la derecha que salen cuando «Ayuda» está encendida en la barra de arriba:
  * Soporte (WhatsApp), Redzy (la asistente) y Tour (repite el recorrido). Solo en computador y tableta.
@@ -67,7 +94,7 @@ export function AyudaFlotante({ visible, className }: { visible: boolean; classN
       onAnimationEnd={(e) => {
         if (!visible && e.animationName === "ayuda-sale" && (e.target as HTMLElement).dataset.ultimo !== undefined) setTerminado(true);
       }}
-      className={cn("fixed right-6 bottom-6 z-40 hidden flex-col items-center gap-4 md:flex", className)}
+      className={cn("fixed right-6 bottom-[calc(var(--ayuda-alto-a-librar,0px)+1.5rem)] z-40 hidden flex-col items-center gap-4 md:flex", className)}
     >
       {/* De arriba hacia abajo: WhatsApp, Redzy y Tour. Entran de abajo hacia arriba. */}
       <div className="ayuda-item" style={estilo(conRedzy ? 360 : 180, 0)}>

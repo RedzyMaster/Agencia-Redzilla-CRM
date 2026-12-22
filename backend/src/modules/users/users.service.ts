@@ -64,6 +64,11 @@ export class UsersService {
     return (await this.prisma.invitation.count({ where: { accountId, role: { not: 'OWNER' }, acceptedAt: null, expiresAt: { gt: new Date() } } })) > 0;
   }
 
+  /** ¿Algún propietario o administrador activo de esta cuenta vio el tour de bienvenida? */
+  async alguienTerminoElTour(accountId: string): Promise<boolean> {
+    return (await this.prisma.membership.count({ where: { accountId, isActive: true, role: { in: ['OWNER', 'ADMIN'] }, user: { tourVistoAt: { not: null } } } })) > 0;
+  }
+
   /** ¿Se le puede encargar trabajo? Es del equipo de esta cuenta, está activo y no es solo observador. */
   async puedeRecibirTareas(accountId: string, userId: string): Promise<boolean> {
     const member = await this.prisma.membership.findFirst({ where: { accountId, userId, isActive: true, role: { not: 'VIEWER' } }, select: { id: true } });

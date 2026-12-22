@@ -14,7 +14,7 @@ const ASESOR = 'user-asesor';
 const owner: TenantScope = { accountId: CUENTA, userId: 'user-owner', role: 'OWNER' } as TenantScope;
 const asesor: TenantScope = { accountId: CUENTA, userId: ASESOR, role: 'ADVISOR' } as TenantScope;
 
-function armar(opts: { dailyCap?: number | null; ownKey?: boolean; llamadas?: number } = {}) {
+function armar(opts: { dailyCap?: number | null; ownKey?: boolean; llamadas?: number; tareasRedzy?: number } = {}) {
   const conv = { count: vi.fn(async (_a: any) => 3) };
   const opp = {
     aggregate: vi.fn(async (_a: any) => ({ _sum: { value: 0 }, _count: { _all: 0 } })),
@@ -23,6 +23,7 @@ function armar(opts: { dailyCap?: number | null; ownKey?: boolean; llamadas?: nu
   };
   const prisma = {
     person: { count: vi.fn(async (_a: any) => 1) },
+    redzyAction: { count: vi.fn(async (_a: any) => opts.tareasRedzy ?? 0) },
     conversation: conv,
     opportunity: opp,
     stage: { findMany: vi.fn(async (_a: any) => [{ id: 's1', name: 'Nuevo', kind: 'OPEN', color: null }, { id: 's2', name: 'Ganado', kind: 'WON', color: null }]) },
@@ -108,12 +109,6 @@ describe('AnalyticsService.overview (G1)', () => {
     expect(o.ai?.usage.ownKeys).toBe(true);
   });
 
-  it('el bloque de Redzy avisa que aún no hay registro (D2) y no inventa cifras', async () => {
-    const { svc } = armar();
-    const o = await como(owner, () => svc.overview('30d'));
-    expect(o.redzy).toEqual({ available: false, tasksDone: 0 });
-  });
-
   it('otra cuenta no entra: toda consulta lleva la cuenta del que pregunta y ninguna la otra', async () => {
     const { svc, prisma } = armar();
     await como(owner, () => svc.overview('30d'));
@@ -167,5 +162,30 @@ describe('AnalyticsService.team (G1)', () => {
     const w = wheres(prisma.conversation.count)[0];
     expect(w.createdAt.gte).toBeInstanceOf(Date);
     expect(w.createdAt.lt).toBeInstanceOf(Date);
+  });
+});
+
+describe('AnalyticsService.overview · tareas hechas por Redzy (S9)', () => {
+  it('cuenta las acciones de esta cuenta, creadas dentro del periodo y sin las deshechas', async () => {
+    const { svc, prisma } = armar({ tareasRedzy: 4 });
+    const o = await como(owner, () => svc.overview('7d'));
+    expect(o.redzy).toEqual({ tasksDone: 4 });
+    expect(prisma.redzyAction.count).toHaveBeenCalledTimes(1);
+    expect(prisma.redzyAction.count.mock.calls[0][0].where).toEqual({
+      accountId: CUENTA,
+      status: 'DONE',
+      createdAt: { gte: o.period.from, lt: o.period.to },
+    });
+  });
+
+  it('una cuenta sin acciones muestra cero', async () => {
+    const { svc } = armar();
+    expect((await como(owner, () => svc.overview('30d'))).redzy).toEqual({ tasksDone: 0 });
+  });
+
+  it('al asesor no se le consulta ni se le muestra', async () => {
+    const { svc, prisma } = armar({ tareasRedzy: 4 });
+    expect((await como(asesor, () => svc.overview('7d'))).redzy).toBeNull();
+    expect(prisma.redzyAction.count).not.toHaveBeenCalled();
   });
 });

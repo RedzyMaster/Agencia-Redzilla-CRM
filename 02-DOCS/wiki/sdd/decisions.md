@@ -580,6 +580,14 @@ Decisión   — (a), (c), (f) y (h), según la tarea aprobada por la persona res
 Why        — Reglas 4, 5, 7, 10 y 13: el token no está en el repositorio ni en la base; el módulo usa `UsersService` y `TenancyService` en vez de tocar tablas ajenas; los registros y errores no llevan teléfono ni token.
 Pendiente  — (1) Edwin pone `SOPORTE_WA_PHONE_NUMBER_ID`, `SOPORTE_WA_WABA_ID` y `SOPORTE_WA_ACCESS_TOKEN` en el servidor y aprueba las plantillas en Meta. (2) Quien dispare los avisos según el calendario (gracia, día 6) llama a `AvisosSoporteService.avisar`. (3) Con el aviso «sin número», el equipo contacta al dueño por otra vía: todavía no hay botón de recordatorio.
 
+## 2026-12-22 — S9: Informes de Redzy y «Conocer a Redzy»  (feature: s9-informes-redzy)
+
+Contexto   — «Tareas hechas por Redzy» salía sin cifra aunque el registro de acciones ya existía, y «Conocer a Redzy» se marcaba al abrir la pantalla de IA.
+Opciones   — Qué contar: (a) todas las acciones sin las deshechas, (b) solo algunas. Saltar el tour: (c) no cuenta, (d) cuenta. De quién es el tour: (e) de cualquier propietario o administrador activo, (f) de quien mira la lista.
+Decisión   — (a), (c) y (e), elegidas por la persona responsable el 2026-12-22. Una acción es una tarea, aunque afecte a muchos contactos. Sin migración: la web solo anota `tourVistoAt` al tocar «Terminar».
+Why        — La cifra no se infla con lo que se deshizo y el paso refleja que el tour se vio de verdad.
+Pendiente  — Quien saltó el tour antes de este cambio sigue contando como visto (no se guardaba la diferencia).
+
 ## 2026-12-22 — S7: Copias de seguridad programadas  (feature: s7-salida)
 
 Contexto   — Solo había un comando manual para la base; los archivos de los chats (volumen `mediadata`) no tenían copia y nada avisaba de un fallo.

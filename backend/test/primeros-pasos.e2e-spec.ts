@@ -1,6 +1,6 @@
 /**
  * C2 · «Primeros pasos» de punta a punta contra la base de pruebas: sin sesión no entra, otra cuenta no puede leer ni marcar los pasos
- * de esta (regla 7), un asesor no ve pasos de configuración, las cuentas antiguas no ven la lista y abrir la IA cumple dos pasos.
+ * de esta (regla 7), un asesor no ve pasos de configuración, las cuentas antiguas no ven la lista, abrir la IA cumple un paso y el tour otro.
  */
 import { Test } from '@nestjs/testing';
 import { StandardSchemaValidationPipe, type INestApplication } from '@nestjs/common';
@@ -56,6 +56,8 @@ describe('Primeros pasos (C2)', () => {
   });
 
   beforeEach(async () => {
+    // Nadie ha hecho el tour al empezar cada prueba.
+    await prisma.user.updateMany({ where: { memberships: { some: { accountId: { in: [owner.accountId, other.accountId] } } } }, data: { tourVistoAt: null } });
     await activar(owner.accountId, true);
     await activar(other.accountId, true);
   });
@@ -76,16 +78,31 @@ describe('Primeros pasos (C2)', () => {
     expect((await prisma.account.findUniqueOrThrow({ where: { id: owner.accountId } })).iaRevisadaAt).toBeNull();
   });
 
-  it('el propietario de una cuenta nueva ve cinco pasos y abrir la IA cumple dos', async () => {
+  it('el propietario de una cuenta nueva ve cinco pasos y abrir la IA cumple solo «revisar la IA»', async () => {
     const antes = await estado(owner);
     expect(antes.visible).toBe(true);
     expect(antes.total).toBe(5);
     expect(antes.pasos.find((p: { id: string }) => p.id === 'ia').hecho).toBe(false);
     await as('post', '/api/ayuda/primeros-pasos/ia', owner).expect(200, { registrada: true });
     const despues = await estado(owner);
-    expect(despues.pasos.filter((p: { hecho: boolean }) => p.hecho).map((p: { id: string }) => p.id)).toEqual(expect.arrayContaining(['ia', 'redzy']));
+    expect(despues.pasos.find((p: { id: string }) => p.id === 'ia').hecho).toBe(true);
+    // Abrir la IA no es conocer a Redzy: ese paso lo cumple el tour.
+    expect(despues.pasos.find((p: { id: string }) => p.id === 'redzy').hecho).toBe(false);
     // Marcar en una cuenta no toca la otra.
     expect((await prisma.account.findUniqueOrThrow({ where: { id: other.accountId } })).iaRevisadaAt).toBeNull();
+  });
+
+  it('terminar el tour cumple «conocer a Redzy» solo en la cuenta de quien lo hizo', async () => {
+    const redzy = async (s: Session) => (await estado(s)).pasos.find((p: { id: string }) => p.id === 'redzy').hecho;
+    expect(await redzy(owner)).toBe(false);
+    await as('post', '/api/ayuda/tour/visto', owner).expect(200);
+    expect(await redzy(owner)).toBe(true);
+    expect(await redzy(other)).toBe(false);
+  });
+
+  it('el tour de un asesor no cumple el paso de la cuenta', async () => {
+    await as('post', '/api/ayuda/tour/visto', asesor).expect(200);
+    expect((await estado(owner)).pasos.find((p: { id: string }) => p.id === 'redzy').hecho).toBe(false);
   });
 
   it('una cuenta que ya completó la lista no la vuelve a ver, aunque le falten pasos', async () => {
@@ -145,6 +162,8 @@ describe('Primeros pasos (C2)', () => {
       const canal = await prisma.channelConnection.create({ data: { accountId: id, type: 'WHATSAPP', name: 'Real', externalId: 'c2-completa-' + id, status: 'CONNECTED', settings: { simulated: false } } });
       await prisma.invitation.create({ data: { accountId: id, email: 'nuevo@c2.co', role: 'ADVISOR', tokenHash: 'c2c-' + id, invitedById: dueno.id, expiresAt: new Date(Date.now() + 86_400_000) } });
       await prisma.account.update({ where: { id }, data: { iaRevisadaAt: new Date() } });
+
+      await prisma.user.update({ where: { id: dueno.id }, data: { tourVistoAt: new Date() } });
 
       // 4 de 5: WhatsApp, equipo, IA y Redzy; falta el primer mensaje.
       const casi = await estado(temporal);

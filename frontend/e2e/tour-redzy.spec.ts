@@ -4,7 +4,7 @@ import { abrir, desplazamientoHorizontal, expect, sesionDe, test, type Rol } fro
 /**
  * C4 · Tour de bienvenida con Redzy. Corre en todos los anchos del proyecto; el celular (375 px) y el computador
  * (1366 px) son los que se revisan para el PR. Que el servidor guarde «tour hecho» solo para quien lo pide lo prueba
- * backend/test/bienvenida.e2e-spec.ts; aquí se comprueba que la web lo avisa una sola vez.
+ * backend/test/bienvenida.e2e-spec.ts; aquí se comprueba que la web lo avisa una sola vez, y solo si se llega al final.
  */
 const celular = (page: Page) => (page.viewportSize()?.width ?? 1280) < 768;
 
@@ -124,7 +124,7 @@ test.describe("Tour de bienvenida (C4)", () => {
     }
   });
 
-  test("«Saltar» está siempre a la vista, mide 44 px o más y cierra el tour anotándolo una sola vez", async ({ app }) => {
+  test("«Saltar» está siempre a la vista, mide 44 px o más y cierra el tour sin anotarlo", async ({ app }) => {
     const avisos = await entrar(app, "propietario");
     await repetirTour(app);
     for (let i = 0; i < 2; i++) {
@@ -134,9 +134,23 @@ test.describe("Tour de bienvenida (C4)", () => {
     }
     await saltar(app).click();
     await expect(tarjeta(app)).toHaveCount(0);
-    await expect.poll(() => avisos.tour).toBe(1);
     await app.waitForTimeout(400);
-    expect(avisos.tour).toBe(1);
+    expect(avisos.tour).toBe(0);
+  });
+
+  test("si el servidor falla al anotar el tour terminado, se vuelve a intentar la próxima vez", async ({ app }) => {
+    await entrar(app, "propietario");
+    let avisos = 0;
+    await app.route("**/api/ayuda/tour/visto", (route) => {
+      avisos++;
+      return route.fulfill({ status: 500, json: { message: "falla" } });
+    });
+    await repetirTour(app);
+    for (let i = 0; i < 5; i++) await siguiente(app).click();
+    await expect.poll(() => avisos).toBe(1);
+    await app.getByRole("button", { name: "Repetir tour" }).click();
+    for (let i = 0; i < 5; i++) await siguiente(app).click();
+    await expect.poll(() => avisos).toBe(2);
   });
 
   test("los botones del tour miden 44 px o más y los textos no se cortan", async ({ app }) => {
@@ -155,12 +169,13 @@ test.describe("Tour de bienvenida (C4)", () => {
     expect(sinCortes).toBe(true);
   });
 
-  test("Escape cierra el tour y lo da por hecho", async ({ app }) => {
+  test("Escape cierra el tour sin darlo por hecho", async ({ app }) => {
     const avisos = await entrar(app, "propietario");
     await repetirTour(app);
     await app.keyboard.press("Escape");
     await expect(tarjeta(app)).toHaveCount(0);
-    await expect.poll(() => avisos.tour).toBe(1);
+    await app.waitForTimeout(400);
+    expect(avisos.tour).toBe(0);
   });
 
   test("«Atrás» vuelve al paso anterior", async ({ app }) => {
@@ -212,7 +227,7 @@ test.describe("Tour de bienvenida (C4)", () => {
   test("quien ya hizo el tour no vuelve a avisar al servidor al repetirlo", async ({ app }) => {
     const avisos = await entrar(app, "propietario", { tourVisto: true });
     await repetirTour(app);
-    await saltar(app).click();
+    for (let i = 0; i < 5; i++) await siguiente(app).click();
     await expect(tarjeta(app)).toHaveCount(0);
     await app.waitForTimeout(400);
     expect(avisos.tour).toBe(0);
@@ -298,7 +313,8 @@ test.describe("Tour en celular (C4)", () => {
     await expect(tarjeta(app).getByText("Paso 1 de 5")).toBeVisible();
     await deslizar(app, [180, 400], [185, 560]);
     await expect(tarjeta(app)).toHaveCount(0);
-    await expect.poll(() => avisos.tour).toBe(1);
+    await app.waitForTimeout(400);
+    expect(avisos.tour).toBe(0);
   });
 
   test("dentro de un chat la barra de abajo no existe: no queda ninguna zona que señalar, así que el tour no tiene pasos", async ({ app }) => {

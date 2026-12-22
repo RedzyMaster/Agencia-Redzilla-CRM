@@ -579,3 +579,11 @@ Opciones   — Destino: (a) Cloudflare R2, (b) Backblaze B2, (c) otro servidor, 
 Decisión   — (a), (e), (h), (k), (n) y (p), aprobadas por la persona responsable el 2026-12-22.
 Why        — Fuera del VPS y cifradas porque llevan datos de clientes. Healthchecks avisa también cuando la tarea no llega a correr. Los programas usan rclone en un contenedor: el servidor no instala nada. La restauración solo escribe en destinos `_prueba`; pasar a producción es manual y conserva la base anterior.
 Pendiente  — (1) Guardar fuera del VPS `COPIAS_CLAVE` y `ENCRYPTION_KEY`. (2) Instalar y probar en el VPS. (3) Las tareas en cola de Redis no se copian.
+
+## 2026-12-22 — Zonas de toque del chat en celular  (feature: pruebas-rojas-desarrollo)
+
+Contexto   — La prueba de celular medía a veces la lista y no el chat; el chat tenía botones de menos de 44 px.
+Opciones   — (a) agrandar la zona de toque sin cambio visual, (b) dejar los botones y anotarlos como excepción.
+Decisión   — (a), autorizada por la persona responsable el 2026-12-22, solo en celular donde en computador estorbaba.
+Why        — Regla 13 de la constitución.
+Pendiente  — Nombre y teléfono del encabezado van uno sobre otro y no caben los dos con 44 px: falta decidir si el teléfono deja de ser botón ahí (se copia desde la ficha).

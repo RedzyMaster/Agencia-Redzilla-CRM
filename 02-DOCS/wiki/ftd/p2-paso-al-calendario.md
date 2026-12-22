@@ -1,7 +1,7 @@
 ---
 author: RedzyMaster
 branch: feat/p2-cobro-calendario
-status: in-progress
+status: ready-for-pr
 ---
 
 # P2 · Pasar las cuentas existentes al calendario
@@ -23,14 +23,24 @@ Las cuentas que ya existen tienen fechas de corte del sistema anterior (30 días
 - «Revertir» solo devuelve la fecha a la cuenta que sigue con la fecha que este cambio le puso: si pagó después, no se le quita lo pagado.
 
 ## Lista
-- [ ] Regla de la fecha nueva por cuenta — Vitest `paso-al-calendario.spec.ts`.
-- [ ] Mostrar, aplicar con código y revertir contra una base real de pruebas — Vitest e2e `paso-al-calendario.e2e-spec.ts` en `redzy_e2e_p2`.
-- [ ] El cambio se ve en la auditoría del equipo con su etiqueta — Vitest.
-- [ ] Comando `pnpm cobro:calendario` corrido de punta a punta en `redzy_e2e_p2`.
-- [ ] Guía para correrlo y para volver atrás — `deploy/README.md`.
-- [ ] Controles de la constitución: lint, pruebas y compilación del backend.
+- [x] Regla de la fecha nueva por cuenta — Vitest `paso-al-calendario.spec.ts`.
+- [x] Mostrar, aplicar con código y revertir contra una base real de pruebas — Vitest e2e `paso-al-calendario.e2e-spec.ts` en `redzy_e2e_p2`.
+- [x] El cambio se ve en la auditoría del equipo con su etiqueta — Vitest `admin-audit.service.spec.ts`.
+- [x] Comando `pnpm cobro:calendario` corrido de punta a punta en `redzy_e2e_p2`.
+- [x] Guía para correrlo y para volver atrás — `deploy/README.md`, sección «Pasar las cuentas existentes al cobro por calendario (P2)».
+- [x] Controles de la constitución del backend: lint y compilación limpios; pruebas con una intermitencia ajena (ver Evidencia). Los del frontend no se ejecutaron: el cambio no toca el frontend.
+- [ ] La persona responsable corre el paso 1 en producción, aprueba la tabla y corre el paso 2 (no lo hace el agente).
 
 ## Evidencia
+- Regla: `paso-al-calendario.spec.ts` y `cobro-calendario.spec.ts`, 48 pruebas pasan. Incluye un barrido de fechas cada 7 horas durante 14 meses (de pago, en prueba e internas): ninguna queda con menos plazo ni bloqueada.
+- Etiqueta de auditoría: la prueba falló primero (`etiqueta: "account.plan_due_calendar"`, `detalle: null`) y pasa con el cambio.
+- Ciclo contra `redzy_e2e_p2` (Postgres local, puerto 5433; Redis `localhost:6380/5`): 8 pruebas pasan.
+- Comando en `redzy_e2e_p2` con 10 cuentas de ejemplo: la tabla mostró 3 que se alargan (14 ene 15:30 → 6 feb 00:00; 20 nov 2027 → 6 dic 2027; 28 dic → 6 ene) y 7 que no cambian; código equivocado y sin código salen con error y sin escribir; aplicar dejó 3 anotaciones `account.plan_due_calendar` (PLATFORM) con fecha anterior y nueva; revertir devolvió 2 y no tocó la que «pagó» después; revertir otra vez devolvió 0.
+- `rsc risk`: nivel 1. Un revisor con contexto fresco (lente de corrección): sin bloqueantes. Atendido: la transacción tiene 10 minutos (con 1000 cuentas revertir fallaba a los 5 s por defecto); pruebas nuevas de «nada a medias» que matan dos mutantes (no comprobar la escritura; dar por devuelta sin comprobar), vistos fallar y restaurados; revertir avisa «quedaría bloqueada»; la prueba e2e solo corre en una base de pruebas.
+- Conocido, a la vista de la persona responsable en el PR: un enlace de pago creado con la cuenta bloqueada, seguido de una activación a mano y luego del paso, puede quedar «a revisar» al pagarse (la fecha final es la misma). Caso estrecho; el equipo lo ve en los pagos de la cuenta.
+- La lectura «pagada hasta el mes en que cae la fecha» (una fecha del 2 de enero pasa al 6 de febrero) es la de P1 y se explicó en el plan que la persona responsable aprobó el 2026-12-22.
+- Controles (2026-12-22, ya con `origin/desarrollo` integrado): `oxlint` sin errores; `nest build` limpio; `vitest run` 3797 de 3801. Las 4 que fallaron son de `video-converter.spec.ts` y `web-push.client.node.spec.ts`, archivos que este cambio no toca, por tiempo agotado (5 s) con la máquina cargada: solas pasaron (video 20 de 20 tres veces seguidas; push 1 de 1).
+- No ejecutado: `pnpm lint`, `pnpm build` y `pnpm test:e2e` del frontend (sin cambios de frontend ni pantalla); la batería e2e completa del backend (solo se corrió la de este cambio).
 
 ## Siguiente
-Escribir las pruebas de la regla y verlas fallar.
+Pasar los controles, abrir el PR con base `desarrollo` y esperar a que la persona responsable lo fusione y corra el comando.

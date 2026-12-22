@@ -161,6 +161,8 @@ pnpm cobro:calendario --revertir=<corrida>              # solo muestra qué volv
 pnpm cobro:calendario --revertir=<corrida> --confirmar  # lo devuelve
 ```
 
+Si la fecha anterior de una cuenta ya pasó, volver atrás la deja bloqueada en ese instante: el comando lo avisa con «QUEDARÍA BLOQUEADA» antes de confirmar. Por eso, si hay que volver atrás, mejor pronto.
+
 Las fechas anteriores salen de la auditoría, no de un archivo. Solo vuelve la cuenta que sigue con la fecha que el cambio le puso: si pagó después (o el equipo le movió la fecha), no se toca, para no quitarle lo pagado. Si se perdió el nombre de la corrida, está en el detalle de la auditoría:
 
 ```sql

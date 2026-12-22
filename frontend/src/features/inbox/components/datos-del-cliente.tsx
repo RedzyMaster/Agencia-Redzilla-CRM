@@ -43,7 +43,7 @@ function Chip({ etiqueta, icono, texto, completo, copia, tono, encoge }: { etiqu
       onClick={copiar}
       title={`${etiqueta}: ${completo} · toca para copiar`}
       aria-label={`${texto}, copiar ${etiqueta.toLowerCase()}`}
-      className={cn(PASTILLA, "group transitionhover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand", encoge ? "min-w-0 shrink max-sm:shrink-0" : "shrink-0", tono)}
+      className={cn(PASTILLA, "group transition hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand", encoge ? "min-w-0 shrink max-sm:shrink-0" : "shrink-0", tono)}
     >
       {icono ? <span aria-hidden className="[&_svg]:size-3.5">{icono}</span> : null}
       <span className={encoge ? "min-w-0 truncate" : undefined}>{texto}</span>

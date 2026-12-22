@@ -624,3 +624,10 @@ Contexto   — Nombre y teléfono van uno sobre otro y no caben los dos con 44 p
 Opciones   — (a) el teléfono queda como texto y se copia desde la ficha, (b) sigue como botón pequeño.
 Decisión   — (a), decidida por la persona responsable el 2026-12-22: «Sí, como texto». Solo celular.
 Why        — Regla 13 de la constitución sin cambiar el alto del encabezado.
+
+## 2026-12-22 — Qué cuentas se tocan al pasar al calendario  (feature: p2-paso-al-calendario)
+
+Contexto   — Las cuentas existentes tienen fechas de corte a 30 días del pago; hay que llevarlas al día 6 a las 00:00 sin perjudicar a nadie.
+Opciones   — (a) ponerles fecha a todas, incluidas las que no tienen y las internas, (b) alargar solo las de pago al día y dejar el resto como está, marcado en la tabla.
+Decisión   — (b), aprobada por la persona responsable el 2026-12-22: sin fecha e internas no se tocan; en prueba conservan sus días; las ya vencidas no cambian. Sin migración de Prisma: las fechas anteriores quedan en la auditoría.
+Why        — Ponerle fecha a una cuenta sin fecha es acortarle el plazo; la persona responsable decide cada una al ver la tabla.

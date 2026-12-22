@@ -24,7 +24,10 @@ entrega `ADMIN_AUDIENCE_ENFORCED` a la API: en el servidor no se podía estrenar
 - `docker compose config` con `DOMAIN=ejemplo.test`: routers `admin.ejemplo.test` (web, api, http) e interruptor `"false"`.
 - Backend: lint sin errores; `pnpm test` 3766/3766 (un primer pase tuvo 3 fallos intermitentes); `nest build` correcto.
 - Sube a ASDD (riesgo 2): ficha `specs/x3-admin-produccion.md`.
-- Frontend: sin cambios, sus controles no se ejecutaron. Traefik real: no probado.
+- Traefik real: no probado.
+
+- Revisión (3 lentes): corregidos CORS en `admin.`, enlaces de clientes creados desde `admin.` y la prueba del compose (las 7 alteraciones del revisor ahora fallan).
+- Web: lint sin errores, compilación correcta, prueba de `origenClientes` pasa. La batería Playwright completa no se ejecutó.
 
 ## Next
 Revisión y PR.

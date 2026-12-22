@@ -11,6 +11,7 @@ import type { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
 import { PrismaService } from '../src/infrastructure/prisma/prisma.service.js';
 import { BoldClient } from '../src/modules/billing/bold.client.js';
+import { calcularCobro } from '../src/modules/tenancy/cobro-calendario.js';
 
 interface Session { token: string; accountId: string }
 
@@ -78,16 +79,17 @@ describe('Cobro con Bold', () => {
     expect((await prisma.subscriptionPayment.findUniqueOrThrow({ where: { id: p.id } })).status).toBe('PENDING');
   });
 
-  it('un aviso firmado activa la demo como Básico por un mes; repetirlo no suma otro mes', async () => {
+  it('un aviso firmado activa la demo como Básico hasta el corte del calendario; repetirlo no suma más tiempo', async () => {
     await prisma.account.update({ where: { id: owner.accountId }, data: { plan: 'Demo', planVenceEl: new Date(Date.now() + 86_400_000) } });
     const p = await pendiente(owner.accountId);
+    // P1: el cobro es por mes calendario; un pago sin fecha fijada se activa hasta el corte que toque según el día de hoy.
+    const corte = calcularCobro({ ahora: new Date(), planVenceEl: null, precioMensualCop: 80_000, esDemo: true }).planVenceEl;
     const cuerpo = aviso('SALE_APPROVED', `ok-${p.id}`, p.reference);
     await enviar(cuerpo, firmar(cuerpo)).expect(200);
     const tras = await prisma.account.findUniqueOrThrow({ where: { id: owner.accountId } });
     expect(tras.plan).toBe('Básico');
-    const dias = (tras.planVenceEl!.getTime() - Date.now()) / 86_400_000;
-    expect(dias).toBeGreaterThan(27);
-    expect(dias).toBeLessThan(32);
+    expect(tras.planVenceEl).toEqual(corte);
+    expect(corte.getTime()).toBeGreaterThan(Date.now());
     const pago = await prisma.subscriptionPayment.findUniqueOrThrow({ where: { id: p.id } });
     expect(pago.status).toBe('APPROVED');
     expect(pago.boldEventId).toBe(`ok-${p.id}`);

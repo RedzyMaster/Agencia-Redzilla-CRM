@@ -3,7 +3,7 @@ import { TenantContext } from '../../common/context/tenant-context.js';
 import { PrimerosPasosService } from './primeros-pasos.service.js';
 
 type Cuenta = { primerosPasosActivos: boolean; iaRevisadaAt: Date | null; primerosPasosCompletadosAt?: Date | null };
-type Datos = { cuenta?: Cuenta | null; miembro?: boolean; whatsapp?: boolean; equipo?: boolean; mensaje?: boolean };
+type Datos = { cuenta?: Cuenta | null; miembro?: boolean; whatsapp?: boolean; equipo?: boolean; mensaje?: boolean; tour?: boolean };
 
 function build(d: Datos = {}) {
   const cuenta = d.cuenta === undefined ? { primerosPasosActivos: true, iaRevisadaAt: null } : d.cuenta;
@@ -15,7 +15,7 @@ function build(d: Datos = {}) {
     },
   };
   const channels = { tieneWhatsappReal: vi.fn(async () => d.whatsapp ?? false) };
-  const users = { hayEquipo: vi.fn(async () => d.equipo ?? false) };
+  const users = { hayEquipo: vi.fn(async () => d.equipo ?? false), alguienTerminoElTour: vi.fn(async () => d.tour ?? false) };
   const inbox = { hayMensajeDePersona: vi.fn(async () => d.mensaje ?? false) };
   const service = new PrimerosPasosService(prisma as never, channels as never, users as never, inbox as never);
   const como = <T>(fn: () => T, role: 'OWNER' | 'ADMIN' | 'ADVISOR' | 'VIEWER' = 'OWNER', accountId = 'a1') =>
@@ -48,21 +48,28 @@ describe('PrimerosPasosService (C2)', () => {
     expect(r.pasos.filter((p) => p.hecho).map((p) => p.id)).toEqual(['whatsapp', 'equipo']);
   });
 
-  it('abrir la IA cumple «revisar la IA» y «conocer a Redzy»', async () => {
+  it('abrir la IA cumple solo «revisar la IA», no «conocer a Redzy»', async () => {
     const { service, como } = build({ cuenta: { primerosPasosActivos: true, iaRevisadaAt: new Date() } });
     const r = await como(() => service.estado());
-    expect(r.pasos.filter((p) => p.hecho).map((p) => p.id)).toEqual(['ia', 'redzy']);
+    expect(r.pasos.filter((p) => p.hecho).map((p) => p.id)).toEqual(['ia']);
+  });
+
+  it('terminar el tour cumple «conocer a Redzy», sin necesidad de abrir la IA', async () => {
+    const { service, como, users } = build({ tour: true });
+    const r = await como(() => service.estado(), 'OWNER', 'cuenta-x');
+    expect(r.pasos.filter((p) => p.hecho).map((p) => p.id)).toEqual(['redzy']);
+    expect(users.alguienTerminoElTour).toHaveBeenCalledWith('cuenta-x');
   });
 
   it('con todo cumplido la lista desaparece', async () => {
-    const { service, como } = build({ cuenta: { primerosPasosActivos: true, iaRevisadaAt: new Date() }, whatsapp: true, equipo: true, mensaje: true });
+    const { service, como } = build({ cuenta: { primerosPasosActivos: true, iaRevisadaAt: new Date() }, whatsapp: true, equipo: true, mensaje: true, tour: true });
     const r = await como(() => service.estado());
     expect(r.visible).toBe(false);
     expect(r.hechos).toBe(5);
   });
 
   it('al completar los cinco anota la fecha de completada, solo en esa cuenta y solo si no la tenía', async () => {
-    const { service, como, prisma } = build({ cuenta: { primerosPasosActivos: true, iaRevisadaAt: new Date() }, whatsapp: true, equipo: true, mensaje: true });
+    const { service, como, prisma } = build({ cuenta: { primerosPasosActivos: true, iaRevisadaAt: new Date() }, whatsapp: true, equipo: true, mensaje: true, tour: true });
     await como(() => service.estado(), 'OWNER', 'cuenta-x');
     expect(prisma.account.updateMany).toHaveBeenCalledWith({ where: { id: 'cuenta-x', primerosPasosCompletadosAt: null }, data: { primerosPasosCompletadosAt: expect.any(Date) } });
   });
@@ -74,7 +81,7 @@ describe('PrimerosPasosService (C2)', () => {
   });
 
   it('con cuatro de cinco no se oculta la lista ni se anota fecha', async () => {
-    const { service, como, prisma } = build({ cuenta: { primerosPasosActivos: true, iaRevisadaAt: new Date() }, whatsapp: true, equipo: true, mensaje: false });
+    const { service, como, prisma } = build({ cuenta: { primerosPasosActivos: true, iaRevisadaAt: new Date() }, whatsapp: true, equipo: true, mensaje: false, tour: true });
     const r = await como(() => service.estado());
     expect(r.hechos).toBe(4);
     expect(r.visible).toBe(true);

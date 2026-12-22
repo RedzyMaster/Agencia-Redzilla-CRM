@@ -374,7 +374,7 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
               <X className="size-5" />
             </button>
           ) : (
-            <Link href={volverHref} className="rounded-md p-1.5 text-muted hover:bg-surface-2 lg:hidden" aria-label="Volver">
+            <Link href={volverHref} className="relative rounded-md p-1.5 text-muted before:absolute before:-inset-1.5 before:content-[''] hover:bg-surface-2 lg:hidden" aria-label="Volver">
               <ArrowLeft className="size-5" />
             </Link>
           )}
@@ -386,14 +386,14 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
               <span data-testid="cuenta-del-chat" role="img" title={cuenta} aria-label={cuenta} className="grid size-5 shrink-0 place-items-center">
                 <ChannelIcon type={conversation.channel.type} className="size-4" />
               </span>
-              <Link href={hrefContacto ?? `/contactos/${conversation.personId}${volverAqui}`} title={conversation.person.name ?? undefined} className="min-w-0 truncate font-semibold hover:underline">
+              <Link href={hrefContacto ?? `/contactos/${conversation.personId}${volverAqui}`} title={conversation.person.name ?? undefined} className="min-w-0 truncate font-semibold hover:underline max-sm:relative max-sm:-my-2.5 max-sm:py-2.5">
                 {conversation.person.name ?? "Sin nombre"}
               </Link>
               {/* Lo que antes decía la campana: si el chat está silenciado o en favoritos. */}
               {conversation.muted ? <BellOff role="img" aria-label="Chat silenciado" className="size-3.5 shrink-0 text-muted" /> : null}
               {conversation.favorite ? <Star role="img" aria-label="Chat favorito" className="size-3.5 shrink-0 fill-current text-[#b45309] dark:text-warning" /> : null}
             </div>
-            <DatosDelCliente identificadores={conversation.person.identifiers} canal={conversation.channel.type} soloTelefono={enCelular} />
+            <DatosDelCliente identificadores={conversation.person.identifiers} canal={conversation.channel.type} soloTelefono={enCelular} telefonoSinCopiar={enCelular} />
           </div>
           {/* Celular, dentro de un chat no hay barra de abajo: Redzy, la asistente, se abre con su carita aquí (D1). */}
           {!readOnly && enCelular ? <BotonRedzyChat /> : null}
@@ -414,7 +414,7 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
               disabled={actions.setAi.isPending}
               onClick={() => actions.setAi.mutate(!botAtiende(conversation))}
               className={cn(
-                "inline-flex h-8 shrink-0 items-center gap-1 rounded-lg px-2 text-[13px] font-semibold ring-1 ring-inset transition disabled:opacity-50 max-sm:size-8 max-sm:justify-center max-sm:px-0",
+                "inline-flex h-8 shrink-0 items-center gap-1 rounded-lg px-2 text-[13px] font-semibold ring-1 ring-inset transition disabled:opacity-50 max-sm:relative max-sm:size-8 max-sm:justify-center max-sm:px-0 max-sm:before:absolute max-sm:before:-inset-1.5 max-sm:before:content-['']",
                 botAtiende(conversation) ? "bg-success/15 text-success ring-success/40" : "bg-surface-2 text-muted ring-border hover:text-foreground",
               )}
             >

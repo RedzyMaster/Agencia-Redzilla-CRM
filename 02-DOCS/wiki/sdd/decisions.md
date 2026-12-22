@@ -580,6 +580,14 @@ Decisión   — (a), (c), (f) y (h), según la tarea aprobada por la persona res
 Why        — Reglas 4, 5, 7, 10 y 13: el token no está en el repositorio ni en la base; el módulo usa `UsersService` y `TenancyService` en vez de tocar tablas ajenas; los registros y errores no llevan teléfono ni token.
 Pendiente  — (1) Edwin pone `SOPORTE_WA_PHONE_NUMBER_ID`, `SOPORTE_WA_WABA_ID` y `SOPORTE_WA_ACCESS_TOKEN` en el servidor y aprueba las plantillas en Meta. (2) Quien dispare los avisos según el calendario (gracia, día 6) llama a `AvisosSoporteService.avisar`. (3) Con el aviso «sin número», el equipo contacta al dueño por otra vía: todavía no hay botón de recordatorio.
 
+## 2026-12-22 — S9: Informes de Redzy y «Conocer a Redzy»  (feature: s9-informes-redzy)
+
+Contexto   — «Tareas hechas por Redzy» salía sin cifra aunque el registro de acciones ya existía, y «Conocer a Redzy» se marcaba al abrir la pantalla de IA.
+Opciones   — Qué contar: (a) todas las acciones sin las deshechas, (b) solo algunas. Saltar el tour: (c) no cuenta, (d) cuenta. De quién es el tour: (e) de cualquier propietario o administrador activo, (f) de quien mira la lista.
+Decisión   — (a), (c) y (e), elegidas por la persona responsable el 2026-12-22. Una acción es una tarea, aunque afecte a muchos contactos. Sin migración: la web solo anota `tourVistoAt` al tocar «Terminar».
+Why        — La cifra no se infla con lo que se deshizo y el paso refleja que el tour se vio de verdad.
+Pendiente  — Quien saltó el tour antes de este cambio sigue contando como visto (no se guardaba la diferencia).
+
 ## 2026-12-22 — S7: Copias de seguridad programadas  (feature: s7-salida)
 
 Contexto   — Solo había un comando manual para la base; los archivos de los chats (volumen `mediadata`) no tenían copia y nada avisaba de un fallo.
@@ -595,3 +603,18 @@ Opciones   — (a) Los reemplazos que indica cada proveedor, (b) modelos en vari
 Decisión   — (a): openai/gpt-oss-120b para responder, openai/gpt-oss-20b para probar y gemini-3.6-flash.
 Why        — Es el arreglo más corto y no añade configuración. Regla 2: con pruebas.
 Pendiente  — (1) Probar con la llave real. (2) Revisar el límite del plan gratis de Groq frente al tope de 400.
+
+## 2026-12-22 — Zonas de toque del chat en celular  (feature: pruebas-rojas-desarrollo)
+
+Contexto   — La prueba de celular medía a veces la lista y no el chat; el chat tenía botones de menos de 44 px.
+Opciones   — (a) agrandar la zona de toque sin cambio visual, (b) dejar los botones y anotarlos como excepción.
+Decisión   — (a), autorizada por la persona responsable el 2026-12-22, solo en celular donde en computador estorbaba.
+Why        — Regla 13 de la constitución.
+Pendiente  — Nombre y teléfono del encabezado van uno sobre otro y no caben los dos con 44 px: falta decidir si el teléfono deja de ser botón ahí (se copia desde la ficha).
+
+## 2026-12-22 — Teléfono del encabezado del chat en celular  (feature: pruebas-rojas-desarrollo)
+
+Contexto   — Nombre y teléfono van uno sobre otro y no caben los dos con 44 px.
+Opciones   — (a) el teléfono queda como texto y se copia desde la ficha, (b) sigue como botón pequeño.
+Decisión   — (a), decidida por la persona responsable el 2026-12-22: «Sí, como texto». Solo celular.
+Why        — Regla 13 de la constitución sin cambiar el alto del encabezado.

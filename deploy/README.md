@@ -169,15 +169,15 @@ Programas en `deploy/copias/`. Corren en el VPS y solo necesitan Docker y `curl`
 2. **Healthchecks.io:** crear cuenta y dos *checks*: `redzy-base` (Period 6 hours, Grace 1 hour) y `redzy-archivos` (Period 1 day, Grace 2 hours). Cada uno da su dirección `https://hc-ping.com/…`.
 3. **En el VPS**, como `root`, copiar los programas desde la carpeta que Dokploy ya descargó (después de un Deploy con este cambio):
    ```bash
-   ls -d /etc/dokploy/compose/*redzilla*/code/deploy/copias   # debe salir UNA sola ruta, la de Redzilla
+   find /etc/dokploy -type f -name copia.sh   # debe salir UNA sola línea, la de Redzilla
    mkdir -p /opt/redzy-copias
-   cp <la-ruta-que-salió>/* /opt/redzy-copias/
+   cp <carpeta-de-esa-línea>/* /opt/redzy-copias/   # la ruta sin el «copia.sh» del final
    install -m 600 /dev/null /var/log/redzy-copias.log          # el registro, solo para root
    cp /opt/redzy-copias/copias.env.example /etc/redzy-copias.env
    chmod 600 /etc/redzy-copias.env
    nano /etc/redzy-copias.env    # completar las variables
    ```
-   Si la ruta de Dokploy no coincide, se busca con `find /etc/dokploy -name copia.sh`. Al cambiar estos programas en el repositorio hay que volver a copiarlos.
+   El nombre de la carpeta lo pone Dokploy (en el servidor actual empieza por `redzy-crm-`). Al cambiar estos programas en el repositorio hay que volver a copiarlos.
 4. **Primera copia a mano:** `bash /opt/redzy-copias/copia.sh todo`. Debe terminar sin `ERROR` y los dos *checks* quedar en verde.
 5. **Programarla:** `timedatectl` debe decir UTC (si no, ajustar las horas del archivo). Luego:
    ```bash

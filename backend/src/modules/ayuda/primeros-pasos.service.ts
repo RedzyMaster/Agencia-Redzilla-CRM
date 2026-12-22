@@ -41,14 +41,13 @@ export class PrimerosPasosService {
     const cuenta = await this.prisma.account.findUnique({ where: { id: accountId }, select: { primerosPasosActivos: true, iaRevisadaAt: true, primerosPasosCompletadosAt: true } });
     // Una vez completada, la lista no vuelve a salir aunque después un paso deje de cumplirse (p. ej. se desconecta el WhatsApp).
     if (!cuenta?.primerosPasosActivos || cuenta.primerosPasosCompletadosAt) return OCULTA;
-    const [whatsapp, equipo, mensaje] = await Promise.all([
+    const [whatsapp, equipo, mensaje, redzy] = await Promise.all([
       this.channels.tieneWhatsappReal(accountId),
       this.users.hayEquipo(accountId),
       this.inbox.hayMensajeDePersona(accountId),
+      this.users.alguienTerminoElTour(accountId),
     ]);
-    // Mientras no exista el tour (C4), «conocer a Redzy» se cumple igual que «revisar la IA»: al abrir la pantalla de IA.
-    const ia = cuenta.iaRevisadaAt !== null;
-    const hecho: Record<PasoId, boolean> = { whatsapp, ia, equipo, mensaje, redzy: ia };
+    const hecho: Record<PasoId, boolean> = { whatsapp, ia: cuenta.iaRevisadaAt !== null, equipo, mensaje, redzy };
     const pasos = ORDEN.map((id) => ({ id, hecho: hecho[id] }));
     const hechos = pasos.filter((p) => p.hecho).length;
     const completa = hechos === pasos.length;

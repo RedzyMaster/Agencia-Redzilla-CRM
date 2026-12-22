@@ -123,7 +123,7 @@ export class AnalyticsService {
       daily: daily.map((d) => ({ day: d.day.toISOString().slice(0, 10), inbound: Number(d.inbound), outbound: Number(d.outbound) })),
       // Lo que hicieron la IA y Redzy es de toda la cuenta: un asesor no lo ve (no hay nada «suyo» que filtrar).
       ai: soloLoSuyo ? null : await this.aiBlock(accountId, account.plan, r),
-      redzy: soloLoSuyo ? null : this.redzyBlock(),
+      redzy: soloLoSuyo ? null : await this.redzyBlock(accountId, r),
       sources: sources.map((s) => ({ source: s.source, conversations: Number(s.conversations) })),
     };
   }
@@ -168,9 +168,10 @@ export class AnalyticsService {
     };
   }
 
-  /** Tareas hechas por Redzy. Salen del registro de D2 (aún no está en desarrollo); hasta entonces el bloque se muestra sin cifra. */
-  private redzyBlock() {
-    return { available: false as const, tasksDone: 0 };
+  /** Tareas hechas por Redzy: una por cada acción del registro de D2 aprobada en el periodo. Las deshechas no cuentan. */
+  private async redzyBlock(accountId: string, { from, to }: RangoDePeriodo) {
+    const tasksDone = await this.prisma.redzyAction.count({ where: { accountId, status: 'DONE', createdAt: { gte: from, lt: to } } });
+    return { tasksDone };
   }
 
   /** Rendimiento del equipo: tiempos, conversaciones, ventas y puntaje de atención por asesor. El asesor solo se ve a sí mismo. */

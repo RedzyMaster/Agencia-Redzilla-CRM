@@ -23,9 +23,8 @@ test.describe("Informes · gerente", () => {
     const bloque = app.getByTestId("bloque-ia-redzy");
     await expect(bloque.getByText("Lo que hicieron la IA y Redzy")).toBeVisible();
     await expect(bloque.getByText("Chats resueltos sin humano")).toBeVisible();
-    // D2 aún no existe: el bloque de Redzy avisa y no inventa una cifra.
     await expect(bloque.getByText("Tareas hechas por Redzy")).toBeVisible();
-    await expect(app.getByTestId("tareas-redzy-pronto")).toBeVisible();
+    await expect(app.getByTestId("tareas-redzy")).toHaveText(/^\d+$/);
     await expect(app.getByTestId("uso-ia")).toContainText(/%|propia IA/);
 
     // Sin tablas anchas ni dólares ni tokens.
@@ -35,6 +34,23 @@ test.describe("Informes · gerente", () => {
 
     expect(await desplazamientoHorizontal(app)).toBe(0);
     await app.screenshot({ path: `e2e/capturas/g1-informes/${info.project.name}-tablero.png`, fullPage: true });
+  });
+
+  test("«Tareas hechas por Redzy» muestra la cifra del servidor, cambia con el periodo y enseña el cero", async ({ app }, info) => {
+    // El recuento por cuenta y periodo lo prueba backend/test/informes-redzy.e2e-spec.ts; aquí, lo que se ve.
+    await app.route("**/api/analytics/overview**", async (route) => {
+      const respuesta = await route.fetch();
+      const o = await respuesta.json();
+      o.redzy = { tasksDone: route.request().url().includes("period=today") ? 0 : 1234 };
+      await route.fulfill({ response: respuesta, json: o });
+    });
+    await abrir(app, "/informes");
+    const cifra = app.getByTestId("tareas-redzy");
+    await expect(cifra).toHaveText("1234");
+    expect(await desplazamientoHorizontal(app)).toBe(0);
+    await app.getByTestId("bloque-ia-redzy").screenshot({ path: `e2e/capturas/s9/${info.project.name}-informes.png` });
+    await app.getByRole("group", { name: "Periodo" }).getByRole("button", { name: "Hoy", exact: true }).click();
+    await expect(cifra).toHaveText("0");
   });
 
   test("las tarjetas van en una columna en celular y en rejilla en computador", async ({ app }) => {

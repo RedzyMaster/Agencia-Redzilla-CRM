@@ -122,7 +122,9 @@ test.describe("Pantallas del cliente", () => {
     await abrir(app, "/bandeja");
     await revisar(app, "bandeja-lista", info);
     await app.locator('main a[href^="/bandeja/"]').first().click();
-    await expect(app.getByRole("textbox").last()).toBeVisible();
+    // Sin esperar al chat se alcanzaba a medir la lista (que también tiene una caja de texto, la de buscar).
+    await expect(app).toHaveURL(/\/bandeja\/.+/);
+    await expect(app.getByPlaceholder(/^Escribe un mensaje/)).toBeVisible();
     await revisar(app, "bandeja-chat", info);
   });
 

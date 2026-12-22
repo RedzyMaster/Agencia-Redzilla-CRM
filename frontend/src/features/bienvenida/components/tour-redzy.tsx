@@ -58,7 +58,8 @@ export function TourRedzy() {
   const indice = useTour((s) => s.indice);
   const siguiente = useTour((s) => s.siguiente);
   const anterior = useTour((s) => s.anterior);
-  const cerrarYAnotar = useCerrarTour();
+  const cerrarTour = useCerrarTour();
+  const saltar = useCallback(() => cerrarTour(false), [cerrarTour]);
   const [caja, setCaja] = useState<Caja | null>(null);
   const [celular, setCelular] = useState(false);
   const botonRef = useRef<HTMLButtonElement>(null);
@@ -67,7 +68,7 @@ export function TourRedzy() {
   const paso = pasos[indice];
   const Icono = ICONO_DEL_PASO[paso?.zona ?? "bandeja"];
   const esUltimo = indice === pasos.length - 1;
-  const avanzar = useCallback(() => (esUltimo ? cerrarYAnotar() : siguiente()), [esUltimo, cerrarYAnotar, siguiente]);
+  const avanzar = useCallback(() => (esUltimo ? cerrarTour(true) : siguiente()), [esUltimo, cerrarTour, siguiente]);
 
   // Mide la zona señalada y la sigue si la pantalla cambia de tamaño o se desplaza.
   useLayoutEffect(() => {
@@ -117,11 +118,11 @@ export function TourRedzy() {
     const dx = t.clientX - inicio.x;
     const dy = t.clientY - inicio.y;
     if (Math.abs(dx) >= UMBRAL_LATERAL && Math.abs(dx) > Math.abs(dy)) return dx < 0 ? avanzar() : anterior();
-    if (dy >= UMBRAL_VERTICAL && dy > Math.abs(dx)) cerrarYAnotar();
+    if (dy >= UMBRAL_VERTICAL && dy > Math.abs(dx)) saltar();
   };
 
   return (
-    <DialogPrimitive.Root open onOpenChange={(abierto) => !abierto && cerrarYAnotar()}>
+    <DialogPrimitive.Root open onOpenChange={(abierto) => !abierto && saltar()}>
       <DialogPrimitive.Portal>
         {/* Capa transparente: mientras dura el tour, tocar la pantalla no abre nada por debajo. */}
         <DialogPrimitive.Overlay className="fixed inset-0 z-[68]" />
@@ -171,7 +172,7 @@ export function TourRedzy() {
               </p>
               <DialogPrimitive.Title className="font-display text-lg leading-tight font-bold break-words">{paso.titulo}</DialogPrimitive.Title>
             </div>
-            <Button variant="ghost" className="-mt-1 -mr-2 h-11 shrink-0 px-3" onClick={cerrarYAnotar}>
+            <Button variant="ghost" className="-mt-1 -mr-2 h-11 shrink-0 px-3" onClick={saltar}>
               Saltar
             </Button>
           </div>

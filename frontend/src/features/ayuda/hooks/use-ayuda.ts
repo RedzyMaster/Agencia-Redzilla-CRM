@@ -44,7 +44,7 @@ export function usePrimerosPasos(enabled = true) {
   return useQuery({ queryKey: ["primeros-pasos", acc], queryFn: ayudaService.primerosPasos, enabled: !!acc && enabled, staleTime: 15_000, refetchOnWindowFocus: true, retry: false });
 }
 
-/** C2 · Abrir la pantalla de IA cumple «revisar la IA» y «conocer a Redzy». Solo avisa si ese paso aún está pendiente. */
+/** C2 · Abrir la pantalla de IA cumple «revisar la IA». Solo avisa si ese paso aún está pendiente. */
 export function useMarcarIaRevisada() {
   const qc = useQueryClient();
   const acc = useSession((s) => s.activeAccountId);

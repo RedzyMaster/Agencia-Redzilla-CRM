@@ -3,7 +3,7 @@ import { abrir, expect, test } from "./fixtures";
 
 /**
  * Encabezado del chat: debajo del nombre van el canal y, en pastillas de color, el teléfono y el ID del cliente
- * (lo que no tenga no sale). Cada pastilla se copia con un toque.
+ * (lo que no tenga no sale). Cada pastilla se copia con un toque; en el celular el teléfono del encabezado es solo texto.
  */
 const fila = (page: Page, nombre: RegExp) => page.locator('a[href^="/bandeja/"]').filter({ hasText: nombre });
 const encabezado = (page: Page) => page.locator("header").filter({ has: page.locator('a[href^="/contactos/"]') });
@@ -33,13 +33,17 @@ test.describe("Encabezado del chat: datos del cliente", () => {
     test.skip((app.viewportSize()?.width ?? 1280) < 640 && !/celular/.test(info.title), "En el celular el encabezado solo trae el teléfono");
   });
 
-  test("celular: el encabezado solo trae el teléfono, sin ID ni usuario", async ({ app }) => {
+  test("celular: el encabezado solo trae el teléfono, como texto, sin ID ni usuario", async ({ app }) => {
     test.skip((app.viewportSize()?.width ?? 1280) >= 640, "Solo en el celular");
     await abrirChat(app);
     const datos = app.getByTestId("datos-del-cliente");
-    await expect(datos.getByRole("button", { name: /copiar teléfono/i })).toBeVisible();
-    await expect(datos.getByRole("button", { name: /copiar id/i })).toHaveCount(0);
-    await expect(datos.getByRole("button", { name: /copiar usuario/i })).toHaveCount(0);
+    await expect(datos.getByText(/^\+57 \d/)).toBeVisible();
+    // Sin botón: debajo del nombre no cabe otro toque de 44 px. Se copia desde la ficha.
+    await expect(datos.getByRole("button")).toHaveCount(0);
+    const nombre = (await app.locator('header a[href^="/contactos/"]').boundingBox())!;
+    expect(nombre.height).toBeGreaterThanOrEqual(44);
+    await app.getByRole("button", { name: "Ver ficha" }).click();
+    await expect(app.getByRole("button", { name: /copiar teléfono/i })).toBeVisible();
   });
 
   test("el canal va antes del nombre y debajo salen el teléfono y el ID, en ese orden", async ({ app }) => {

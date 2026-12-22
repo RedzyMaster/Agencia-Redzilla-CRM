@@ -1,6 +1,6 @@
 import { BadRequestException, Controller, Delete, Get, HttpCode, Param, Post, Put } from '@nestjs/common';
 import { z } from 'zod';
-import { AccountScoped, CurrentUser, PermitidoBloqueada, type AuthUser } from '../../common/decorators/auth.decorators.js';
+import { AccountScoped, CurrentUser, PermitidoBloqueada, PersonaPropia, type AuthUser } from '../../common/decorators/auth.decorators.js';
 import { BienvenidaService } from './bienvenida.service.js';
 import { PrimerosPasosService } from './primeros-pasos.service.js';
 import { VideosVistosService } from './videos-vistos.service.js';
@@ -18,6 +18,7 @@ export class AyudaController {
   ) {}
 
   /** C1: la persona ya vio la bienvenida. Es de la persona, no de una cuenta: no lleva X-Account-Id y solo toca su propia fila. */
+  @PersonaPropia()
   @Post('bienvenida/vista')
   @HttpCode(200)
   bienvenidaVista(@CurrentUser() user: AuthUser) {
@@ -25,6 +26,7 @@ export class AyudaController {
   }
 
   /** C4: la persona terminó o saltó el tour. Igual que la bienvenida: es suya, sin X-Account-Id, y solo toca su fila. */
+  @PersonaPropia()
   @Post('tour/visto')
   @HttpCode(200)
   tourVisto(@CurrentUser() user: AuthUser) {

@@ -540,6 +540,14 @@ Decisión   — (a) y (c), elegidas por la persona responsable el 2026-12-21. El
 Why        — Soltar la IA la pone a responder sola a clientes reales: lo decide una persona. Sin migración ni pantallas nuevas.
 Pendiente  — (1) La persona responsable pone la llave real de la IA de la plataforma en el panel «IA de la plataforma» (hoy no está puesta). (2) Si el servidor tiene `AI_PLATFORM_DAILY_CAP=300` puesto a mano, cambiarlo a 400 o quitarlo.
 
+## 2026-12-21 — X3: Ingreso y sesión propios del administrador  (feature: x3-admin-aparte)
+
+Contexto   — El administrador de la plataforma era un usuario más de la app de clientes: mismo ingreso, misma sesión y misma cookie. Los datos ya estaban a salvo (todo `/admin` exige `@PlatformAdmin()`), pero faltaba la separación.
+Opciones   — Dirección: (a) la misma con ruta `/admin`, (b) un subdominio propio. Llave de renovación: (c) solo otro nombre de cookie, (d) anotar la audiencia en la tabla. Operadores actuales: (e) cortar de golpe, (f) interruptor de vuelta atrás.
+Decisión   — (b), (d) y (f), aprobadas por la persona responsable el 2026-12-21, junto con la migración `20270107090000_x3_audiencia_llaves` (columna `RefreshToken.audience`, por defecto «cliente»). `POST /admin-auth/login` (solo `isPlatformAdmin`, 5 intentos por minuto) emite un token con `aud: "admin"` y una cookie propia `redzy_art` (ruta `/api/admin-auth`, 7 días). Las rutas de operador y las de una cuenta (sesión de soporte) aceptan ese token; las de la app de clientes no. Una llave solo se renueva donde nació. El interruptor `ADMIN_AUDIENCE_ENFORCED` (apagado por defecto) decide si `@PlatformAdmin()` además rechaza los tokens de cliente; el 403 de «no es operador» se mantiene siempre.
+Why        — Reglas 5, 7 y 13. Un cliente con la clave buena recibe el mismo rechazo que con la mala (no se revela qué correos son de operadores). Con el interruptor apagado nada cambia para los operadores de hoy.
+Pendiente  — (1) Dirección `admin.<dominio>` en el DNS y en Traefik hacia la misma web. (2) Encender `ADMIN_AUDIENCE_ENFORCED=true` cuando los operadores ya entren por la dirección nueva. (3) Segundo factor para operadores: última pieza del paquete. (4) Aviso permanente «estás en la cuenta de otro», solo lectura por defecto y permiso de escritura: no entran en esta tarea.
+
 ## 2026-12-21 — S1: Qué rama es producción  (feature: s1-salida)
 
 Contexto   — `CLAUDE.md` y la constitución decían que `main` es producción; `deploy/README.md` decía que Dokploy despliega `desarrollo`.
@@ -547,3 +555,11 @@ Opciones   — (a) `main` es producción y Dokploy pasa a desplegar `main`; (b) 
 Decisión   — (b), confirmada por la persona responsable el 2026-12-21 (Dokploy despliega `desarrollo`). `main` no se despliega. Se corrigen `CLAUDE.md`, `README.md`, regla 5 de la constitución (v1.3.0) y `deploy/README.md`, donde queda la única explicación.
 Why        — Documentar lo que de verdad pasa evita que alguien crea que fusionar a `desarrollo` es seguro. Cada fusión a `desarrollo` llega a los clientes.
 Pendiente  — Si algún día se quiere un colchón entre integrar y publicar, habrá que decidir un cambio de rama en Dokploy.
+
+## 2026-12-21 — P4: Número de soporte envía plantillas y WhatsApp del dueño  (feature: p4-avisos-whatsapp-soporte)
+
+Contexto   — El cobro pasa a calendario con gracia y avisos por WhatsApp. Hacía falta un solo camino para avisar al dueño desde el número de soporte de Redzilla (no desde el canal que conecta el cliente) y un lugar donde el dueño deje su WhatsApp: hoy el usuario no guarda ningún teléfono.
+Opciones   — Quién envía: (a) un servicio propio que usa el constructor de mensajes del canal de WhatsApp, (b) enviar por un canal de la base. Dónde viven los datos del número: (c) variables del servidor, (d) la base. Cuándo se pide el número: (e) en el ingreso, (f) en la bienvenida y en Perfil. Qué pasa si no hay número: (g) se omite el aviso, (h) queda anotado «sin número» y lo ve el equipo en Empresas.
+Decisión   — (a), (c), (f) y (h), según la tarea aprobada por la persona responsable el 2026-12-21, con la migración `20270107090000_p4_avisos_soporte` (aprobada el mismo día): `User.whatsapp` (opcional) y la tabla `AvisoSoporte` con llave única (cuenta, tipo, período). Un aviso enviado o en curso no se repite; uno fallido o «sin número» se puede volver a pedir. Reintentos 1 s, 3 s y 9 s, y 10 avisos por segundo como máximo. El número se guarda en formato +indicativo (Colombia: 10 dígitos que empiezan por 3). Se pide solo al propietario, justo después de la bienvenida, y se cambia en Perfil; «Ahora no» lo deja para el próximo ingreso.
+Why        — Reglas 4, 5, 7, 10 y 13: el token no está en el repositorio ni en la base; el módulo usa `UsersService` y `TenancyService` en vez de tocar tablas ajenas; los registros y errores no llevan teléfono ni token.
+Pendiente  — (1) Edwin pone `SOPORTE_WA_PHONE_NUMBER_ID`, `SOPORTE_WA_WABA_ID` y `SOPORTE_WA_ACCESS_TOKEN` en el servidor y aprueba las plantillas en Meta. (2) Quien dispare los avisos según el calendario (gracia, día 6) llama a `AvisosSoporteService.avisar`. (3) Con el aviso «sin número», el equipo contacta al dueño por otra vía: todavía no hay botón de recordatorio.

@@ -29,6 +29,8 @@ model User {
   bienvenidaVistaAt   DateTime?
   /// Cuándo terminó o saltó el tour de bienvenida (C4). Sin fecha = aún no lo hace. «Repetir tour» no la borra.
   tourVistoAt         DateTime?
+  /// P4 · WhatsApp del dueño con indicativo (+573001234567): a este número Redzilla le manda los avisos de cobro desde el número de soporte. Sin número = aviso «sin número».
+  whatsapp            String?
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt
 
@@ -87,6 +89,8 @@ model RefreshToken {
   expiresAt DateTime
   revokedAt DateTime?
   createdAt DateTime  @default(now())
+  /// X3 · «cliente» (app de clientes) o «admin» (ingreso propio del operador): cada llave solo se renueva donde nació.
+  audience  String    @default("cliente")
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 

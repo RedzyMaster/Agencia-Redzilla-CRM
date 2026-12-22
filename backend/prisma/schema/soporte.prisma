@@ -37,3 +37,31 @@ model TrainingVideo {
 
   @@index([position, createdAt])
 }
+
+/// P4 · Registro de cada aviso por WhatsApp que Redzilla le manda al dueño de una cuenta desde el número de soporte.
+/// La restricción única impide que el mismo aviso (tipo) se envíe dos veces a la misma cuenta en el mismo período.
+model AvisoSoporte {
+  id         String    @id @default(cuid())
+  accountId  String
+  /// Qué aviso es (p. ej. `cobro-abierto`, `gracia`, `corte`). Lo define quien lo pide.
+  tipo       String
+  /// A qué período pertenece (p. ej. `2027-01`): con `tipo` y `accountId` es la llave contra repetidos.
+  periodo    String
+  /// PENDIENTE (reclamado, enviándose) | ENVIADO | FALLIDO | SIN_NUMERO (el dueño no dejó su WhatsApp)
+  estado     String    @default("PENDIENTE")
+  /// Nombre de la plantilla aprobada por Meta con la que se envió.
+  plantilla  String
+  /// Motivo en español si falló, sin datos personales ni secretos.
+  error      String?
+  /// Id del mensaje en Meta (wamid) cuando se envió.
+  externalId String?
+  intentos   Int       @default(0)
+  enviadoAt  DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@unique([accountId, tipo, periodo])
+  @@index([estado, createdAt])
+}

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { KeyRound, Mail, ShieldCheck } from "lucide-react";
+import { KeyRound, Mail, MessageCircle, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Aviso, Card, CardHeader } from "@/components/ui/primitives";
 import { PageContainer, PageHeader } from "@/components/layout/page-header";
@@ -10,6 +10,8 @@ import { authService } from "@/features/auth/api/auth.service";
 import { IconoGoogle } from "@/features/auth/components/canal-icons";
 import { mensajeDeError } from "@/features/auth/mensaje-de-error";
 import { useActiveAccount, useSession } from "@/features/auth/store/session.store";
+import { CampoWhatsapp } from "./components/campo-whatsapp";
+import { formatearWhatsapp } from "./whatsapp-dueno";
 
 /** Una fila de «Cómo entras»: qué es, cómo está, y a la derecha su botón. En el celular el botón baja a su propia línea. */
 function Fila({ icono, titulo, estado, children }: { icono: React.ReactNode; titulo: string; estado: React.ReactNode; children?: React.ReactNode }) {
@@ -80,6 +82,19 @@ export function PerfilPage() {
             ) : null}
           </dl>
         </Card>
+
+        {cuenta?.role === "OWNER" ? (
+          <Card>
+            <CardHeader title="WhatsApp para avisos" description="El número al que te avisamos del cobro de tu plan." />
+            <div className="space-y-3 px-5 pt-3 pb-5">
+              <p className="flex flex-wrap items-center gap-2 text-sm" data-testid="whatsapp-estado">
+                <MessageCircle className="size-4 shrink-0 text-muted" />
+                {user.whatsapp ? <span className="font-medium break-words">{formatearWhatsapp(user.whatsapp)}</span> : <span className="font-medium text-warning">Pendiente: aún no dejas tu WhatsApp.</span>}
+              </p>
+              <CampoWhatsapp key={user.whatsapp ?? "sin-numero"} textoBoton={user.whatsapp ? "Cambiar WhatsApp" : "Guardar WhatsApp"} />
+            </div>
+          </Card>
+        ) : null}
 
         <Card>
           <CardHeader title="Seguridad" description="Con qué puedes entrar a tu cuenta." />

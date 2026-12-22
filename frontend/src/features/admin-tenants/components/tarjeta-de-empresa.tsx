@@ -17,6 +17,7 @@ import { EstadoDeLaCuenta, textoDeDias, textoDeRenovacion } from "./estado-de-cu
  */
 export function TarjetaDeEmpresa({
   cuenta: a,
+  sinNumero = false,
   valor,
   onPlan,
   onPeriodo,
@@ -26,6 +27,8 @@ export function TarjetaDeEmpresa({
   onPagos,
 }: {
   cuenta: AdminAccount;
+  /** P4 · El aviso de cobro quedó sin enviar porque el dueño no dejó su WhatsApp. */
+  sinNumero?: boolean;
   /** Lo que paga por cada renovación, con el precio del catálogo de planes. */
   valor: string;
   onPlan: (plan: string) => void;
@@ -48,6 +51,8 @@ export function TarjetaDeEmpresa({
         </div>
         <EstadoDeLaCuenta cuenta={a} />
       </div>
+
+      {sinNumero ? <p className="text-[13px] font-semibold text-warning">Sin WhatsApp del dueño: el aviso de cobro no salió.</p> : null}
 
       <p className="text-[13px] font-semibold break-words" data-testid="dias-de-cuenta">
         {textoDeDias(a)}

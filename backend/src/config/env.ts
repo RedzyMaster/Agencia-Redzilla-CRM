@@ -48,6 +48,13 @@ const envSchema = z.object({
     .regex(/^\d{0,32}$/)
     .optional()
     .default(''),
+  /**
+   * P4 · Número de WhatsApp de soporte de Redzilla, desde el que se avisa a los dueños (nunca el canal que conecta el cliente).
+   * Opcionales: sin ellos los avisos quedan como fallidos («número de soporte sin configurar») y nada se envía. El token es secreto.
+   */
+  SOPORTE_WA_PHONE_NUMBER_ID: z.string().optional().default('').transform((v) => v.trim()),
+  SOPORTE_WA_WABA_ID: z.string().optional().default('').transform((v) => v.trim()),
+  SOPORTE_WA_ACCESS_TOKEN: z.string().optional().default('').transform((v) => v.trim()),
   /** Publica la documentación OpenAPI de /v1 (página y JSON), también en producción. Solo el texto `false` la apaga. */
   PUBLIC_API_DOCS: z
     .string()
@@ -113,6 +120,16 @@ const envSchema = z.object({
   /** Fuera de producción y sin credenciales, los correos se escriben aquí en vez de enviarse. */
   MAIL_DIR: z.string().trim().min(1).default('./data/mail'),
   ENABLE_DEV_TOOLS: z
+    .string()
+    .optional()
+    .transform((v) => v === 'true'),
+  /** X3 · Intentos de ingreso del administrador por minuto y por conexión. Más estricto que el de clientes (10); solo se sube en pruebas. */
+  ADMIN_LOGIN_PER_MINUTE: z.coerce.number().int().min(1).max(1000).default(5),
+  /**
+   * X3 · «true»: las rutas de operador exigen un token con audiencia «admin» (el ingreso propio del administrador).
+   * Apagado (por defecto) los operadores siguen entrando como antes; es la vuelta atrás.
+   */
+  ADMIN_AUDIENCE_ENFORCED: z
     .string()
     .optional()
     .transform((v) => v === 'true'),

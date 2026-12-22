@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { Building2, CreditCard, LogIn, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, CardHeader, Field, Input, Select, Skeleton } from "@/components/ui/primitives";
+import { Aviso, Card, CardHeader, Field, Input, Select, Skeleton } from "@/components/ui/primitives";
 import { Dialog } from "@/components/ui/overlays";
 import { PERIODOS, valorConCatalogo } from "@/features/shell/planes";
 import { PageContainer, PageHeader } from "@/components/layout/page-header";
@@ -16,7 +16,7 @@ import { useEntrarACuenta } from "./entrar-a-cuenta";
 import { PagosDeCuenta } from "./pagos-de-cuenta";
 import { PlanesEditor } from "./planes-editor";
 import { TarjetaDeEmpresa } from "./tarjeta-de-empresa";
-import { useAdminAccounts, useAdminMutations, useAgencies, usePlanes } from "../hooks/use-admin";
+import { useAdminAccounts, useAdminMutations, useAgencies, useAvisosSinNumero, usePlanes } from "../hooks/use-admin";
 
 const slugify = (s: string) =>
   s
@@ -33,6 +33,9 @@ export function TenantsPage() {
   const { data: agencies } = useAgencies();
   const { data: planes } = usePlanes();
   const { data: accounts, isPending } = useAdminAccounts(agencyId || undefined);
+  // P4 · Empresas cuyo dueño no dejó su WhatsApp: el aviso de cobro quedó anotado como «sin número».
+  const { data: sinNumero } = useAvisosSinNumero();
+  const idsSinNumero = new Set((sinNumero ?? []).map((a) => a.accountId));
   const { createAgency, createAccount, setPlan, setPlanDue, setPlanPeriod } = useAdminMutations();
   const [newAgency, setNewAgency] = useState(false);
   const [newAccount, setNewAccount] = useState(false);
@@ -68,6 +71,15 @@ export function TenantsPage() {
           </>
         }
       />
+
+      {sinNumero?.length ? (
+        <Aviso tone="warning" className="break-words">
+          <p className="font-semibold" data-testid="avisos-sin-numero">
+            {sinNumero.length === 1 ? "1 aviso de cobro no se envió" : `${sinNumero.length} avisos de cobro no se enviaron`}: el dueño no ha dejado su WhatsApp.
+          </p>
+          <p className="mt-1 text-[13px]">{[...new Set(sinNumero.map((a) => a.accountName))].join(" · ")}</p>
+        </Aviso>
+      ) : null}
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
         <Card className="p-4">
@@ -112,6 +124,7 @@ export function TenantsPage() {
                 <TarjetaDeEmpresa
                   key={a.id}
                   cuenta={a}
+                  sinNumero={idsSinNumero.has(a.id)}
                   valor={valorConCatalogo(a.plan, a.planPeriodo, planes)}
                   onPlan={(plan) => setPlan.mutate({ id: a.id, plan })}
                   onPeriodo={(periodo) => setPlanPeriod.mutate({ id: a.id, periodo })}
@@ -150,6 +163,7 @@ export function TenantsPage() {
                       <p className="text-[12px] text-muted tabular">
                         {a.counts.memberships} usuarios · {a.counts.channels} canales · {formatNumber(a.counts.persons)} contactos
                       </p>
+                      {idsSinNumero.has(a.id) ? <span className="mt-1 inline-block rounded-full bg-warning/12 px-2 py-0.5 text-[11px] font-semibold text-warning">Sin WhatsApp del dueño</span> : null}
                       {/* Dato de conexión de WhatsApp: API oficial o coexistencia (la app del celular sigue activa). */}
                       {a.whatsappModes.length ? (
                         <span className="mt-1 flex flex-wrap gap-1">

@@ -69,6 +69,10 @@ services:
       BOLD_IDENTITY_KEY: ${BOLD_IDENTITY_KEY:-}
       BOLD_SECRET_KEY: ${BOLD_SECRET_KEY:?define BOLD_SECRET_KEY}
       BOLD_SANDBOX: "false"
+      # P4 · Número de soporte que envía los avisos de WhatsApp a los dueños. Opcionales: sin ellos la API arranca y cada aviso queda «fallido: sin configurar».
+      SOPORTE_WA_PHONE_NUMBER_ID: ${SOPORTE_WA_PHONE_NUMBER_ID:-}
+      SOPORTE_WA_WABA_ID: ${SOPORTE_WA_WABA_ID:-}
+      SOPORTE_WA_ACCESS_TOKEN: ${SOPORTE_WA_ACCESS_TOKEN:-}
       # Tope de peticiones por minuto de cada llave de la API pública (1 a 100000).
       API_RATE_LIMIT_PER_MINUTE: ${API_RATE_LIMIT_PER_MINUTE:-120}
       # Publica la documentación OpenAPI de la API pública (/api/v1/docs y /api/v1/openapi.json). Solo «false» la apaga.

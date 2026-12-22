@@ -37,6 +37,7 @@ import { ContactsModule } from './modules/contacts/contacts.controller.js';
 import { AnalyticsModule } from './modules/analytics/analytics.module.js';
 import { NotificationsModule } from './modules/notifications/notifications.module.js';
 import { SoporteModule } from './modules/soporte/soporte.module.js';
+import { AvisosSoporteModule } from './modules/avisos-soporte/avisos-soporte.module.js';
 import { AyudaModule } from './modules/ayuda/ayuda.module.js';
 import { PublicApiModule } from './modules/public-api/public-api.module.js';
 import { BroadcastsModule } from './modules/broadcasts/broadcasts.module.js';
@@ -82,6 +83,7 @@ import { RedzyModule } from './modules/redzy/redzy.module.js';
     NotificationsModule,
     AyudaModule,
     SoporteModule,
+    AvisosSoporteModule,
     PublicApiModule,
     BroadcastsModule,
     RedzyModule,

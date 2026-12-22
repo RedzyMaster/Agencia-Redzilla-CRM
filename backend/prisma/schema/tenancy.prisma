@@ -83,6 +83,7 @@ model Account {
   notificationPreferences NotificationPreference[]
   videosVistos            VideoVisto[]
   supportGroup            SupportGroup?
+  avisosSoporte           AvisoSoporte[]
   apiKeys                 ApiKey[]
   conversationStates      ConversationUserState[]
   viewPreferences         UserViewPreference[]

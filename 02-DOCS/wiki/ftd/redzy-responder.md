@@ -25,7 +25,10 @@ Cuando Redzy contesta o pregunta algo, el panel quita la caja de escribir y solo
 - Sin prueba automática: el aviso de dictado y parar el dictado al cancelar.
 - No ejecutado: `next build`, análisis de seguridad, pruebas del servidor (no cambió).
 
+## Reintento sin repetir (misma rama, por decisión de la persona)
+- [x] Si de varias acciones falla una, «Sí, hazlo» solo intenta lo que faltó y se dice lo ya hecho. La prueba falló antes y pasa después.
+- Evidence: `tsc` y `eslint` limpios. `redzy` y `redzy-deshacer` en 1440 y 360: 56 pasan, 2 fallaron en una corrida lenta y pasan al repetirlas. Tras el último ajuste, `redzy` en 1024 y 390: 40 pasan, 2 omitidas. Un revisor: limpio; corregido el refresco de pantallas tras fallo parcial.
+- Límite: si el servidor hace la acción pero la respuesta se pierde, el reintento la repite. Evitarlo necesita cambios en el servidor.
+
 ## Next
 Guardar el cambio (commit) y abrir la PR a `desarrollo` cuando la persona lo pida.
-
-Aparte, ya existía: si de varias acciones falla la segunda, «Sí, hazlo» vuelve a ejecutar la primera.

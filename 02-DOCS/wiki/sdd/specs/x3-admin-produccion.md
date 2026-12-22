@@ -67,10 +67,12 @@ Operadores de la plataforma; clientes y agencias no notan nada.
 2. `http://admin.<dominio>` redirige a https.
 3. La API recibe `ADMIN_AUDIENCE_ENFORCED` (por defecto `false`) y `ADMIN_LOGIN_PER_MINUTE` (por defecto 5).
 4. Las reglas del dominio principal no cambian.
+5. En `admin.<dominio>` las respuestas no llevan permisos de CORS: la app de clientes no puede leer la sesión del administrador.
+6. Los enlaces para clientes (invitación de dueño, conectar WhatsApp) salen con la dirección de clientes aunque se creen desde `admin.`.
 
 ## Non-goals / out of scope
 
-- Registro DNS, despliegue y encender el interruptor. Cambios de código de la aplicación.
+- Registro DNS, despliegue y encender el interruptor. Otros cambios de código de la aplicación (los de los enlaces salieron de la revisión).
 
 ## Assumptions
 

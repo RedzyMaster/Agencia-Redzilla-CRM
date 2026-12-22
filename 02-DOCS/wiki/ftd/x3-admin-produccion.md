@@ -26,5 +26,8 @@ entrega `ADMIN_AUDIENCE_ENFORCED` a la API: en el servidor no se podía estrenar
 - Sube a ASDD (riesgo 2): ficha `specs/x3-admin-produccion.md`.
 - Frontend: sin cambios, sus controles no se ejecutaron. Traefik real: no probado.
 
+- Revisión (3 lentes): corregidos CORS en `admin.`, enlaces de clientes creados desde `admin.` y la prueba del compose (las 7 alteraciones del revisor ahora fallan).
+- Web: lint sin errores, compilación correcta, prueba de `origenClientes` pasa. La batería Playwright completa no se ejecutó.
+
 ## Next
 Revisión y PR.

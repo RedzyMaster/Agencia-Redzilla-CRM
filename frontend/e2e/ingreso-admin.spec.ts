@@ -3,7 +3,7 @@
  * Las barreras de la API se prueban con ADMIN_AUDIENCE_ENFORCED=true (E2E_ADMIN_ENFORCED=true); lo demás corre igual con el interruptor apagado.
  */
 import { expect, test, type APIRequestContext } from "@playwright/test";
-import { decidirRuta, destinoSeguro, esHostAdmin } from "../src/lib/modo-admin";
+import { decidirRuta, destinoSeguro, esHostAdmin, origenClientes } from "../src/lib/modo-admin";
 import { sesionDe } from "./fixtures";
 import { USUARIOS } from "./usuarios";
 
@@ -178,4 +178,10 @@ test("el mismo navegador tiene a la vez sesión de cliente y de administrador si
   await page.evaluate(() => fetch("/api/admin-auth/logout", { method: "POST" }));
   await page.goto(`${CLIENTES}/`);
   await expect(page).toHaveURL(/\/(bandeja|inicio)/, { timeout: 20_000 });
+});
+
+test("un enlace para un cliente creado desde admin. sale con la dirección de clientes", () => {
+  expect(origenClientes("https://admin.redzy.ejemplo.test")).toBe("https://redzy.ejemplo.test");
+  expect(origenClientes("http://admin.localhost:3000")).toBe("http://localhost:3000");
+  expect(origenClientes("https://redzy.ejemplo.test")).toBe("https://redzy.ejemplo.test");
 });

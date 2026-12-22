@@ -176,4 +176,6 @@ El administrador de la plataforma entra por su propia dirección, `https://admin
 3. Cuando los operadores ya entren por esa dirección, agregar `ADMIN_AUDIENCE_ENFORCED=true` en Environment y volver a desplegar. Desde ese momento las rutas de operador solo aceptan la sesión del administrador.
 4. Volver atrás: quitar `ADMIN_AUDIENCE_ENFORCED` (o ponerlo en `false`) y volver a desplegar; los operadores entran como antes por el ingreso de clientes.
 
+En `admin.<dominio>` Traefik quita los permisos de CORS, para que la app de clientes no pueda leer la sesión del administrador. Si el equipo va a usar «Conectar WhatsApp» desde una sesión de soporte en esa dirección, hay que añadirla también a los dominios permitidos de la app de Meta.
+
 `ADMIN_LOGIN_PER_MINUTE` (por defecto 5) limita los intentos de ese ingreso; no hace falta tocarlo.

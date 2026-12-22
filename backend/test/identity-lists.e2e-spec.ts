@@ -38,8 +38,10 @@ describe('Listas con identificadores vigentes (A6, A7)', () => {
 
     // Una persona con conversación y oportunidad, y un teléfono retirado MÁS NUEVO que los vigentes
     // (el peor caso para el orden por fecha de creación).
+    // Con el chat abierto: la lista no trae los resueltos, y sin orden la base podía entregar cualquiera.
+    const abiertos = await prisma.conversation.findMany({ where: { accountId, status: { not: 'RESOLVED' } }, select: { id: true } });
     const opportunity = await prisma.opportunity.findFirstOrThrow({
-      where: { accountId, conversationId: { not: null }, person: { name: { not: null }, mergedIntoId: null } },
+      where: { accountId, conversationId: { in: abiertos.map((c) => c.id) }, person: { name: { not: null }, mergedIntoId: null } },
       include: { person: true },
     });
     personId = opportunity.personId;

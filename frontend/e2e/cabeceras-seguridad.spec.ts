@@ -74,6 +74,12 @@ test.describe("cabeceras de seguridad", () => {
     expect(bloqueos).toEqual([]);
   });
 
+  test("el ingreso del administrador, en su propia dirección, carga sin bloqueos", async ({ page, baseURL }) => {
+    const bloqueos = await vigilar(page);
+    await abrir(page, `http://admin.localhost:${new URL(baseURL!).port}/login`);
+    expect(bloqueos).toEqual([]);
+  });
+
   test("lo que viene de fuera y se usa está permitido; lo demás se bloquea", async ({ page }) => {
     // Nada sale a internet: se responde en el sitio. La CSP se evalúa igual, antes de pedirlo.
     await page.route(/^https:\/\/(?!localhost)/, (r) => r.fulfill({ contentType: r.request().resourceType() === "script" ? "application/javascript" : "text/html", body: "" }));

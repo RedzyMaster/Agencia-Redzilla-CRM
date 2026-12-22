@@ -84,6 +84,15 @@ export async function auditar(page: Page, opciones: { ignorar?: string[]; fase?:
       const cx = r.left + r.width / 2;
       const cy = r.top + r.height / 2;
       if (cy < 1 || cy > window.innerHeight - 1 || cx < 1 || cx > ancho - 1) continue;
+      // Desplazado fuera de la parte visible de su lista (queda «debajo» del encabezado): no está tapado, está sin ver.
+      let recortado = false;
+      for (let p = e.parentElement; p && p !== document.body; p = p.parentElement) {
+        const oy = getComputedStyle(p).overflowY;
+        if (oy !== "auto" && oy !== "scroll") continue;
+        const marco = p.getBoundingClientRect();
+        if (cy < marco.top || cy > marco.bottom) recortado = true;
+      }
+      if (recortado) continue;
       const x = Math.min(Math.max(r.left + r.width / 2, 1), ancho - 1);
       const y = Math.min(Math.max(r.top + r.height / 2, 1), window.innerHeight - 1);
       const arriba = document.elementFromPoint(x, y);

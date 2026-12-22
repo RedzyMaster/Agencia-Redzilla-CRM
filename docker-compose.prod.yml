@@ -86,7 +86,7 @@ services:
       GROQ_API_KEY: ${GROQ_API_KEY:-}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
-      AI_PLATFORM_DAILY_CAP: ${AI_PLATFORM_DAILY_CAP:-300}
+      AI_PLATFORM_DAILY_CAP: ${AI_PLATFORM_DAILY_CAP:-400}
       GOOGLE_MAPS_API_KEY: ${GOOGLE_MAPS_API_KEY:-}
       # Ingreso con Google (A8): ID y secreto del cliente OAuth de Google Cloud. Sin los dos, «Continuar con Google» avisa que no está disponible.
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
@@ -102,6 +102,10 @@ services:
       SEED_PASSWORD: ${SEED_PASSWORD:-}
       ALLOW_UNSIGNED_WEBHOOKS: "false"
       ENABLE_DEV_TOOLS: "false"
+      # X3 · Administrador en admin.<dominio>. «true»: las rutas de operador solo aceptan la sesión del ingreso propio.
+      # Apagado es la vuelta atrás: los operadores entran como antes.
+      ADMIN_AUDIENCE_ENFORCED: ${ADMIN_AUDIENCE_ENFORCED:-false}
+      ADMIN_LOGIN_PER_MINUTE: ${ADMIN_LOGIN_PER_MINUTE:-5}
       # Archivos que el equipo envía por las conversaciones: carpeta privada en un volumen que sobrevive a las actualizaciones.
       MEDIA_DIR: /app/data/media
     volumes:
@@ -125,6 +129,16 @@ services:
       - traefik.http.routers.redzilla-api.tls.certresolver=letsencrypt
       - traefik.http.routers.redzilla-api.service=redzilla-api
       - traefik.http.services.redzilla-api.loadbalancer.server.port=4000
+      # X3 · La misma API en la dirección del administrador. Router aparte: su certificado no afecta al del dominio principal.
+      - traefik.http.routers.redzilla-admin-api.rule=Host(`admin.${DOMAIN}`) && (PathPrefix(`/api`) || PathPrefix(`/socket.io`))
+      - traefik.http.routers.redzilla-admin-api.priority=20
+      - traefik.http.routers.redzilla-admin-api.entrypoints=websecure
+      - traefik.http.routers.redzilla-admin-api.tls.certresolver=letsencrypt
+      - traefik.http.routers.redzilla-admin-api.service=redzilla-api
+      - traefik.http.routers.redzilla-admin-api.middlewares=redzilla-admin-sin-cors
+      # X3 · admin.<dominio> se usa desde su propia página: sin permisos de CORS, la app de clientes no puede leer su sesión.
+      - traefik.http.middlewares.redzilla-admin-sin-cors.headers.customresponseheaders.Access-Control-Allow-Origin=
+      - traefik.http.middlewares.redzilla-admin-sin-cors.headers.customresponseheaders.Access-Control-Allow-Credentials=
 
   redzilla-web:
     build:
@@ -149,12 +163,26 @@ services:
       - traefik.http.routers.redzilla-web.tls.certresolver=letsencrypt
       - traefik.http.routers.redzilla-web.service=redzilla-web
       - traefik.http.services.redzilla-web.loadbalancer.server.port=3000
+      # X3 · La misma web en la dirección del administrador (ella reconoce el nombre «admin.»).
+      - traefik.http.routers.redzilla-admin-web.rule=Host(`admin.${DOMAIN}`)
+      - traefik.http.routers.redzilla-admin-web.priority=1
+      - traefik.http.routers.redzilla-admin-web.entrypoints=websecure
+      - traefik.http.routers.redzilla-admin-web.tls.certresolver=letsencrypt
+      - traefik.http.routers.redzilla-admin-web.service=redzilla-web
+      - traefik.http.routers.redzilla-admin-web.middlewares=redzilla-admin-sin-cors
+      # X3 · admin.<dominio> se usa desde su propia página: sin permisos de CORS, la app de clientes no puede leer su sesión.
+      - traefik.http.middlewares.redzilla-admin-sin-cors.headers.customresponseheaders.Access-Control-Allow-Origin=
+      - traefik.http.middlewares.redzilla-admin-sin-cors.headers.customresponseheaders.Access-Control-Allow-Credentials=
       # Redirección http → https
       - traefik.http.routers.redzilla-http.rule=Host(`${DOMAIN}`)
       - traefik.http.routers.redzilla-http.entrypoints=web
       - traefik.http.routers.redzilla-http.middlewares=redzilla-https
       - traefik.http.routers.redzilla-http.service=noop@internal
       - traefik.http.middlewares.redzilla-https.redirectscheme.scheme=https
+      - traefik.http.routers.redzilla-admin-http.rule=Host(`admin.${DOMAIN}`)
+      - traefik.http.routers.redzilla-admin-http.entrypoints=web
+      - traefik.http.routers.redzilla-admin-http.middlewares=redzilla-https
+      - traefik.http.routers.redzilla-admin-http.service=noop@internal
 
 networks:
   internal:

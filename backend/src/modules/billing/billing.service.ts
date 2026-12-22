@@ -177,9 +177,15 @@ export class BillingService {
     if (!this.receipts) return;
     try {
       await this.receipts.sendReceipt({ accountId: info.accountId, paymentId: info.paymentId, amountCop: info.amountCop, periodEnd: info.periodEnd });
+    } catch (e) {
+      // Solo el tipo de error: el mensaje del proveedor de correo puede traer la dirección de la persona.
+      this.logger.warn(`No se pudo enviar el recibo del pago ${info.paymentId}: ${e instanceof Error ? e.name : 'error'}`);
+      return;
+    }
+    try {
       await this.prisma.subscriptionPayment.update({ where: { id: info.paymentId }, data: { receiptSentAt: new Date() } });
     } catch (e) {
-      this.logger.warn(`No se pudo enviar el recibo del pago ${info.paymentId}: ${(e as Error).message}`);
+      this.logger.warn(`El recibo del pago ${info.paymentId} salió, pero no se pudo anotar la hora de envío: ${e instanceof Error ? e.name : 'error'}`);
     }
   }
 }

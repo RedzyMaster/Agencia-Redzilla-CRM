@@ -46,7 +46,7 @@ En Redzy cada cosa se puede hacer de tres formas: la IA la hace sola, Redzy la h
 - Redzy no crea funciones nuevas: ejecuta lo que la plataforma ya permite hacer a mano, con los permisos de quien se lo pide.
 - Redzy propone, muestra lo que hará, la persona aprueba, queda en la auditoría y se puede deshacer.
 - Nada que envíe mensajes a clientes sale sin un «sí» de la persona.
-- La IA que atiende se suelta sola tras 30 respuestas revisadas y 90 % de acierto.
+- La IA que atiende queda lista para soltarse tras 30 respuestas revisadas y 90 % de acierto; la app lo avisa y el dueño decide soltarla.
 - Si la IA no está disponible, el chat queda para la persona con un aviso; nunca responde una IA de prueba.
 
 ## 4. Módulo por módulo
@@ -627,7 +627,7 @@ En Redzy cada cosa se puede hacer de tres formas: la IA la hace sola, Redzy la h
 
 1. La cuenta nace con la IA de arranque, en modo entrenamiento.
 2. El cliente revisa respuestas; cada corrección se vuelve lección.
-3. Tras 30 respuestas revisadas y 90 % de acierto, la IA se suelta sola.
+3. Tras 30 respuestas revisadas y 90 % de acierto, la app avisa que la IA ya está lista; el dueño o un administrador decide soltarla (apaga el entrenamiento y enciende «Responde solo»). Nunca se suelta sola.
 4. Si quiere más, Redzy lo guía para conectar su propia llave.
 
 **Reglas**
@@ -987,7 +987,7 @@ Generadas a partir de las imágenes oficiales de la mascota, con fondo transpare
 | Enseña | Videos de capacitación y tutorial de conexión. | ![Redzy ensena](etapa-01/redzy/ensena.webp) |
 | Atiende | Ayuda, WhatsApp de asistencia y cuenta bloqueada. | ![Redzy atiende](etapa-01/redzy/atiende.webp) |
 | Trabaja | Asistente Redzy: tareas hechas y auditoría. | ![Redzy trabaja](etapa-01/redzy/trabaja.webp) |
-| Celebra | Pago recibido, primeros pasos completos e IA suelta. | ![Redzy celebra](etapa-01/redzy/celebra.webp) |
+| Celebra | Pago recibido, primeros pasos completos e IA soltada por el dueño. | ![Redzy celebra](etapa-01/redzy/celebra.webp) |
 
 ## 6. Estándar de celular
 

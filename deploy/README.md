@@ -140,6 +140,55 @@ SELECT id, name, plan, "internalTeam" FROM "Account" WHERE "planVenceEl" IS NULL
 
 Para no bloquear a un cliente que sí pagó, corrige su fecha desde el panel de plataforma antes de desplegar. Para bloquear a mano a un cliente sin fecha, ponle una fecha pasada.
 
+## Pasar las cuentas existentes al cobro por calendario (P2)
+Las cuentas que ya pagaron con el sistema anterior tienen una fecha de corte a 30 días del pago. Este comando les pone la fecha del calendario (día 6 a las 00:00 de Colombia). Se corre **una sola vez**, a mano, dentro del contenedor de la API (en Dokploy: la aplicación de la API → «Terminal»). No corre solo al desplegar.
+
+**Qué hace con cada cuenta**
+
+| Cuenta | Qué le pasa |
+|---|---|
+| De pago, con fecha del sistema anterior (por ejemplo, vence el 14 de enero) | Se alarga al día 6 del mes siguiente (6 de febrero): se cuenta como pagada hasta el mes en que cae su fecha |
+| Ya está en día 6 a las 00:00 | No cambia |
+| En prueba (plan Demo) | No cambia: conserva sus días |
+| Ya vencida (de pago o de prueba) | No cambia: ya estaba bloqueada |
+| Sin fecha | No cambia: sigue sin bloquearse nunca |
+| Interna del equipo | No se toca |
+
+A nadie se le acorta el plazo y nadie queda bloqueado por el cambio: la fecha nueva siempre es igual o posterior a la que tenía.
+
+**Paso 1 · Mirar la tabla (no cambia nada)**
+
+```sh
+pnpm cobro:calendario
+```
+
+Sale una fila por cuenta con su fecha actual y la nueva, en hora de Colombia, y al final un código. Revisa sobre todo las cuentas «Sin fecha» (¿alguna debería pagar?), las internas y las de plan Demo. Lo que haya que corregir a mano se corrige en el panel de plataforma y se vuelve a mirar la tabla.
+
+**Paso 2 · Aplicar la tabla aprobada**
+
+```sh
+pnpm cobro:calendario --aplicar --codigo=<el código del paso 1>
+```
+
+Solo aplica exactamente la tabla que se vio. Si entre mirar y aplicar alguien pagó, llegó una cuenta nueva o venció una fecha, se niega y no escribe nada: se repite el paso 1. Al terminar dice el nombre de la **corrida** (por ejemplo `p2-2026-12-22-3f13a8`): guárdalo, es lo que se necesita para volver atrás. Cada cambio queda en el panel «Auditoría» del equipo como «Pasó la fecha de corte al calendario», con la fecha anterior y la nueva.
+
+**Cómo volver atrás**
+
+```sh
+pnpm cobro:calendario --revertir=<corrida>              # solo muestra qué volvería
+pnpm cobro:calendario --revertir=<corrida> --confirmar  # lo devuelve
+```
+
+Si la fecha anterior de una cuenta ya pasó, volver atrás la deja bloqueada en ese instante: el comando lo avisa con «QUEDARÍA BLOQUEADA» antes de confirmar. Por eso, si hay que volver atrás, mejor pronto.
+
+Las fechas anteriores salen de la auditoría, no de un archivo. Solo vuelve la cuenta que sigue con la fecha que el cambio le puso: si pagó después (o el equipo le movió la fecha), no se toca, para no quitarle lo pagado. Si se perdió el nombre de la corrida, está en el detalle de la auditoría:
+
+```sql
+SELECT DISTINCT diff->>'corrida' FROM "AuditLog" WHERE action = 'account.plan_due_calendar';
+```
+
+Antes del paso 2 conviene tener una copia de seguridad reciente (ver «Copias de seguridad y restauración»).
+
 ## Avisos push de la PWA
 Para que los asesores reciban avisos en el celular (conversación asignada, respuesta vencida):
 1. Generar el par de claves: `npx web-push generate-vapid-keys`.

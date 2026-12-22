@@ -18,14 +18,31 @@ El servidor ya calcula el cobro por calendario (P1), pero las pantallas siguen m
 - Regla: la pantalla no calcula nada; todo sale de `GET /billing/subscription` → `cobro`.
 
 ## Checklist
-- [ ] Servidor: `calcularCobro` devuelve `desglose`, `explicacion`, `activoHasta` y `gracia` — prueba de Vitest roja y luego verde.
-- [ ] Suscripción: desglose, total y «activo hasta» a la vista antes del botón; el botón dice el total real — Playwright a 375 y 1366.
-- [ ] Aviso fijo de gracia del 1 al 5 con los días que quedan — Playwright a 375 y 1366.
-- [ ] Cuenta bloqueada: cortada por falta de pago, cuánto paga ahora y que puede desconectar sus canales — Playwright a 375 y 1366.
-- [ ] Estándar de celular revisado punto por punto.
-- [ ] Controles de la constitución: lint, tipos, pruebas y compilación.
+- [x] Servidor: `calcularCobro` devuelve `desglose`, `explicacion`, `motivo`, `activoHasta` y `gracia` — prueba de Vitest roja y luego verde.
+- [x] Suscripción: desglose, total y «activo hasta» a la vista antes del botón; el botón dice el total real — Playwright a 375 y 1366.
+- [x] Aviso fijo de gracia del 1 al 5 con los días que quedan — Playwright a 375 y 1366.
+- [x] Cuenta bloqueada: cortada por falta de pago, cuánto paga ahora y que puede desconectar sus canales — Playwright a 375 y 1366.
+- [x] Estándar de celular revisado punto por punto.
+- [x] Controles de la constitución: lint, tipos, pruebas y compilación.
 
 ## Evidence
+- Promovida a la cadena con especificación: `rsc risk` dio nivel 2 (toca el cobro). Spec: `../sdd/specs/p3-pantallas-de-pago.md`; registro completo: `../sdd/verifications/p3-pantallas-de-pago-2026-12-22.md`.
+- Servidor: la prueba nueva falló 12 de 39 sin el cambio; después `vitest run` 3795/3795, `nest build` y lint sin errores.
+- Pantallas: Playwright en 6 anchos, 336 pasan y 18 saltadas por diseño (ninguna de P3). Web: tipos, lint y compilación sin errores.
+- Tres revisores (corrección, seguridad, pruebas): hallazgos corregidos y 8 pruebas más.
+- Capturas a 375 px y 1366 px: `p3-capturas/`.
+
+### Estándar de celular
+- 375 px y 1366 px probados: sí (más 1440, 1024, 390 y 360).
+- Nada se desplaza de lado: sí, medido en cada pantalla.
+- Toques de 44 px: sí («Pagar», «Pagar ahora», desconectar, asistencia), medido.
+- Botón principal visible con el teclado abierto: estas pantallas no tienen campos, no abren teclado. En cuenta bloqueada «Pagar» queda siempre a la vista; en Suscripción se llega bajando, después del desglose.
+- Formularios en una columna y teclado correcto: no aplica, no hay campos.
+- Ventanas que suben desde abajo: la de desconectar ya lo hacía y no cambió (su prueba sigue pasando).
+- Nada tapa la barra de abajo ni la de escribir: sí; el aviso no sale dentro de un chat, con prueba.
+- Textos que no se cortan: sí, medido en el desglose y en el aviso.
+- Contraste AA: mismos colores del aviso de la prueba; no medido con herramienta. Respuesta en menos de 400 ms: medida en el botón «Pagar».
+- Prueba de Playwright en celular y en escritorio: sí.
 
 ## Next
-Escribir la prueba del servidor para `desglose`, `explicacion`, `activoHasta` y `gracia`.
+Abrir el PR con base `desarrollo`; lo fusiona la persona responsable.

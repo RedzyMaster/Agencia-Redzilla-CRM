@@ -13,7 +13,7 @@ test.use({
 // PNG de 1x1 píxel.
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
 
-async function abrirChat(page: Page) {
+async function abrirChat(page: Page, { conAyuda = false } = {}) {
   // La ventana de 24 h de los datos de demostración envejece, y un borrador guardado esconde el micrófono.
   await page.route(/\/api\/conversations\/[a-z0-9]+$/, async (route) => {
     if (route.request().method() !== "GET") return route.fallback();
@@ -32,8 +32,8 @@ async function abrirChat(page: Page) {
   });
   await page.route(/\/api\/conversations\/[a-z0-9]+\/draft$/, (route) => route.fulfill({ status: 200, json: {} }));
   await page.route(/\/api\/conversations\/[a-z0-9]+\/attachments$/, (route) => route.fulfill({ status: 500, json: { message: "Algo falló" } }));
-  // Sin los botones flotantes de ayuda: aquí solo se mide el aviso.
-  await page.addInitScript(() => window.localStorage.setItem("redzy.barra", JSON.stringify({ state: { activas: { notificaciones: true, compacto: true, ayuda: false } }, version: 3 })));
+  // Sin los botones flotantes de ayuda, salvo que la prueba mida el aviso contra ellos.
+  if (!conAyuda) await page.addInitScript(() => window.localStorage.setItem("redzy.barra", JSON.stringify({ state: { activas: { notificaciones: true, compacto: true, ayuda: false } }, version: 3 })));
   await abrir(page, "/bandeja?vista=todas");
   await page.locator('a[href^="/bandeja/"]').filter({ hasText: /Carlos Andrés Pérez/ }).click();
   await expect(page.getByPlaceholder(/Escribe un mensaje/)).toBeVisible();
@@ -71,6 +71,17 @@ test.describe("Los avisos no tapan la caja de escribir", () => {
     const enviar = app.getByRole("button", { name: "Enviar la nota de voz" });
     await enviar.click();
     await noSeSolapan(app, enviar);
+  });
+
+  test("con «Ayuda» encendida, el aviso tampoco tapa los botones flotantes", async ({ app }) => {
+    test.skip(app.viewportSize()!.width < 768, "En el celular no hay botones flotantes");
+    await abrirChat(app, { conAyuda: true });
+    const ayuda = app.getByTestId("ayuda-flotante");
+    await expect(ayuda.getByRole("button", { name: "Repetir el tour" })).toBeVisible();
+    await app.getByLabel("Elegir un archivo").setInputFiles({ name: "foto.png", mimeType: "image/png", buffer: PNG });
+    await app.getByRole("button", { name: "Enviar", exact: true }).click();
+    // Los botones suben y bajan con la caja: se miden cuando el aviso ya terminó de entrar.
+    await noSeSolapan(app, ayuda);
   });
 
   test("fuera del chat, el aviso vuelve abajo del todo", async ({ app }) => {

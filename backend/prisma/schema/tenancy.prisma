@@ -93,5 +93,7 @@ model Account {
   contactImports          ContactImport[]
   subscriptionPayments    SubscriptionPayment[]
 
+  termsAcceptances TermsAcceptance[]
+
   @@index([agencyId])
 }

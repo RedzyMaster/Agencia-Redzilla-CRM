@@ -7,10 +7,12 @@ import { PasswordResetService } from './password-reset.service.js';
 import { REFRESH_COOKIE, setRefreshCookie } from './refresh-cookie.js';
 import {
   acceptInvitationSchema,
+  previewInvitationSchema,
   forgotPasswordSchema,
   loginSchema,
   resetPasswordSchema,
   type AcceptInvitationInput,
+  type PreviewInvitationInput,
   type ForgotPasswordInput,
   type LoginInput,
   type ResetPasswordInput,
@@ -48,6 +50,13 @@ export class AuthController {
   async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
     await this.auth.logout(req.cookies?.[REFRESH_COOKIE]);
     res.clearCookie(REFRESH_COOKIE, { path: '/api/auth' });
+  }
+
+  @Public()
+  @Post('invitations/preview')
+  @HttpCode(200)
+  preview(@Body({ schema: previewInvitationSchema }) body: PreviewInvitationInput) {
+    return this.auth.previewInvitation(body.token);
   }
 
   @Public()

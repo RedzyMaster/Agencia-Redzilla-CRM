@@ -14,11 +14,14 @@ import { useAvisoDeFacebook } from "../use-aviso-de-facebook";
 import { BotonFacebook } from "./boton-facebook";
 import { AccesoMarco, BOTON_ACCESO, CAMPO_ACCESO, ENLACE_ACCESO } from "./acceso-marco";
 import { BotonGoogle } from "./boton-google";
+import { CasillaTerminos, FALTA_ACEPTAR } from "@/features/legal/casilla-terminos";
+import { VERSION_TERMINOS } from "@/features/legal/version";
 
 const schema = z.object({
   businessName: z.string().trim().min(2, "Escribe el nombre de tu negocio").max(80, "El nombre es demasiado largo"),
   email: z.string().trim().email("Escribe un correo válido"),
   password: z.string().min(10, "Usa al menos 10 caracteres").max(200, "La contraseña es demasiado larga"),
+  acepto: z.boolean().refine((v) => v, FALTA_ACEPTAR),
 });
 type Values = z.infer<typeof schema>;
 
@@ -30,12 +33,14 @@ export function RegistroForm() {
   const [reenvio, setReenvio] = useState<"listo" | "enviando" | "hecho">("listo");
   const avisoGoogle = useAvisoDeGoogle();
   const avisoFacebook = useAvisoDeFacebook();
-  const form = useForm<Values>({ resolver: zodResolver(schema), defaultValues: { businessName: "", email: "", password: "" } });
+  const form = useForm<Values>({ resolver: zodResolver(schema), defaultValues: { businessName: "", email: "", password: "", acepto: false } });
+
+  const registrar = ({ businessName, email, password }: Values) => authService.register({ businessName, email, password, termsVersion: VERSION_TERMINOS });
 
   const onSubmit = form.handleSubmit(async (values) => {
     setError(null);
     try {
-      await authService.register(values);
+      await registrar(values);
       setEnviado(values);
     } catch (e) {
       setError(mensajeDeError(e));
@@ -47,7 +52,7 @@ export function RegistroForm() {
     setError(null);
     setReenvio("enviando");
     try {
-      await authService.register(enviado);
+      await registrar(enviado);
       setReenvio("hecho");
     } catch (e) {
       setError(mensajeDeError(e));
@@ -99,7 +104,8 @@ export function RegistroForm() {
           {avisoGoogle ?? avisoFacebook}
         </p>
       ) : null}
-      <form onSubmit={onSubmit} noValidate className="space-y-2 text-left">
+      {/* S8 · Con el teclado abierto (pantalla baja) los campos se juntan para que «Crear cuenta» siga a la vista. */}
+      <form onSubmit={onSubmit} noValidate className="space-y-2 text-left [@media(max-height:500px)]:space-y-1">
         <Field label="Nombre del negocio">
           <Input type="text" aria-label="Nombre del negocio" autoComplete="organization" enterKeyHint="next" className={CAMPO_ACCESO} {...form.register("businessName")} />
           <p className={ERROR}>{errors.businessName?.message}</p>
@@ -112,6 +118,7 @@ export function RegistroForm() {
           <Input type="password" aria-label="Contraseña" autoComplete="new-password" placeholder="Mínimo 10 caracteres" enterKeyHint="go" className={CAMPO_ACCESO} {...form.register("password")} />
           <p className={ERROR}>{errors.password?.message}</p>
         </Field>
+        <CasillaTerminos {...form.register("acepto")} error={errors.acepto?.message} />
         {error ? <p role="alert" className="text-sm text-danger">{error}</p> : null}
         <Button type="submit" variant="primary" size="lg" className={BOTON_ACCESO} loading={isSubmitting}>
           Crear cuenta

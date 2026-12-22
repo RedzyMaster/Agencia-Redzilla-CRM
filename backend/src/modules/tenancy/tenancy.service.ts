@@ -12,6 +12,7 @@ import { ChannelsService } from '../channels/channels.service.js';
 import { calcularCobro } from './cobro-calendario.js';
 import { diaDeLaPrueba, esPlanDemo, planTrasPago, vencimientoDePrueba } from './suscripcion.js';
 import { estaBloqueada, planVencido } from './cuenta-bloqueada.js';
+import { guardarAceptacion, type ViaDeAcceso } from '../legal/aceptacion.js';
 import { estadoDeCuenta } from './estado-de-cuenta.js';
 
 /** Agencia de las cuentas que se registran solas, aparte de la del equipo: sus miembros entrarían como administradores. */
@@ -150,7 +151,7 @@ export class TenancyService {
    * de una cuenta nueva sin operador. `antes` corre en la misma transacción y puede abortarla.
    */
   async createSelfServiceAccount(
-    owner: { email: string; businessName: string; passwordHash: string | null; /** Nombre de la persona; sin él, se usa el del negocio. */ ownerName?: string },
+    owner: { email: string; businessName: string; passwordHash: string | null; /** Nombre de la persona; sin él, se usa el del negocio. */ ownerName?: string; /** S8 · Obligatoria: sin aceptar los términos no hay cuenta. */ aceptacion: { version: string; via: ViaDeAcceso; acceptedAt?: Date } },
     antes: (tx: Prisma.TransactionClient) => Promise<void>,
     /** Se corre en la misma transacción, con la persona ya creada (A8: guarda con qué cuenta de Google entra). */
     despues?: (tx: Prisma.TransactionClient, userId: string) => Promise<void>,
@@ -166,6 +167,7 @@ export class TenancyService {
       });
       const user = await tx.user.create({ data: { email: owner.email, name: owner.ownerName ?? owner.businessName, passwordHash: owner.passwordHash } });
       await tx.membership.create({ data: { accountId: account.id, userId: user.id, role: 'OWNER' } });
+      await guardarAceptacion(tx, { accountId: account.id, userId: user.id, ...owner.aceptacion });
       await createAccountDefaults(tx, account.id);
       await despues?.(tx, user.id);
       return { account, userId: user.id };

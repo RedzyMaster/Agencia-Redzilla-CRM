@@ -10,6 +10,8 @@ import { entrarACuentaNueva } from "../entrar-cuenta-nueva";
 import { mensajeDeError } from "../mensaje-de-error";
 import { useLlaveDelEnlace } from "../use-llave-del-enlace";
 import { AccesoMarco, BOTON_ACCESO, CAMPO_ACCESO, ENLACE_ACCESO } from "./acceso-marco";
+import { CasillaTerminos, FALTA_ACEPTAR } from "@/features/legal/casilla-terminos";
+import { VERSION_TERMINOS } from "@/features/legal/version";
 
 /**
  * Último paso de quien entra con Facebook por primera vez. Facebook no dice si su correo está verificado, así que se pide el
@@ -24,6 +26,8 @@ export function FacebookConfirmar() {
   const [correo, setCorreo] = useState("");
   const [negocio, setNegocio] = useState("");
   const [codigo, setCodigo] = useState("");
+  const [acepto, setAcepto] = useState(false);
+  const [falta, setFalta] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [vencido, setVencido] = useState(false);
   const [cargando, setCargando] = useState(false);
@@ -70,10 +74,11 @@ export function FacebookConfirmar() {
   const confirmar = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!/^\d{6}$/.test(codigo)) return setError("El código tiene 6 números.");
+    if (!acepto) return setFalta(true);
     setCargando(true);
     setError(null);
     try {
-      entrarACuentaNueva(await authService.facebookConfirm(llave ?? "", codigo), (ruta) => router.replace(ruta));
+      entrarACuentaNueva(await authService.facebookConfirm(llave ?? "", codigo, VERSION_TERMINOS), (ruta) => router.replace(ruta));
     } catch (e) {
       setError(mensajeDeError(e));
       setCargando(false);
@@ -112,6 +117,7 @@ export function FacebookConfirmar() {
               className={`${CAMPO_ACCESO} text-center tracking-[0.4em]`}
             />
           </Field>
+          <CasillaTerminos checked={acepto} onChange={(e) => { setAcepto(e.target.checked); setFalta(false); }} error={falta ? FALTA_ACEPTAR : undefined} />
           {error ? <p role="alert" className="text-sm text-danger">{error}</p> : null}
           <Button type="submit" variant="primary" size="lg" className={BOTON_ACCESO} loading={cargando}>
             Entrar

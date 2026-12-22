@@ -170,6 +170,7 @@ test("crea la cuenta con Facebook sin contraseña: confirma el correo con un có
   await captura(page, "codigo", info.project.name);
 
   await codigo.fill(await codigoDelCorreo(ana.email!));
+  await page.getByRole("checkbox", { name: /Acepto los términos/ }).check();
   await entrar.click();
   await expect(page).toHaveURL(/\/inicio/, { timeout: 20_000 });
   const sesion = await (await page.request.post("/api/auth/refresh")).json();
@@ -190,6 +191,7 @@ test("si Facebook no entrega correo, Redzy lo pide antes de crear la cuenta", as
   await page.getByLabel("Correo").fill(suyo);
   await page.getByRole("button", { name: "Enviarme el código" }).click();
   await page.getByLabel("Código de 6 números").fill(await codigoDelCorreo(suyo));
+  await page.getByRole("checkbox", { name: /Acepto los términos/ }).check();
   await page.getByRole("button", { name: "Entrar" }).click();
   await expect(page).toHaveURL(/\/inicio/, { timeout: 20_000 });
   expect((await (await page.request.post("/api/auth/refresh")).json()).user.email).toBe(suyo);
@@ -202,10 +204,12 @@ test("un código equivocado no entra y deja intentar otra vez", async ({ page },
   await botonFacebook(page).click();
   await page.getByRole("button", { name: "Enviarme el código" }).click();
   await page.getByLabel("Código de 6 números").fill("000000");
+  await page.getByRole("checkbox", { name: /Acepto los términos/ }).check();
   await page.getByRole("button", { name: "Entrar" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "no es el correcto" })).toBeVisible();
   await expect(page).toHaveURL(/\/registro\/facebook/);
   await page.getByLabel("Código de 6 números").fill(await codigoDelCorreo(ana.email!));
+  await page.getByRole("checkbox", { name: /Acepto los términos/ }).check();
   await page.getByRole("button", { name: "Entrar" }).click();
   await expect(page).toHaveURL(/\/inicio/, { timeout: 20_000 });
 });
@@ -217,6 +221,7 @@ test("la segunda vez entra directo, sin escribir nada, aunque Facebook ya no dé
   await botonFacebook(page).click();
   await page.getByRole("button", { name: "Enviarme el código" }).click();
   await page.getByLabel("Código de 6 números").fill(await codigoDelCorreo(ana.email!));
+  await page.getByRole("checkbox", { name: /Acepto los términos/ }).check();
   await page.getByRole("button", { name: "Entrar" }).click();
   await expect(page).toHaveURL(/\/inicio/, { timeout: 20_000 });
 
@@ -237,6 +242,7 @@ test("quien ya tiene cuenta con ese correo entra a esa cuenta (con el código) y
   if (/registro\/facebook/.test(page.url())) {
     await page.getByRole("button", { name: "Enviarme el código" }).click();
     await page.getByLabel("Código de 6 números").fill(await codigoDelCorreo("gerente@redzilla.co"));
+    await page.getByRole("checkbox", { name: /Acepto los términos/ }).check();
     await page.getByRole("button", { name: "Entrar" }).click();
   }
   await expect(page).toHaveURL(/\/bandeja/, { timeout: 20_000 });

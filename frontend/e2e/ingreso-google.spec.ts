@@ -120,6 +120,7 @@ test("crea la cuenta con Google en dos toques: pide solo el nombre del negocio, 
   await captura(page, "negocio", info.project.name);
 
   await negocio.fill(`Tienda de ${ana.name}`);
+  await page.getByRole("checkbox", { name: /Acepto los términos/ }).check();
   await crear.click(); // toque 2
   await expect(page).toHaveURL(/\/inicio/, { timeout: 20_000 });
   expect((await page.request.post("/api/auth/refresh")).ok()).toBe(true);
@@ -134,6 +135,7 @@ test("la segunda vez entra directo, sin preguntar nada, y desde el registro tamb
   await page.goto("/registro");
   await botonGoogle(page).click();
   await page.getByLabel("Nombre del negocio").fill("Mi tienda");
+  await page.getByRole("checkbox", { name: /Acepto los términos/ }).check();
   await page.getByRole("button", { name: "Crear mi cuenta" }).click();
   await expect(page).toHaveURL(/\/inicio/, { timeout: 20_000 });
 
@@ -221,6 +223,7 @@ test("quien entró con Google puede ponerse una contraseña desde su perfil", as
   google.elegida = nueva("perfil", info.project.name);
   await page.goto("/login");
   await botonGoogle(page).click();
+  await page.getByRole("checkbox", { name: /Acepto los términos/ }).check();
   await page.getByRole("button", { name: "Crear mi cuenta" }).click();
   await expect(page).toHaveURL(/\/inicio/, { timeout: 20_000 });
   // En el primer ingreso Redzy saluda con la bienvenida (C1), también si se entró con Google.
@@ -234,6 +237,7 @@ test("quien entró con Google puede ponerse una contraseña desde su perfil", as
   if (isMobile) expect(await altoTactil(crear)).toBeGreaterThanOrEqual(44);
   await sinDesplazamientoLateral(page);
   await captura(page, "perfil", info.project.name);
+  await page.getByRole("checkbox", { name: /Acepto los términos/ }).check();
   await crear.click();
   await expect(page.getByText(/Te enviamos un enlace a/).first()).toBeVisible();
   await expect(crear).toBeDisabled();

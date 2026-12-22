@@ -8,6 +8,8 @@ import { ChannelsService } from '../channels/channels.service.js';
 import { SoporteService } from '../soporte/soporte.service.js';
 import { PasswordService } from './password.service.js';
 import { findUserByEmail } from './find-user-by-email.js';
+import { FALTA_ACEPTAR, guardarAceptacion } from '../legal/aceptacion.js';
+import { VERSION_TERMINOS } from '../legal/version.js';
 import type { Audiencia } from '../../common/guards/jwt-auth.guard.js';
 import type { AcceptInvitationInput, LoginInput } from './auth.schemas.js';
 
@@ -24,6 +26,7 @@ const LOCK_MINUTES = 15;
 export function conTelefono<T extends { id: string }>(cuentas: T[], lineas: Map<string, { phone: string | null }>) {
   return cuentas.map((c) => ({ ...c, phone: lineas.get(c.id)?.phone ?? null }));
 }
+
 
 @Injectable()
 export class AuthService {
@@ -133,13 +136,27 @@ export class AuthService {
     });
   }
 
-  async acceptInvitation(input: AcceptInvitationInput) {
+  private async invitacionVigente(token: string) {
     const invitation = await this.prisma.invitation.findUnique({
-      where: { tokenHash: this.crypto.sha256(input.token) },
+      where: { tokenHash: this.crypto.sha256(token) },
     });
     if (!invitation || invitation.acceptedAt || invitation.expiresAt < new Date()) {
       throw new BadRequestException('La invitación no es válida o ya venció');
     }
+    return invitation;
+  }
+
+  /** S8 · Lo único que la pantalla necesita saber antes de aceptar: si debe mostrar la casilla de términos. */
+  async previewInvitation(token: string) {
+    const invitation = await this.invitacionVigente(token);
+    return { pideTerminos: invitation.role === 'OWNER' };
+  }
+
+  async acceptInvitation(input: AcceptInvitationInput) {
+    const invitation = await this.invitacionVigente(input.token);
+    // S8 · El dueño es quien contrata: no entra sin aceptar. A los asesores no se les pide.
+    const aceptaTerminos = invitation.role === 'OWNER';
+    if (aceptaTerminos && input.termsVersion !== VERSION_TERMINOS) throw new BadRequestException(FALTA_ACEPTAR);
     // Quien ya tiene usuario debe demostrar que es esa persona: el enlace lo conoce también quien invita.
     const conocido = await findUserByEmail(this.prisma, invitation.email);
     // A8 · Quien entra solo con Google no tiene contraseña que escribir: no se cuenta como intento fallido (la acercaría al bloqueo) y se le dice cómo seguir.
@@ -168,6 +185,7 @@ export class AuthService {
         update: { role: invitation.role, isActive: true },
       });
       await tx.invitation.update({ where: { id: invitation.id }, data: { acceptedAt: new Date() } });
+      if (aceptaTerminos) await guardarAceptacion(tx, { accountId: invitation.accountId, userId: u.id, version: VERSION_TERMINOS, via: 'invitacion' });
       return u;
     });
     return this.issueTokens(user.id);

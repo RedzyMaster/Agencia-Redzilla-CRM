@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { versionAceptada } from '../legal/aceptacion.js';
 import { ORIGENES } from './facebook-state.js';
 
 export const startQuerySchema = z.object({ from: z.enum(ORIGENES).default('login') });
@@ -16,5 +17,5 @@ export const codeSchema = z.object({
 });
 export type CodeInput = z.infer<typeof codeSchema>;
 
-export const confirmSchema = z.object({ token, code: z.string().trim().regex(/^\d{6}$/, 'El código tiene 6 números') });
+export const confirmSchema = z.object({ token, code: z.string().trim().regex(/^\d{6}$/, 'El código tiene 6 números'), termsVersion: versionAceptada });
 export type ConfirmInput = z.infer<typeof confirmSchema>;

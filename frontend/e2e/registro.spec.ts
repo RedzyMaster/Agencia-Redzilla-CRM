@@ -108,6 +108,7 @@ test("crear la cuenta, verificar el correo y recuperar la contraseña", async ({
   await page.getByLabel("Nombre del negocio").fill("Tienda de Prueba");
   await page.getByLabel("Correo").fill(correo);
   await page.getByLabel("Contraseña").fill("ClaveSegura-2026");
+  await page.getByRole("checkbox", { name: /Acepto los términos/ }).check();
   await page.getByRole("button", { name: "Crear cuenta" }).click();
   await expect(page.getByRole("heading", { name: "Revisa tu correo" })).toBeVisible();
   await page.getByRole("button", { name: "Reenviar correo" }).click();

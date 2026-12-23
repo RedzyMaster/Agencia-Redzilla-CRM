@@ -20,7 +20,7 @@ Entorno propio de esta rama: base `redzy_e2e_x5`, API en 4343, web en 3343, Redi
 | `backend` lint (`oxlint --type-aware src/ test/`) | Limpio (0 errores; solo los avisos que ya traía `desarrollo`) |
 | `backend` pruebas (`vitest run`) | 3812 de 3813 en la corrida completa; la que falló (`web-push.client.node.spec.ts`, ajena a X5) pasa sola: se cayó por carga de la máquina |
 | `backend` build (`nest build`) | Limpio |
-| API e2e: `soporte-acotado`, `auditoria-admin`, `cuenta-bloqueada` | 32 de 32 |
+| API e2e: `soporte-acotado`, `auditoria-admin`, `cuenta-bloqueada`, `push-subscriptions` | Todas pasan (última corrida tras integrar `desarrollo`: 31 de 31 en tres archivos) |
 | `frontend` tipos (`tsc --noEmit`) y lint (`eslint`) | Limpios (0 errores) |
 | `frontend` build (`next build`) | Limpio |
 | Playwright `soporte-acotado.spec.ts` a 375 px y 1366 px | 16 de 16 |
@@ -37,7 +37,7 @@ No se corrió la batería completa de Playwright (unas 4775 pruebas, varias hora
 | 3 | Permiso con motivo, 30 minutos | `entrada-de-operador.spec.ts`; API e2e «con el permiso…» y «pasados los 30 minutos…» |
 | 4 | Todo auditado | Guardia (anota antes de ejecutar), `admin-audit.service.spec.ts` (método y ruta), API e2e «la auditoría del administrador…» |
 | 5 | Caduca a las 8 horas y al salir | `entrada-de-operador.spec.ts`; API e2e «Salir cierra la entrada» y «la entrada caduca a las 8 horas» |
-| 6 | Tiempo real | `realtime.gateway.entrada.spec.ts` (no publica al conectar, mirar ni desconectar; se corta al caducar) y `acciones-del-equipo.spec.ts` (aviso al salir) |
+| 6 | Tiempo real | `realtime.gateway.entrada.spec.ts` (no publica al conectar, mirar ni desconectar; se corta al caducar), `acciones-del-equipo.spec.ts` (aviso al salir) y `realtime.service.spec.ts` (corta solo las conexiones de soporte de ese operador en esa cuenta) |
 | 7 | Otra cuenta y otro operador no heredan | API e2e «el permiso es de ese operador y de esa cuenta» |
 | 8 | Estándar de celular | Playwright a 375 px y 1366 px; capturas en `docs/capturas/x5-soporte-acotado/` |
 | 9 | Controles limpios | Tabla de arriba |
@@ -48,6 +48,8 @@ Nivel de riesgo 2 (`rsc risk`: toca `auth.decorators.ts`). Tres revisores indepe
 
 ## Lo que queda dicho, sin corregir
 
+- Al integrar `desarrollo` llegó un ayudante de pruebas (`frontend/e2e/fixtures.ts`, borrar borradores) que para el operador usaba una cuenta ajena y fallaba; se corrigió para que use solo una cuenta propia.
+- Ninguna prueba dispara de punta a punta el aviso que lanza la web cuando el servidor responde «solo lectura» (la prueba lanza el aviso a mano).
 - Dos consultas (`GET /ayuda/primeros-pasos` y `GET /ai/config`) pueden escribir un dato menor al leerse. Ya pasaba antes de X5 y no cambia nada del cliente que se vea; no se tocó.
 - La ficha de contacto a pantalla completa en celular cubre el aviso mientras está abierta, igual que cualquier ventana.
 - Una petición con permiso que el servidor rechaza por datos mal escritos queda anotada como escritura (se anota de más, nunca de menos).

@@ -40,7 +40,11 @@ test("la primera vez se activa con una guía y guarda los códigos; después pid
   await escribirContraseña(page);
   await expect(page.getByRole("heading", { name: "Activa tu segundo factor" })).toBeVisible();
   await expect(page.getByRole("img", { name: "Código QR para tu aplicación de códigos" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Abrir mi aplicación en este teléfono" })).toHaveAttribute("href", /^otpauth:\/\/totp\//);
+  // El enlace abre la aplicación del mismo aparato: solo tiene sentido en un teléfono.
+  const enlace = page.getByRole("link", { name: "Abrir mi aplicación en este teléfono" });
+  if (page.viewportSize()!.width < 768) await expect(enlace).toHaveAttribute("href", /^otpauth:\/\/totp\//);
+  else await expect(enlace).toBeHidden();
+  await expect(page.getByText("La cámara normal no sirve")).toBeVisible();
   expect(await cookiesDeSesion(page)).toHaveLength(0);
   const secreto = (await page.getByTestId("clave-manual").innerText()).replace(/\s/g, "");
   await cumpleCelular(page, "1-activar");

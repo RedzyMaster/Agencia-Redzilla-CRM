@@ -72,14 +72,15 @@ export function PasoSegundoFactor({ inicio, alEntrar, alVolver }: { inicio: Inic
         <button type="button" onClick={() => setAñadida(true)} className={BOTON}>
           Ya la añadí
         </button>
-        <a href={inicio.url} className={SECUNDARIO}>
+        {/* Abre la aplicación de este mismo aparato: en un computador (puntero fino) no lleva a ningún lado. */}
+        <a href={inicio.url} className={`${SECUNDARIO} pointer-fine:hidden`}>
           Abrir mi aplicación en este teléfono
         </a>
-        <p className="text-sm text-zinc-300">¿Estás en el computador? Escanea este código con el teléfono.</p>
+        <p className="text-sm text-zinc-300">Para escanear: abre la aplicación de códigos en tu teléfono, toca «+», elige «Escanear un código QR» y apunta a este código. La cámara normal no sirve.</p>
         <div className="[&_a]:hidden">
           <CodigoQr enlace={inicio.url} alt="Código QR para tu aplicación de códigos" archivo="redzy-admin.png" />
         </div>
-        <p className="text-sm text-zinc-300">O escribe esta clave a mano:</p>
+        <p className="text-sm text-zinc-300">Si no puedes escanear, en la aplicación toca «+», elige «Ingresar clave de configuración» y escribe:</p>
         <p data-testid="clave-manual" className="rounded-xl bg-zinc-900 p-3 text-center font-mono text-base break-words text-white select-all">
           {inicio.secreto.match(/.{1,4}/g)!.join(" ")}
         </p>

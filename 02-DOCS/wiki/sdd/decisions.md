@@ -631,3 +631,10 @@ Contexto   — Las cuentas existentes tienen fechas de corte a 30 días del pago
 Opciones   — (a) ponerles fecha a todas, incluidas las que no tienen y las internas, (b) alargar solo las de pago al día y dejar el resto como está, marcado en la tabla.
 Decisión   — (b), aprobada por la persona responsable el 2026-12-22: sin fecha e internas no se tocan; en prueba conservan sus días; las ya vencidas no cambian. Sin migración de Prisma: las fechas anteriores quedan en la auditoría.
 Why        — Ponerle fecha a una cuenta sin fecha es acortarle el plazo; la persona responsable decide cada una al ver la tabla.
+
+## 2026-12-22 — Redzy como asistente completo, por entregas  (feature: redzy-preguntar)
+
+Contexto   — Redzy no responde preguntas como «las conversaciones de hoy» y no dice cuando no sabe hacer algo. La persona responsable pide un asistente completo: estadísticas y las tareas que se hacen a mano.
+Opciones   — (a) Todo de una vez; (b) cuatro entregas: preguntar, el día a día, campañas y automatizaciones, configuración. Para responder: (c) la plataforma calcula las cifras y la IA solo entiende la pregunta; (d) entregar los datos a la IA para que conteste libre.
+Decisión   — (b), aprobada en el chat. (c) queda propuesta en el borrador de la spec, pendiente de aprobación.
+Why        — La primera entrega solo lee datos y arregla lo que hoy falla. (d) podría inventar cifras, gasta más y manda datos de clientes a la IA.

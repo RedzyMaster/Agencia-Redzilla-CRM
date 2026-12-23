@@ -7,17 +7,16 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { UserRound } from "lucide-react";
 import { contactsService } from "@/features/contacts/api/contacts.service";
-import { useActiveAccount, useSession } from "@/features/auth/store/session.store";
+import { useActiveAccount } from "@/features/auth/store/session.store";
 import { formatPhone } from "@/lib/format";
 import { useBroadcastsAccess } from "@/features/broadcasts";
-import { PLATFORM_NAV, PRIMARY_NAV, SECONDARY_NAV, entradasVisibles } from "../navigation";
+import { PRIMARY_NAV, SECONDARY_NAV, entradasVisibles } from "../navigation";
 
 /** Paleta de comandos (flexibilidad y eficiencia para expertos). */
 export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
   const router = useRouter();
   const [search, setSearch] = useState("");
   const account = useActiveAccount();
-  const isAdmin = useSession((s) => s.user?.isPlatformAdmin);
   const { data: contacts } = useQuery({
     queryKey: ["palette-contacts", account?.id, search],
     queryFn: () => contactsService.list({ search, take: 6 }),
@@ -29,7 +28,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
     setSearch("");
     router.push(href);
   };
-  const nav = [...PRIMARY_NAV, ...entradasVisibles(SECONDARY_NAV, account?.role, { difusiones }), ...(isAdmin ? PLATFORM_NAV : [])];
+  const nav = [...PRIMARY_NAV, ...entradasVisibles(SECONDARY_NAV, account?.role, { difusiones })];
 
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>

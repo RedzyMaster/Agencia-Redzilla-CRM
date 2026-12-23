@@ -1,8 +1,8 @@
 import { abrir, desplazamientoHorizontal, expect, test } from "./fixtures";
 
 /**
- * U8 · Administrador en celular: «Empresas», «Consumo IA» e «IA de la plataforma» entran al menú «Más» del celular
- * (solo para el equipo de la plataforma) y cada empresa se ve como tarjeta, sin tabla ancha ni desplazamiento de lado.
+ * U8 · Administrador en celular: «Empresas», «Consumo IA» e «IA de la plataforma» están en el menú propio del administrador
+ * (X4: ya no en el menú «Más» de la app de clientes) y cada empresa se ve como tarjeta, sin tabla ancha ni desplazamiento de lado.
  * Se prueba en celular (375 px) y en computador (1366 px).
  */
 const ENTRADAS = ["Empresas", "Consumo IA", "IA de la plataforma"];
@@ -13,25 +13,27 @@ test.describe("Menú del administrador en celular", () => {
   test.describe("equipo de la plataforma", () => {
     test.use({ rol: "operador" });
 
-    test("el menú Más trae las tres entradas y cada una lleva a su pantalla", async ({ app }, info) => {
-      test.skip(!esCelular(app.viewportSize()?.width), "Solo celular: en computador están en la barra lateral.");
+    test("el menú del administrador trae las tres entradas y cada una lleva a su pantalla", async ({ app }, info) => {
+      test.skip(!esCelular(app.viewportSize()?.width), "Solo celular: en computador están en la barra del administrador.");
       await abrir(app, "/admin/empresas");
-      await app.getByRole("button", { name: "Más secciones y perfil" }).click();
+      await app.getByRole("button", { name: "Menú del administrador" }).click();
+      const menu = app.getByRole("dialog", { name: "Administración de la plataforma" });
       for (const nombre of ENTRADAS) {
-        const entrada = app.getByRole("menuitem", { name: nombre });
+        const entrada = menu.getByRole("link", { name: nombre, exact: true });
         await expect(entrada).toBeVisible();
         expect((await entrada.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
       }
       await app.screenshot({ path: `e2e/capturas/admin-celular/${info.project.name}-menu.png` });
-      await app.getByRole("menuitem", { name: "Consumo IA" }).click();
+      await menu.getByRole("link", { name: "Consumo IA", exact: true }).click();
       await expect(app).toHaveURL(/\/admin\/consumo-ia$/);
       await expect(app.getByRole("heading", { name: "Consumo de IA", level: 1 })).toBeVisible();
     });
 
-    test("en computador las tres entradas siguen en la barra lateral", async ({ app }) => {
+    test("en computador las tres entradas están en la barra del administrador", async ({ app }) => {
       test.skip(esCelular(app.viewportSize()?.width), "Solo computador.");
       await abrir(app, "/admin/empresas");
-      for (const nombre of ENTRADAS) await expect(app.getByRole("link", { name: nombre })).toBeVisible();
+      const barra = app.getByRole("navigation", { name: "Secciones del administrador" });
+      for (const nombre of ENTRADAS) await expect(barra.getByRole("link", { name: nombre, exact: true })).toBeVisible();
     });
 
     test("cada empresa es una tarjeta con plan, periodo, fecha, Entrar y Suspender, sin desplazar de lado", async ({ app }, info) => {

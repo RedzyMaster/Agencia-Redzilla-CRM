@@ -4,9 +4,10 @@ import { useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { useTheme } from "next-themes";
-import { BellRing, LogOut, Moon, Sun, User } from "lucide-react";
+import { BellRing, LogOut, Moon, ShieldCheck, Sun, User } from "lucide-react";
 import { DropdownContent, DropdownItem, DropdownLabel, DropdownMenu, DropdownSeparator, DropdownTrigger } from "@/components/ui/overlays";
 import { useSession } from "@/features/auth/store/session.store";
+import { INICIO_ADMIN } from "@/features/admin-shell/navigation";
 import { PushSettingsDialog } from "@/features/push";
 import { cambiarTema } from "../cambiar-tema";
 import { useCerrarSesion } from "../hooks/use-cerrar-sesion";
@@ -91,6 +92,13 @@ export function UserMenu({
             {theme === "dark" ? <Sun /> : <Moon />}
             Tema {theme === "dark" ? "claro" : "oscuro"}
           </DropdownItem>
+          {/* X4 · El operador que entró a la cuenta de un cliente vuelve a su entorno. Un cliente nunca lo ve. */}
+          {user.isPlatformAdmin ? (
+            <DropdownItem onSelect={() => router.push(INICIO_ADMIN)} className="min-h-11">
+              <ShieldCheck />
+              Volver al administrador
+            </DropdownItem>
+          ) : null}
           <DropdownItem onSelect={cerrarSesion} className="text-danger">
             <LogOut className="!text-danger" />
             Cerrar sesión

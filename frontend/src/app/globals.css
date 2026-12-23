@@ -83,6 +83,19 @@
   --note-system-text: #b9a1f5;
 }
 
+/* X4 · El administrador de la plataforma tiene su propio aspecto: oscuro fijo, con los tonos azulados de su ingreso (X3) y el
+   rojo de Redzilla. `AdminShell` pone `data-entorno="admin"` en <html>, así también lo heredan las ventanas emergentes. */
+.dark[data-entorno="admin"] {
+  --brand: #e52228;
+  --background: #0d0e11;
+  --surface: #16181d;
+  --surface-2: #1e2128;
+  --border: #2c303a;
+  --border-input: #5b6170;
+  --muted: #a6abb8;
+  --sidebar: #08090b;
+}
+
 @theme inline {
   --color-brand: var(--brand);
   --color-brand-foreground: var(--brand-foreground);

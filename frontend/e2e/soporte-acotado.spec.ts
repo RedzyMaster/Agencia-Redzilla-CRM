@@ -204,7 +204,14 @@ test.describe("Sesión de soporte acotada (X5)", () => {
     await expect(franja(app).getByRole("button", { name: "Salir" })).toBeVisible();
   });
 
-  test("en su propia cuenta el operador no ve el aviso ni se pregunta por ninguna sesión de soporte", async ({ app }) => {
+  test("en su propia cuenta el operador no ve el aviso ni se pregunta por ninguna sesión de soporte", async ({ app, request }) => {
+    // El operador de la semilla no tiene cuenta propia: se le da una (como miembro, sin `porOperador`) que queda activa al abrir.
+    // La entrada anotada solo sirve para que el servidor de pruebas le conteste; la web la trata como cuenta suya.
+    const empresa = await crearEmpresa(request);
+    await llamar(request, "POST", `/admin/accounts/${empresa.id}/entrar`, { motivo: "Cuenta propia de la prueba" });
+    const sesion = JSON.parse(sesionDe("operador")) as { user: { accounts: Record<string, unknown>[] } };
+    sesion.user.accounts.unshift({ ...sesion.user.accounts[0]!, id: empresa.id, name: empresa.nombre, slug: `x5-${empresa.id}`, phone: null, porOperador: false });
+    await app.route("**/api/auth/refresh", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(sesion) }));
     let consultas = 0;
     await app.route("**/api/admin/accounts/*/soporte", (route) => {
       consultas++;
@@ -213,6 +220,8 @@ test.describe("Sesión de soporte acotada (X5)", () => {
     await abrir(app, "/bandeja");
     await expect(app.locator("main").first()).toBeVisible();
     await app.waitForLoadState("networkidle");
+    // Sigue en la Bandeja de esa cuenta: no lo devolvieron a «Empresas» como si fuera una entrada caducada.
+    await expect(app).toHaveURL(/\/bandeja/);
     await expect(franja(app)).toHaveCount(0);
     expect(consultas).toBe(0);
   });

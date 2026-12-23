@@ -60,3 +60,25 @@ describe('Avisos de llamada', () => {
     expect(emitSala).toHaveBeenCalledWith('account:acc-1', 'call.updated', { callId: 'c1', estado: 'ENDED' });
   });
 });
+
+describe('RealtimeService.cortarSoporte (X5)', () => {
+  const deSoporte = (soporte: boolean, ...salas: string[]) => ({ rooms: new Set(salas), emit: vi.fn(), data: { soporte }, disconnect: vi.fn() });
+
+  it('al salir corta solo las conexiones de soporte de ESE operador en ESA cuenta', async () => {
+    const suya = deSoporte(true, 'user:op1', 'account:A');
+    const suyaEnOtraPestana = deSoporte(true, 'user:op1', 'account:A');
+    const enOtraCuenta = deSoporte(true, 'user:op1', 'account:B');
+    const comoMiembro = deSoporte(false, 'user:op1', 'account:A');
+    const otroOperador = deSoporte(true, 'user:op2', 'account:A');
+    const delCliente = deSoporte(false, 'user:u9', 'account:A');
+    const { realtime } = servicio([suya, suyaEnOtraPestana, enOtraCuenta, comoMiembro, otroOperador, delCliente] as never);
+    await realtime.cortarSoporte({ userId: 'op1', accountId: 'A' });
+    expect(suya.disconnect).toHaveBeenCalledWith(true);
+    expect(suyaEnOtraPestana.disconnect).toHaveBeenCalledWith(true);
+    for (const intacta of [enOtraCuenta, comoMiembro, otroOperador, delCliente]) expect(intacta.disconnect).not.toHaveBeenCalled();
+  });
+
+  it('sin servidor de tiempo real todavía, no falla', async () => {
+    await expect(new RealtimeService().cortarSoporte({ userId: 'op1', accountId: 'A' })).resolves.toBeUndefined();
+  });
+});

@@ -23,7 +23,7 @@ export function Sheet({ open, onOpenChange, title, children, className }: { open
           )}
         >
           <DialogPrimitive.Title className="sr-only">{title}</DialogPrimitive.Title>
-          <DialogPrimitive.Close className="absolute top-4 right-4 z-10 rounded-full bg-surface p-2 text-muted shadow-card transition hover:bg-surface-2 hover:text-foreground" aria-label="Cerrar">
+          <DialogPrimitive.Close className="absolute top-4 right-4 z-10 rounded-full bg-surface p-2 text-muted shadow-card transition hover:bg-surface-2 hover:text-foreground max-md:top-2.5 max-md:right-2.5 max-md:grid max-md:size-11 max-md:place-items-center" aria-label="Cerrar">
             <X className="size-4" />
           </DialogPrimitive.Close>
           {children}

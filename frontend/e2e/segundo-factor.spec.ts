@@ -121,6 +121,11 @@ test("en «Operadores» se reinicia a quien perdió el teléfono, con motivo", a
   await page.getByRole("button", { name: "Reiniciar segundo factor" }).click();
   const ventana = page.getByRole("dialog");
   await expect(ventana.getByRole("button", { name: "Reiniciar" })).toBeDisabled();
+  // En el celular la X de cerrar también mide 44 px.
+  if (page.viewportSize()!.width < 768) {
+    await expect.poll(async () => Math.round((await ventana.getByRole("button", { name: "Cerrar" }).boundingBox())!.height)).toBeGreaterThanOrEqual(44);
+    expect((await ventana.getByRole("button", { name: "Cerrar" }).boundingBox())!.width).toBeGreaterThanOrEqual(43.5);
+  }
   await ventana.getByLabel("Motivo").fill("Perdió el teléfono");
   if (CAPTURAS) await page.screenshot({ path: `${CAPTURAS}/${page.viewportSize()!.width}-7-reiniciar.png` });
   await ventana.getByRole("button", { name: "Reiniciar" }).click();

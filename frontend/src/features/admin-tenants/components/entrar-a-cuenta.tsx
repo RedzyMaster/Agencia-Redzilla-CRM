@@ -38,7 +38,7 @@ export function useEntrarACuenta(): { entrar: (cuenta: CuentaPorEntrar) => void;
   });
 
   async function pasar(id: string) {
-    // El operador entra a cualquier cuenta como propietario; la sesión trae la lista actualizada.
+    // X5 · El operador entra a ver cualquier cuenta en solo lectura (sesión de soporte); la sesión trae la lista actualizada.
     if (!useSession.getState().user?.accounts.some((a) => a.id === id)) await refreshSession();
     setActiveAccount(id);
     qc.clear();
@@ -62,7 +62,7 @@ export function useEntrarACuenta(): { entrar: (cuenta: CuentaPorEntrar) => void;
       open
       onOpenChange={(v) => !v && cerrar()}
       title="Entrar a ver la empresa"
-      description={`Vas a entrar a «${cuenta.name}». Queda anotado con tu nombre y el motivo.`}
+      description={`Vas a entrar a «${cuenta.name}» en solo lectura. Queda anotado con tu nombre y el motivo.`}
       className="max-sm:top-auto max-sm:bottom-0 max-sm:left-0 max-sm:max-h-[85dvh] max-sm:w-full max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-b-none max-sm:pb-[env(safe-area-inset-bottom)]"
     >
       <form

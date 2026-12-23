@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, HttpCode, Post } from '@nestjs/common';
 import { z } from 'zod';
-import { AccountScoped } from '../../common/decorators/auth.decorators.js';
+import { AccountScoped, LecturaDeSoporte } from '../../common/decorators/auth.decorators.js';
 import { PushService } from './push.service.js';
 
 /** Los servicios push de los navegadores siempre usan https; cualquier otra cosa se rechaza. */
@@ -36,7 +36,9 @@ export class PushController {
     return this.push.subscribe(body);
   }
 
+  // X5 · Quitar el propio dispositivo no cambia nada de la cuenta del cliente: el operador en soporte lo hace sin permiso de escritura.
   @AccountScoped()
+  @LecturaDeSoporte()
   @HttpCode(204)
   @Delete('subscriptions')
   async unsubscribe(@Body({ schema: unsubscribeSchema }) body: z.infer<typeof unsubscribeSchema>) {

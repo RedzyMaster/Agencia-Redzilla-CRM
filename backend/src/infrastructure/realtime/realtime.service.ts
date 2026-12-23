@@ -1,4 +1,6 @@
 import { Injectable } from '@nestjs/common';
+import { OnEvent } from '@nestjs/event-emitter';
+import { SOPORTE_TERMINADO } from '../../modules/audit/entrada-de-operador.js';
 import type { Server } from 'socket.io';
 
 /** Eventos que la UI escucha en tiempo real. */
@@ -45,6 +47,14 @@ export class RealtimeService {
   private async socketsEnCuenta(userId: string, accountId: string) {
     if (!this.server) return [];
     return (await this.server.in(`user:${userId}`).fetchSockets()).filter((s) => s.rooms.has(`account:${accountId}`));
+  }
+
+  /** X5 · El operador pulsó «Salir»: sus conexiones de soporte a esa cuenta (cualquier pestaña) se cortan en el acto. Las de sus cuentas propias no. */
+  @OnEvent(SOPORTE_TERMINADO)
+  async cortarSoporte({ userId, accountId }: { userId: string; accountId: string }): Promise<void> {
+    for (const s of await this.socketsEnCuenta(userId, accountId)) {
+      if ((s.data as { soporte?: boolean } | undefined)?.soporte) s.disconnect(true);
+    }
   }
 
   toUser(userId: string, event: RealtimeEvent, data: unknown) {

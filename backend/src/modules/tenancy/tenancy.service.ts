@@ -1,4 +1,5 @@
-import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { CryptoService } from '../../infrastructure/crypto/crypto.service.js';
 import { PasswordService } from '../auth/password.service.js';
@@ -14,6 +15,7 @@ import { diaDeLaPrueba, esPlanDemo, planTrasPago, vencimientoDePrueba } from './
 import { estaBloqueada, planVencido } from './cuenta-bloqueada.js';
 import { guardarAceptacion, type ViaDeAcceso } from '../legal/aceptacion.js';
 import { estadoDeCuenta } from './estado-de-cuenta.js';
+import { SOPORTE_TERMINADO, sesionDeSoporte } from '../audit/entrada-de-operador.js';
 
 /** Agencia de las cuentas que se registran solas, aparte de la del equipo: sus miembros entrarían como administradores. */
 const AGENCIA_DE_REGISTRO = { slug: 'registro-publico', name: 'Redzy · Registro público', branding: { primaryColor: '#E52228', productName: 'Redzy' } };
@@ -41,6 +43,7 @@ export class TenancyService {
     private readonly audit: AuditService,
     private readonly bootstrap: AccountBootstrapService,
     private readonly channels: ChannelsService,
+    @Optional() private readonly emitter?: EventEmitter2,
   ) {}
 
   // ───────────── Panel central (operador de plataforma) ─────────────
@@ -322,6 +325,40 @@ export class TenancyService {
     const cuenta = await this.cuentaParaAccion(accountId);
     await this.audit.logPlatform(actorId, 'account.entered', 'Account', accountId, undefined, { motivo });
     return { id: cuenta.id, ok: true };
+  }
+
+  /** X5 · Cómo está la sesión de soporte de este operador en esta cuenta: lo lee la franja «estás en la cuenta de otro». */
+  async estadoDeSoporte(accountId: string, actorId: string) {
+    const cuenta = await this.prisma.account.findUnique({ where: { id: accountId }, select: { id: true, name: true } });
+    if (!cuenta) throw new NotFoundException('No encontramos esa empresa');
+    const s = await sesionDeSoporte(this.prisma, actorId, accountId);
+    // El nombre viaja con el estado: la franja lo muestra aunque la sesión de la web todavía no traiga esa cuenta en su lista.
+    return { cuenta, vigente: s.vigente, venceEl: s.venceEl?.toISOString() ?? null, escribeHasta: s.escribeHasta?.toISOString() ?? null };
+  }
+
+  /**
+   * X5 · Permiso de escritura de la sesión de soporte: pide su propio motivo, queda anotado y vale 30 minutos (o hasta que caduque la
+   * entrada). Sin una entrada vigente no se da: primero se entra con motivo.
+   */
+  async pedirPermisoDeEscritura(accountId: string, motivo: string, actorId: string) {
+    await this.cuentaParaAccion(accountId);
+    if (!(await sesionDeSoporte(this.prisma, actorId, accountId)).vigente) {
+      throw new ForbiddenException('Primero entra a la empresa con su motivo (Empresas → Entrar).');
+    }
+    await this.audit.logPlatform(actorId, 'account.write_granted', 'Account', accountId, undefined, { motivo });
+    return this.estadoDeSoporte(accountId, actorId);
+  }
+
+  /** X5 · Salir de la cuenta del cliente: queda anotado y desde ahí la entrada ya no vale (ni su permiso de escritura). */
+  async salirDeCuenta(accountId: string, actorId: string) {
+    await this.cuentaParaAccion(accountId);
+    // Sin entrada vigente no hay de dónde salir: no se llena la auditoría con salidas repetidas.
+    if ((await sesionDeSoporte(this.prisma, actorId, accountId)).vigente) {
+      await this.audit.logPlatform(actorId, 'account.left', 'Account', accountId);
+    }
+    // El tiempo real no espera a su revisión de cada 5 minutos: las conexiones de soporte a esta cuenta se cortan ya.
+    this.emitter?.emit(SOPORTE_TERMINADO, { userId: actorId, accountId });
+    return { id: accountId, ok: true };
   }
 
   /** G3 · Las personas del equipo de Redzy (para filtrar la consulta por persona). */

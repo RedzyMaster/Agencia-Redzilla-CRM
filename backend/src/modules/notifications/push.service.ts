@@ -51,8 +51,10 @@ export class PushService {
 
   /** Quita un dispositivo propio. Idempotente: borrar uno que no existe (o ajeno) no falla ni revela nada. */
   async unsubscribe(endpoint: string) {
-    const { accountId, userId } = TenantContext.current();
-    await this.prisma.pushSubscription.deleteMany({ where: { endpoint, accountId, userId } });
+    const { accountId, userId, soporte } = TenantContext.current();
+    // X5 · El operador que cierra sesión estando en la cuenta de un cliente quita SU dispositivo, que quedó vinculado a su propia cuenta
+    // (en la ajena no pudo registrarlo): se busca por persona, nunca por la cuenta del cliente. Sigue sin poder tocar el de otra persona.
+    await this.prisma.pushSubscription.deleteMany({ where: soporte ? { endpoint, userId } : { endpoint, accountId, userId } });
   }
 
   /**

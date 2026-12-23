@@ -77,6 +77,17 @@ describe('PushService: suscripciones', () => {
     expect(rows.size).toBe(0);
   });
 
+  it('X5 · el operador en la cuenta de un cliente quita su propio dispositivo (vinculado a su cuenta), y nunca el de otra persona', async () => {
+    const { service, rows } = build();
+    const soporte = <T>(userId: string, fn: () => T) => TenantContext.run({ userId, accountId: 'cliente', role: 'OWNER', isPlatformAdmin: true, soporte: { escritura: false } }, fn);
+    await TenantContext.run({ userId: 'op1', accountId: 'propia', role: 'OWNER', isPlatformAdmin: true }, () => service.subscribe({ endpoint: 'https://push.example/op', keys: KEYS }));
+    await TenantContext.run({ userId: 'u9', accountId: 'cliente', role: 'ADVISOR', isPlatformAdmin: false }, () => service.subscribe({ endpoint: 'https://push.example/cliente', keys: KEYS }));
+    await soporte('op1', () => service.unsubscribe('https://push.example/cliente'));
+    expect(rows.size).toBe(2); // el dispositivo de una persona del cliente no se toca
+    await soporte('op1', () => service.unsubscribe('https://push.example/op'));
+    expect([...rows.keys()]).toEqual(['https://push.example/cliente']);
+  });
+
   it('quitar un dispositivo que no existe no falla', async () => {
     const { service, as } = build();
     await expect(as('u1', 'a1', () => service.unsubscribe('https://push.example/nada'))).resolves.toBeUndefined();

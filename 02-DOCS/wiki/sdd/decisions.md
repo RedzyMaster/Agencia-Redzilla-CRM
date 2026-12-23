@@ -625,6 +625,14 @@ Opciones   — (a) el teléfono queda como texto y se copia desde la ficha, (b) 
 Decisión   — (a), decidida por la persona responsable el 2026-12-22: «Sí, como texto». Solo celular.
 Why        — Regla 13 de la constitución sin cambiar el alto del encabezado.
 
+## 2026-12-22 — «Entrar» como sesión de soporte acotada  (feature: x5-entrar-soporte-acotado)
+
+Contexto   — El operador que entraba a la cuenta de un cliente quedaba como dueño durante 8 horas y podía cambiar cualquier dato.
+Opciones   — Permiso de escritura: (a) lo pide el propio operador con un segundo motivo, (b) lo aprueba el cliente desde su cuenta. Duración: 30 minutos o lo que dure la entrada. Guardado: (a) anotaciones de auditoría, (b) tabla nueva con migración.
+Decisión   — Solo lectura por defecto; permiso (a) con motivo, 30 minutos, guardado como anotación de auditoría (sin migración); «Salir» cierra la entrada. Aprobada por la persona responsable el 2026-12-22.
+Why        — El servidor decide en cada petición con lo que ya anota G3; (b) del permiso es una pieza más grande que queda para después.
+Pendiente  — Que el cliente apruebe el permiso y vea en su auditoría las entradas del equipo.
+
 ## 2026-12-22 — Qué cuentas se tocan al pasar al calendario  (feature: p2-paso-al-calendario)
 
 Contexto   — Las cuentas existentes tienen fechas de corte a 30 días del pago; hay que llevarlas al día 6 a las 00:00 sin perjudicar a nadie.

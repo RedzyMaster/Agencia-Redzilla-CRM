@@ -22,6 +22,10 @@ export const ETIQUETAS_DEL_EQUIPO: Record<string, string> = {
   'support.video_created': 'Agregó un video de capacitación',
   'support.video_updated': 'Cambió un video de capacitación',
   'support.video_deleted': 'Quitó un video de capacitación',
+  'operador.2fa_activado': 'Activó su segundo factor',
+  'operador.2fa_ingreso': 'Ingresó con código',
+  'operador.2fa_recuperacion': 'Ingresó con un código de recuperación',
+  'operador.2fa_reiniciado': 'Reinició un segundo factor',
 };
 
 export const ACCIONES_DEL_EQUIPO = Object.keys(ETIQUETAS_DEL_EQUIPO);

@@ -14,6 +14,7 @@ import {
   Megaphone,
   ScrollText,
   Settings,
+  ShieldCheck,
   Workflow,
   type LucideIcon,
 } from "lucide-react";
@@ -106,6 +107,7 @@ export const PLATFORM_NAV: NavItem[] = [
   { href: "/admin/ia-plataforma", label: "IA de la plataforma", icon: KeyRound },
   { href: "/admin/soporte", label: "Soporte", icon: Headset },
   { href: "/admin/auditoria", label: "Auditoría", icon: ScrollText },
+  { href: "/admin/operadores", label: "Operadores", icon: ShieldCheck },
 ];
 
 /** Nombre de la sección donde está la persona (para la barra de arriba); `undefined` si la ruta no es del menú. */

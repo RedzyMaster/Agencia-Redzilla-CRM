@@ -55,16 +55,20 @@ export class AuthService {
   /**
    * X3 · Ingreso propio del operador. Un cliente con la clave buena recibe el mismo rechazo que con la mala:
    * no se revela si el correo es de un operador.
+   * X7 · La contraseña sola no abre sesión: devuelve quién es, y la sesión la abre `abrirSesionAdmin` tras el código.
    */
-  async loginAdmin(input: LoginInput) {
+  async comprobarOperador(input: LoginInput) {
     const user = await findUserByEmail(this.prisma, input.email);
     await this.checkPassword(user, input.password, 'Correo o contraseña incorrectos');
     if (!user!.isPlatformAdmin) throw new UnauthorizedException('Correo o contraseña incorrectos');
-    await this.prisma.user.update({
-      where: { id: user!.id },
-      data: { failedLoginAttempts: 0, lockedUntil: null, lastLoginAt: new Date() },
-    });
-    return this.issueTokens(user!.id, 'admin');
+    await this.prisma.user.update({ where: { id: user!.id }, data: { failedLoginAttempts: 0, lockedUntil: null } });
+    return user!.id;
+  }
+
+  /** X7 · Solo se llama con el segundo factor ya comprobado. */
+  async abrirSesionAdmin(userId: string) {
+    await this.prisma.user.update({ where: { id: userId }, data: { lastLoginAt: new Date() } });
+    return this.issueTokens(userId, 'admin');
   }
 
   /** Comprueba la contraseña con el bloqueo por intentos fallidos. */
@@ -106,7 +110,7 @@ export class AuthService {
     const stored = await this.prisma.refreshToken.findUnique({ where: { tokenHash } });
     // Cada llave solo se renueva donde nació: la de administrador no abre la app de clientes ni al revés.
     if (!stored || stored.audience !== audiencia) throw new UnauthorizedException('Inicia sesión de nuevo');
-    // Un operador al que se le quitó el permiso no renueva su sesión de administrador.
+    // Un operador al que se le quitó el permiso, o sin segundo factor activado (X7), no renueva su sesión de administrador.
     if (audiencia === 'admin' && !(await this.esOperador(stored.userId))) throw new UnauthorizedException('Inicia sesión de nuevo');
     // Reintento legítimo (respuesta perdida, dos pestañas a la vez): se renueva sin cerrar nada. Una llave vieja de verdad sí cierra todo.
     if (stored.revokedAt && Date.now() - stored.revokedAt.getTime() < REFRESH_GRACE_MS) return this.issueTokens(stored.userId, audiencia);
@@ -192,7 +196,7 @@ export class AuthService {
   }
 
   /** Perfil del usuario con sus cuentas (para el selector de cuenta y la marca). */
-  async me(userId: string) {
+  async me(userId: string, audiencia: Audiencia = 'cliente') {
     const user = await this.prisma.user.findUniqueOrThrow({
       where: { id: userId },
       select: {
@@ -220,19 +224,21 @@ export class AuthService {
       },
     });
     const accounts: ((typeof user.memberships)[number]['account'] & { role: (typeof user.memberships)[number]['role']; porOperador?: boolean })[] = user.memberships.map((m) => ({ ...m.account, role: m.role }));
+    // X7 · Con las audiencias exigidas, una sesión de la app de clientes (solo contraseña) no lleva poderes de operador.
+    const esOperador = user.isPlatformAdmin && !(audiencia === 'cliente' && env().ADMIN_AUDIENCE_ENFORCED);
     // El operador entra a todas las cuentas como propietario; una agencia, a las suyas como administradora.
     const agencyIds = user.agencyMemberships.map((a) => a.agency.id);
-    if (user.isPlatformAdmin || agencyIds.length) {
+    if (esOperador || agencyIds.length) {
       const extra = await this.prisma.account.findMany({
         where: {
           id: { notIn: accounts.map((a) => a.id) },
-          ...(user.isPlatformAdmin ? {} : { agencyId: { in: agencyIds } }),
+          ...(esOperador ? {} : { agencyId: { in: agencyIds } }),
         },
         select: { id: true, name: true, slug: true, branding: true, status: true, saleLabel: true, plan: true, planVenceEl: true, planPeriodo: true, currency: true, agency: { select: { id: true, name: true, branding: true } } },
         orderBy: { createdAt: 'asc' },
       });
       // G3 · `porOperador`: entra por ser del equipo de la plataforma (no es miembro), así que la web pide el motivo antes de entrar.
-      accounts.push(...extra.map((a) => ({ ...a, role: (user.isPlatformAdmin ? 'OWNER' : 'ADMIN') as typeof accounts[number]['role'], porOperador: user.isPlatformAdmin })));
+      accounts.push(...extra.map((a) => ({ ...a, role: (esOperador ? 'OWNER' : 'ADMIN') as typeof accounts[number]['role'], porOperador: esOperador })));
     }
     const lineas = await this.channels.whatsappLines(accounts.map((a) => a.id));
     const grupos = (await this.soporte?.enlacesDe(accounts.map((a) => a.id))) ?? new Map<string, string>();
@@ -241,7 +247,7 @@ export class AuthService {
       email: user.email,
       name: user.name,
       avatarUrl: user.avatarUrl,
-      isPlatformAdmin: user.isPlatformAdmin,
+      isPlatformAdmin: esOperador,
       bienvenidaVista: user.bienvenidaVistaAt !== null,
       tourVisto: user.tourVistoAt !== null,
       whatsapp: user.whatsapp,
@@ -258,8 +264,8 @@ export class AuthService {
   }
 
   private async esOperador(userId: string) {
-    const u = await this.prisma.user.findUnique({ where: { id: userId }, select: { isPlatformAdmin: true } });
-    return Boolean(u?.isPlatformAdmin);
+    const u = await this.prisma.user.findUnique({ where: { id: userId }, select: { isPlatformAdmin: true, totpActivadoAt: true } });
+    return Boolean(u?.isPlatformAdmin && u.totpActivadoAt);
   }
 
   private async issueTokens(userId: string, audiencia: Audiencia = 'cliente') {
@@ -276,6 +282,6 @@ export class AuthService {
         expiresAt: new Date(Date.now() + (audiencia === 'admin' ? ADMIN_REFRESH_TTL_DAYS : REFRESH_TTL_DAYS) * 86_400_000),
       },
     });
-    return { accessToken, refreshToken, expiresIn: ACCESS_TTL_SECONDS, user: await this.me(userId) };
+    return { accessToken, refreshToken, expiresIn: ACCESS_TTL_SECONDS, user: await this.me(userId, audiencia) };
   }
 }

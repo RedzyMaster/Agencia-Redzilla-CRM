@@ -28,3 +28,15 @@ export type AcceptInvitationInput = z.infer<typeof acceptInvitationSchema>;
 
 export const previewInvitationSchema = z.object({ token: z.string().min(10).max(200) });
 export type PreviewInvitationInput = z.infer<typeof previewInvitationSchema>;
+
+/** X7 · Segundo factor. El código es de 6 cifras o uno de recuperación (XXXXX-XXXXX). */
+const codigoField = z.string().trim().min(6, 'Escribe el código').max(20, 'El código es demasiado largo');
+const desafioField = z.string().min(10).max(600);
+export const codigoSchema = z.object({ desafio: desafioField, codigo: codigoField });
+export type CodigoInput = z.infer<typeof codigoSchema>;
+export const activarSchema = codigoSchema;
+export type ActivarInput = CodigoInput;
+export const cambiarTelefonoSchema = z.object({ codigo: codigoField });
+export type CambiarTelefonoInput = z.infer<typeof cambiarTelefonoSchema>;
+export const reiniciarSegundoFactorSchema = z.object({ motivo: z.string().trim().min(5, 'Escribe el motivo (mínimo 5 letras)').max(300) });
+export type ReiniciarSegundoFactorInput = z.infer<typeof reiniciarSegundoFactorSchema>;

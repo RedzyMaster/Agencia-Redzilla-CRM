@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
-import type { PrismaClient } from '../../generated/prisma/client.js';
+import type { Prisma, PrismaClient } from '../../generated/prisma/client.js';
+import { SYSTEM_TAGS, SYSTEM_TAG_CATEGORY } from '../tags/system-tags.js';
 
 /** Valores por defecto que ya funcionan para una cuenta nueva (PDF: «valores por defecto que ya funcionan»). */
 export const DEFAULT_STAGES = [
@@ -10,6 +11,13 @@ export const DEFAULT_STAGES = [
   { name: 'Proceso de cierre', probability: 75, kind: 'OPEN' as const, color: '#f59e0b' },
   { name: 'Ganado', probability: 100, kind: 'WON' as const, color: '#16a34a' },
   { name: 'Perdido', probability: 0, kind: 'LOST' as const, color: '#dc2626' },
+];
+
+/** Columnas de un embudo libre nuevo: pasos de proceso, sin probabilidad ni dinero. */
+export const DEFAULT_FREE_STAGES = [
+  { name: 'Por hacer', probability: 0, kind: 'OPEN' as const, flow: true, color: '#71717a' },
+  { name: 'En proceso', probability: 0, kind: 'OPEN' as const, flow: true, color: '#3b82f6' },
+  { name: 'Terminado', probability: 0, kind: 'OPEN' as const, flow: true, color: '#16a34a' },
 ];
 
 export const DEFAULT_LOST_REASONS = ['Precio', 'Eligió a la competencia', 'No respondió', 'No era el momento', 'Otro'];
@@ -33,16 +41,23 @@ export class AccountBootstrapService {
 
 /** Crea embudo, etiquetas, agente, respuestas rápidas y plantillas por defecto. */
 export async function bootstrapAccountDefaults(prisma: PrismaClient, accountId: string) {
-    await prisma.$transaction(async (tx) => {
+  await prisma.$transaction((tx) => createAccountDefaults(tx, accountId));
+}
+
+/** Lo mismo, dentro de una transacción que ya está abierta. */
+export async function createAccountDefaults(tx: Prisma.TransactionClient, accountId: string) {
       const pipeline = await tx.pipeline.create({ data: { accountId, name: 'Ventas', isDefault: true } });
       await tx.stage.createMany({
         data: DEFAULT_STAGES.map((s, position) => ({ ...s, accountId, pipelineId: pipeline.id, position })),
       });
       await tx.lostReason.createMany({ data: DEFAULT_LOST_REASONS.map((label) => ({ accountId, label })) });
       await tx.tag.createMany({ data: DEFAULT_TAGS.map((t) => ({ ...t, accountId })) });
+      await tx.tag.createMany({ data: SYSTEM_TAGS.map((t) => ({ name: t.name, color: t.color, systemKey: t.key, category: SYSTEM_TAG_CATEGORY, accountId })) });
       await tx.aiAgentConfig.create({
         data: {
           accountId,
+          // La cuenta nace en entrenamiento: la IA propone y una persona revisa antes de que nada llegue al cliente.
+          trainingMode: true,
           instructions:
             'Eres el asistente de ventas de la empresa. Responde con amabilidad y brevedad, solo sobre el negocio. ' +
             'Averigua qué necesita la persona, precalifica con los criterios y pasa a un asesor cuando esté lista para comprar o lo pida.',
@@ -67,5 +82,4 @@ export async function bootstrapAccountDefaults(prisma: PrismaClient, accountId: 
           { accountId, name: 'reactivacion', category: 'MARKETING', body: 'Hola {{1}}, tenemos novedades que te pueden interesar. ¿Te cuento?' },
         ],
       });
-    });
 }

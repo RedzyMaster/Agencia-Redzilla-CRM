@@ -17,7 +17,8 @@ function setup(f: { role?: 'ADMIN' | 'VIEWER'; flow?: Record<string, unknown> | 
   const updateMany = vi.fn(async (_a: Record<string, any>) => ({ count: 1 }));
   const findMany = vi.fn(async (args: Record<string, any>) => (args.where.status === 'SENDING' ? (f.stale ?? []) : args.where.status === 'PENDING' ? (f.due ?? []) : []));
   const prisma = {
-    scheduledReminder: { create, update, updateMany, findMany },
+    account: { findMany: vi.fn(async () => []) },
+    scheduledReminder: { create, update, updateMany, findMany, groupBy: vi.fn(async () => []) },
     automation: { findFirst: vi.fn(async () => (f.flow === undefined ? { id: 'a1', name: 'Bienvenida', isActive: true } : f.flow)), findMany: vi.fn(async () => []) },
     message: { findFirst: vi.fn(async () => null) },
   };
@@ -30,7 +31,7 @@ function setup(f: { role?: 'ADMIN' | 'VIEWER'; flow?: Record<string, unknown> | 
     emitConversation: vi.fn(async () => undefined),
   };
   const engine = { runManually: vi.fn(async (..._a: unknown[]) => ({ ok: true }) as { ok: true } | { ok: false; reason: string }) };
-  const service = new RemindersService(prisma as never, inbox as never, engine as never);
+  const service = new RemindersService(prisma as never, inbox as never, engine as never, {} as never);
   vi.useFakeTimers();
   vi.setSystemTime(ahora);
   const as = <T>(fn: () => Promise<T>) => TenantContext.run({ userId: 'u1', accountId: 'acc-1', role: f.role ?? 'ADMIN', isPlatformAdmin: false }, fn);

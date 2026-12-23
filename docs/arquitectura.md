@@ -42,8 +42,10 @@ Todo el código de negocio vive en `backend/src/modules/<módulo>`. Cada módulo
 | `tags` | Catálogo cerrado de etiquetas, manuales o de IA con confianza |
 | `ai` | Proveedores, gateway con respaldo, agente, uso y costos, precios fechados |
 | `automations` | Motor de reglas con condiciones, esperas en cola y webhooks firmados |
+| `sequences` | Secuencias de seguimiento: mensajes con esperas por días; un reloj de cada minuto envía el paso que toca y se detiene si el contacto responde |
 | `contacts` | Composición de la hoja de vida (read-model sobre otros módulos) |
 | `analytics` | Inicio, «Mi día», informes y equipo |
+| `plan-limits` | A5 · Topes del plan (números, personas, contactos activos): cuenta el uso, impide pasarlos y avisa al 80 %. Lee `PlanLimit` (la edita A6) |
 | `events` | Outbox `DomainEvent` + EventEmitter + webhooks salientes con reintentos |
 | `audit` | Quién cambió qué y cuándo |
 | `notifications` | Dispositivos con avisos push (`PushSubscription`) y envío con Web Push (VAPID) al reaccionar a `conversation.assigned` y `sla.breached`; solo escucha eventos. Expone `GET /push/members` (cuántos dispositivos tiene cada persona) para la pestaña Equipo y `GET/PUT /push/preferences` (qué avisos quiere recibir cada persona, según un catálogo por rol) |
@@ -52,13 +54,13 @@ Todo el código de negocio vive en `backend/src/modules/<módulo>`. Cada módulo
 
 1. **Un módulo no toca las tablas de otro.** Para leer o escribir datos ajenos usa el servicio que ese módulo exporta.
 2. **Reacciones entre módulos por eventos de dominio.** Por ejemplo, `conversation.created` crea la oportunidad en `pipeline`; `message.received` dispara el agente, el SLA y las automatizaciones; `identity.merging` hace que cada módulo mueva sus filas al fusionar personas.
-3. **Dirección de dependencias** (sin ciclos): `identity`, `channels`, `tags`, `tasks`, `pipeline` → `inbox` → `routing` → `ai` → `automations`.
+3. **Dirección de dependencias** (sin ciclos): `identity`, `channels`, `tags`, `tasks`, `pipeline` → `inbox` → `routing` → `ai` → `sequences` → `automations` (`automations` inscribe en `sequences` y guarda las respuestas de sus preguntas en la ficha por `identity`; `sequences` usa `identity`, `channels`, `tags`, `tenancy` e `inbox`).
 4. `analytics` y `contacts` son de solo lectura: componen vistas para la UI.
 
 ### Multi-empresa y seguridad
 
 - Toda tabla de negocio lleva `accountId`.
-- `TenantContextMiddleware` abre un `AsyncLocalStorage` por petición. Luego `AccountGuard` valida el encabezado `X-Account-Id` contra la membresía, o el acceso de operador o agencia, y deja el `TenantScope` (`userId`, `accountId`, `role`) para los servicios.
+- `TenantContextMiddleware` abre un `AsyncLocalStorage` por petición. Luego `AccountGuard` valida el encabezado `X-Account-Id` contra la membresía, o el acceso de operador o agencia, y deja el `TenantScope` (`userId`, `accountId`, `role`, `bloqueada`) para los servicios. **Cuenta bloqueada por falta de pago (A4):** la regla vive en un solo archivo, `modules/tenancy/cuenta-bloqueada.ts` (`planVenceEl` igual o anterior a ahora; sin fecha nunca se bloquea; el administrador de plataforma, nunca). Se calcula al momento, sin marca en la base: al pagar, la fecha nueva la levanta sola. `AccountGuard` cierra con 403 y código `CUENTA_BLOQUEADA` todo lo que no lleve `@PermitidoBloqueada()` (ver cuenta, suscripción, pagar, canales y desconectar). IA (`AiGatewayService`), flujos, secuencias, difusiones, recordatorios, la API pública y el envío (`ChannelsService.send`) preguntan a esa misma regla; nadie la copia.
 - El guard global `JwtAuthGuard` carga el usuario en cada petición (un usuario borrado pierde acceso al instante). `@Public()` abre una ruta y `@PlatformAdmin()` la cierra al operador.
 - El asesor ve solo sus conversaciones, contactos y oportunidades. El observador no escribe.
 - Las llaves de IA y los tokens de canal se cifran con AES-256-GCM (`CryptoService`).
@@ -117,7 +119,7 @@ frontend/src/
 └─ providers/              Query, tema y toasts
 ```
 
-Features: `auth`, `shell` (barra lateral, navegación móvil, paleta ⌘K y puente de tiempo real), `inbox`, `contacts`, `pipeline`, `tasks`, `team`, `dashboard`, `automations`, `ai-agent`, `settings` y `admin-tenants`.
+Features: `auth`, `shell` (barra lateral, navegación móvil, paleta ⌘K y puente de tiempo real), `inbox`, `contacts`, `pipeline`, `tasks`, `team`, `dashboard`, `automations`, `sequences`, `ai-agent`, `settings` y `admin-tenants`.
 
 **Reglas:**
 - Los componentes nunca llaman a `fetch`: usan hooks.

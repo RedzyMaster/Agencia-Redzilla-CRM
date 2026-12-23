@@ -7,6 +7,12 @@ import { Badge, Tip } from "@/components/ui/primitives";
 type Ventana = { applies: boolean; expiresAt: string | null; isOpen: boolean };
 
 /**
+ * La persona aún no ha escrito en este chat (aunque lo haya hecho a otro número): la ventana aplica, no está abierta y no
+ * tiene cierre. No es lo mismo que una ventana que se abrió y ya cerró.
+ */
+export const aunNoTeEscribio = (w: Ventana) => w.applies && !w.isOpen && !w.expiresAt;
+
+/**
  * Si la ventana de 24 h está cerrada ahora mismo. El servidor lo dice al cargar el chat; si el plazo se cumple
  * con el chat abierto, aquí se nota al momento, sin recargar.
  */
@@ -31,6 +37,15 @@ export function WindowCountdown({ window: w }: { window: Ventana }) {
     return () => clearInterval(t);
   }, []);
   if (!w.applies) return null;
+  if (aunNoTeEscribio(w)) {
+    return (
+      <Tip content="Aún no hay mensajes suyos en este chat: solo se le puede escribir con una plantilla aprobada">
+        <Badge tone="neutral">
+          <Timer /> Aún no te ha escrito
+        </Badge>
+      </Tip>
+    );
+  }
   if (!w.isOpen || !w.expiresAt) {
     return (
       <Tip content="Fuera de la ventana solo se pueden enviar plantillas aprobadas">
@@ -44,9 +59,9 @@ export function WindowCountdown({ window: w }: { window: Ventana }) {
   const h = Math.max(0, Math.floor(ms / 3_600_000));
   const m = Math.max(0, Math.floor((ms % 3_600_000) / 60_000));
   return (
-    <Tip content="Tiempo que queda para responder con texto libre">
+    <Tip content="Ventana de 24 h de WhatsApp: tiempo que queda para responder con texto libre">
       <Badge tone={h < 2 ? "warning" : "neutral"}>
-        <Timer /> {h} h {m} min
+        <Timer /> Ventana · {h} h {m} min
       </Badge>
     </Tip>
   );

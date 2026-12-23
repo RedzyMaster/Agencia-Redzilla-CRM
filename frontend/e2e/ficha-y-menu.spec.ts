@@ -42,13 +42,13 @@ test.describe("Ficha del contacto", () => {
     await vistaDelServidor(app);
   });
 
-  test("se abre y se cierra con su botón y muestra el resumen y las etiquetas", async ({ app }) => {
+  test("se abre y se cierra con su botón y muestra el resumen (las etiquetas ya no van en la ficha)", async ({ app }) => {
     await abrirChat(app);
     await expect(ficha(app)).toHaveCount(0);
     await botonFicha(app).click();
     await expect(ficha(app)).toBeVisible();
-    await expect(ficha(app).getByText("Resumen IA")).toBeVisible();
-    await expect(ficha(app).getByText("Etiquetas")).toBeVisible();
+    await expect(ficha(app).getByText("Resumen de Redzy")).toBeVisible();
+    await expect(ficha(app).getByText("Etiquetas", { exact: true })).toHaveCount(0);
     await cerrarFicha(app);
     await expect(ficha(app)).toHaveCount(0);
   });
@@ -68,10 +68,14 @@ test.describe("Ficha del contacto", () => {
     await expect(app.locator("header").getByRole("button", { name: /ficha/i })).toHaveCount(0);
     const caja = (await flecha.boundingBox())!;
     const ancho = app.viewportSize()!.width;
-    expect(caja.width).toBeGreaterThanOrEqual(20);
+    // Chica a propósito (16 × 56 px): se ve, pero no tapa el chat.
+    expect(caja.width).toBeGreaterThanOrEqual(14);
+    expect(caja.width).toBeLessThanOrEqual(20);
     expect(caja.height).toBeGreaterThanOrEqual(48);
-    // Cerrada, queda pegada al borde derecho de la pantalla.
-    expect(Math.round(caja.x + caja.width)).toBe(ancho);
+    // Cerrada, queda pegada al borde derecho del chat (que llega al borde de la pantalla salvo la barra de desplazamiento del sistema).
+    const bordeDelChat = await flecha.evaluate((el) => Math.round(((el as HTMLElement).offsetParent as HTMLElement).getBoundingClientRect().right));
+    expect(Math.round(caja.x + caja.width)).toBe(bordeDelChat);
+    expect(bordeDelChat).toBeGreaterThan(ancho - 30);
     // Con el color de la marca, no gris.
     const color = await flecha.evaluate((el) => getComputedStyle(el).color);
     expect(color).not.toBe("rgb(0, 0, 0)");
@@ -86,14 +90,20 @@ test.describe("Ficha del contacto", () => {
     await expect(ficha(app)).toHaveCount(0);
   });
 
-  test("la ficha arranca cerrada al abrir la página (también tras recargar)", async ({ app }) => {
+  test("la ficha entra cerrada la primera vez; en columna recuerda cómo se dejó tras recargar, y en medianas y celular vuelve a cerrada", async ({ app }) => {
     await abrirChat(app);
+    await expect(app.getByRole("button", { name: "Ver ficha" })).toBeVisible();
     await botonFicha(app).click();
     await expect(ficha(app)).toBeVisible();
     await app.reload();
     await expect(botonFicha(app)).toBeVisible();
-    await expect(ficha(app)).toHaveCount(0);
-    await expect(app.getByRole("button", { name: "Ver ficha" })).toBeVisible();
+    if (hayColumna(app)) {
+      await expect(ficha(app)).toBeVisible();
+      await botonFicha(app).click();
+    } else {
+      await expect(ficha(app)).toHaveCount(0);
+      await expect(app.getByRole("button", { name: "Ver ficha" })).toBeVisible();
+    }
   });
 
   test("en pantallas anchas se queda como la dejó la persona al cambiar de contacto", async ({ app }) => {
@@ -151,12 +161,11 @@ test.describe("Encabezado del chat", () => {
     test.skip(ancho(app) < 1024, "En el celular el encabezado comparte el ancho con los botones");
     await abrirChat(app);
     const nombre = app.locator('header a[href^="/contactos/"]');
-    const cuenta = app.locator("header p[title] span");
     await expect(nombre).toContainText("Carlos Andrés Pérez");
-    for (const el of [nombre, cuenta]) {
-      const exceso = await el.evaluate((e) => e.scrollWidth - e.clientWidth);
-      expect(exceso).toBeLessThanOrEqual(0);
-    }
+    const exceso = await nombre.evaluate((e) => e.scrollWidth - e.clientWidth);
+    expect(exceso).toBeLessThanOrEqual(0);
+    // Los datos del cliente (teléfono, ID) no empujan el encabezado: si no caben, su fila se desliza de lado y el encabezado mide lo mismo.
+    expect((await app.locator("header").filter({ has: app.locator('a[href^="/contactos/"]') }).boundingBox())!.height).toBeLessThanOrEqual(65);
   });
 
   test("tampoco con la ficha abierta en pantallas anchas", async ({ app }) => {
@@ -166,16 +175,14 @@ test.describe("Encabezado del chat", () => {
     if (await app.getByRole("button", { name: "Ver ficha" }).isVisible()) await botonFicha(app).click();
     await expect(ficha(app)).toBeVisible();
     const nombre = app.locator('header a[href^="/contactos/"]');
-    const cuenta = app.locator("header p[title] span");
-    for (const el of [nombre, cuenta]) {
-      // El menú lateral se contrae con una transición corta: se espera a que termine para medir.
-      await expect.poll(() => el.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
-    }
+    // El menú lateral se contrae con una transición corta: se espera a que termine para medir.
+    await expect.poll(() => nombre.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
   });
 
   test("la cuenta no repite la plataforma («WhatsApp · WhatsApp Ventas»)", async ({ app }) => {
     await abrirChat(app);
-    const texto = await app.locator("header p[title]").getAttribute("title");
+    const texto = await app.getByTestId("cuenta-del-chat").getAttribute("title");
+    expect(texto).toBeTruthy();
     expect(texto).not.toMatch(/WhatsApp · WhatsApp/);
   });
 });
@@ -207,20 +214,20 @@ test.describe("Menú lateral", () => {
     await app.getByRole("button", { name: "Expandir menú" }).click();
   });
 
-  test("al abrir la ficha en una pantalla ancha pero no amplia, el menú se contrae solo para que el chat respire", async ({ app }) => {
-    test.skip(!hayColumna(app) || ancho(app) >= 1500, "Solo entre 1280 y 1499 px");
+  test("abrir o cerrar la ficha no mueve el menú lateral (en la Bandeja entra contraído)", async ({ app }) => {
+    test.skip(!hayColumna(app), "La columna fija solo existe desde 1280 px");
     await abrirChat(app);
-    await expect(lateral(app)).toHaveCSS("width", "248px");
+    await expect(lateral(app)).toHaveCSS("width", "68px");
     await botonFicha(app).click();
     await expect(lateral(app)).toHaveCSS("width", "68px");
     await botonFicha(app).click();
-    await expect(lateral(app)).toHaveCSS("width", "248px");
+    await expect(lateral(app)).toHaveCSS("width", "68px");
   });
 
-  test("en la Bandeja se contrae solo cuando la pantalla no es ancha, para dar sitio al chat", async ({ app }) => {
+  test("en la Bandeja el menú entra contraído (Modo Compacto de fábrica), en cualquier ancho", async ({ app }) => {
     test.skip(esMovil(app), "El celular usa la barra inferior");
     await abrir(app, "/bandeja");
-    await expect(lateral(app)).toHaveCSS("width", hayColumna(app) ? "248px" : "68px");
+    await expect(lateral(app)).toHaveCSS("width", "68px");
   });
 });
 

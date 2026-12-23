@@ -1,7 +1,8 @@
 import { api } from "@/lib/api/client";
 import type { ArchivoDeBiblioteca } from "../lib/biblioteca";
+import type { ResultadoDeReenvio } from "../lib/reenviar";
 import type { StickerDeCuenta } from "../lib/stickers";
-import type { FlujoElegible, Recordatorio, ConversationDetail, ConversationListItem, DuracionSilencio, InboxCounts, InboxFilters, Message, MessageTemplate, QuickReply, ResultadoBloqueo, TemplateManagement, TemplateSyncResult, VistaGuardada } from "../types";
+import type { FlujoElegible, Recordatorio, SiguienteMensaje, ConversationDetail, ConversationListItem, DuracionSilencio, InboxCounts, InboxFilters, Message, CandidatoDeDireccion, LugarGuardado, MessageTemplate, QuickReply, ResultadoBloqueo, TemplateManagement, TemplateSyncResult } from "../types";
 
 /** Los datos de la plantilla viajan como texto junto al archivo (si lo hay). */
 function formulario(datos: unknown, archivo?: File | null) {
@@ -15,6 +16,8 @@ function formulario(datos: unknown, archivo?: File | null) {
 export type SendInput =
   | { type: "TEXT"; body: string; clientId?: string; replyToMessageId?: string }
   | { type: "NOTE"; body: string; clientId?: string }
+  /** Un lugar en el mapa: coordenadas y, si se escribieron, el nombre y la dirección que se muestran en el mensaje. */
+  | { type: "LOCATION"; latitude: number; longitude: number; name?: string; address?: string; clientId?: string }
   /** `name` y `body` solo sirven para pintar el mensaje al instante: no se envían al servidor. */
   | { type: "TEMPLATE"; templateId: string; values: Record<string, string>; name: string; body: string; buttons?: string[]; clientId?: string; /** Archivo del encabezado elegido para este envío. */ archivo?: File | null };
 
@@ -24,6 +27,8 @@ export const inboxService = {
   counts: () => api.get<InboxCounts>("/conversations/counts"),
   /** Cuántos chats tiene cada etiqueta, por id de etiqueta. */
   countsByTag: () => api.get<Record<string, number>>("/conversations/counts/tags"),
+  /** Chats abiertos que tiene cada asesor, por id de usuario (los que no tienen ninguno no salen). */
+  countsByAssignee: () => api.get<Record<string, number>>("/conversations/counts/assignees"),
   get: (id: string) => api.get<ConversationDetail>(`/conversations/${id}`),
   messages: (id: string, before?: string) => api.get<Message[]>(`/conversations/${id}/messages`, { query: { before } }),
   send: (id: string, input: SendInput) => {
@@ -65,10 +70,15 @@ export const inboxService = {
   stickerFile: (id: string) => api.blob(`/stickers/${id}/file`),
   /** Envía a la conversación un sticker de la cuenta, sin volver a subirlo. */
   sendSticker: (conversationId: string, input: { stickerId: string; clientId: string }) => api.post<Message>(`/conversations/${conversationId}/sticker-messages`, input),
+  /** Reenvía mensajes de este chat a otros. Cada chat de destino responde por separado; `clientId` evita duplicar si se repite la petición. */
+  forward: (conversationId: string, input: { messageIds: string[]; destinationIds: string[]; clientId: string }) =>
+    api.post<{ results: ResultadoDeReenvio[] }>(`/conversations/${conversationId}/forward`, input),
   /** Imagen o sticker de un mensaje recibido (el servidor la pide a WhatsApp en el momento). */
   media: (id: string, messageId: string) => api.blob(`/conversations/${id}/messages/${messageId}/media`),
   /** Reacciona con un emoji al mensaje; `null` quita la reacción. Devuelve las reacciones que quedan. */
   react: (id: string, messageId: string, emoji: string | null) => api.put<NonNullable<Message["reactions"]>>(`/conversations/${id}/messages/${messageId}/reaction`, { emoji }),
+  /** Destaca (`true`) o quita el destacado (`false`) de un mensaje: aparece en «Mensajes destacados» de la hoja de vida. */
+  star: (id: string, messageId: string, starred: boolean) => api.put<{ id: string; starred: boolean }>(`/contacts/conversations/${id}/messages/${messageId}/star`, { starred }),
   markRead: (id: string) => api.post<void>(`/conversations/${id}/read`),
   markUnread: (id: string) => api.post<void>(`/conversations/${id}/unread`),
   setPinned: (id: string, pinned: boolean) => (pinned ? api.put<void>(`/conversations/${id}/pin`) : api.delete<void>(`/conversations/${id}/pin`)),
@@ -82,18 +92,25 @@ export const inboxService = {
   setBlocked: (id: string, blocked: boolean) => api.put<ResultadoBloqueo>(`/conversations/${id}/block`, { blocked }),
   /** Flujos activos que se pueden elegir en un recordatorio. */
   reminderFlows: () => api.get<FlujoElegible[]>("/reminders/flows"),
+  firstContactFlows: (id: string) => api.get<FlujoElegible[]>(`/conversations/${id}/first-contact/flows`),
+  startFirstContactFlow: (id: string, flowId: string) => api.post<{ ok: true }>(`/conversations/${id}/first-contact/flows/${flowId}`),
   reminders: (id: string) => api.get<Recordatorio[]>(`/conversations/${id}/reminders`),
   createReminder: (id: string, input: { runAt: string } & ({ kind: "FLOW"; automationId: string } | { kind: "TEMPLATE"; templateId: string })) => api.post<Recordatorio>(`/conversations/${id}/reminders`, input),
   cancelReminder: (id: string, reminderId: string) => api.delete<void>(`/conversations/${id}/reminders/${reminderId}`),
+  /** El texto programado de este chat (o nada). */
+  nextMessage: async (id: string) => (await api.get<SiguienteMensaje | null>(`/conversations/${id}/next-message`)) ?? null,
+  scheduleNextMessage: (id: string, input: { body: string; runAt: string }) => api.put<SiguienteMensaje>(`/conversations/${id}/next-message`, input),
+  cancelNextMessage: (id: string) => api.delete<void>(`/conversations/${id}/next-message`),
   setArchived: (id: string, archived: boolean) => (archived ? api.put<void>(`/conversations/${id}/archive`) : api.delete<void>(`/conversations/${id}/archive`)),
   clearChat: (id: string) => api.post<{ ok: boolean }>(`/conversations/${id}/clear`),
   /** «Eliminar chat»: lo vacía y lo saca de la bandeja (el contacto sigue en Contactos). */
   deleteChat: (id: string) => api.delete<{ ok: boolean }>(`/conversations/${id}`),
   setAi: (id: string, enabled: boolean) => api.patch<ConversationListItem>(`/conversations/${id}/ai`, { enabled }),
   assign: (id: string, userId: string | null) => api.patch<ConversationListItem>(`/conversations/${id}/assignee`, { userId }),
-  vistasGuardadas: () => api.get<VistaGuardada[]>("/saved-views"),
-  guardarVista: (input: { name: string; query: string }) => api.post<VistaGuardada>("/saved-views", input),
-  borrarVista: (id: string) => api.delete<void>(`/saved-views/${id}`),
+  searchPlaces: (input: { address: string; city: string }) => api.post<CandidatoDeDireccion[]>("/places/search", input),
+  savedPlaces: () => api.get<LugarGuardado[]>("/saved-places"),
+  createSavedPlace: (input: { name: string; latitude: number; longitude: number; address?: string }) => api.post<LugarGuardado>("/saved-places", input),
+  deleteSavedPlace: (id: string) => api.delete<void>(`/saved-places/${id}`),
   quickReplies: () => api.get<QuickReply[]>("/quick-replies"),
   createQuickReply: (input: { shortcut: string; content: string }) => api.post<QuickReply>("/quick-replies", input),
   updateQuickReply: (id: string, input: { shortcut?: string; content?: string }) => api.patch<QuickReply>(`/quick-replies/${id}`, input),
@@ -110,8 +127,12 @@ export const inboxService = {
   removeTemplateMedia: (id: string) => api.delete<MessageTemplate>(`/templates/${id}/media`),
   templateMedia: (id: string) => api.blob(`/templates/${id}/media`),
   conversationTemplates: (id: string) => api.get<MessageTemplate[]>(`/conversations/${id}/templates`),
-  suggest: (id: string) => api.post<{ text: string; model: string | null }>(`/ai/conversations/${id}/suggest`),
+  correct: (id: string, feedback: string, asLesson: boolean) => api.post<{ id: string; text: string; model: string | null; lessonCreated?: boolean }>(`/ai/conversations/${id}/correct`, { feedback, asLesson }),
+  suggest: (id: string) => api.post<{ id: string | null; text: string; model: string | null }>(`/ai/conversations/${id}/suggest`),
+  /** La propuesta de la IA que espera en este chat (vacío si no hay). */
+  propuestaIa: (id: string) => api.get<{ id?: string; text?: string; model?: string; source?: "BUTTON" | "TRAINING" }>(`/ai/conversations/${id}/suggestion`),
+  /** Los chats con una propuesta de la IA esperando (la lista los marca). */
+  propuestasPendientes: () => api.get<{ conversationIds: string[] }>("/ai/suggestions/pending"),
+  descartarPropuestaIa: (id: string) => api.delete<void>(`/ai/conversations/${id}/suggestion`),
   summarize: (id: string) => api.post<{ summary: string }>(`/ai/conversations/${id}/summarize`),
-  simulateInbound: (input: { channelId: string; phone?: string; name?: string; text: string; fromAd?: { headline: string } }) =>
-    api.post<{ accepted: boolean }>("/dev/simulate/inbound", input),
 };

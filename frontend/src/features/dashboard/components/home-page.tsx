@@ -8,7 +8,10 @@ import { PageContainer } from "@/components/layout/page-header";
 import { Mascot } from "@/components/brand/brand";
 import { useActiveAccount, useSession } from "@/features/auth/store/session.store";
 import { useTasks } from "@/features/tasks";
-import { formatMoney, formatUsd } from "@/lib/format";
+import { formatMoney } from "@/lib/format";
+import { PrimerosPasos } from "@/features/ayuda/components/primeros-pasos";
+import { usePrimerosPasos } from "@/features/ayuda/hooks/use-ayuda";
+import { cn } from "@/lib/utils";
 import { useOverview } from "../hooks/use-analytics";
 import { AttentionPanel } from "./attention-panel";
 import { FunnelBars, GoalRing, KpiCard, VolumeChart } from "./widgets";
@@ -23,8 +26,11 @@ export function HomePage() {
   const account = useActiveAccount();
   const user = useSession((s) => s.user);
   const isAdvisor = account?.role === "ADVISOR";
-  const { data: o, isPending } = useOverview(30, !isAdvisor);
+  const { data: o, isPending } = useOverview("30d", !isAdvisor);
   const { data: today } = useTasks({ bucket: "today", mine: true });
+  // U10 · Mientras la cuenta esté incompleta (o no se sepa aún), los primeros pasos van arriba de todo y en celular el saludo se achica para que quepan en la primera vista.
+  const pasos = usePrimerosPasos(!isAdvisor);
+  const conPasos = !isAdvisor && (pasos.isLoading || pasos.data?.visible === true);
   const currency = account?.currency ?? "COP";
   const firstName = user?.name.split(" ")[0];
   // Recompensa variable: cada día un dato distinto y útil.
@@ -32,18 +38,20 @@ export function HomePage() {
 
   return (
     <PageContainer className="space-y-6">
-      <div className="relative overflow-hidden rounded-2xl bg-[#141414] px-6 py-6 text-white md:px-8">
+      {isAdvisor ? null : <PrimerosPasos />}
+
+      <div data-testid="saludo" data-compacto={conPasos} className={cn("relative overflow-hidden rounded-2xl bg-[#141414] px-6 py-6 text-white md:px-8", conPasos && "max-md:px-4 max-md:py-3")}>
         <div className="pointer-events-none absolute -top-24 -right-10 size-72 rounded-full bg-brand opacity-30 blur-[90px]" />
         <div className="relative flex items-center justify-between gap-6">
           <div>
             <p className="text-sm text-zinc-400">{greeting()},</p>
-            <h1 className="font-display text-3xl font-extrabold tracking-tight">{firstName} 👋</h1>
-            <p className="mt-2 max-w-xl text-sm text-zinc-300">
+            <h1 className={cn("font-display text-3xl font-extrabold tracking-tight", conPasos && "max-md:text-xl")}>{firstName} 👋</h1>
+            <p className={cn("mt-2 max-w-xl text-sm text-zinc-300", conPasos && "max-md:hidden")}>
               {isAdvisor
                 ? `Hoy tienes ${today?.length ?? 0} seguimientos. Empieza por lo vencido y deja programada la siguiente acción en cada chat.`
                 : (insight ?? "Aquí tienes cómo va la cuenta y lo que necesita tu atención.")}
             </p>
-            <div className="mt-4 flex flex-wrap gap-2">
+            <div className={cn("mt-4 flex flex-wrap gap-2", conPasos && "max-md:hidden")}>
               <Button size="sm" variant="primary" asChild>
                 <Link href="/bandeja">
                   <MessageSquarePlus /> Ir a la bandeja
@@ -71,7 +79,7 @@ export function HomePage() {
       </div>
 
       {isAdvisor ? (
-        <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1.4fr_1fr]">
           <AttentionPanel title="Mi día" />
           <Card>
             <CardHeader title="Seguimientos de hoy" description="Lo que prometiste hacer hoy" />
@@ -114,7 +122,7 @@ export function HomePage() {
             <KpiCard label="Conversión" value={`${o.kpis.conversionRate.value}%`} hint="Ventas ganadas sobre conversaciones nuevas del periodo." href="/pipeline" />
           </div>
 
-          <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1.4fr_1fr]">
             <AttentionPanel />
             <Card>
               <CardHeader title="Meta del mes" description="Gradiente de objetivo: cada venta acerca la meta" />
@@ -124,7 +132,7 @@ export function HomePage() {
             </Card>
           </div>
 
-          <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1.4fr_1fr]">
             <Card>
               <CardHeader title="Volumen de mensajes" description="Recibidos y enviados por día" />
               <div className="px-3 pt-3 pb-4">
@@ -144,24 +152,24 @@ export function HomePage() {
               <Bot className="size-5" />
             </span>
             <div className="min-w-40 flex-1">
-              <p className="font-semibold">Agente de IA</p>
+              <p className="font-semibold">Redzy</p>
               <p className="text-[13px] text-muted">Últimos 30 días</p>
             </div>
             <div>
               <p className="text-[12px] text-muted">Resueltas sin humano</p>
-              <p className="font-display text-lg font-bold">{o.ai.resolvedWithoutHuman}</p>
+              <p className="font-display text-lg font-bold">{o.ai?.resolvedWithoutHuman ?? 0}</p>
             </div>
             <div>
               <p className="text-[12px] text-muted">Pasadas a asesor</p>
-              <p className="font-display text-lg font-bold">{o.ai.handedOff}</p>
+              <p className="font-display text-lg font-bold">{o.ai?.handedOff ?? 0}</p>
             </div>
             <div>
-              <p className="text-[12px] text-muted">Costo de IA</p>
-              <p className="font-display text-lg font-bold">{formatUsd(o.ai.costUsd, 2)}</p>
+              <p className="text-[12px] text-muted">IA incluida usada</p>
+              <p className="font-display text-lg font-bold">{o.ai?.usage.percentOfPlan != null ? `${o.ai.usage.percentOfPlan} %` : "Llave propia"}</p>
             </div>
             <Button size="sm" variant="ghost" asChild>
               <Link href="/agente-ia">
-                <Sparkles /> Ajustar agente
+                <Sparkles /> Ajustar a Redzy
               </Link>
             </Button>
           </Card>

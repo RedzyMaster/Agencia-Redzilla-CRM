@@ -11,7 +11,7 @@ test.describe("Fila de la lista", () => {
   test("si el último mensaje lo envió el equipo o la IA muestra quién y las palomitas", async ({ app }) => {
     await abrir(app, "/bandeja?vista=todas");
     const carlos = fila(app, /Carlos Andrés Pérez/);
-    await expect(carlos.getByText(/^IA:/)).toBeVisible();
+    await expect(carlos.getByText(/^Redzy:/)).toBeVisible();
     await expect(carlos.getByRole("img", { name: /^(Enviado|Entregado|Leído|Enviando|No se pudo enviar)$/ })).toBeVisible();
   });
 
@@ -20,7 +20,7 @@ test.describe("Fila de la lista", () => {
     const maria = fila(app, /María Fernanda López/);
     await expect(maria).toBeVisible();
     await expect(maria.getByRole("img", { name: /Enviado|Entregado|Leído|Enviando/ })).toHaveCount(0);
-    await expect(maria.getByText(/^(Tú|IA):/)).toHaveCount(0);
+    await expect(maria.getByText(/^(Tú|Redzy):/)).toHaveCount(0);
   });
 
   test("el prefijo dice quién escribió: «IA», «Bot», el nombre del asesor o «Tú» si no se sabe", async ({ app }) => {
@@ -33,7 +33,8 @@ test.describe("Fila de la lista", () => {
     await app.route((url) => url.pathname.endsWith("/api/conversations") && url.search.length > 0, async (route) => {
       const res = await route.fetch();
       const json = await res.json();
-      json.items = json.items.map((c: Record<string, unknown>, i: number) => (casos[i] ? { ...c, lastMessage: { ...((c.lastMessage as object | null) ?? { type: "TEXT", status: "SENT" }), direction: "OUTBOUND", ...casos[i] } } : c));
+      // Sin borradores: otra prueba puede haber dejado uno escrito y la fila mostraría «Borrador:» en lugar de quien habló.
+      json.items = json.items.map((c: Record<string, unknown>, i: number) => (casos[i] ? { ...c, draft: null, lastMessage: { ...((c.lastMessage as object | null) ?? { type: "TEXT", status: "SENT" }), direction: "OUTBOUND", ...casos[i] } } : c));
       await route.fulfill({ response: res, json });
     });
     await abrir(app, "/bandeja?vista=todas");
@@ -41,7 +42,7 @@ test.describe("Fila de la lista", () => {
     await expect(filas.nth(0).getByText(/^Camilo:/)).toBeVisible();
     await expect(filas.nth(0).getByText(/^Camilo Rojas/)).toHaveCount(0);
     await expect(filas.nth(1).getByText(/^Bot:/)).toBeVisible();
-    await expect(filas.nth(2).getByText(/^IA:/)).toBeVisible();
+    await expect(filas.nth(2).getByText(/^Redzy:/)).toBeVisible();
     await expect(filas.nth(3).getByText(/^Tú:/)).toBeVisible();
   });
 

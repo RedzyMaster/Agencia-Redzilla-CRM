@@ -3,8 +3,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { useSession } from "@/features/auth/store/session.store";
+import { useActiveAccount, useSession } from "@/features/auth/store/session.store";
 import { ApiError } from "@/lib/api/client";
+import { contactsService } from "@/features/contacts/api/contacts.service";
 import { inboxService, type SendInput } from "../api/inbox.service";
 import { aplicarEnLote, resumenDelLote } from "../lib/lote";
 import type { DuracionSilencio, InboxFilters, Message } from "../types";
@@ -36,6 +37,12 @@ export function useConversations(filters: InboxFilters) {
 export function useInboxCounts() {
   const acc = useAcc();
   return useQuery({ queryKey: inboxKeys.counts(acc), queryFn: inboxService.counts, enabled: !!acc, refetchInterval: 60_000 });
+}
+
+/** Chats abiertos por asesor (el selector de asignar). Solo se pide al abrir el selector. */
+export function useConteoPorAsesor(habilitado: boolean) {
+  const acc = useAcc();
+  return useQuery({ queryKey: ["inbox", acc, "assignee-counts"], queryFn: inboxService.countsByAssignee, enabled: !!acc && habilitado, staleTime: 10_000 });
 }
 
 /** Chats por etiqueta (las listas de la barra). Se renueva con las demás consultas de la Bandeja al etiquetar. */
@@ -131,6 +138,21 @@ export function useReaccionar(conversationId: string) {
   });
 }
 
+/** Destacar un mensaje (o quitarle el destacado): se refleja al instante y se vuelve a pedir la hoja de vida del contacto. */
+export function useDestacarMensaje(conversationId: string) {
+  const acc = useAcc();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ messageId, starred }: { messageId: string; starred: boolean }) => inboxService.star(conversationId, messageId, starred),
+    onSuccess: (r) => {
+      qc.setQueryData<Message[]>(inboxKeys.messages(acc, conversationId), (old) => old?.map((m) => (m.id === r.id ? { ...m, starredAt: r.starred ? new Date().toISOString() : null } : m)));
+      qc.invalidateQueries({ queryKey: ["contacts", acc] });
+      toast.success(r.starred ? "Mensaje destacado: lo verás en la hoja de vida del contacto" : "Se quitó el destacado");
+    },
+    onError: (error) => toast.error(error.message),
+  });
+}
+
 /** Envío optimista: el mensaje aparece al instante y se confirma después (umbral de Doherty). */
 export function useSendMessage(conversationId: string) {
   const acc = useAcc();
@@ -156,9 +178,17 @@ export function useSendMessage(conversationId: string) {
         senderType: "USER",
         senderUserId: useSession.getState().user?.id ?? null,
         type: input.type,
-        body: input.body,
+        body: input.type === "LOCATION" ? ([input.name, input.address].filter(Boolean).join(" · ") || null) : input.body,
         mediaUrl: null,
-        payload: input.cita ? { replyTo: input.cita } : input.type === "TEMPLATE" && input.buttons?.length ? { buttons: input.buttons } : null,
+        // Una ubicación se dibuja desde sus coordenadas, igual que las que llegan.
+        payload:
+          input.type === "LOCATION"
+            ? { lat: input.latitude, lng: input.longitude, ...(input.name ? { name: input.name } : {}), ...(input.address ? { address: input.address } : {}) }
+            : input.cita
+              ? { replyTo: input.cita }
+              : input.type === "TEMPLATE" && input.buttons?.length
+                ? { buttons: input.buttons }
+                : null,
         templateName: input.type === "TEMPLATE" ? input.name : null,
         status: "PENDING",
         error: null,
@@ -267,6 +297,13 @@ export function useSubirSticker() {
 }
 
 /** «Añadir a mis stickers»: guarda el sticker de un mensaje del chat para reusarlo desde el selector. */
+/** Reenviar mensajes de este chat a otros. El resultado dice, por cada chat, qué salió; lo nuevo aparece en cada chat de destino por el tiempo real. */
+export function useReenviar(conversationId: string) {
+  return useMutation({
+    mutationFn: (vars: { messageIds: string[]; destinationIds: string[]; clientId: string }) => inboxService.forward(conversationId, vars),
+  });
+}
+
 export function useGuardarStickerDeMensaje() {
   const acc = useAcc();
   const qc = useQueryClient();
@@ -324,7 +361,7 @@ export function useConversationActions(conversationId: string) {
       mutationFn: (enabled: boolean) => inboxService.setAi(conversationId, enabled),
       onSuccess: (_d, enabled) => {
         refresh();
-        toast.success(enabled ? "El agente de IA atiende esta conversación" : "Agente de IA en pausa en esta conversación");
+        toast.success(enabled ? "Redzy atiende esta conversación" : "Redzy en pausa en esta conversación");
       },
       onError: (e) => toast.error(e.message),
     }),
@@ -354,6 +391,8 @@ export function useEstadoPersonal(conversationId: string) {
     qc.invalidateQueries({ queryKey: ["inbox", acc, "list"] });
     qc.invalidateQueries({ queryKey: inboxKeys.counts(acc) });
     qc.invalidateQueries({ queryKey: inboxKeys.detail(acc, conversationId) });
+    // Favorito, archivado y bloqueo también se ven en las tarjetas del embudo.
+    qc.invalidateQueries({ queryKey: ["pipeline", acc] });
   };
   return {
     marcarLeida: useMutation({ mutationFn: () => inboxService.markRead(conversationId), onSuccess: refrescar, onError: (e) => toast.error(e.message) }),
@@ -395,6 +434,7 @@ export function useEstadoPersonal(conversationId: string) {
       onSuccess: () => {
         qc.invalidateQueries({ queryKey: ["inbox", acc] });
         qc.invalidateQueries({ queryKey: ["contacts", acc] });
+        qc.invalidateQueries({ queryKey: ["pipeline", acc] });
         toast("Chat vaciado");
       },
       onError: (e) => toast.error(e.message),
@@ -429,6 +469,39 @@ export function useEstadoPersonal(conversationId: string) {
   };
 }
 
+/** El siguiente mensaje programado de un chat (o nada). Se vuelve a leer cuando el servidor avisa que el chat cambió. */
+export function useSiguienteMensaje(conversationId: string) {
+  const acc = useAcc();
+  return useQuery({ queryKey: ["inbox", acc, "siguiente-mensaje", conversationId], queryFn: () => inboxService.nextMessage(conversationId), enabled: !!acc, staleTime: 0 });
+}
+
+/** Programar (o reemplazar) y cancelar el siguiente mensaje de un chat. */
+export function useAccionesSiguienteMensaje(conversationId: string) {
+  const acc = useAcc();
+  const qc = useQueryClient();
+  const refrescar = () => {
+    qc.invalidateQueries({ queryKey: ["inbox", acc, "siguiente-mensaje", conversationId] });
+    qc.invalidateQueries({ queryKey: ["inbox", acc, "recordatorios", conversationId] });
+    qc.invalidateQueries({ queryKey: ["inbox", acc, "list"] });
+    qc.invalidateQueries({ queryKey: ["tasks", acc] });
+  };
+  return {
+    programar: useMutation({
+      mutationFn: (input: { body: string; runAt: string }) => inboxService.scheduleNextMessage(conversationId, input),
+      onSuccess: () => {
+        refrescar();
+        toast("Mensaje programado correctamente", { duration: 2500 });
+      },
+      onError: (e) => toast.error(e.message),
+    }),
+    cancelar: useMutation({
+      mutationFn: () => inboxService.cancelNextMessage(conversationId),
+      onSuccess: refrescar,
+      onError: (e) => toast.error(e.message),
+    }),
+  };
+}
+
 /** Recordatorios programados de un chat (pendientes y fallidos). Siempre se lee al abrir: la lista está al día. */
 export function useRecordatorios(conversationId: string, enabled: boolean) {
   const acc = useAcc();
@@ -439,6 +512,28 @@ export function useRecordatorios(conversationId: string, enabled: boolean) {
 export function useFlujosActivos(enabled: boolean) {
   const acc = useAcc();
   return useQuery({ queryKey: ["inbox", acc, "flujos-activos"], queryFn: inboxService.reminderFlows, enabled: !!acc && enabled, staleTime: 0, gcTime: 0 });
+}
+
+/** Flujos con los que se le puede escribir primero a quien aún no ha escrito en este chat. */
+export function useFlujosDePrimerContacto(conversationId: string) {
+  const acc = useAcc();
+  return useQuery({ queryKey: ["inbox", acc, "primer-contacto", conversationId], queryFn: () => inboxService.firstContactFlows(conversationId), enabled: !!acc, staleTime: 0, gcTime: 0 });
+}
+
+/** Lanza al momento un flujo de primer contacto. La plantilla que envía entra al chat: se vuelve a leer. */
+export function useIniciarFlujo(conversationId: string) {
+  const acc = useAcc();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (flowId: string) => inboxService.startFirstContactFlow(conversationId, flowId),
+    onError: (e) => toast.error(e.message),
+    // También si falló: el flujo puede haber dejado algo en el chat (una nota, un mensaje no entregado).
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: ["inbox", acc, "list"] });
+      qc.invalidateQueries({ queryKey: inboxKeys.messages(acc, conversationId) });
+      qc.invalidateQueries({ queryKey: inboxKeys.detail(acc, conversationId) });
+    },
+  });
 }
 
 /** Programar y cancelar recordatorios de un chat. Al terminar refresca la lista (el icono de la fila) y el detalle. */
@@ -501,18 +596,26 @@ export function useGestionarRespuestasRapidas() {
   };
 }
 
-/** Vistas guardadas de esta persona: ver, guardar la actual y borrar. */
-export function useVistasGuardadas() {
+/** Lugares guardados de la cuenta, para mandarlos como ubicación. */
+export function useLugaresGuardados(enabled = true) {
+  const acc = useAcc();
+  return useQuery({ queryKey: ["saved-places", acc], queryFn: inboxService.savedPlaces, enabled: !!acc && enabled, staleTime: 5 * 60_000 });
+}
+
+/** Busca «dirección, ciudad» en el mapa (hasta 3 coincidencias). El error trae la frase del servidor para mostrarla en el diálogo. */
+export function useBuscarDireccion() {
+  return useMutation({ mutationFn: inboxService.searchPlaces });
+}
+
+/** Guardar y borrar lugares (solo dueño, administrador y gerente); refresca la lista al terminar. */
+export function useGestionarLugares() {
   const acc = useAcc();
   const qc = useQueryClient();
-  const clave = ["saved-views", acc] as const;
-  const lista = useQuery({ queryKey: clave, queryFn: inboxService.vistasGuardadas, enabled: !!acc, staleTime: 5 * 60_000 });
-  const refrescar = () => qc.invalidateQueries({ queryKey: clave });
+  const refrescar = () => qc.invalidateQueries({ queryKey: ["saved-places", acc] });
   const alFallar = (e: Error) => toast.error(e.message);
   return {
-    lista,
-    guardar: useMutation({ mutationFn: inboxService.guardarVista, onSuccess: refrescar, onError: alFallar }),
-    borrar: useMutation({ mutationFn: inboxService.borrarVista, onSuccess: refrescar, onError: alFallar }),
+    guardar: useMutation({ mutationFn: inboxService.createSavedPlace, onSuccess: () => { refrescar(); toast.success("Lugar guardado"); }, onError: alFallar }),
+    borrar: useMutation({ mutationFn: inboxService.deleteSavedPlace, onSuccess: refrescar, onError: alFallar }),
   };
 }
 
@@ -592,14 +695,50 @@ export function useCargarAnteriores(conversationId: string) {
   });
 }
 
-/** Lo que se puede hacer a varios chats a la vez desde la lista. */
-export type AccionDeLote = "leer" | "archivar" | "desarchivar" | "asignarme";
+/** Lo que se puede hacer a varios chats a la vez desde la lista: lo mismo que el menú ⋯ de cada fila. */
+export type AccionDeLote =
+  | { tipo: "leer" }
+  | { tipo: "noleer" }
+  | { tipo: "archivar" }
+  | { tipo: "desarchivar" }
+  | { tipo: "asignarme" }
+  | { tipo: "fijar" }
+  | { tipo: "desfijar" }
+  | { tipo: "favorito" }
+  | { tipo: "quitarFavorito" }
+  | { tipo: "silenciar"; duracion: DuracionSilencio }
+  | { tipo: "activarSonido" }
+  | { tipo: "etiquetar"; tagId: string }
+  | { tipo: "quitarEtiqueta"; tagId: string }
+  | { tipo: "bloquear" }
+  | { tipo: "desbloquear" }
+  | { tipo: "vaciar" }
+  | { tipo: "eliminar" };
 
-const VERBO_DE_LOTE: Record<AccionDeLote, string> = {
+/** Un chat elegido: su id y el de la persona (las etiquetas son de la persona, no del chat). */
+export interface ChatElegido {
+  id: string;
+  personId: string;
+}
+
+const VERBO_DE_LOTE: Record<AccionDeLote["tipo"], string> = {
   leer: "marcaste como leídos",
+  noleer: "marcaste como no leídos",
   archivar: "archivaste",
   desarchivar: "devolviste a la bandeja",
   asignarme: "te asignaste",
+  fijar: "fijaste",
+  desfijar: "quitaste de fijadas a",
+  favorito: "agregaste a favoritos",
+  quitarFavorito: "quitaste de favoritos a",
+  silenciar: "silenciaste",
+  activarSonido: "devolviste el sonido a",
+  etiquetar: "etiquetaste",
+  quitarEtiqueta: "quitaste la etiqueta a",
+  bloquear: "bloqueaste a los contactos de",
+  desbloquear: "desbloqueaste a los contactos de",
+  vaciar: "vaciaste",
+  eliminar: "eliminaste",
 };
 
 /** Actúa sobre los chats elegidos de a pocos a la vez, cuenta qué salió bien y qué no, y refresca la lista. */
@@ -608,22 +747,111 @@ export function useAccionesEnLote() {
   const qc = useQueryClient();
   const miId = useSession((s) => s.user?.id ?? null);
   return useMutation({
-    mutationFn: ({ accion, ids }: { accion: AccionDeLote; ids: string[] }) => {
-      const hacer: Record<AccionDeLote, (id: string) => Promise<unknown>> = {
-        leer: (id) => inboxService.markRead(id),
-        archivar: (id) => inboxService.setArchived(id, true),
-        desarchivar: (id) => inboxService.setArchived(id, false),
-        asignarme: (id) => inboxService.assign(id, miId),
+    mutationFn: ({ accion, chats }: { accion: AccionDeLote; chats: ChatElegido[] }) => {
+      const porId = new Map(chats.map((c) => [c.id, c]));
+      const hacer = (id: string): Promise<unknown> => {
+        switch (accion.tipo) {
+          case "leer":
+            return inboxService.markRead(id);
+          case "noleer":
+            return inboxService.markUnread(id);
+          case "archivar":
+            return inboxService.setArchived(id, true);
+          case "desarchivar":
+            return inboxService.setArchived(id, false);
+          case "asignarme":
+            return inboxService.assign(id, miId);
+          case "fijar":
+            return inboxService.setPinned(id, true);
+          case "desfijar":
+            return inboxService.setPinned(id, false);
+          case "favorito":
+            return inboxService.setFavorite(id, true);
+          case "quitarFavorito":
+            return inboxService.setFavorite(id, false);
+          case "silenciar":
+            return inboxService.setMuted(id, accion.duracion);
+          case "activarSonido":
+            return inboxService.setMuted(id, null);
+          case "etiquetar":
+            return contactsService.tag(porId.get(id)!.personId, accion.tagId);
+          case "quitarEtiqueta":
+            return contactsService.untag(porId.get(id)!.personId, accion.tagId);
+          case "bloquear":
+            return inboxService.setBlocked(id, true);
+          case "desbloquear":
+            return inboxService.setBlocked(id, false);
+          case "vaciar":
+            return inboxService.clearChat(id);
+          case "eliminar":
+            return inboxService.deleteChat(id);
+        }
       };
-      return aplicarEnLote(ids, hacer[accion]);
+      return aplicarEnLote(chats.map((c) => c.id), hacer);
     },
     onSuccess: (resultado, { accion }) => {
       qc.invalidateQueries({ queryKey: inboxKeys.all(acc) });
-      const resumen = resumenDelLote(VERBO_DE_LOTE[accion], resultado);
+      if (["etiquetar", "quitarEtiqueta", "vaciar", "eliminar", "bloquear", "desbloquear"].includes(accion.tipo)) qc.invalidateQueries({ queryKey: ["contacts", acc] });
+      const resumen = resumenDelLote(VERBO_DE_LOTE[accion.tipo], resultado);
       if (resumen.tipo === "ok") toast.success(resumen.texto);
       else if (resumen.tipo === "parcial") toast.warning(resumen.texto, { description: resumen.detalle });
       else toast.error(resumen.texto);
     },
+    onError: (e) => toast.error(e.message),
+  });
+}
+
+/** La propuesta de la IA pendiente en un chat. Se vuelve a leer cuando el servidor avisa que el chat cambió. */
+export function usePropuestaIa(conversationId: string) {
+  const acc = useAcc();
+  return useQuery({ queryKey: ["inbox", acc, "propuesta-ia", conversationId], queryFn: () => inboxService.propuestaIa(conversationId), enabled: !!acc, staleTime: 0 });
+}
+
+/** Los chats con una propuesta de la IA esperando, para marcarlos en la lista. El observador no la consulta. */
+const comoConjunto = (r: { conversationIds: string[] }) => new Set(r.conversationIds);
+export function usePropuestasPendientes() {
+  const acc = useAcc();
+  const rol = useActiveAccount()?.role;
+  return useQuery({ queryKey: ["inbox", acc, "propuestas-pendientes"], queryFn: inboxService.propuestasPendientes, enabled: !!acc && !!rol && rol !== "VIEWER", staleTime: 15_000, select: comoConjunto });
+}
+
+/** Pide a la IA una respuesta para este chat («Sugerir» / «Pedir otra»). La nueva propuesta queda a la vista al instante. */
+export function usePedirPropuestaIa(conversationId: string) {
+  const acc = useAcc();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => inboxService.suggest(conversationId),
+    onSuccess: (res) => {
+      if (res.id && res.text) qc.setQueryData(["inbox", acc, "propuesta-ia", conversationId], { id: res.id, text: res.text, model: res.model ?? undefined, source: "BUTTON" as const });
+      else toast("Redzy no tiene una sugerencia todavía");
+    },
+    onError: (e) => toast.error(e.message),
+  });
+}
+
+/** «Corregir»: la persona dice qué estuvo mal y la IA rehace la propuesta. La nueva queda a la vista al instante. */
+export function useCorregirPropuestaIa(conversationId: string) {
+  const acc = useAcc();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { feedback: string; asLesson: boolean }) => inboxService.correct(conversationId, v.feedback, v.asLesson),
+    onSuccess: (res, v) => {
+      qc.setQueryData(["inbox", acc, "propuesta-ia", conversationId], { id: res.id, text: res.text, model: res.model ?? undefined, source: "BUTTON" as const });
+      if (v.asLesson) {
+        if (res.lessonCreated) toast.success("Propuesta corregida. La lección quedó por aprobar en «Redzy».");
+        else toast("Propuesta corregida. Esa lección ya existía, no se creó otra.");
+      }
+    },
+    onError: (e) => toast.error(e.message),
+  });
+}
+
+export function useDescartarPropuestaIa(conversationId: string) {
+  const acc = useAcc();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => inboxService.descartarPropuestaIa(conversationId),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["inbox", acc, "propuesta-ia", conversationId] }),
     onError: (e) => toast.error(e.message),
   });
 }

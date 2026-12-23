@@ -11,7 +11,6 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '../src/generated/prisma/client.js';
 import { bootstrapAccountDefaults } from '../src/modules/tenancy/account-bootstrap.service.js';
 import { resolveSeedPassword } from '../src/common/seed-password.js';
-import { seedBroadcastReference } from './seed-broadcasts.js';
 
 const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL! }) });
 // En producción la contraseña es obligatoria y privada (SEED_PASSWORD): la de desarrollo está publicada en el repositorio.
@@ -19,15 +18,12 @@ const PASSWORD = resolveSeedPassword(process.env);
 const minutesAgo = (m: number) => new Date(Date.now() - m * 60_000);
 const daysAgo = (d: number) => new Date(Date.now() - d * 86_400_000);
 
-async function user(email: string, name: string, isPlatformAdmin = false) {
+async function user(email: string, name: string, isPlatformAdmin = false, whatsapp: string | null = null) {
   const passwordHash = await argon2.hash(PASSWORD, { type: argon2.argon2id });
-  return prisma.user.upsert({ where: { email }, create: { email, name, passwordHash, isPlatformAdmin }, update: {} });
+  return prisma.user.upsert({ where: { email }, create: { email, name, passwordHash, isPlatformAdmin, bienvenidaVistaAt: new Date(), whatsapp }, update: {} });
 }
 
 async function main() {
-  // Tarifas de Meta y festivos: datos de plataforma, se siembran siempre (también si la demo ya existe).
-  await seedBroadcastReference(prisma);
-
   const existing = await prisma.account.findUnique({ where: { slug: 'redzilla-demo' } });
   if (existing) {
     console.log('La base ya tiene datos de demo. Para reiniciar: pnpm db:reset');
@@ -50,12 +46,12 @@ async function main() {
 
   // ── Usuarios ──
   const operator = await user('operador@redzy.app', 'Operador Redzy', true);
-  const owner = await user('daniel@redzilla.co', 'Daniel Gómez');
+  const owner = await user('daniel@redzilla.co', 'Daniel Gómez', false, '+573001110001');
   const manager = await user('gerente@redzilla.co', 'Laura Martínez');
   const advisor1 = await user('asesor1@redzilla.co', 'Camilo Rojas');
   const advisor2 = await user('asesor2@redzilla.co', 'Valentina Ruiz');
   const viewer = await user('observador@redzilla.co', 'Andrés Observador');
-  const otherOwner = await user('dueno@sonrisa.co', 'Dra. Paula Sonrisa');
+  const otherOwner = await user('dueno@sonrisa.co', 'Dra. Paula Sonrisa', false, '+573001110002');
 
   // ── Agencia y cuentas ──
   const agency = await prisma.agency.create({
@@ -70,6 +66,7 @@ async function main() {
     data: {
       agencyId: agency.id,
       name: 'Redzilla Demo',
+      internalTeam: true,
       slug: 'redzilla-demo',
       niche: 'Servicios de marketing',
       monthlySalesGoal: 25_000_000,
@@ -77,7 +74,7 @@ async function main() {
     },
   });
   const otherAccount = await prisma.account.create({
-    data: { agencyId: agency.id, name: 'Clínica Sonrisa', slug: 'clinica-sonrisa', niche: 'Odontología', saleLabel: 'Cotización', branding: { primaryColor: '#0ea5e9' } },
+    data: { agencyId: agency.id, name: 'Clínica Sonrisa', internalTeam: true, slug: 'clinica-sonrisa', niche: 'Odontología', saleLabel: 'Cotización', branding: { primaryColor: '#0ea5e9' } },
   });
   await bootstrapAccountDefaults(prisma, account.id);
   await bootstrapAccountDefaults(prisma, otherAccount.id);
@@ -250,6 +247,9 @@ async function main() {
         accountId: account.id,
         name: s.name,
         ownerId: s.assigneeId,
+        // Origen y estado de la demo: el chat web es «Chat web», quien llegó por anuncio es «Anuncio de Meta»; Jorge ya compró.
+        source: s.referral ? 'META_AD' : s.channelId === webchat.id ? 'WEBCHAT' : 'WHATSAPP',
+        status: /ganad/i.test(s.stageName) ? 'CUSTOMER' : s.channelId === webchat.id ? 'NEW' : 'INTERESTED',
         summary: s.summary,
         score: 40 + i * 10,
         city: i === 0 ? 'Medellín' : i === 2 ? 'Bogotá' : undefined,

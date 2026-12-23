@@ -1,10 +1,11 @@
 import { Body, Controller, Get, Param, Patch, Post, Put } from '@nestjs/common';
 import { z } from 'zod';
-import { AccountScoped } from '../../common/decorators/auth.decorators.js';
+import { AccountScoped, CurrentUser, PermitidoBloqueada, type AuthUser } from '../../common/decorators/auth.decorators.js';
 import { UsersService } from './users.service.js';
+import { whatsappDuenoSchema, type WhatsappDuenoInput } from './whatsapp-dueno.js';
 
 const roleEnum = z.enum(['OWNER', 'ADMIN', 'MANAGER', 'ADVISOR', 'VIEWER']);
-const inviteSchema = z.object({ email: z.string().email(), role: roleEnum });
+const inviteSchema = z.object({ email: z.string().trim().toLowerCase().email(), role: roleEnum });
 const updateMemberSchema = z.object({ role: roleEnum.optional(), isActive: z.boolean().optional(), canManageTemplates: z.boolean().optional(), canSendBroadcasts: z.boolean().optional() });
 const viewSchema = z.object({ ficha: z.boolean().nullable().optional(), menuCompacto: z.boolean().nullable().optional() });
 const presenceSchema = z.object({ presence: z.enum(['ONLINE', 'BUSY', 'OFFLINE']) });
@@ -47,5 +48,17 @@ export class UsersController {
   @Patch('me/presence')
   presence(@Body({ schema: presenceSchema }) body: z.infer<typeof presenceSchema>) {
     return this.users.setPresence(body.presence);
+  }
+}
+
+/** P4 · Lo que es de la persona y no de una cuenta: su WhatsApp. Sin X-Account-Id, y solo toca su propia fila. Sigue abierto con la cuenta bloqueada. */
+@PermitidoBloqueada()
+@Controller('perfil')
+export class PerfilController {
+  constructor(private readonly users: UsersService) {}
+
+  @Patch('whatsapp')
+  whatsapp(@CurrentUser() user: AuthUser, @Body({ schema: whatsappDuenoSchema }) body: WhatsappDuenoInput) {
+    return this.users.guardarWhatsapp(user.id, body.whatsapp);
   }
 }

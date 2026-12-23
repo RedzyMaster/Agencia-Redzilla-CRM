@@ -56,7 +56,7 @@ test.describe("Silenciar «Personalizado»", () => {
 });
 
 test.describe("Etiquetas: casillas visibles", () => {
-  test("las casillas tienen borde oscuro y el botón de color dice «Personalizado»", async ({ app }) => {
+  test("las casillas tienen borde oscuro; crear etiquetas con su color está en «Administrar etiquetas»", async ({ app }) => {
     await abrir(app, "/bandeja?vista=todas");
     await fila(app, maria).first().click({ button: "right" });
     await app.getByRole("menuitem", { name: "Etiquetas…" }).click();
@@ -67,8 +67,13 @@ test.describe("Etiquetas: casillas visibles", () => {
       const borde = await sinMarcar.evaluate((el) => getComputedStyle(el).borderTopWidth);
       expect(parseFloat(borde)).toBeGreaterThanOrEqual(2);
     }
-    const boton = v.getByRole("button", { name: "Color personalizado" });
-    await expect(boton).toContainText("Personalizado");
+    // Crear etiquetas ya no está aquí: es en «Administrar etiquetas».
+    await expect(v.getByRole("button", { name: "Color personalizado" })).toHaveCount(0);
+    await expect(v.getByRole("button", { name: "Crear etiqueta" })).toHaveCount(0);
+    // «Nueva etiqueta» y «Administrar etiquetas» también se abren desde aquí.
+    await expect(v.getByRole("button", { name: "Administrar etiquetas" })).toBeVisible();
+    await v.getByRole("button", { name: "Nueva etiqueta" }).click();
+    await expect(app.getByRole("dialog", { name: "Nueva etiqueta" }).getByRole("button", { name: "Color personalizado" })).toContainText("Personalizado");
   });
 });
 

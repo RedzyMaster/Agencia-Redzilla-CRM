@@ -14,6 +14,7 @@ import { TenantContext } from '../../common/context/tenant-context.js';
 import { onDomain, type DomainEventEnvelope } from '../events/domain-events.js';
 import type { AssignmentReason } from '../../generated/prisma/client.js';
 import { pickAdvisor } from './pick-advisor.js';
+import { textoDeAsignacion } from './nota-de-asignacion.js';
 
 export const SLA_QUEUE = 'sla';
 
@@ -55,6 +56,14 @@ export class RoutingService {
     reason: AssignmentReason,
     extra: { fromUserId?: string | null; overdueSeconds?: number } = {},
   ) {
+    // Quién lo tenía de verdad antes de este cambio (para la nota del chat).
+    // Si esta lectura falla no se inventa la nota (undefined = se desconoce), pero la asignación sigue.
+    let tenia: string | null | undefined;
+    try {
+      tenia = (await this.inbox.findForSystem(accountId, conversationId))?.assigneeId ?? null;
+    } catch {
+      tenia = undefined;
+    }
     const fromPresence = extra.fromUserId
       ? (await this.prisma.membership.findUnique({ where: { accountId_userId: { accountId, userId: extra.fromUserId } }, select: { presence: true } }))?.presence
       : undefined;
@@ -78,8 +87,22 @@ export class RoutingService {
         conversationId,
       });
     }
+    if (tenia !== undefined) await this.dejarNotaDeAsignacion(accountId, conversationId, tenia, toUserId, reason);
     await this.events.publish(accountId, 'conversation.assigned', { conversationId, toUserId, fromUserId: extra.fromUserId ?? null, reason });
     return conversation;
+  }
+
+  /** Deja en el chat una nota del sistema de quién lo atiende ahora. Si falla, la asignación sigue valiendo. */
+  private async dejarNotaDeAsignacion(accountId: string, conversationId: string, antes: string | null, despues: string | null, motivo: AssignmentReason) {
+    try {
+      const actor = motivo === 'MANUAL' ? (TenantContext.current().userId ?? null) : null;
+      const ids = [antes, despues, actor].filter((id): id is string => !!id);
+      const nombres = await this.users.namesById(accountId, ids);
+      const texto = textoDeAsignacion({ motivo, antes, despues, actor, nombre: (id) => nombres.get(id) ?? 'Alguien del equipo' });
+      if (texto) await this.inbox.addSystemNote(accountId, conversationId, texto, 'SYSTEM', { kind: 'assignment' });
+    } catch (e) {
+      this.logger.warn(`No se pudo dejar la nota de asignación: ${e instanceof Error ? e.name : 'error'}`);
+    }
   }
 
   /** Elige asesor conectado por turno, carga y puntaje. Sin nadie conectado: queda «Sin asignar», sin subir en la lista. */
@@ -118,7 +141,7 @@ export class RoutingService {
     await this.startSla(accountId, conversationId, conversation.firstResponseAt === null);
     if (assignee) {
       await this.tasks.createForSystem(accountId, {
-        title: 'Responder al cliente que pasó el agente',
+        title: 'Responder al cliente que pasó Redzy',
         dueAt: new Date(Date.now() + 5 * 60_000),
         conversationId,
         personId: conversation.personId,
@@ -135,8 +158,10 @@ export class RoutingService {
   async startSla(accountId: string, conversationId: string, isNewLead: boolean) {
     const account = await this.prisma.account.findUniqueOrThrow({
       where: { id: accountId },
-      select: { slaNewLeadMinutes: true, slaOngoingMinutes: true },
+      select: { slaEnabled: true, slaNewLeadMinutes: true, slaOngoingMinutes: true },
     });
+    // Con los tiempos de respuesta apagados no corre ningún reloj.
+    if (account.slaEnabled === false) return;
     const conversation = await this.inbox.findForSystem(accountId, conversationId);
     if (!conversation || conversation.status !== 'OPEN') return;
     const awaitingSince = conversation.awaitingSince ?? new Date();
@@ -153,6 +178,9 @@ export class RoutingService {
 
   /** Vence el tiempo máximo: pasa a otro asesor conectado y deja el registro. */
   async checkSla(accountId: string, conversationId: string, awaitingSinceIso: string) {
+    // Un aviso que ya estaba en cola no reasigna nada si la cuenta apagó los tiempos de respuesta.
+    const account = await this.prisma.account.findUnique({ where: { id: accountId }, select: { slaEnabled: true } });
+    if (account?.slaEnabled === false) return;
     const conversation = await this.inbox.findForSystem(accountId, conversationId);
     if (!conversation?.awaitingSince || conversation.status !== 'OPEN') return;
     if (conversation.awaitingSince.toISOString() !== awaitingSinceIso) return; // ya respondieron

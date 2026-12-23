@@ -1,5 +1,5 @@
 import type { Page, Request } from "@playwright/test";
-import { abrir, expect, test } from "./fixtures";
+import { abrir, expect, test, modoNota } from "./fixtures";
 
 /**
  * Stickers en el selector de emojis: pestaña propia, ayuda clara de que deben ser WebP, subir, enviar y borrar.
@@ -85,6 +85,7 @@ test.describe("Stickers en el selector de emojis", () => {
     const ayuda = app.getByTestId("ayuda-stickers");
     await expect(ayuda).toContainText("WebP (.webp)");
     await expect(ayuda).toContainText("100 KB");
+    await expect(ayuda).toContainText("512 × 512");
     await expect(ayuda).toContainText("500 KB");
     await expect(ayuda).toContainText("PNG o JPG");
     await expect(app.getByRole("button", { name: "Subir un sticker WebP" })).toBeVisible();
@@ -207,7 +208,7 @@ test.describe("Stickers en el selector de emojis", () => {
 
   test("en una nota interna el selector es solo de emojis", async ({ app }) => {
     await abrirChat(app);
-    await app.getByRole("button", { name: "Nota interna" }).click();
+    await modoNota(app);
     await app.getByRole("button", { name: "Emojis", exact: true }).click();
     await expect(app.getByRole("tab", { name: "Stickers" })).toHaveCount(0);
   });

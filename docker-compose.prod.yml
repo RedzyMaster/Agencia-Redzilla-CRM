@@ -58,7 +58,21 @@ services:
       ENCRYPTION_KEY: ${ENCRYPTION_KEY:?define ENCRYPTION_KEY}
       WHATSAPP_VERIFY_TOKEN: ${WHATSAPP_VERIFY_TOKEN:?define WHATSAPP_VERIFY_TOKEN}
       META_APP_SECRET: ${META_APP_SECRET:?define META_APP_SECRET}
+      # B1 · Conexión guiada de WhatsApp (asistente de Meta). Públicos y opcionales: sin ellos la pantalla avisa y se conecta con el equipo.
+      META_APP_ID: ${META_APP_ID:-}
+      META_EMBEDDED_CONFIG_ID: ${META_EMBEDDED_CONFIG_ID:-}
       META_GRAPH_VERSION: ${META_GRAPH_VERSION:-v23.0}
+      # A9 · Aplicación de Meta propia del ingreso con Facebook (tipo Consumidor). Opcionales: sin ellas se usa la de WhatsApp (META_APP_ID y META_APP_SECRET).
+      FACEBOOK_LOGIN_APP_ID: ${FACEBOOK_LOGIN_APP_ID:-}
+      FACEBOOK_LOGIN_APP_SECRET: ${FACEBOOK_LOGIN_APP_SECRET:-}
+      # Bold (cobro de la suscripción). La llave secreta verifica la firma de cada aviso: obligatoria. El modo de pruebas nunca va en producción.
+      BOLD_IDENTITY_KEY: ${BOLD_IDENTITY_KEY:-}
+      BOLD_SECRET_KEY: ${BOLD_SECRET_KEY:?define BOLD_SECRET_KEY}
+      BOLD_SANDBOX: "false"
+      # P4 · Número de soporte que envía los avisos de WhatsApp a los dueños. Opcionales: sin ellos la API arranca y cada aviso queda «fallido: sin configurar».
+      SOPORTE_WA_PHONE_NUMBER_ID: ${SOPORTE_WA_PHONE_NUMBER_ID:-}
+      SOPORTE_WA_WABA_ID: ${SOPORTE_WA_WABA_ID:-}
+      SOPORTE_WA_ACCESS_TOKEN: ${SOPORTE_WA_ACCESS_TOKEN:-}
       # Tope de peticiones por minuto de cada llave de la API pública (1 a 100000).
       API_RATE_LIMIT_PER_MINUTE: ${API_RATE_LIMIT_PER_MINUTE:-120}
       # Publica la documentación OpenAPI de la API pública (/api/v1/docs y /api/v1/openapi.json). Solo «false» la apaga.
@@ -69,11 +83,29 @@ services:
       VAPID_SUBJECT: ${VAPID_SUBJECT:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      AI_PLATFORM_DAILY_CAP: ${AI_PLATFORM_DAILY_CAP:-400}
+      GOOGLE_MAPS_API_KEY: ${GOOGLE_MAPS_API_KEY:-}
+      # Ingreso con Google (A8): ID y secreto del cliente OAuth de Google Cloud. Sin los dos, «Continuar con Google» avisa que no está disponible.
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       AI_DEFAULT_PROVIDER: ${AI_DEFAULT_PROVIDER:-mock}
+      # Correo saliente (registro y «olvidé mi contraseña»). Sin usuario y contraseña, esas dos opciones quedan apagadas.
+      SMTP_HOST: ${SMTP_HOST:-smtp.gmail.com}
+      SMTP_PORT: ${SMTP_PORT:-465}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-}
       # Solo lo lee la semilla (prisma db seed); obligatoria en producción para no usar la contraseña pública.
       SEED_PASSWORD: ${SEED_PASSWORD:-}
       ALLOW_UNSIGNED_WEBHOOKS: "false"
       ENABLE_DEV_TOOLS: "false"
+      # X3 · Administrador en admin.<dominio>. «true»: las rutas de operador solo aceptan la sesión del ingreso propio.
+      # Apagado es la vuelta atrás: los operadores entran como antes.
+      ADMIN_AUDIENCE_ENFORCED: ${ADMIN_AUDIENCE_ENFORCED:-false}
+      ADMIN_LOGIN_PER_MINUTE: ${ADMIN_LOGIN_PER_MINUTE:-5}
       # Archivos que el equipo envía por las conversaciones: carpeta privada en un volumen que sobrevive a las actualizaciones.
       MEDIA_DIR: /app/data/media
     volumes:
@@ -97,6 +129,16 @@ services:
       - traefik.http.routers.redzilla-api.tls.certresolver=letsencrypt
       - traefik.http.routers.redzilla-api.service=redzilla-api
       - traefik.http.services.redzilla-api.loadbalancer.server.port=4000
+      # X3 · La misma API en la dirección del administrador. Router aparte: su certificado no afecta al del dominio principal.
+      - traefik.http.routers.redzilla-admin-api.rule=Host(`admin.${DOMAIN}`) && (PathPrefix(`/api`) || PathPrefix(`/socket.io`))
+      - traefik.http.routers.redzilla-admin-api.priority=20
+      - traefik.http.routers.redzilla-admin-api.entrypoints=websecure
+      - traefik.http.routers.redzilla-admin-api.tls.certresolver=letsencrypt
+      - traefik.http.routers.redzilla-admin-api.service=redzilla-api
+      - traefik.http.routers.redzilla-admin-api.middlewares=redzilla-admin-sin-cors
+      # X3 · admin.<dominio> se usa desde su propia página: sin permisos de CORS, la app de clientes no puede leer su sesión.
+      - traefik.http.middlewares.redzilla-admin-sin-cors.headers.customresponseheaders.Access-Control-Allow-Origin=
+      - traefik.http.middlewares.redzilla-admin-sin-cors.headers.customresponseheaders.Access-Control-Allow-Credentials=
 
   redzilla-web:
     build:
@@ -104,6 +146,8 @@ services:
       args:
         API_URL: http://redzilla-backend:4000
         NEXT_PUBLIC_SOCKET_URL: https://${DOMAIN:?define DOMAIN}
+        NEXT_PUBLIC_SOPORTE_WHATSAPP: ${NEXT_PUBLIC_SOPORTE_WHATSAPP:-}
+        NEXT_PUBLIC_LLAMADA_URL: ${NEXT_PUBLIC_LLAMADA_URL:-}
     restart: unless-stopped
     depends_on:
       - redzilla-backend
@@ -119,12 +163,26 @@ services:
       - traefik.http.routers.redzilla-web.tls.certresolver=letsencrypt
       - traefik.http.routers.redzilla-web.service=redzilla-web
       - traefik.http.services.redzilla-web.loadbalancer.server.port=3000
+      # X3 · La misma web en la dirección del administrador (ella reconoce el nombre «admin.»).
+      - traefik.http.routers.redzilla-admin-web.rule=Host(`admin.${DOMAIN}`)
+      - traefik.http.routers.redzilla-admin-web.priority=1
+      - traefik.http.routers.redzilla-admin-web.entrypoints=websecure
+      - traefik.http.routers.redzilla-admin-web.tls.certresolver=letsencrypt
+      - traefik.http.routers.redzilla-admin-web.service=redzilla-web
+      - traefik.http.routers.redzilla-admin-web.middlewares=redzilla-admin-sin-cors
+      # X3 · admin.<dominio> se usa desde su propia página: sin permisos de CORS, la app de clientes no puede leer su sesión.
+      - traefik.http.middlewares.redzilla-admin-sin-cors.headers.customresponseheaders.Access-Control-Allow-Origin=
+      - traefik.http.middlewares.redzilla-admin-sin-cors.headers.customresponseheaders.Access-Control-Allow-Credentials=
       # Redirección http → https
       - traefik.http.routers.redzilla-http.rule=Host(`${DOMAIN}`)
       - traefik.http.routers.redzilla-http.entrypoints=web
       - traefik.http.routers.redzilla-http.middlewares=redzilla-https
       - traefik.http.routers.redzilla-http.service=noop@internal
       - traefik.http.middlewares.redzilla-https.redirectscheme.scheme=https
+      - traefik.http.routers.redzilla-admin-http.rule=Host(`admin.${DOMAIN}`)
+      - traefik.http.routers.redzilla-admin-http.entrypoints=web
+      - traefik.http.routers.redzilla-admin-http.middlewares=redzilla-https
+      - traefik.http.routers.redzilla-admin-http.service=noop@internal
 
 networks:
   internal:

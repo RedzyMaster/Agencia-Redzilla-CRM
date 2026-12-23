@@ -2,11 +2,53 @@ import { Injectable, Logger } from '@nestjs/common';
 import type { ChannelConnection, IdentifierType } from '../../../generated/prisma/client.js';
 import { CryptoService } from '../../../infrastructure/crypto/crypto.service.js';
 import { env } from '../../../config/env.js';
+import { ChannelSendError, codigoDeError } from '../channel-adapter.js';
 import type { ChannelAdapter, InboundMessage, MessageStatusUpdate, OutboundMessage, OutboundTarget, RemoteFile, RemoteTemplate, SendResult, TemplateDefinition } from '../channel-adapter.js';
 import * as templateApi from './whatsapp-template-api.js';
+import { parseCalls, type AjustesLlamada, type CallEvent, type DiaDeLlamada } from './whatsapp-llamadas.js';
 
-/** WhatsApp admite hasta 16 MB en video y audio; con margen, nada pasa de 25 MB por nuestro servidor. */
-export const MAX_ARCHIVO_BYTES = 25 * 1024 * 1024;
+/**
+ * Lo máximo que se descarga de Meta para mostrarlo: 100 MB, que es también lo máximo que Meta entrega a una app.
+ * Un video de un cliente puede pesar bastante más de los 16 MB que WhatsApp admite al enviar. Lo que pasa de 100 MB
+ * ni siquiera llega: Meta no avisa.
+ */
+export const MAX_ARCHIVO_BYTES = 100 * 1024 * 1024;
+/** Tiempo para bajar el archivo entero. Un video grande no cabe en los 30 s que bastan para una foto. */
+const MAX_DESCARGA_MS = 120_000;
+
+/**
+ * Lee el cuerpo por trozos y corta en cuanto pasa del tope. Así un archivo que no declara su tamaño (o lo declara mal)
+ * no se baja entero a la memoria antes de rechazarlo.
+ */
+async function leerConTope(res: Response, demasiadoGrande: () => Error): Promise<Uint8Array> {
+  if (!res.body) {
+    const todo = new Uint8Array(await res.arrayBuffer());
+    if (todo.byteLength > MAX_ARCHIVO_BYTES) throw demasiadoGrande();
+    return todo;
+  }
+  const reader = res.body.getReader();
+  const trozos: Uint8Array[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > MAX_ARCHIVO_BYTES) throw demasiadoGrande();
+      trozos.push(value);
+    }
+  } catch (err) {
+    await reader.cancel().catch(() => undefined);
+    throw err;
+  }
+  const data = new Uint8Array(total);
+  let pos = 0;
+  for (const t of trozos) {
+    data.set(t, pos);
+    pos += t.byteLength;
+  }
+  return data;
+}
 
 interface WhatsAppCredentials {
   accessToken: string;
@@ -68,7 +110,7 @@ export class WhatsAppCloudAdapter implements ChannelAdapter {
   async send(channel: ChannelConnection, target: OutboundTarget, message: OutboundMessage): Promise<SendResult> {
     if (!channel.credentials) throw new Error('El número no tiene token de acceso configurado');
     const creds = JSON.parse(this.crypto.decrypt(channel.credentials)) as WhatsAppCredentials;
-    const payload = WhatsAppCloudAdapter.buildPayload(target.recipient, message);
+    const payload = WhatsAppCloudAdapter.buildPayload(target.recipient, message, target.recipientType);
 
     const res = await fetch(`https://graph.facebook.com/${env().META_GRAPH_VERSION}/${channel.externalId}/messages`, {
       method: 'POST',
@@ -83,7 +125,7 @@ export class WhatsAppCloudAdapter implements ChannelAdapter {
     if (!res.ok || !data.messages?.[0]?.id) {
       const reason = motivoDeRechazo(res.status, data.error, creds.accessToken);
       this.logger.warn(`WhatsApp rechazó el envío de ${message.type} (HTTP ${res.status}): ${reason}`);
-      throw new Error(reason);
+      throw new ChannelSendError(reason, codigoDeError(data.error?.code));
     }
     return { externalId: data.messages[0].id };
   }
@@ -111,6 +153,105 @@ export class WhatsAppCloudAdapter implements ChannelAdapter {
     this.logger.warn(`WhatsApp no bloqueó al contacto (HTTP ${res.status}, código ${code ?? '-'}): ${detail}`);
     if (code === 190) throw new Error('WhatsApp rechazó el token de acceso del canal.');
     throw new Error(blocked ? `WhatsApp no dejó bloquearlo (suele pasar si no escribió en las últimas 24 h): ${detail}` : `WhatsApp no lo desbloqueó: ${detail}`);
+  }
+
+  /** Contestar en dos pasos: primero se manda la respuesta de audio (pre_accept)… */
+  responderLlamada(channel: ChannelConnection, callId: string, sdp: string): Promise<void> {
+    return this.accionDeLlamada(channel, callId, 'pre_accept', sdp);
+  }
+
+  /** …y cuando el audio del navegador ya está conectado se confirma (accept) con el MISMO audio (SDP). */
+  confirmarLlamada(channel: ChannelConnection, callId: string, sdp: string): Promise<void> {
+    return this.accionDeLlamada(channel, callId, 'accept', sdp);
+  }
+
+  rechazarLlamada(channel: ChannelConnection, callId: string): Promise<void> {
+    return this.accionDeLlamada(channel, callId, 'reject');
+  }
+
+  terminarLlamada(channel: ChannelConnection, callId: string): Promise<void> {
+    return this.accionDeLlamada(channel, callId, 'terminate');
+  }
+
+  /**
+   * Una acción sobre una llamada que entra (API de llamadas de Meta). Los errores salen en español y sin el token ni el audio (SDP).
+   * Si la llamada ya no existe o ya terminó, el error lleva `llamadaTerminada` para que quien llama la cierre sin alarma.
+   */
+  private async accionDeLlamada(channel: ChannelConnection, callId: string, action: 'pre_accept' | 'accept' | 'reject' | 'terminate', sdp?: string): Promise<void> {
+    if (!channel.credentials) throw new Error('El número no tiene token de acceso configurado');
+    const creds = JSON.parse(this.crypto.decrypt(channel.credentials)) as WhatsAppCredentials;
+    const res = await fetch(`https://graph.facebook.com/${env().META_GRAPH_VERSION}/${channel.externalId}/calls`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${creds.accessToken}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ messaging_product: 'whatsapp', call_id: callId, action, ...(sdp ? { session: { sdp_type: 'answer', sdp } } : {}) }),
+      signal: AbortSignal.timeout(15_000),
+    }).catch(() => {
+      throw new Error('No se pudo contactar a WhatsApp.');
+    });
+    if (res.ok) return;
+    const data = (await res.json().catch(() => ({}))) as { error?: MetaError };
+    const code = data.error?.code;
+    const detail = (data.error?.error_user_msg ?? data.error?.message ?? `WhatsApp respondió ${res.status}`).replaceAll(creds.accessToken, '***').replace(/\s+/g, ' ').slice(0, 160);
+    this.logger.warn(`WhatsApp no aceptó la acción ${action} de la llamada (HTTP ${res.status}, código ${code ?? '-'}): ${detail}`);
+    if (code === 190) throw new Error('WhatsApp rechazó el token de acceso del canal.');
+    const error = new Error(`WhatsApp no pudo completar la llamada (${action}).`) as Error & { llamadaTerminada?: boolean };
+    if (/not found|no longer|ended|terminated|expired|does not exist/i.test(detail)) error.llamadaTerminada = true;
+    throw error;
+  }
+
+  /** El horario de llamadas que tiene el número en Meta (el horario vive allá: Meta decide si la llamada suena o no). */
+  async leerAjustesLlamada(channel: ChannelConnection): Promise<AjustesLlamada> {
+    const creds = this.credencialesDe(channel);
+    const url = new URL(`https://graph.facebook.com/${env().META_GRAPH_VERSION}/${encodeURIComponent(channel.externalId)}/settings`);
+    const res = await fetch(url, { headers: { authorization: `Bearer ${creds.accessToken}` }, signal: AbortSignal.timeout(15_000) }).catch(() => {
+      throw new Error('No se pudo contactar a WhatsApp.');
+    });
+    if (!res.ok) throw await this.errorDeAjustes(res, creds.accessToken, 'leer');
+    const data = (await res.json().catch(() => ({}))) as {
+      calling?: { status?: string; call_hours?: { timezone_id?: string; weekly_operating_hours?: { day_of_week: DiaDeLlamada; open_time: string; close_time: string }[] } };
+    };
+    const horas = data.calling?.call_hours;
+    return {
+      activo: data.calling?.status === 'ENABLED',
+      zonaHoraria: horas?.timezone_id ?? 'America/Bogota',
+      dias: (horas?.weekly_operating_hours ?? []).map((d) => ({ dia: d.day_of_week, abre: d.open_time, cierra: d.close_time })),
+    };
+  }
+
+  /** Guarda en Meta si el número recibe llamadas y en qué horario. */
+  async guardarAjustesLlamada(channel: ChannelConnection, ajustes: AjustesLlamada): Promise<void> {
+    const creds = this.credencialesDe(channel);
+    const res = await fetch(`https://graph.facebook.com/${env().META_GRAPH_VERSION}/${encodeURIComponent(channel.externalId)}/settings`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${creds.accessToken}`, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        calling: {
+          status: ajustes.activo ? 'ENABLED' : 'DISABLED',
+          call_hours: {
+            status: 'ENABLED',
+            timezone_id: ajustes.zonaHoraria,
+            weekly_operating_hours: ajustes.dias.map((d) => ({ day_of_week: d.dia, open_time: d.abre, close_time: d.cierra })),
+          },
+        },
+      }),
+      signal: AbortSignal.timeout(15_000),
+    }).catch(() => {
+      throw new Error('No se pudo contactar a WhatsApp.');
+    });
+    if (!res.ok) throw await this.errorDeAjustes(res, creds.accessToken, 'guardar');
+  }
+
+  private credencialesDe(channel: ChannelConnection): WhatsAppCredentials {
+    if (!channel.credentials) throw new Error('El número no tiene token de acceso configurado');
+    return JSON.parse(this.crypto.decrypt(channel.credentials)) as WhatsAppCredentials;
+  }
+
+  private async errorDeAjustes(res: Response, token: string, accion: 'leer' | 'guardar'): Promise<Error> {
+    const data = (await res.json().catch(() => ({}))) as { error?: MetaError };
+    const detail = (data.error?.error_user_msg ?? data.error?.message ?? `WhatsApp respondió ${res.status}`).replaceAll(token, '***').replace(/\s+/g, ' ').slice(0, 160);
+    this.logger.warn(`WhatsApp no dejó ${accion} los ajustes de llamada (HTTP ${res.status}, código ${data.error?.code ?? '-'}): ${detail}`);
+    if (data.error?.code === 190) return new Error('WhatsApp rechazó el token de acceso del canal.');
+    return new Error(`WhatsApp no pudo ${accion} el horario de llamadas.`);
   }
 
   /** Todas las plantillas de la cuenta de WhatsApp (WABA) del canal. Los errores salen en español y sin el token. */
@@ -176,6 +317,16 @@ export class WhatsAppCloudAdapter implements ChannelAdapter {
     return templateApi.uploadTemplateSample(this.credentials(channel), file);
   }
 
+  /** Límite de mensajes del negocio según Meta (texto, p. ej. `TIER_250`). Nunca lanza: sin dato, `undefined`. */
+  async messagingLimit(channel: ChannelConnection): Promise<string | undefined> {
+    if (!channel.credentials) return undefined;
+    try {
+      return await templateApi.messagingLimit(this.credentials(channel), channel.externalId);
+    } catch {
+      return undefined; // credenciales ilegibles
+    }
+  }
+
   uploadMedia(channel: ChannelConnection, file: RemoteFile) {
     return templateApi.uploadMedia(this.credentials(channel), channel.externalId, file);
   }
@@ -195,19 +346,20 @@ export class WhatsAppCloudAdapter implements ChannelAdapter {
     if (!info.ok || !meta.url) throw noDisponible();
     if (!esEnlaceDeMeta(meta.url)) throw new Error('Meta devolvió un enlace de descarga que no es suyo');
 
-    const res = await fetch(meta.url, { headers, signal: AbortSignal.timeout(30_000) });
+    const res = await fetch(meta.url, { headers, signal: AbortSignal.timeout(MAX_DESCARGA_MS) });
     if (!res.ok) throw noDisponible();
     const demasiadoGrande = () => new Error('El archivo es demasiado grande para mostrarlo aquí');
     // Se avisa por el tamaño declarado antes de leerlo entero, y se comprueba otra vez con lo leído.
     if (Number(res.headers.get('content-length') ?? 0) > MAX_ARCHIVO_BYTES) throw demasiadoGrande();
-    const data = new Uint8Array(await res.arrayBuffer());
-    if (data.byteLength > MAX_ARCHIVO_BYTES) throw demasiadoGrande();
+    const data = await leerConTope(res, demasiadoGrande);
     return { data, mimeType: meta.mime_type ?? res.headers.get('content-type') ?? 'application/octet-stream' };
   }
 
   /** Arma lo que se le manda a Meta: plantilla, reacción, archivo o texto (con cita si responde a un mensaje). */
-  static buildPayload(recipient: string, message: OutboundMessage): Record<string, unknown> {
-    const base = { messaging_product: 'whatsapp', to: recipient };
+  static buildPayload(recipient: string, message: OutboundMessage, recipientType: IdentifierType = 'PHONE'): Record<string, unknown> {
+    // Quien escribe con nombre de usuario no trae teléfono, solo un código de Meta (BSUID): ese código va en `recipient`.
+    // Si va en `to`, Meta lo busca como teléfono y responde 131030 (número no incluido en la lista de autorizados).
+    const base = { messaging_product: 'whatsapp', ...(recipientType === 'BSUID' ? { recipient } : { to: recipient }) };
     if (message.type === 'TEMPLATE') {
       return {
         ...base,
@@ -219,8 +371,30 @@ export class WhatsAppCloudAdapter implements ChannelAdapter {
         },
       };
     }
+    if (message.type === 'INTERACTIVE' && message.buttons?.length) {
+      return {
+        ...base,
+        type: 'interactive',
+        interactive: {
+          type: 'button',
+          body: { text: message.body ?? '' },
+          action: { buttons: message.buttons.map((b) => ({ type: 'reply', reply: { id: b.id, title: b.title } })) },
+        },
+      };
+    }
     if (message.type === 'REACTION' && message.reaction) {
       return { ...base, type: 'reaction', reaction: { message_id: message.reaction.targetExternalId, emoji: message.reaction.emoji ?? '' } };
+    }
+    if (message.type === 'LOCATION' && message.location) {
+      const { latitude, longitude } = message.location;
+      const nombre = message.location.name?.trim();
+      const direccion = message.location.address?.trim();
+      return {
+        ...base,
+        type: 'location',
+        location: { latitude, longitude, ...(nombre ? { name: nombre } : {}), ...(direccion ? { address: direccion } : {}) },
+        ...(message.replyToExternalId ? { context: { message_id: message.replyToExternalId } } : {}),
+      };
     }
     // Un sticker (WebP ya subido a WhatsApp): sin texto de pie, que WhatsApp no admite en los stickers.
     if (message.media && message.type === 'STICKER') {
@@ -255,6 +429,11 @@ export class WhatsAppCloudAdapter implements ChannelAdapter {
   }
 
   /** Traduce el webhook de Meta a mensajes y estados normalizados. */
+  /** Llamadas que entran avisadas por Meta (campo `calls`). */
+  static parseCalls(body: WhatsAppWebhook, resolveChannel: (phoneNumberId: string) => { accountId: string; channelId: string } | undefined): CallEvent[] {
+    return parseCalls(body, resolveChannel);
+  }
+
   static parseWebhook(
     body: WhatsAppWebhook,
     resolveChannel: (phoneNumberId: string) => { accountId: string; channelId: string } | undefined,
@@ -270,7 +449,10 @@ export class WhatsAppCloudAdapter implements ChannelAdapter {
         if (!channel) continue;
         const contacts = value.contacts ?? [];
         for (const msg of value.messages ?? []) {
-          const contact = contacts.find((c) => c.wa_id === msg.from || c.user_id === msg.from_user_id) ?? contacts[0];
+          // Solo coincide si el dato existe en los dos lados: sin teléfono (usuario de WhatsApp) `undefined === undefined` daría
+          // por buena la ficha de otro cliente del mismo envío.
+          const emparejado = contacts.find((c) => (!!msg.from && c.wa_id === msg.from) || (!!msg.from_user_id && c.user_id === msg.from_user_id));
+          const contact = emparejado ?? contacts[0];
           const identifiers: InboundMessage['from']['identifiers'] = [];
           // El teléfono puede faltar si la persona usa nombre de usuario: el BSUID se guarda siempre.
           if (msg.from) identifiers.push({ type: 'PHONE', value: msg.from });
@@ -281,7 +463,7 @@ export class WhatsAppCloudAdapter implements ChannelAdapter {
           messages.push({
             ...channel,
             externalMessageId: msg.id,
-            from: { identifiers, name: contact?.profile?.name },
+            from: { identifiers, name: contact?.profile?.name, ...(emparejado?.profile?.username ? { username: emparejado.profile.username } : {}) },
             type: mapType(msg.type),
             body:
               msg.text?.body ??
@@ -316,7 +498,7 @@ export class WhatsAppCloudAdapter implements ChannelAdapter {
           // El aviso de fallo trae título, código, explicación y detalle: se guarda todo (el aviso no lleva el token).
           const fallo = st.errors?.[0];
           const error = fallo && (fallo.title || fallo.message) ? motivoDeRechazo(0, { message: fallo.title, code: fallo.code, error_user_msg: fallo.message, error_data: fallo.error_data }, '') : undefined;
-          statuses.push({ accountId: channel.accountId, externalMessageId: st.id, status, error });
+          statuses.push({ accountId: channel.accountId, externalMessageId: st.id, status, error, ...(status === 'FAILED' && codigoDeError(fallo?.code) !== undefined ? { errorCode: codigoDeError(fallo?.code) } : {}) });
         }
       }
     }
@@ -383,7 +565,9 @@ export interface WhatsAppWebhook {
       field: string;
       value?: {
         metadata?: { phone_number_id: string; display_phone_number?: string };
-        contacts?: { wa_id?: string; user_id?: string; profile?: { name?: string } }[];
+        contacts?: { wa_id?: string; user_id?: string; profile?: { name?: string; username?: string } }[];
+        /** Errores de nivel superior que Meta manda aparte de los mensajes (p. ej. un archivo que no pudo entregar). */
+        errors?: { code?: number; title?: string; message?: string; error_data?: { details?: string } }[];
         messages?: {
           id: string;
           from?: string;
@@ -403,6 +587,11 @@ export interface WhatsAppWebhook {
           referral?: unknown;
           errors?: { code?: number; title?: string }[];
         }[];
+        /** Llamadas (campo `calls`): se leen con `parseCalls`. */
+        calls?: unknown[];
+        /** B2 · Lo enviado desde la app del teléfono (campo `smb_message_echoes`) y el historial (campo `history`): se leen con `parseCoexistence`. */
+        message_echoes?: unknown[];
+        history?: unknown[];
         statuses?: { id: string; status: 'sent' | 'delivered' | 'read' | 'failed'; errors?: { code?: number; title?: string; message?: string; error_data?: { details?: string } }[] }[];
       };
     }[];

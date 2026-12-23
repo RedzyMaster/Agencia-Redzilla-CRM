@@ -5,8 +5,9 @@ import { onDomain, type DomainEventEnvelope } from '../events/domain-events.js';
 import { InboxService } from '../inbox/inbox.service.js';
 import { UsersService } from '../users/users.service.js';
 import type { PreferenceKey } from './notification-catalog.js';
-import { contactLabel, previewOf } from './notice-text.js';
-import { assignedNotice, contactNotice, handoffNotice, messageNotice, slaNotice } from './notices.js';
+import { cleanText, contactLabel, previewOf } from './notice-text.js';
+import { assignedNotice, callMissedNotice, contactNotice, handoffNotice, messageNotice, limitWarningNotice, slaNotice, webhookFailingNotice } from './notices.js';
+import { LIMITE_AL_80, type LimiteAl80Evento } from '../plan-limits/plan-limits.constants.js';
 import { PreferencesService } from './preferences.service.js';
 import { PushService } from './push.service.js';
 import type { PushPayload } from './web-push.client.js';
@@ -27,6 +28,20 @@ interface ConversationCreatedPayload {
 interface HandoffPayload {
   conversationId: string;
   assigneeId: string | null;
+}
+interface TaskDuePayload {
+  taskId: string;
+  personId: string | null;
+  userId: string;
+  title: string;
+}
+interface MentionedPayload {
+  personId: string;
+  noteId: string;
+  mentionedUserIds: string[];
+  authorName: string;
+  personName: string | null;
+  snippet: string;
 }
 interface MessageReceivedPayload {
   conversationId: string;
@@ -63,6 +78,48 @@ export class PushListener {
     });
   }
 
+  /** Alguien te mencionó (`@tu nombre`) en una observación de la ficha de un cliente. */
+  @OnEvent(onDomain('person.mentioned'))
+  async onMentioned(event: DomainEventEnvelope<MentionedPayload>) {
+    const { personId, noteId, mentionedUserIds, authorName, personName, snippet } = event.payload;
+    await this.safely('mention', event, async () => {
+      const members = await this.users.activeMembers(event.accountId, { userIds: mentionedUserIds });
+      const general = await this.preferences.valuesFor(event.accountId, members, 'silencio');
+      for (const member of members) {
+        if (general.get(member.userId) === 'ON') continue;
+        await this.push.sendToUser(event.accountId, member.userId, {
+          title: `${authorName} te mencionó`,
+          body: `${personName ?? 'Un contacto'}: ${cleanText(snippet, 120)}`,
+          url: `/contactos?c=${encodeURIComponent(personId)}`,
+          tag: `mention-${noteId}`,
+        });
+      }
+    });
+  }
+
+  /** Llegó la hora de un recordatorio personal: avisa a quien lo creó (salvo con el silencio general encendido). */
+  @OnEvent(onDomain('task.due'))
+  async onTaskDue(event: DomainEventEnvelope<TaskDuePayload>) {
+    const { taskId, personId, userId, title } = event.payload;
+    await this.safely('task-due', event, async () => {
+      const members = await this.users.activeMembers(event.accountId, { userIds: [userId] });
+      if (members.length === 0) return;
+      const general = await this.preferences.valuesFor(event.accountId, members, 'silencio');
+      if (general.get(userId) === 'ON') return;
+      await this.push.sendToUser(event.accountId, userId, { title: 'Recordatorio', body: cleanText(title, 140), url: personId ? `/contactos?c=${encodeURIComponent(personId)}` : '/seguimientos', tag: `reminder-${taskId}` });
+    });
+  }
+
+  /** Entró una llamada de WhatsApp y nadie estaba conectado: avisa por el dispositivo a quien se le calculó (respeta el silencio general y el del chat). */
+  @OnEvent(onDomain('call.unattended'))
+  async onCallUnattended(event: DomainEventEnvelope<{ conversationId: string; userIds: string[] }>) {
+    const { conversationId, userIds } = event.payload;
+    await this.safely('call', event, async () => {
+      const label = await this.labelOf(event.accountId, conversationId);
+      await this.deliver(event.accountId, conversationId, userIds, callMissedNotice(conversationId, label));
+    });
+  }
+
   @OnEvent(onDomain('sla.breached'))
   async onSlaBreached(event: DomainEventEnvelope<SlaBreachedPayload>) {
     const { conversationId, userId } = event.payload;
@@ -72,6 +129,37 @@ export class PushListener {
       const label = await this.labelOf(event.accountId, conversationId);
       await this.deliver(event.accountId, conversationId, [userId], slaNotice(conversationId, label));
     });
+  }
+
+  /** Un webhook llegó al límite de fallos seguidos: se avisa a quien administra la cuenta (propietario y administradores). */
+  @OnEvent(onDomain('webhook.failing'))
+  async onWebhookFailing(event: DomainEventEnvelope<{ subscriptionId: string; label: string; consecutiveFailures: number }>) {
+    const { subscriptionId, label, consecutiveFailures } = event.payload;
+    await this.safely('webhook', event, async () => {
+      const admins = await this.users.activeMembers(event.accountId, { roles: ['OWNER', 'ADMIN'] });
+      const silenced = await this.preferences.valuesFor(event.accountId, admins, 'silencio');
+      const notice = webhookFailingNotice(subscriptionId, label, consecutiveFailures);
+      for (const admin of admins) {
+        if (silenced.get(admin.userId) === 'ON') continue;
+        await this.push.sendToUser(event.accountId, admin.userId, notice);
+      }
+    });
+  }
+
+  /** A5 · Un límite del plan llegó al 80 %: se avisa a quien administra la cuenta (propietario y administradores), una sola vez. */
+  @OnEvent(LIMITE_AL_80)
+  async onLimitWarning(event: LimiteAl80Evento) {
+    try {
+      const admins = await this.users.activeMembers(event.accountId, { roles: ['OWNER', 'ADMIN'] });
+      const silenced = await this.preferences.valuesFor(event.accountId, admins, 'silencio');
+      const notice = limitWarningNotice(event.key, event.used, event.max);
+      for (const admin of admins) {
+        if (silenced.get(admin.userId) === 'ON') continue;
+        await this.push.sendToUser(event.accountId, admin.userId, notice);
+      }
+    } catch (e) {
+      this.logger.error(`Aviso del 80 % no enviado a la cuenta ${event.accountId}: ${(e as Error).name}`);
+    }
   }
 
   @OnEvent(onDomain('conversation.handoff'))

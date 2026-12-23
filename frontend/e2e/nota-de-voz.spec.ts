@@ -1,5 +1,5 @@
 import type { Page, Request } from "@playwright/test";
-import { abrir, expect, test } from "./fixtures";
+import { abrir, expect, modoNota, test } from "./fixtures";
 
 /**
  * P1-6 etapa 2 en pantalla: grabar con el micrófono, escuchar y enviar como nota de voz. El micrófono es el falso de
@@ -172,6 +172,9 @@ test.describe("Grabar una nota de voz", () => {
     await expect(app.getByText(/todavía no puede convertir grabaciones/)).toBeVisible();
     await expect(app.getByTestId("voz-lista")).toBeVisible();
     await expect(app.getByRole("button", { name: "Enviar la nota de voz" })).toBeEnabled();
+    // En escritorio el aviso sale encima del botón y, con el puntero sobre él, no se va solo: se cierra antes de reintentar.
+    await app.getByRole("button", { name: "Close toast" }).click();
+    await expect(app.getByText(/todavía no puede convertir grabaciones/)).toHaveCount(0);
     await app.getByRole("button", { name: "Enviar la nota de voz" }).click();
     await expect(app.getByTestId("voz-lista")).toHaveCount(0);
     expect(ids).toHaveLength(2);
@@ -200,7 +203,7 @@ test.describe("Grabar una nota de voz", () => {
   test("en una nota interna no hay micrófono", async ({ app }) => {
     await abrirChat(app);
     await expect(microfono(app)).toBeVisible();
-    await app.getByRole("button", { name: "Nota interna" }).click();
+    await modoNota(app);
     await expect(microfono(app)).toHaveCount(0);
   });
 

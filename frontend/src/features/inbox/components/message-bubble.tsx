@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { AlertCircle, Bot, Check, CheckCheck, ChevronDown, Clock, Download, FileText, Loader2, Mic, Music, Pause, Play, Reply, StickyNote, Star, User, Video, X } from "lucide-react";
+import { AlertCircle, ArrowRightLeft, Ban, Bot, Check, CheckCheck, ChevronDown, Clock, Download, FileText, Forward, Loader2, Mic, Music, Pause, Phone, Play, Reply, Smartphone, Smile, StickyNote, Star, User, Video, X } from "lucide-react";
 import { format } from "date-fns";
 import { Popover } from "@/components/ui/overlays";
 import { inboxService } from "../api/inbox.service";
 import { useImagenDelMensaje } from "../hooks/use-inbox";
 import { cn } from "@/lib/utils";
 import { nombreLegible } from "../lib/plantillas";
+import { esReenviable, esReenviado } from "../lib/reenviar";
 import type { Message } from "../types";
 
 function StatusIcon({ status }: { status: Message["status"] }) {
@@ -22,7 +23,7 @@ function StatusIcon({ status }: { status: Message["status"] }) {
 const ETIQUETA_DE_ARCHIVO: Partial<Record<Message["type"], string>> = { IMAGE: "📷 Imagen", AUDIO: "🎤 Audio", VIDEO: "🎬 Video", DOCUMENT: "📄 Documento" };
 
 /** La imagen a pantalla completa; se cierra con un toque, con la X o con Escape. Va al <body> porque la burbuja anima con transform. */
-function ImagenAPantallaCompleta({ src, alt, alCerrar }: { src: string; alt: string; alCerrar: () => void }) {
+export function ImagenAPantallaCompleta({ src, alt, alCerrar }: { src: string; alt: string; alCerrar: () => void }) {
   useEffect(() => {
     const alTeclear = (e: KeyboardEvent) => e.key === "Escape" && alCerrar();
     window.addEventListener("keydown", alTeclear);
@@ -87,7 +88,7 @@ function esNotaDeVoz(m: Message): boolean {
  * Audio o video recibido. No se pide nada hasta que alguien toca reproducir (un video puede pesar varios MB y abrir un chat
  * no debe pedirle todos sus archivos a WhatsApp); entonces se descarga con la sesión y suena o se ve ahí mismo.
  */
-function ReproductorDelMensaje({ m }: { m: Message }) {
+export function ReproductorDelMensaje({ m }: { m: Message }) {
   const esVideo = m.type === "VIDEO";
   const nota = esNotaDeVoz(m);
   const nombre = esVideo ? "video" : "audio";
@@ -298,7 +299,7 @@ function ReproductorDeAudio({ url, nota, onError }: { url: string; nota: boolean
 }
 
 /** Descarga el archivo con el nombre que traía; nunca se abre dentro de la página. */
-function DocumentoDelMensaje({ m }: { m: Message }) {
+export function DocumentoDelMensaje({ m }: { m: Message }) {
   const [estado, setEstado] = useState<"reposo" | "cargando" | { error: string }>("reposo");
   const nombre = m.attachment?.fileName || "documento";
   async function descargar() {
@@ -347,6 +348,14 @@ function DocumentoDelMensaje({ m }: { m: Message }) {
  */
 function Contenido({ m }: { m: Message }) {
   const datos = (m.payload ?? {}) as Record<string, unknown>;
+  // B2 · La persona lo borró desde su teléfono: ya no hay texto ni archivo que mostrar.
+  if (datos.revoked === true) {
+    return (
+      <p className="flex items-center gap-1.5 text-muted italic">
+        <Ban className="size-3.5 shrink-0" aria-hidden /> Se eliminó desde el teléfono
+      </p>
+    );
+  }
   if (m.type === "LOCATION" && typeof datos.lat === "number" && typeof datos.lng === "number") {
     return (
       <a href={`https://www.google.com/maps?q=${datos.lat},${datos.lng}`} target="_blank" rel="noopener noreferrer" className="block hover:underline">
@@ -363,6 +372,7 @@ function Contenido({ m }: { m: Message }) {
   if (m.type === "IMAGE" && datos.kind === "sticker") {
     return <p className="text-muted italic">🖼️ Sticker · todavía no se muestra aquí, se ve en WhatsApp</p>;
   }
+  if (m.type === "CALL") return <p className="flex items-center gap-2 font-medium"><Phone className="size-4 shrink-0" aria-hidden />{m.body}</p>;
   const archivo = ETIQUETA_DE_ARCHIVO[m.type];
   if (archivo) {
     return (
@@ -400,8 +410,18 @@ export interface AccionesDeMensaje {
   puedeReaccionar: boolean;
   onCitar: (m: Message) => void;
   onReaccionar: (m: Message, emoji: string | null) => void;
+  /** «Reenviar»: entra en el modo de selección con este mensaje marcado. No hace falta poder responder: se escribe a otros chats. */
+  onReenviar?: (m: Message) => void;
+  /** «Destacar»: lo guarda en la hoja de vida del contacto (o le quita el destacado). */
+  onDestacar?: (m: Message) => void;
   /** «Añadir a mis stickers»: solo para mensajes que son un sticker. */
   onGuardarSticker?: (m: Message) => void;
+}
+
+/** El nombre de la difusión de la que viene el mensaje (`payload.broadcast.name`); `null` si no viene de una. */
+function nombreDeDifusion(m: Message): string | null {
+  const nombre = (m.payload as { broadcast?: { name?: unknown } } | null | undefined)?.broadcast?.name;
+  return typeof nombre === "string" && nombre.trim() ? nombre.trim() : null;
 }
 
 /** ¿El mensaje es un sticker con su archivo ya guardado (se puede guardar en «mis stickers»)? */
@@ -434,6 +454,65 @@ function Cita({ payload }: { payload: Message["payload"] }) {
   );
 }
 
+/**
+ * Atajos al pasar el mouse, como en WhatsApp: junto a la burbuja salen una carita (reaccionar) y una flecha (reenviar). Se suman al menú de la
+ * esquina, que sigue igual. En pantallas táctiles no hay "pasar el mouse": ahí se usa el menú.
+ */
+function AtajosAlLado({ m, acciones, inbound }: { m: Message; acciones: AccionesDeMensaje; inbound: boolean }) {
+  const [eligiendo, setEligiendo] = useState(false);
+  const mia = m.reactions?.find((r) => r.actor === "USER")?.emoji;
+  const puedeReaccionar = acciones.puedeResponder && acciones.puedeReaccionar && !m.optimistic && m.status !== "FAILED" && m.status !== "PENDING";
+  const puedeReenviar = Boolean(acciones.onReenviar) && esReenviable(m);
+  const puedeDestacar = Boolean(acciones.onDestacar) && m.type !== "NOTE" && !m.optimistic;
+  if (!puedeReaccionar && !puedeReenviar && !puedeDestacar) return null;
+  const boton = "inline-flex size-8 items-center justify-center rounded-full bg-surface text-muted shadow-card transition hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand";
+  return (
+    // El relleno (no un margen) une el grupo con la burbuja: al mover el mouse hacia los botones no se pierde el "encima".
+    <div
+      className={cn(
+        "absolute top-1/2 hidden -translate-y-1/2 items-center gap-1 opacity-0 transition-opacity group-hover/burbuja:opacity-100 focus-within:opacity-100 [@media(hover:hover)]:flex",
+        inbound ? "left-full pl-2" : "right-full pr-2",
+        eligiendo && "opacity-100",
+      )}
+    >
+      {puedeReaccionar ? (
+        <Popover open={eligiendo} onOpenChange={setEligiendo} align={inbound ? "start" : "end"} side="top" className="w-auto p-1.5" trigger={
+          <button type="button" aria-label="Reaccionar a este mensaje" title="Reaccionar" className={boton}>
+            <Smile className="size-[18px]" />
+          </button>
+        }>
+          <div className="flex items-center gap-0.5">
+            {REACCIONES_RAPIDAS.map((e) => (
+              <button
+                key={e}
+                type="button"
+                aria-label={mia === e ? `Quitar mi reacción ${e}` : `Reaccionar con ${e}`}
+                onClick={() => {
+                  acciones.onReaccionar(m, mia === e ? null : e);
+                  setEligiendo(false);
+                }}
+                className={cn("inline-flex size-9 items-center justify-center rounded-lg text-xl transition hover:bg-surface-2", mia === e && "bg-brand-soft")}
+              >
+                {e}
+              </button>
+            ))}
+          </div>
+        </Popover>
+      ) : null}
+      {puedeDestacar ? (
+        <button type="button" aria-label={m.starredAt ? "Quitar destacado" : "Destacar este mensaje"} title={m.starredAt ? "Quitar destacado" : "Destacar"} onClick={() => acciones.onDestacar?.(m)} className={boton}>
+          <Star className={cn("size-[18px]", m.starredAt && "fill-amber-400 text-amber-500")} />
+        </button>
+      ) : null}
+      {puedeReenviar ? (
+        <button type="button" aria-label="Reenviar este mensaje" title="Reenviar" onClick={() => acciones.onReenviar?.(m)} className={boton}>
+          <Forward className="size-[18px]" />
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
 function MenuDeMensaje({ m, acciones }: { m: Message; acciones: AccionesDeMensaje }) {
   const [abierto, setAbierto] = useState(false);
   const mia = m.reactions?.find((r) => r.actor === "USER")?.emoji;
@@ -449,7 +528,7 @@ function MenuDeMensaje({ m, acciones }: { m: Message; acciones: AccionesDeMensaj
         <button
           type="button"
           aria-label="Acciones del mensaje"
-          className="absolute top-1 right-1 inline-flex size-6 items-center justify-center rounded-full bg-surface/80 text-muted opacity-0 shadow-card transition group-hover/burbuja:opacity-100 hover:text-foreground focus-visible:opacity-100 data-[state=open]:opacity-100 [@media(hover:none)]:opacity-70"
+          className="absolute top-1 right-1 inline-flex size-6 items-center justify-center rounded-full bg-surface/80 before:absolute before:-inset-2 before:content-[''] max-sm:before:-inset-2.5 text-muted opacity-0 shadow-card transition group-hover/burbuja:opacity-100 hover:text-foreground focus-visible:opacity-100 data-[state=open]:opacity-100 [@media(hover:none)]:opacity-70"
         >
           <ChevronDown className="size-4" />
         </button>
@@ -485,6 +564,30 @@ function MenuDeMensaje({ m, acciones }: { m: Message; acciones: AccionesDeMensaj
           <Reply className="size-4" /> Citar y responder
         </button>
       ) : null}
+      {acciones.onReenviar && esReenviable(m) ? (
+        <button
+          type="button"
+          onClick={() => {
+            acciones.onReenviar?.(m);
+            setAbierto(false);
+          }}
+          className="mt-1 flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-[13px] font-medium hover:bg-surface-2"
+        >
+          <Forward className="size-4" /> Reenviar
+        </button>
+      ) : null}
+      {acciones.onDestacar && m.type !== "NOTE" && !m.optimistic ? (
+        <button
+          type="button"
+          onClick={() => {
+            acciones.onDestacar?.(m);
+            setAbierto(false);
+          }}
+          className="mt-1 flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-[13px] font-medium hover:bg-surface-2"
+        >
+          <Star className={cn("size-4 text-amber-500", m.starredAt && "fill-amber-400")} /> {m.starredAt ? "Quitar destacado" : "Destacar mensaje"}
+        </button>
+      ) : null}
       {acciones.onGuardarSticker && esStickerGuardable(m) ? (
         <button
           type="button"
@@ -501,8 +604,32 @@ function MenuDeMensaje({ m, acciones }: { m: Message; acciones: AccionesDeMensaj
   );
 }
 
-export function MessageBubble({ m, authorName, contactName, acciones }: { m: Message; authorName?: string; /** Nombre del cliente: se rotula arriba de sus mensajes, igual que el del asesor en los suyos. */ contactName?: string; acciones?: AccionesDeMensaje }) {
+/** El modo de selección para reenviar: cada mensaje que se puede reenviar muestra una casilla y se marca al tocarlo. */
+export interface SeleccionDeMensaje {
+  marcado: boolean;
+  onAlternar: () => void;
+}
+
+export function MessageBubble({ m, authorName, contactName, acciones, seleccion, continuacion = false }: { m: Message; authorName?: string; /** Sigue a otro mensaje del mismo autor: va sin punta. */ continuacion?: boolean; /** Nombre del cliente: se rotula arriba de sus mensajes, igual que el del asesor en los suyos. */ contactName?: string; acciones?: AccionesDeMensaje; /** Presente solo mientras se eligen mensajes para reenviar. */ seleccion?: SeleccionDeMensaje }) {
   const time = format(new Date(m.createdAt), "HH:mm");
+
+  // Cambio de asesor: una tarjeta con color propio, más a la vista que una nota normal, para que nadie lo pase por alto.
+  if (m.type === "NOTE" && m.payload?.kind === "assignment") {
+    // El texto empieza por un emoji; aquí lo reemplaza el icono.
+    const texto = (m.body ?? "").replace(/^\p{Extended_Pictographic}️?\s*/u, "");
+    return (
+      <div role="note" aria-label="Cambio de asesor" className="mx-auto my-3 flex w-full max-w-[560px] animate-fade-in items-center gap-3 rounded-2xl border-2 border-info/50 bg-surface px-4 py-3 shadow-card">
+        <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-full bg-info text-white">
+          <ArrowRightLeft className="size-[18px]" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-[11px] font-bold tracking-wide text-info uppercase">Cambio de asesor</p>
+          <p className="text-[14px] font-semibold text-foreground">{texto}</p>
+        </div>
+        <span className="shrink-0 self-start text-[11px] text-muted">{time}</span>
+      </div>
+    );
+  }
 
   if (m.type === "NOTE") {
     const delSistema = m.senderType === "SYSTEM";
@@ -515,7 +642,7 @@ export function MessageBubble({ m, authorName, contactName, acciones }: { m: Mes
       >
         <div className={cn("mb-1 flex items-center gap-1.5 text-[11px] font-semibold", delSistema ? "text-note-system-text" : "text-warning")}>
           {m.senderType === "AI" ? <Bot className="size-3.5" /> : <StickyNote className="size-3.5" />}
-          {m.senderType === "AI" ? "Nota del agente de IA" : m.senderType === "SYSTEM" ? "Nota del sistema" : `Nota interna · ${authorName ?? "Equipo"}`}
+          {m.senderType === "AI" ? "Nota de Redzy" : m.senderType === "SYSTEM" ? "Nota del sistema" : `Nota interna · ${authorName ?? "Equipo"}`}
           <span className="ml-auto font-normal text-muted">{time}</span>
         </div>
         <p className="whitespace-pre-wrap text-foreground/90">{m.body}</p>
@@ -525,12 +652,46 @@ export function MessageBubble({ m, authorName, contactName, acciones }: { m: Mes
 
   const inbound = m.direction === "INBOUND";
   const reacciones = m.reactions ?? [];
+  const seleccionable = Boolean(seleccion) && esReenviable(m);
   return (
-    <div className={cn("flex animate-slide-up", inbound ? "justify-start" : "justify-end", reacciones.length > 0 && "mb-3")}>
+    <div
+      className={cn("relative flex animate-slide-up", inbound ? "justify-start" : "justify-end", reacciones.length > 0 && "mb-3", seleccion && "pl-9", seleccion && !seleccionable && "opacity-50", seleccionable && "cursor-pointer")}
+      onClick={
+        seleccionable
+          ? (e) => {
+              // Tocar el reproductor, un enlace o la imagen no marca el mensaje: eso es otra acción.
+              if (!(e.target as HTMLElement).closest("button, a, audio, video")) seleccion?.onAlternar();
+            }
+          : undefined
+      }
+    >
+      {seleccionable ? (
+        <button
+          type="button"
+          role="checkbox"
+          aria-checked={seleccion?.marcado}
+          aria-label="Seleccionar mensaje"
+          onClick={(e) => {
+            e.stopPropagation();
+            seleccion?.onAlternar();
+          }}
+          className={cn("absolute top-1/2 left-1 grid size-6 -translate-y-1/2 place-items-center rounded-full border-2 transition", seleccion?.marcado ? "border-brand bg-brand text-white" : "border-foreground/50 bg-surface")}
+        >
+          {seleccion?.marcado ? <Check className="size-4" strokeWidth={3} /> : null}
+        </button>
+      ) : null}
       <div
         className={cn(
           "group/burbuja relative max-w-[78%] rounded-2xl px-3.5 py-2 text-[14px] leading-relaxed shadow-card",
-          inbound ? "rounded-tl-md bg-bubble-in" : m.senderType === "USER" ? "rounded-tr-md bg-bubble-advisor" : "rounded-tr-md bg-bubble-ai",
+          // La punta de la burbuja, como en WhatsApp: a la izquierda si habla el cliente, a la derecha si habla el equipo o la IA.
+          // Solo la lleva el primer mensaje de una racha del mismo autor; los que le siguen van lisos.
+          !continuacion && "before:absolute before:top-0 before:h-3 before:w-2 before:content-['']",
+          inbound
+            ? cn("bg-bubble-in", !continuacion && "rounded-tl-none before:-left-2 before:bg-bubble-in before:[clip-path:polygon(100%_0,100%_100%,0_0)]")
+            : cn(
+                m.senderType === "USER" ? "bg-bubble-advisor" : "bg-bubble-ai",
+                !continuacion && cn("rounded-tr-none before:-right-2 before:[clip-path:polygon(0_0,100%_0,0_100%)]", m.senderType === "USER" ? "before:bg-bubble-advisor" : "before:bg-bubble-ai"),
+              ),
           m.status === "FAILED" && "ring-1 ring-danger/40",
           m.optimistic && "opacity-80",
         )}
@@ -542,7 +703,15 @@ export function MessageBubble({ m, authorName, contactName, acciones }: { m: Mes
         ) : null}
         {!inbound && m.senderType !== "USER" ? (
           <p className="mb-0.5 flex items-center gap-1 text-[11px] font-semibold text-name-ai">
-            <Bot className="size-3" /> {m.senderType === "AI" ? "Agente de IA" : "Automatización"}
+            <Bot className="size-3" /> {m.senderType === "AI" ? "Redzy" : "Automatización"}
+          </p>
+        ) : null}
+        {/* B2 · Lo escribió la persona desde la app de su teléfono, no desde Redzy: se marca con icono y texto (no solo color). */}
+        {!inbound && m.fromPhone ? (
+          <p className="mb-1 flex">
+            <span className="inline-flex max-w-full items-center gap-1 rounded-full border border-foreground/25 bg-surface/70 px-2 py-0.5 text-[11px] leading-4 font-semibold text-foreground">
+              <Smartphone className="size-3.5 shrink-0" aria-hidden /> Desde el teléfono
+            </span>
           </p>
         ) : null}
         {/* Quién del equipo escribió: solo se ve aquí dentro, nunca va al cliente (igual que el rótulo del agente de IA). */}
@@ -552,16 +721,26 @@ export function MessageBubble({ m, authorName, contactName, acciones }: { m: Mes
           </p>
         ) : null}
         {m.type === "TEMPLATE" ? <p className="mb-0.5 text-[11px] font-semibold text-muted">Plantilla · {nombreLegible(m.templateName ?? "")}</p> : null}
+        {/* Solo se ve dentro del CRM: el mensaje salió de una difusión. */}
+        {nombreDeDifusion(m) ? <p className="mb-0.5 text-[11px] font-semibold break-words text-muted">Difusión: {nombreDeDifusion(m)}</p> : null}
+        {/* Solo se ve dentro del CRM: al cliente le llega como un mensaje normal. */}
+        {esReenviado(m) ? (
+          <p className="mb-0.5 flex items-center gap-1 text-[11px] font-medium text-muted italic">
+            <Forward className="size-3" /> Reenviado
+          </p>
+        ) : null}
         <Cita payload={m.payload} />
         <Contenido m={m} />
         {m.type === "TEMPLATE" ? <BotonesDePlantilla payload={m.payload} /> : null}
         <div className="mt-0.5 flex items-center justify-end gap-1 text-[10.5px] text-muted">
           {m.aiModel ? <span className="mr-1 opacity-70">{m.aiModel}</span> : null}
+          {m.starredAt ? <Star className="size-3 fill-amber-400 text-amber-500" aria-label="Mensaje destacado" /> : null}
           {time}
           {!inbound ? <StatusIcon status={m.status} /> : null}
         </div>
         {m.status === "FAILED" && m.error ? <p className="mt-1 text-[11px] text-danger">{m.error}</p> : null}
-        {acciones && m.type !== "TEMPLATE" && (acciones.puedeResponder || esStickerGuardable(m)) ? <MenuDeMensaje m={m} acciones={acciones} /> : null}
+        {acciones && !seleccion && m.type !== "TEMPLATE" ? <AtajosAlLado m={m} acciones={acciones} inbound={inbound} /> : null}
+        {acciones && !seleccion && m.type !== "TEMPLATE" && (acciones.puedeResponder || esStickerGuardable(m) || (acciones.onReenviar && esReenviable(m)) || acciones.onDestacar) ? <MenuDeMensaje m={m} acciones={acciones} /> : null}
         {reacciones.length > 0 ? (
           <span className={cn("absolute -bottom-3.5 flex gap-1", inbound ? "left-2" : "right-2")}>
             {reacciones.map((r) => (

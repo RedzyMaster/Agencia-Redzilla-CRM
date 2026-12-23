@@ -18,23 +18,43 @@ model User {
   id                  String    @id @default(cuid())
   email               String    @unique
   name                String
-  passwordHash        String
+  /// Sin contraseña = la cuenta entra solo con Google (A8) hasta que se ponga una con «Crear contraseña nueva».
+  passwordHash        String?
   avatarUrl           String?
   isPlatformAdmin     Boolean   @default(false)
   failedLoginAttempts Int       @default(0)
   lockedUntil         DateTime?
   lastLoginAt         DateTime?
+  /// Cuándo vio la ventana de bienvenida (C1). Sin fecha = todavía no la ve. Una vez por persona.
+  bienvenidaVistaAt   DateTime?
+  /// Cuándo terminó o saltó el tour de bienvenida (C4). Sin fecha = aún no lo hace. «Repetir tour» no la borra.
+  tourVistoAt         DateTime?
+  /// P4 · WhatsApp del dueño con indicativo (+573001234567): a este número Redzilla le manda los avisos de cobro desde el número de soporte. Sin número = aviso «sin número».
+  whatsapp            String?
+  /// X7 · Segundo factor de los operadores: clave de la aplicación de códigos, cifrada (AES-256-GCM). Con clave y sin fecha = activación a medias.
+  totpSecreto         String?
+  totpActivadoAt      DateTime?
+  /// X7 · Último intervalo de 30 s aceptado: un código no sirve dos veces.
+  totpUltimoPaso      Int?
+  /// X7 · Intentos de código fallidos, aparte de los de contraseña (entrar por otra puerta no los borra).
+  totpIntentos        Int       @default(0)
+  totpBloqueadoHasta  DateTime?
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt
 
-  memberships             Membership[]
+  memberships            Membership[]
   agencyMemberships       AgencyMember[]
   refreshTokens           RefreshToken[]
   pushSubscriptions       PushSubscription[]
   notificationPreferences NotificationPreference[]
+  videosVistos            VideoVisto[]
   conversationStates      ConversationUserState[]
   viewPreferences         UserViewPreference[]
   savedViews              SavedView[]
+  passwordResets          PasswordReset[]
+  codigosDeRecuperacion   CodigoDeRecuperacion[]
+  identities              AuthIdentity[]
+  termsAcceptances TermsAcceptance[]
 }
 
 model AgencyMember {
@@ -50,26 +70,39 @@ model AgencyMember {
 }
 
 model Membership {
-  id             String      @id @default(cuid())
-  accountId      String
-  userId         String
-  role           AccountRole
-  presence       Presence    @default(OFFLINE)
+  id                 String      @id @default(cuid())
+  accountId          String
+  userId             String
+  role               AccountRole
+  presence           Presence    @default(OFFLINE)
   /// Puntaje de atención 0-100 (ordena el reparto)
-  attentionScore Int         @default(100)
-  isActive       Boolean     @default(true)
+  attentionScore     Int         @default(100)
+  isActive           Boolean     @default(true)
   /// Puede crear, editar y borrar plantillas de WhatsApp. Propietario y administrador siempre pueden.
-  canManageTemplates Boolean @default(false)
+  canManageTemplates Boolean     @default(false)
   /// Puede crear y enviar difusiones. Propietario y administrador siempre pueden; el observador, nunca.
-  canSendBroadcasts  Boolean @default(false)
-  lastSeenAt     DateTime?
-  createdAt      DateTime    @default(now())
+  canSendBroadcasts  Boolean     @default(false)
+  lastSeenAt         DateTime?
+  createdAt          DateTime    @default(now())
 
   account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
   user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([accountId, userId])
   @@index([accountId, role])
+}
+
+/// X7 · Códigos de recuperación del segundo factor, de un solo uso. Se guarda la huella, nunca el código.
+model CodigoDeRecuperacion {
+  id        String    @id @default(cuid())
+  userId    String
+  codeHash  String
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, codeHash])
 }
 
 model RefreshToken {
@@ -79,6 +112,8 @@ model RefreshToken {
   expiresAt DateTime
   revokedAt DateTime?
   createdAt DateTime  @default(now())
+  /// X3 · «cliente» (app de clientes) o «admin» (ingreso propio del operador): cada llave solo se renueva donde nació.
+  audience  String    @default("cliente")
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -116,4 +151,91 @@ model UserViewPreference {
   account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
 
   @@unique([userId, accountId])
+}
+
+/// A1 · Registro que aún no verificó su correo: la cuenta no existe hasta que se abre el enlace.
+model PendingSignup {
+  id           String   @id @default(cuid())
+  /// S8 · Lo que aceptó al registrarse; pasa a TermsAcceptance cuando verifica el correo.
+  termsVersion    String?
+  termsAcceptedAt DateTime?
+  email        String
+  businessName String
+  passwordHash String
+  tokenHash    String   @unique
+  expiresAt    DateTime
+  createdAt    DateTime @default(now())
+
+  @@index([email])
+  @@index([expiresAt])
+}
+
+/// Enlace de un solo uso para cambiar la contraseña.
+model PasswordReset {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+/// A8 · Con qué cuenta externa (Google, más adelante Facebook) entra una persona. `subject` es el identificador estable del
+/// proveedor: el correo puede cambiar, ese número no.
+model AuthIdentity {
+  id        String   @id @default(cuid())
+  userId    String
+  provider  String
+  subject   String
+  email     String
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, subject])
+  @@unique([userId, provider])
+}
+
+/// A8 · Alguien entró con Google por primera vez y falta el nombre del negocio: la cuenta no existe hasta que lo escribe.
+/// De un solo uso y corta vida; el enlace viaja en el fragmento de la dirección, que no llega a ningún servidor.
+model PendingGoogleSignup {
+  id        String   @id @default(cuid())
+  subject   String
+  email     String
+  name      String
+  tokenHash String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([email])
+  @@index([expiresAt])
+}
+
+/// A9 · Alguien entró con Facebook por primera vez. La cuenta no existe (ni se une a otra) hasta que demuestra su correo con un
+/// código de 6 dígitos que llega a ese buzón: Facebook no dice si el correo está verificado. De un solo uso y corta vida.
+/// El código se guarda mezclado con la llave del enlace, que no se guarda: con la base sola no se puede adivinar.
+model PendingFacebookSignup {
+  id            String    @id @default(cuid())
+  subject       String
+  name          String
+  /// Correo que Facebook entregó, solo para rellenar el campo; puede no haber.
+  facebookEmail String?
+  /// Correo al que se mandó el código.
+  email         String?
+  businessName  String?
+  tokenHash     String    @unique
+  codeHash      String?
+  /// Códigos mandados y códigos probados: tope para que nadie llene un buzón ni adivine el número.
+  sends         Int       @default(0)
+  attempts      Int       @default(0)
+  codeExpiresAt DateTime?
+  expiresAt     DateTime
+  createdAt     DateTime  @default(now())
+
+  @@index([email])
+  @@index([expiresAt])
 }

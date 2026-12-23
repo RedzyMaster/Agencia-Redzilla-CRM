@@ -1,7 +1,36 @@
 import type { Page, WebSocketRoute } from "@playwright/test";
 import { test as sinNavegador } from "@playwright/test";
 import { debeSonar, TOPE_GENERAL_MS, TOPE_POR_CHAT_MS, type DatosDelTono } from "../src/features/inbox/lib/sonido";
+
+/** El silencio general vive en la tuerca de la bandeja, en el botón «Avisos»: se abre el panel, se entra a «Avisos» y se toca el interruptor. */
+const tuerca = (page: import("@playwright/test").Page) => page.getByRole("button", { name: "Configuración de la bandeja" });
+async function abrirPanel(page: import("@playwright/test").Page) {
+  const panel = page.getByRole("dialog", { name: "Configuración de la bandeja" });
+  if (!(await panel.isVisible())) await tuerca(page).click();
+  await expect(panel).toBeVisible();
+  const entrar = panel.getByRole("button", { name: /^Avisos/ });
+  if (await entrar.isVisible()) await entrar.click();
+  await expect(panel.getByRole("heading", { name: "Avisos" })).toBeVisible();
+  return panel;
+}
+async function menuSilencio(page: import("@playwright/test").Page, nombre: RegExp) {
+  const panel = await abrirPanel(page);
+  await panel.getByRole("switch", { name: nombre }).click();
+  await page.keyboard.press("Escape");
+}
+/** Mira en el panel si todo está silenciado; con `esperado` además lo exige. */
+async function estaSilenciado(page: import("@playwright/test").Page, esperado?: boolean) {
+  const panel = await abrirPanel(page);
+  const activo = panel.getByRole("switch", { name: /^Activar todo/ });
+  const silenciado = (await activo.count()) > 0;
+  if (esperado !== undefined) {
+    await expect(esperado ? activo : panel.getByRole("switch", { name: /^Silenciar todo/ })).toBeVisible();
+  }
+  await page.keyboard.press("Escape");
+  return silenciado;
+}
 import { abrir, expect, test } from "./fixtures";
+import { abrirFiltros, elegirVista, esperarLista, filaDeFavoritos } from "./ayudas-filtros";
 
 /**
  * Sonido, silenciar y favoritos (todo personal de cada cuenta).
@@ -12,7 +41,6 @@ import { abrir, expect, test } from "./fixtures";
  */
 const fila = (page: Page, nombre: RegExp) => page.locator('a[href^="/bandeja/"]').filter({ hasText: nombre });
 const maria = /María Fernanda López/;
-const botonListas = (page: Page) => page.getByRole("button", { name: /^(Filtrar por etiqueta|Etiquetas?: )/ });
 // En pantallas anchas las opciones salen como submenú; en el celular, en una ventanita con botones.
 const opcionDeSilencio = (page: Page, nombre: string) =>
   (page.viewportSize()?.width ?? 1280) < 768 ? page.getByRole("dialog").getByRole("button", { name: nombre }) : page.getByRole("menuitem", { name: nombre });
@@ -87,10 +115,13 @@ test.describe("Silenciar un chat", () => {
       await app.reload();
       await expect(fila(app, maria).getByRole("img", { name: "Silenciada" })).toBeVisible();
       await fila(app, maria).click();
-      await app.getByRole("button", { name: "Favorito y sonido" }).click();
+      // En el encabezado del chat el estado se ve junto al nombre y se quita desde el ⋮ (el mismo menú de la fila).
+      await expect(app.getByRole("img", { name: "Chat silenciado" })).toBeVisible();
+      await app.getByRole("button", { name: "Más opciones del chat" }).click();
       await app.getByRole("menuitem", { name: "Activar sonido" }).click();
-      await app.getByRole("button", { name: "Favorito y sonido" }).click();
-      await expect(app.getByRole("menuitem", { name: "Silenciar 8 horas" })).toBeVisible();
+      await expect(app.getByRole("img", { name: "Chat silenciado" })).toHaveCount(0);
+      await app.getByRole("button", { name: "Más opciones del chat" }).click();
+      await expect(app.getByRole("menuitem", { name: "Silenciar notificaciones" })).toBeVisible();
       await app.keyboard.press("Escape");
     } finally {
       await abrir(app, "/bandeja?vista=todas");
@@ -106,14 +137,16 @@ test.describe("Interruptor general", () => {
   test("«Silenciar todo» cambia a «Activar todo» y se conserva al recargar", async ({ app }) => {
     await abrir(app, "/bandeja?vista=todas");
     try {
-      await app.getByRole("button", { name: "Silenciar todo" }).click();
-      await expect(app.getByRole("button", { name: "Activar todo" })).toHaveAttribute("aria-pressed", "true");
+      await menuSilencio(app, /^Silenciar todo/);
+      await expect(tuerca(app)).toBeVisible();
+      await expect((await abrirPanel(app)).getByRole("switch", { name: /^Activar todo/ })).toHaveAttribute("aria-checked", "true");
+      await app.keyboard.press("Escape");
       await app.reload();
-      await expect(app.getByRole("button", { name: "Activar todo" })).toBeVisible();
+      await expect(tuerca(app)).toBeVisible();
+      await estaSilenciado(app, true);
     } finally {
-      const activar = app.getByRole("button", { name: "Activar todo" });
-      if (await activar.count()) await activar.click();
-      await expect(app.getByRole("button", { name: "Silenciar todo" })).toBeVisible();
+      if (await estaSilenciado(app)) await menuSilencio(app, /^Activar todo/);
+      await estaSilenciado(app, false);
     }
   });
 });
@@ -126,18 +159,16 @@ test.describe("Favoritos", () => {
       await menu.getByRole("menuitem", { name: "Agregar a favoritos" }).click();
       await expect(fila(app, maria).getByRole("img", { name: "Favorita" })).toBeVisible();
 
-      await botonListas(app).click();
-      const lista = app.getByRole("menu");
-      await expect(lista.getByRole("menuitem", { name: /Favoritos/ })).toBeVisible();
-      await lista.getByRole("menuitem", { name: /Favoritos/ }).click();
+      await abrirFiltros(app);
+      await expect(filaDeFavoritos(app)).toBeVisible();
+      await filaDeFavoritos(app).click();
       await expect(app).toHaveURL(/favoritos=1/);
-      await expect(botonListas(app)).toContainText("Favoritos");
+      await esperarLista(app, "Favoritos");
       await expect(fila(app, maria)).toBeVisible();
       await expect(fila(app, /Carlos Andrés Pérez/)).toHaveCount(0);
 
       // «Todas» quita el filtro.
-      await botonListas(app).click();
-      await app.getByRole("menuitem", { name: /^Todas/ }).click();
+      await elegirVista(app, /^Todas/);
       await expect(app).not.toHaveURL(/favoritos=1/);
       await expect(fila(app, /Carlos Andrés Pérez/)).toBeVisible();
     } finally {
@@ -152,8 +183,10 @@ test.describe("Favoritos", () => {
   test("también se marca desde el chat y la estrella aparece y desaparece en la fila", async ({ app }) => {
     await abrir(app, "/bandeja?vista=todas");
     await fila(app, maria).click();
-    await app.getByRole("button", { name: "Favorito y sonido" }).click();
+    // Se marca desde el menú ⋮ del encabezado; el chat favorito muestra una estrellita junto al nombre.
+    await app.getByRole("button", { name: "Más opciones del chat" }).click();
     await app.getByRole("menuitem", { name: "Agregar a favoritos" }).click();
+    await expect(app.getByRole("img", { name: "Chat favorito" })).toBeVisible();
     try {
       await abrir(app, "/bandeja?vista=todas");
       await expect(fila(app, maria).getByRole("img", { name: "Favorita" })).toBeVisible();
@@ -253,16 +286,16 @@ test.describe("El tono al llegar un mensaje", () => {
     const id = await idDe(app, maria);
     await app.locator("main").first().click({ position: { x: 5, y: 5 } });
     try {
-      await app.getByRole("button", { name: "Silenciar todo" }).click();
-      await expect(app.getByRole("button", { name: "Activar todo" })).toBeVisible();
+      await menuSilencio(app, /^Silenciar todo/);
+      await expect(tuerca(app)).toBeVisible();
+      await estaSilenciado(app, true);
       await entregar(id, "Mensaje con silencio general");
       await app.waitForTimeout(2_000);
       expect(await notas(app)).toBe(0);
     } finally {
-      const activar = app.getByRole("button", { name: "Activar todo" });
-      if (await activar.count()) await activar.click();
+      if (await estaSilenciado(app)) await menuSilencio(app, /^Activar todo/);
     }
-    await expect(app.getByRole("button", { name: "Silenciar todo" })).toBeVisible();
+    await estaSilenciado(app, false);
     await entregar(id, "Mensaje ya sin silencio");
     await expect.poll(() => notas(app), { timeout: 15_000 }).toBe(2);
   });

@@ -3,11 +3,14 @@ import type { Request } from 'express';
 import { z } from 'zod';
 import { AccountScoped } from '../../common/decorators/auth.decorators.js';
 import { InboxService } from './inbox.service.js';
+import { GeocodingService } from './geocoding.service.js';
+import { SavedPlacesService } from './saved-places.service.js';
 import { SavedViewsService } from './saved-views.service.js';
 import { parseForm, toMedia, uploadedFile, type IncomingFile } from './upload-form.js';
-import { INBOX_VIEWS, type InboxView } from './inbox.types.js';
+import { INBOX_VIEWS, esClientIdReservado, type InboxView } from './inbox.types.js';
 import { limiteDeGrabacion, limiteDeSubida } from './attachment-rules.js';
 import { readLimitedBody } from './read-limited-body.js';
+import { reenvioSchema } from './forward-rules.js';
 import { MUTE_DURATIONS, MUTE_MAX_HORAS } from './inbox.service.js';
 
 const MAX_PIE = 1024;
@@ -21,9 +24,10 @@ const decodificar = (valor: string | undefined, que: string) => {
 
 const listQuery = z.object({
   view: z.enum(INBOX_VIEWS as [InboxView, ...InboxView[]]).optional(),
-  channelId: z.string().optional(),
-  assigneeId: z.string().optional(),
+  channelId: z.string().max(1000).optional(),
+  assigneeId: z.string().max(1000).optional(),
   tagId: z.string().max(1000).optional(),
+  stageId: z.string().max(1000).optional(),
   personId: z.string().optional(),
   search: z.string().max(80).optional(),
   sort: z.enum(['recent', 'sla']).optional(),
@@ -34,22 +38,32 @@ const listQuery = z.object({
 });
 
 /** Identificador de envío: lo genera la pantalla; repetirlo no duplica el mensaje. */
-const clientId = z.string().min(8).max(64).optional();
-const sendSchema = z.discriminatedUnion('type', [
+const clientId = z.string().min(8).max(64).refine((id) => !esClientIdReservado(id), 'Ese identificador de envío no es válido').optional();
+export const sendSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('TEXT'), body: z.string().min(1).max(4096), clientId, replyToMessageId: z.string().min(1).max(64).optional() }),
   z.object({ type: z.literal('NOTE'), body: z.string().min(1).max(4096), clientId }),
   z.object({ type: z.literal('TEMPLATE'), templateId: z.string().min(1), values: z.record(z.string(), z.string().max(1024)).optional(), clientId }),
+  /** Un lugar en el mapa. El nombre y la dirección son opcionales y se muestran en el mensaje. */
+  z.object({
+    type: z.literal('LOCATION'),
+    latitude: z.number().finite().min(-90).max(90),
+    longitude: z.number().finite().min(-180).max(180),
+    name: z.string().max(200).optional(),
+    address: z.string().max(500).optional(),
+    clientId,
+  }),
 ]);
 
 /** Enviar un archivo de la biblioteca: se elige por su identificador; el texto de pie es opcional (los audios no lo llevan). */
-const libraryMessageSchema = z.object({ fileId: z.string().min(1).max(64), caption: z.string().max(MAX_PIE).optional(), clientId });
+export const libraryMessageSchema = z.object({ fileId: z.string().min(1).max(64), caption: z.string().max(MAX_PIE).optional(), clientId });
 
-const stickerMessageSchema = z.object({ stickerId: z.string().min(1).max(64), clientId });
+export const stickerMessageSchema = z.object({ stickerId: z.string().min(1).max(64), clientId });
 
-const templateSendSchema =z.object({ templateId: z.string().min(1), values: z.record(z.string(), z.string().max(1024)).optional(), clientId });
+export const templateSendSchema = z.object({ templateId: z.string().min(1), values: z.record(z.string(), z.string().max(1024)).optional(), clientId });
 
 /** Mismo tope que un mensaje de texto: un borrador no puede ser más largo de lo que se podría enviar. */
 const draftSchema = z.object({ text: z.string().max(4096) });
+const openChatSchema = z.object({ personId: z.string().min(1), channelId: z.string().min(1).optional() });
 
 /** Cuánto dura el silencio de un chat. */
 const muteSchema = z.union([z.object({ duration: z.enum(MUTE_DURATIONS) }), z.object({ hours: z.number().int().min(1).max(MUTE_MAX_HORAS) })]);
@@ -77,6 +91,13 @@ export class InboxController {
   @Get('counts/tags')
   countsByTag() {
     return this.inbox.countsByTag();
+  }
+
+  /** Chats abiertos por asesor, para el selector de asignación. Va antes de `:id`. */
+  @AccountScoped()
+  @Get('counts/assignees')
+  countsByAssignee() {
+    return this.inbox.countsByAssignee();
   }
 
   /** Chats favoritos de esta persona. Va antes de `:id`. */
@@ -128,6 +149,13 @@ export class InboxController {
     return this.inbox.sendFromLibrary(id, body.fileId, { caption: body.caption, clientId: body.clientId });
   }
 
+  /** Reenviar mensajes de esta conversación a otros chats. Cada chat de destino responde por separado: enviado o motivo de por qué no. */
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
+  @Post(':id/forward')
+  forward(@Param('id') id: string, @Body({ schema: reenvioSchema }) body: z.infer<typeof reenvioSchema>) {
+    return this.inbox.forwardMessages(id, body);
+  }
+
   /** Enviar a la conversación un sticker de la cuenta (no se vuelve a subir). */
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
   @Post(':id/sticker-messages')
@@ -157,7 +185,7 @@ export class InboxController {
     if (Number(req.headers['content-length'] ?? 0) > limite) throw new PayloadTooLargeException(`El archivo pesa demasiado: el máximo para este tipo es ${limite / (1024 * 1024)} MB`);
     const pie = decodificar(caption, 'El texto del archivo');
     if (pie && pie.length > MAX_PIE) throw new BadRequestException(`El texto del archivo pasa de ${MAX_PIE} letras`);
-    if (clientId && (clientId.length < 8 || clientId.length > 64)) throw new BadRequestException('El identificador de envío no es válido');
+    if (clientId && (clientId.length < 8 || clientId.length > 64 || esClientIdReservado(clientId))) throw new BadRequestException('El identificador de envío no es válido');
     const nombre = decodificar(fileName, 'El nombre del archivo');
     // Cada subida guarda el archivo entero en memoria: el servidor atiende pocas a la vez.
     return this.inbox.subidas.limit(async () => {
@@ -180,6 +208,13 @@ export class InboxController {
   @Put(':id/messages/:messageId/reaction')
   react(@Param('id') id: string, @Param('messageId') messageId: string, @Body({ schema: reactionSchema }) body: z.infer<typeof reactionSchema>) {
     return this.inbox.reactToMessage(id, messageId, body.emoji);
+  }
+
+  /** El chat de un contacto para abrirlo (si todavía no tiene ninguno, se deja uno vacío). */
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
+  @Post('open')
+  openChat(@Body({ schema: openChatSchema }) body: z.infer<typeof openChatSchema>) {
+    return this.inbox.openChatForPerson(body.personId, body.channelId);
   }
 
   @AccountScoped()
@@ -289,12 +324,55 @@ export class InboxController {
   }
 }
 
+/** Un lugar guardado: nombre y coordenadas del mapa; la dirección es opcional. El servicio limpia los espacios y vuelve a validar. */
+export const savedPlaceSchema = z.object({
+  name: z.string().min(1).max(60),
+  latitude: z.number().finite().min(-90).max(90),
+  longitude: z.number().finite().min(-180).max(180),
+  address: z.string().max(500).optional(),
+});
+
+/** Dirección y ciudad escritas por quien atiende; solo eso viaja al servicio de mapas. */
+export const placeSearchSchema = z.object({
+  address: z.string().trim().min(3).max(200),
+  city: z.string().trim().min(2).max(80),
+});
+
 @Controller()
 export class InboxResourcesController {
   constructor(
     private readonly inbox: InboxService,
     private readonly savedViews: SavedViewsService,
+    private readonly savedPlaces: SavedPlacesService,
+    private readonly geocoding: GeocodingService,
   ) {}
+
+  /** Convierte «dirección, ciudad» en coordenadas (hasta 3 coincidencias). Las coordenadas viajan al navegador solo para enviarse. */
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
+  @Post('places/search')
+  @HttpCode(200)
+  searchPlaces(@Body({ schema: placeSearchSchema }) body: { address: string; city: string }) {
+    return this.geocoding.search(body.address, body.city);
+  }
+
+  @AccountScoped()
+  @Get('saved-places')
+  listSavedPlaces() {
+    return this.savedPlaces.list();
+  }
+
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
+  @Post('saved-places')
+  createSavedPlace(@Body({ schema: savedPlaceSchema }) body: z.infer<typeof savedPlaceSchema>) {
+    return this.savedPlaces.create(body.name, body.latitude, body.longitude, body.address);
+  }
+
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
+  @Delete('saved-places/:id')
+  @HttpCode(204)
+  removeSavedPlace(@Param('id') id: string) {
+    return this.savedPlaces.remove(id);
+  }
 
   @AccountScoped()
   @Get('saved-views')

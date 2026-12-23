@@ -1,17 +1,16 @@
 import type { Page } from "@playwright/test";
 import { abrir, expect, test } from "./fixtures";
+import { abrirAdministrador } from "./ayudas-filtros";
 
 /**
  * Al crear una etiqueta, además de los 8 colores de siempre se puede elegir uno personalizado: con la paleta, escribiendo
  * el código (#RRGGBB) o con rojo/verde/azul. La creación se intercepta para no ensuciar el catálogo de la demostración.
  */
-const fila = (page: Page, nombre: RegExp) => page.locator('a[href^="/bandeja/"]').filter({ hasText: nombre });
-
 async function abrirDialogo(app: Page) {
   await abrir(app, "/bandeja?vista=todas");
-  await fila(app, /Carlos Andrés/).click({ button: "right" });
-  await app.getByRole("menuitem", { name: "Etiquetas…" }).click();
-  const v = app.getByRole("dialog", { name: "Etiquetas" });
+  await abrirAdministrador(app);
+  await app.getByRole("button", { name: "Nueva etiqueta" }).click();
+  const v = app.getByRole("dialog", { name: "Nueva etiqueta" });
   await expect(v).toBeVisible();
   return v;
 }
@@ -59,13 +58,18 @@ test.describe("Color personalizado de una etiqueta", () => {
 
 test.describe("Color personalizado: quien no administra etiquetas", () => {
   test.use({ rol: "asesor" });
-  test("no ve el botón de crear ni el color", async ({ app }) => {
+  test("pone y quita etiquetas desde el chat, pero no ve cómo crearlas ni el color", async ({ app }) => {
     await abrir(app, "/bandeja?vista=todas");
     const primera = app.locator('a[href^="/bandeja/"]').first();
     await expect(primera).toBeVisible();
     await primera.click({ button: "right" });
     await app.getByRole("menuitem", { name: "Etiquetas…" }).click();
-    await expect(app.getByRole("dialog", { name: "Etiquetas" })).toBeVisible();
+    const v = app.getByRole("dialog", { name: "Etiquetas" });
+    await expect(v).toBeVisible();
+    await expect(v.getByRole("checkbox").first()).toBeVisible();
     await expect(app.getByRole("button", { name: "Color personalizado" })).toHaveCount(0);
+    await app.keyboard.press("Escape");
+    // Y no tiene «Administrar etiquetas»: crear, editar y borrar es de administración.
+    await expect(app.getByRole("button", { name: "Administrar etiquetas", exact: true })).toHaveCount(0);
   });
 });

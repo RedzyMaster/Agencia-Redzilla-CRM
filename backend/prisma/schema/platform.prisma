@@ -7,6 +7,8 @@ enum AiTask {
   TAG
   QUALIFY
   LAB
+  /// Proponer lecciones a partir de las correcciones (papel INTERNO)
+  LESSONS
 }
 
 model AiAgentConfig {
@@ -30,28 +32,169 @@ model AiAgentConfig {
   primaryApiKey         String?
   fallbackApiKey        String?
   monthlyBudgetUsd      Decimal? @db.Decimal(10, 2)
+  /// true: la IA no responde sola; deja su respuesta propuesta en el chat y una persona la envía o la corrige
+  trainingMode          Boolean  @default(false)
   updatedAt             DateTime @updatedAt
 
   account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
 }
 
+enum AiSuggestionSource {
+  BUTTON
+  TRAINING
+}
+
+enum AiSuggestionStatus {
+  PENDING
+  SENT_AS_IS
+  EDITED
+  UNUSED
+  SUPERSEDED
+}
+
+/// Respuesta que propuso la IA y lo que la persona hizo con ella (base del indicador de acierto). A lo sumo una PENDING por chat (índice parcial en la migración).
+model AiSuggestion {
+  id             String             @id @default(cuid())
+  accountId      String
+  conversationId String
+  source         AiSuggestionSource
+  status         AiSuggestionStatus @default(PENDING)
+  /// Lo que propuso la IA
+  text           String
+  /// Lo que se envió
+  finalText      String?
+  /// Parecido (0 a 1) entre lo propuesto y lo enviado
+  similarity     Float?
+  model          String
+  messageId      String?
+  /// Lo que la persona dijo con «Corregir» para que la IA lo rehiciera
+  correction     String?
+  /// Cuándo se le mostró este caso a la IA que propone lecciones (haya dado lección o no): no se vuelve a enviar
+  lessonReviewedAt DateTime?
+  /// Quien pidió «Sugerir» (vacío en entrenamiento)
+  createdById    String?
+  resolvedById   String?
+  createdAt      DateTime           @default(now())
+  resolvedAt     DateTime?
+
+  account      Account      @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([accountId, status, resolvedAt])
+  @@index([accountId, conversationId, createdAt])
+}
+
+enum AiLessonStatus {
+  PENDING
+  ACTIVE
+  DISABLED
+  DISCARDED
+}
+
+enum AiLessonOrigin {
+  AUTO
+  CORRECTION
+  /// Salió de responder una pregunta sin respuesta
+  QUESTION
+}
+
+enum AiQuestionStatus {
+  PENDING
+  ANSWERED
+  DISCARDED
+}
+
+/// Pregunta de un cliente que la IA no supo responder. Una persona la responde y esa respuesta queda como lección por aprobar.
+model AiUnansweredQuestion {
+  id             String           @id @default(cuid())
+  accountId      String
+  conversationId String
+  /// Lo que escribió el cliente
+  question       String
+  status         AiQuestionStatus @default(PENDING)
+  /// Respuesta que escribió la persona
+  answer         String?
+  /// Lección por aprobar que salió de la respuesta
+  lessonId       String?
+  answeredById   String?
+  createdAt      DateTime         @default(now())
+  resolvedAt     DateTime?
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@index([accountId, status, createdAt])
+  @@index([accountId, conversationId, status])
+}
+
+/// Lo que la cuenta le enseñó a la IA de atención. Solo las ACTIVE influyen en sus respuestas; las aprueba una persona.
+model AiLesson {
+  id                  String         @id @default(cuid())
+  accountId           String
+  text                String
+  /// Texto normalizado para no repetir lecciones iguales
+  textKey             String
+  status              AiLessonStatus @default(PENDING)
+  origin              AiLessonOrigin
+  /// Sugerencias (correcciones) de las que salió
+  sourceSuggestionIds String[]
+  createdById         String?
+  decidedById         String?
+  decidedAt           DateTime?
+  activatedAt         DateTime?
+  createdAt           DateTime       @default(now())
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@unique([accountId, textKey])
+  @@index([accountId, status, activatedAt])
+}
+
+/// Quién usa la cadena: ATENCION = la IA que habla con el cliente (responder, sugerir); INTERNO = la que trabaja por dentro (resumir, etiquetar, calificar).
+enum AiProviderRole {
+  ATENCION
+  INTERNO
+}
+
+/// Paso de la cadena de proveedores de IA de una cuenta: se prueban por posición hasta que uno responde. Sin llave propia usa la de la plataforma.
+model AiProviderStep {
+  id        String         @id @default(cuid())
+  accountId String
+  role      AiProviderRole @default(ATENCION)
+  position  Int
+  provider  String
+  model     String
+  /// Llave propia cifrada (AES-256-GCM); vacía = llave de la plataforma
+  apiKey    String?
+  enabled   Boolean        @default(true)
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@unique([accountId, role, position])
+}
+
 /// Registro por llamada al modelo: base del cobro y del costo por conversación
 model AiUsage {
-  id             String   @id @default(cuid())
-  accountId      String
-  conversationId String?
-  task           AiTask
-  provider       String
-  model          String
-  inputTokens    Int      @default(0)
-  outputTokens   Int      @default(0)
-  cachedTokens   Int      @default(0)
-  costUsd        Decimal  @default(0) @db.Decimal(12, 6)
-  isFallback     Boolean  @default(false)
-  success        Boolean  @default(true)
-  latencyMs      Int      @default(0)
-  error          String?
-  createdAt      DateTime @default(now())
+  id              String   @id @default(cuid())
+  accountId       String
+  conversationId  String?
+  task            AiTask
+  provider        String
+  model           String
+  inputTokens     Int      @default(0)
+  outputTokens    Int      @default(0)
+  cachedTokens    Int      @default(0)
+  costUsd         Decimal  @default(0) @db.Decimal(12, 6)
+  isFallback      Boolean  @default(false)
+  /// true: se usó la llave de la plataforma (cuenta contra el tope diario por cuenta)
+  usesPlatformKey Boolean  @default(false)
+  /// false: etiquetar o resumir un chat que atiende una persona; usa la llave de la plataforma pero no gasta el tope diario
+  countsForCap    Boolean  @default(true)
+  success         Boolean  @default(true)
+  latencyMs       Int      @default(0)
+  error           String?
+  createdAt       DateTime @default(now())
 
   account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
 
@@ -73,19 +216,50 @@ model AiModelPrice {
   @@unique([provider, model, effectiveFrom])
 }
 
+/// Tope diario de llamadas a la IA de arranque (llave de la plataforma) por nombre de plan. Catálogo de plataforma, sin accountId.
+/// Lo editarán desde el panel (tarea A6); D5, A5 y D6 solo lo leen. Un plan sin fila usa AI_PLATFORM_DAILY_CAP.
+model PlanAiCap {
+  plan      String   @id
+  dailyCap  Int
+  updatedAt DateTime @updatedAt
+}
+
+/// A5 · Topes del plan por nombre de plan: números de WhatsApp, personas del equipo y contactos activos. Catálogo de plataforma, sin accountId.
+/// A6 los edita desde el administrador; A5 solo los lee. Un plan sin fila usa los topes del Básico definidos en el código.
+model PlanLimit {
+  plan              String   @id
+  maxChannels       Int
+  maxUsers          Int
+  maxActiveContacts Int
+  /// A6 · Precio mensual del plan en pesos colombianos. Vacío = por definir: ese plan no se puede cobrar. El Básico sin fila cobra 80.000.
+  monthlyPriceCop   Int?
+  updatedAt         DateTime @updatedAt
+}
+
+/// A5 · Aviso del 80 % ya enviado: una fila por cuenta y límite evita repetirlo. Se borra cuando el uso baja del 80 %.
+model PlanLimitAlert {
+  accountId String
+  limitKey  String
+  sentAt    DateTime @default(now())
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@id([accountId, limitKey])
+}
+
 model Automation {
-  id        String   @id @default(cuid())
+  id        String    @id @default(cuid())
   accountId String
   name      String
-  isActive  Boolean  @default(false)
+  isActive  Boolean   @default(false)
   /// { type: MESSAGE_RECEIVED | CONVERSATION_CREATED | STAGE_CHANGED | TAG_ADDED, config }
   trigger   Json
   /// Grafo del constructor visual: { nodes, edges }
   graph     Json
-  runCount  Int      @default(0)
+  runCount  Int       @default(0)
   lastRunAt DateTime?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
 
   account Account         @relation(fields: [accountId], references: [id], onDelete: Cascade)
   runs    AutomationRun[]
@@ -109,10 +283,15 @@ model AutomationRun {
   log            Json      @default("[]")
   createdAt      DateTime  @default(now())
   finishedAt     DateTime?
+  /// E2: paso «Preguntar» en el que el flujo espera la respuesta. Se pone a nulo al reclamarlo (el botón o el tiempo, el primero gana).
+  awaitingNodeId String?
+  /// E2: la pregunta pendiente (botones, campo del contacto, límite y datos para seguir). Se conserva al contestar, con la respuesta.
+  pending        Json?
 
   automation Automation @relation(fields: [automationId], references: [id], onDelete: Cascade)
 
   @@index([automationId, createdAt])
+  @@index([accountId, conversationId, awaitingNodeId])
 }
 
 /// Outbox de eventos de dominio (contrato de eventos del PDF)
@@ -129,15 +308,45 @@ model DomainEvent {
 }
 
 model WebhookSubscription {
-  id        String   @id @default(cuid())
-  accountId String
-  url       String
-  secret    String
-  events    String[]
-  isActive  Boolean  @default(true)
-  createdAt DateTime @default(now())
+  id                  String    @id @default(cuid())
+  accountId           String
+  url                 String
+  /// Cifrado (AES-256-GCM, «v1:…»). Los anteriores a E3 pueden estar en claro; se leen igual y no se muestran nunca.
+  secret              String
+  events              String[]
+  isActive            Boolean   @default(true)
+  createdAt           DateTime  @default(now())
+  description         String?
+  createdById         String?
+  /// Intentos fallidos seguidos; vuelve a 0 con la primera entrega buena.
+  consecutiveFailures Int       @default(0)
+  /// Desde cuándo está «fallando» (marcado tras varios fallos seguidos). Vacío si va bien.
+  failingSince        DateTime?
+
+  deliveries WebhookDelivery[]
 
   @@index([accountId])
+}
+
+/// E3 · Registro de cada intento de entrega de un webhook (también las pruebas).
+model WebhookDelivery {
+  id             String   @id @default(cuid())
+  accountId      String
+  subscriptionId String
+  eventId        String?
+  eventType      String
+  isTest         Boolean  @default(false)
+  success        Boolean
+  statusCode     Int?
+  /// Mensaje en español, sin datos del cliente.
+  error          String?
+  durationMs     Int
+  createdAt      DateTime @default(now())
+
+  subscription WebhookSubscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+
+  @@index([subscriptionId, createdAt(sort: Desc)])
+  @@index([accountId, createdAt])
 }
 
 model AuditLog {
@@ -148,7 +357,72 @@ model AuditLog {
   entity    String
   entityId  String?
   diff      Json?
+  /// G2 · Quién actuó: USER (una persona), AI (la IA de la cuenta), REDZY (el asistente, aprobado por `actorId`), AUTOMATION (un flujo o el reloj) o PLATFORM (equipo de Redzy, se ve en G3).
+  actorKind String   @default("USER")
+  /// G2 · El flujo o la difusión que originó la acción automática, con su nombre al momento de hacerla.
+  sourceId   String?
+  sourceName String?
   createdAt DateTime @default(now())
 
   @@index([accountId, createdAt])
+  @@index([accountId, actorId, createdAt])
+  @@index([entityId], type: Hash)
+}
+
+/// D2 · Lo que hizo Redzy: un solo registro por acción aprobada. Lo leen el «Deshacer» del panel, la auditoría (G2) y los informes (G1).
+/// `undoData` guarda a quiénes tocó y cómo estaban antes (solo lo necesario para deshacer); no se muestra.
+model RedzyAction {
+  id           String            @id @default(cuid())
+  accountId    String
+  /// Tipo de acción (TAG_CONTACTS, MOVE_STAGE, CREATE_FOLLOWUP, SCHEDULE_MESSAGE…). Texto: crece con Redzy sin migrar.
+  type         String
+  /// Lo que se hizo, en palabras de la persona («Etiquetar con «Interesados»»)
+  title        String
+  /// A cuántos afectó de verdad
+  affected     Int
+  /// Quien dijo «Sí, hazlo»
+  approvedById String
+  /// Si tiene vuelta atrás
+  reversible   Boolean           @default(false)
+  undoData     Json?
+  status       RedzyActionStatus @default(DONE)
+  undoneById   String?
+  undoneAt     DateTime?
+  /// Cuántos volvieron a como estaban (puede ser menos que `affected` si alguien los cambió después)
+  undoneCount  Int?
+  createdAt    DateTime          @default(now())
+
+  @@index([accountId, createdAt])
+}
+
+enum RedzyActionStatus {
+  DONE
+  UNDONE
+}
+
+/// D6 · Llave de IA de la plataforma, una por proveedor y puesto (PRIMARY o BACKUP). Va cifrada; solo se guarda a la vista el final.
+model PlatformAiKey {
+  provider    String
+  slot        String
+  keyEnc      String
+  last4       String
+  updatedById String?
+  updatedAt   DateTime  @updatedAt
+  lastTestOk  Boolean?
+  lastTestAt  DateTime?
+
+  @@id([provider, slot])
+}
+
+/// D6 · Quién puso, quitó o probó cada llave y cuándo (nunca guarda la llave).
+model PlatformAiKeyChange {
+  id        String   @id @default(cuid())
+  provider  String
+  slot      String
+  action    String
+  ok        Boolean?
+  userId    String?
+  createdAt DateTime @default(now())
+
+  @@index([provider, createdAt])
 }

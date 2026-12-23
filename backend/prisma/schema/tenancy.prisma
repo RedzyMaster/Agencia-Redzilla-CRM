@@ -20,49 +20,80 @@ model Agency {
 }
 
 model Account {
-  id                String       @id @default(cuid())
-  agencyId          String
-  name              String
-  slug              String       @unique
-  status            TenantStatus @default(ACTIVE)
+  id                 String       @id @default(cuid())
+  agencyId           String
+  name               String
+  slug               String       @unique
+  status             TenantStatus @default(ACTIVE)
   /// { primaryColor, logoUrl }
-  branding          Json?
-  timezone          String       @default("America/Bogota")
-  currency          String       @default("COP")
+  branding           Json?
+  timezone           String       @default("America/Bogota")
+  currency           String       @default("COP")
   /// Nombre que la cuenta da a la venta: Oportunidad, Pedido, Negocio, Cotización
-  saleLabel         String       @default("Oportunidad")
-  niche             String?
-  monthlySalesGoal  Decimal?     @db.Decimal(14, 2)
-  slaNewLeadMinutes Int          @default(5)
-  slaOngoingMinutes Int          @default(15)
+  saleLabel          String       @default("Oportunidad")
+  /// Plan de suscripción de la cuenta (texto libre, lo cambia el panel central): se muestra en el menú lateral
+  plan               String       @default("Básico")
+  /// Fecha de corte del plan (la fija el panel central). Sin fecha, el plan está al día. Tres días después de pasar, la cuenta queda suspendida en la interfaz.
+  planVenceEl        DateTime?
+  /// Cada cuánto se renueva el plan: MENSUAL, TRIMESTRAL, SEMESTRAL o ANUAL (la fecha de renovación es planVenceEl)
+  planPeriodo        String       @default("MENSUAL")
+  /// A2 · Último día de la prueba (4 o 5) del que ya se avisó por push al equipo; 0 = ninguno. Evita repetir el aviso. Una fecha nueva de corte lo reinicia.
+  pruebaAvisoDia     Int          @default(0)
+  /// Cuenta interna del equipo: es la única que puede responder con la IA de prueba (mock). Las de clientes nunca.
+  internalTeam       Boolean      @default(false)
+  /// C2 · La lista «Primeros pasos» del Resumen solo sale en cuentas nuevas; las que ya existían no la ven.
+  primerosPasosActivos Boolean    @default(false)
+  /// C2 · Cuándo abrió la IA el equipo de la cuenta: cumple «revisar la IA» y «conocer a Redzy» (mientras no exista el tour, C4).
+  iaRevisadaAt       DateTime?
+  /// C2 · Cuándo completó los cinco primeros pasos. Con fecha, la lista no vuelve a salir aunque un paso deje de cumplirse después.
+  primerosPasosCompletadosAt DateTime?
+  niche              String?
+  monthlySalesGoal   Decimal?     @db.Decimal(14, 2)
+  /// Interruptor de todos los tiempos de respuesta: apagado, no corre el reloj, no se reasigna y «Vencidas» queda vacía
+  slaEnabled         Boolean      @default(true)
+  slaNewLeadMinutes  Int          @default(5)
+  slaOngoingMinutes  Int          @default(15)
   /// Horas para resolver un chat desde que se abre; sin valor, la cuenta no tiene plazo de resolución
   slaResolutionHours Int?
   /// { mon: [["08:00","18:00"]], ... }
-  businessHours     Json?
-  createdAt         DateTime     @default(now())
-  updatedAt         DateTime     @updatedAt
+  businessHours      Json?
+  createdAt          DateTime     @default(now())
+  updatedAt          DateTime     @updatedAt
 
   agency                  Agency                   @relation(fields: [agencyId], references: [id])
   memberships             Membership[]
   invitations             Invitation[]
   persons                 Person[]
   channels                ChannelConnection[]
+  contactImportSources    ContactImportSource[]
+  contactImportBatches    ContactImportBatch[]
   conversations           Conversation[]
+  whatsappCalls           Call[]
   pipelines               Pipeline[]
   tags                    Tag[]
   aiConfig                AiAgentConfig?
   aiUsage                 AiUsage[]
+  planLimitAlerts         PlanLimitAlert[]
+  aiProviderSteps         AiProviderStep[]
+  aiSuggestions           AiSuggestion[]
+  aiLessons               AiLesson[]
+  aiUnansweredQuestions   AiUnansweredQuestion[]
   automations             Automation[]
   pushSubscriptions       PushSubscription[]
   notificationPreferences NotificationPreference[]
+  videosVistos            VideoVisto[]
+  supportGroup            SupportGroup?
+  avisosSoporte           AvisoSoporte[]
   apiKeys                 ApiKey[]
   conversationStates      ConversationUserState[]
   viewPreferences         UserViewPreference[]
   savedViews              SavedView[]
+  savedPlaces             SavedPlace[]
   broadcasts              Broadcast[]
-  savedAudiences          SavedAudience[]
   contactImports          ContactImport[]
-  broadcastSettings       BroadcastSettings?
+  subscriptionPayments    SubscriptionPayment[]
+
+  termsAcceptances TermsAcceptance[]
 
   @@index([agencyId])
 }

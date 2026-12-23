@@ -290,6 +290,11 @@ describe('Gestión de plantillas: permiso, aislamiento y recorrido (e2e)', () =>
   });
 
   it('B21: con dos cuentas de WhatsApp se elige una, y la plantilla solo se ofrece en los números de esa cuenta', async () => {
+    // El Básico incluye un solo número: la cuenta pasa a un plan de prueba con dos mientras dura este caso.
+    const planDePrueba = `PlanDosNumeros${stamp}`;
+    const { plan: planAntes } = await prisma.account.findUniqueOrThrow({ where: { id: owner.accountId }, select: { plan: true } });
+    await prisma.planLimit.create({ data: { plan: planDePrueba, maxChannels: 20, maxUsers: 50, maxActiveContacts: 100_000 } });
+    await prisma.account.update({ where: { id: owner.accountId }, data: { plan: planDePrueba } });
     const second = await request(server()).post('/api/channels').set(as(owner)).send({ type: 'WHATSAPP', name: `Segunda e2e ${stamp}`, externalId: `PS${stamp}`, accessToken: TOKEN, wabaId: SECOND_WABA }).expect(201);
     const conversation = await prisma.conversation.create({ data: { accountId: owner.accountId, personId, channelId: second.body.id, assigneeId: advisor.userId, status: 'OPEN' } });
     try {
@@ -308,6 +313,8 @@ describe('Gestión de plantillas: permiso, aislamiento y recorrido (e2e)', () =>
       await prisma.conversation.deleteMany({ where: { id: conversation.id } });
       await prisma.messageTemplate.deleteMany({ where: { wabaId: SECOND_WABA } });
       await prisma.channelConnection.deleteMany({ where: { id: second.body.id } });
+      await prisma.account.update({ where: { id: owner.accountId }, data: { plan: planAntes } });
+      await prisma.planLimit.deleteMany({ where: { plan: planDePrueba } });
     }
   });
 

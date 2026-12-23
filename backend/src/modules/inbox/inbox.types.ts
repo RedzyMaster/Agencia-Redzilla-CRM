@@ -1,5 +1,7 @@
 import type { AttachmentKind } from '../../generated/prisma/client.js';
 
+/** Los botones de una pregunta de un flujo (E2) salen con un id que empieza así: lo que contesta uno lo atiende ese flujo, no la IA. */
+export const FLOW_BUTTON_PREFIX = 'rz:q:';
 export const INBOUND_QUEUE = 'inbound-messages';
 
 export type InboxView = 'all' | 'unanswered' | 'unread' | 'mine' | 'unassigned' | 'overdue' | 'bot' | 'handoff';
@@ -14,8 +16,8 @@ export class WindowClosedError extends Error {
   }
 }
 
-/** El prefijo `bc:` en `Message.clientId` marca un mensaje de difusión: ningún usuario ni API pública puede mandarlo. */
-export const esClientIdReservado = (clientId: string) => clientId.startsWith('bc:');
+/** Los prefijos `bc:` (difusión) y `sm:` (siguiente mensaje programado) en `Message.clientId` son del sistema: ningún usuario ni API pública puede mandarlos. */
+export const esClientIdReservado = (clientId: string) => clientId.startsWith('bc:') || clientId.startsWith('sm:');
 
 /**
  * Un estado de Meta llegó antes de que el envío guardara su identificador (`externalId`): hay un envío en curso en la cuenta.
@@ -25,6 +27,17 @@ export class StatusBeforeMessageError extends Error {
   readonly code = 'STATUS_BEFORE_MESSAGE';
   constructor() {
     super('El estado llegó antes de que se guardara el mensaje');
+  }
+}
+
+/**
+ * B2 · El eco de un mensaje enviado desde el teléfono llegó mientras Redzy todavía guarda un envío propio: puede ser el mismo
+ * mensaje (el identificador de Meta aún no está guardado). Se lanza para que la cola reintente con su espera y no se duplique.
+ */
+export class EchoBeforeMessageError extends Error {
+  readonly code = 'ECHO_BEFORE_MESSAGE';
+  constructor() {
+    super('El eco llegó antes de que se guardara el envío de Redzy');
   }
 }
 

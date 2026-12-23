@@ -5,6 +5,12 @@ import { AccountGuard } from '../guards/account.guard.js';
 export const IS_PUBLIC = 'redzy:isPublic';
 export const ROLES = 'redzy:roles';
 export const PLATFORM_ADMIN = 'redzy:platformAdmin';
+export const SESION_ADMIN = 'redzy:sesionAdmin';
+export const PERSONA_PROPIA = 'redzy:personaPropia';
+export const PERMITIDO_BLOQUEADA = 'redzy:permitidoBloqueada';
+
+/** Ruta que una cuenta bloqueada por falta de pago SÍ puede usar: ver su cuenta, pagar y desconectar el WhatsApp (A4). */
+export const PermitidoBloqueada = () => SetMetadata(PERMITIDO_BLOQUEADA, true);
 
 export interface AuthUser {
   id: string;
@@ -18,6 +24,12 @@ export const Public = () => SetMetadata(IS_PUBLIC, true);
 
 /** Ruta solo para el operador de la plataforma. */
 export const PlatformAdmin = () => SetMetadata(PLATFORM_ADMIN, true);
+
+/** X3 · Ruta de la persona (no de una cuenta) que solo toca su propia fila: la abren por igual la sesión de clientes y la del administrador. */
+export const PersonaPropia = () => SetMetadata(PERSONA_PROPIA, true);
+
+/** X3 · Ruta de la sesión propia del administrador (`/admin-auth/me`): solo la abre un token con audiencia «admin». */
+export const SesionAdmin = () => SetMetadata(SESION_ADMIN, true);
 
 /**
  * Ruta dentro de una cuenta (X-Account-Id). Sin roles = cualquier miembro.

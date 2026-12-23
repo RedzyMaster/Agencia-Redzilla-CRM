@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { abrir, expect, test } from "./fixtures";
+import { elegirVista } from "./ayudas-filtros";
 
 /**
  * Menú de la fila (P0-4): fijar y marcar como leída o no leída, de forma personal. Se abre con el botón ⋯ (ratón),
@@ -36,7 +37,11 @@ test.describe("Menú de la fila", () => {
     await abrir(app, "/bandeja?vista=todas");
     await abrirMenu(app, laura);
     const nombres = (await app.getByRole("menuitem").allInnerTexts()).map((t) => t.trim());
-    const orden = ["Archivar chat", "Silenciar notificaciones", "Fijar chat", "Marcar como", "favoritos", "Etiquetas", "Programar recordatorio", "Bloquear contacto", "Vaciar chat", "Eliminar chat"];
+    // En el celular (menos de 640 px) el orden es otro: silenciar, fijar, no leído, etiquetas, favoritos y archivar.
+    const celular = (app.viewportSize()?.width ?? 1280) < 640;
+    const orden = celular
+      ? ["Silenciar notificaciones", "Fijar chat", "Marcar como", "Etiquetas", "favoritos", "Archivar chat", "Bloquear contacto", "Vaciar chat", "Eliminar chat"]
+      : ["Archivar chat", "Silenciar notificaciones", "Fijar chat", "Marcar como", "favoritos", "Etiquetas", "Bloquear contacto", "Vaciar chat", "Eliminar chat"];
     const posiciones = orden.map((o) => nombres.findIndex((n) => n.includes(o)));
     expect(posiciones.every((p) => p >= 0)).toBe(true);
     expect([...posiciones].sort((a, b) => a - b)).toEqual(posiciones);
@@ -90,7 +95,7 @@ test.describe("Menú de la fila", () => {
     await app.getByRole("menuitem", { name: "Marcar como no leído" }).click();
     await expect(fila(app, carlos).getByRole("img", { name: "Marcada como no leída" })).toBeVisible();
 
-    await app.getByRole("group", { name: "Vistas de la bandeja" }).getByRole("button", { name: /^No leídas/ }).click();
+    await elegirVista(app, /^No leídas/);
     await expect(fila(app, carlos)).toBeVisible();
 
     await fila(app, carlos).click();

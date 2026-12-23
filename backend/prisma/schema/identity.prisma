@@ -10,6 +10,9 @@ enum IdentifierType {
   TELEGRAM_ID
   EMAIL
   VISIT_ID
+  /// Nombre de usuario de WhatsApp (@usuario). Solo se muestra: no sirve para reconocer ni unir personas ni para escribirles,
+  /// porque el usuario puede cambiar o pasar a otra persona.
+  WA_USERNAME
 }
 
 enum LinkMethod {
@@ -32,45 +35,89 @@ enum PersonGender {
   OTHER
 }
 
+/// En qué punto de la relación está la persona con la empresa (lo cambia el equipo; «Cliente» también al ganar una oportunidad)
+enum PersonStatus {
+  NEW
+  INTERESTED
+  CUSTOMER
+  LOST
+}
+
+/// De dónde llegó la persona la primera vez. Los seis primeros son el canal por el que escribió; `META_AD` es un anuncio de Meta
+/// (el mensaje traía los datos del anuncio); los otros tres, cómo la dieron de alta dentro de Redzy.
+enum PersonSource {
+  WHATSAPP
+  WEBCHAT
+  INSTAGRAM
+  MESSENGER
+  TELEGRAM
+  TIKTOK
+  META_AD
+  IMPORT
+  MANUAL
+  API
+}
+
 model Person {
-  id           String    @id @default(cuid())
-  accountId    String
+  id              String        @id @default(cuid())
+  accountId       String
   /// Nombre para mostrar. Los canales lo traen completo (el del perfil); en el alta manual es «nombre apellidos»
-  name         String?
+  name            String?
   /// Nombre y apellidos tal como se escribieron en el alta manual (aparte de `name`, que es para mostrar)
-  firstName    String?
-  lastName     String?
-  gender       PersonGender?
-  avatarUrl    String?
-  ownerId      String?
-  city         String?
-  language     String?
+  firstName       String?
+  lastName        String?
+  gender          PersonGender?
+  avatarUrl       String?
+  ownerId         String?
+  /// Línea a la que se cargó al importarlo (null = solo cuenta la línea por la que chatea)
+  lineId          String?
+  /// Estado del cliente (Nuevo, Interesado, Cliente, Perdido)
+  status          PersonStatus  @default(NEW)
+  /// Desde cuándo está en ese estado (null = desde que se creó)
+  statusChangedAt DateTime?
+  /// Marcado con la estrella «Seguimiento»: el equipo lo tiene en la mira
+  followUp        Boolean       @default(false)
+  /// Origen: de dónde llegó la primera vez. `null` = no se sabe (contactos anteriores a este dato sin chat ni carga)
+  source          PersonSource?
+  city            String?
+  language        String?
   /// Campos personalizados de la ficha
-  customFields Json      @default("{}")
+  customFields    Json          @default("{}")
   /// Resumen de la relación escrito por la IA
-  summary      String?
+  summary         String?
   /// Respuestas de precalificación: [{ criterion, answer, source, quote }]
-  qualification Json?
-  score        Int?
-  consentAt    DateTime?
-  optedOutAt   DateTime?
+  qualification   Json?
+  score           Int?
+  consentAt       DateTime?
+  optedOutAt      DateTime?
   /// Bloqueada en el CRM: no se le escribe ni suena su chat. Va por persona, en todos sus canales.
-  blockedAt    DateTime?
-  blockedById  String?
-  mergedIntoId String?
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  blockedAt       DateTime?
+  blockedById     String?
+  mergedIntoId    String?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
 
   account       Account            @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  line          ChannelConnection? @relation("PersonLine", fields: [lineId], references: [id], onDelete: SetNull)
   identifiers   PersonIdentifier[]
   conversations Conversation[]
+  whatsappCalls Call[]
   opportunities Opportunity[]
   tags          PersonTag[]
   notes         PersonNote[]
+  calls         PersonCall[]
+  plans         PersonPlan[]
+  payments      PersonPayment[]
   tasks         Task[]
+  /// Personas del equipo asignadas además del responsable principal (`ownerId`)
+  assignees     PersonAssignee[]
 
   @@index([accountId, createdAt])
   @@index([accountId, ownerId])
+  @@index([accountId, status])
+  @@index([accountId, followUp])
+  @@index([accountId, lineId])
+  @@index([accountId, source])
 }
 
 model PersonIdentifier {
@@ -118,4 +165,155 @@ model PersonNote {
   person Person @relation(fields: [personId], references: [id], onDelete: Cascade)
 
   @@index([personId])
+}
+
+/// Asignado adicional de un contacto: el contacto lo ve y lo atiende más de una persona.
+model PersonAssignee {
+  personId  String
+  userId    String
+  accountId String
+  createdAt DateTime @default(now())
+
+  person Person @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@id([personId, userId])
+  @@index([accountId, userId])
+}
+
+/// Fuente de importación automática: una hoja de Google Sheets (compartida con «cualquiera con el enlace») o un enlace a un
+/// CSV/XLSX. Cada `everyMinutes` se vuelve a leer y se cargan los contactos nuevos con el mismo proceso que la carga manual.
+model ContactImportSource {
+  id           String        @id @default(cuid())
+  accountId    String
+  name         String
+  /// El enlace tal como lo pegó la persona
+  url          String
+  /// GOOGLE_SHEET | LINK
+  kind         String
+  /// Qué columna es cada dato: { phone, name, email, city, tags } → índice o null
+  mapping      Json
+  /// Origen que reciben los contactos nuevos de la fuente (null = «Importación»)
+  origin       PersonSource?
+  /// Línea a la que se cargan los contactos de la fuente
+  channelId    String?
+  tagId        String
+  createdById  String
+  everyMinutes Int           @default(60)
+  enabled      Boolean       @default(true)
+  nextRunAt    DateTime
+  lastRunAt    DateTime?
+  /// OK | ERROR
+  lastStatus   String?
+  lastError    String?
+  /// { accepted, created, existing, rejectedCount }
+  lastSummary  Json?
+  /// Fallos seguidos: a los 5 la fuente se pausa sola
+  failures     Int           @default(0)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@index([accountId])
+  @@index([enabled, nextRunAt])
+}
+
+enum CallDirection {
+  OUTBOUND
+  INBOUND
+}
+
+enum CallOutcome {
+  /// Se registró al marcar: falta anotar cómo le fue
+  STARTED
+  ANSWERED
+  NO_ANSWER
+  BUSY
+  VOICEMAIL
+  WRONG_NUMBER
+}
+
+/// Llamada registrada a mano por el equipo en la hoja de vida (la plataforma no hace la llamada: solo la deja anotada).
+model PersonCall {
+  id          String        @id @default(cuid())
+  accountId   String
+  personId    String
+  /// Quién llamó o atendió
+  userId      String
+  direction   CallDirection @default(OUTBOUND)
+  outcome     CallOutcome
+  durationSec Int?
+  notes       String?
+  calledAt    DateTime      @default(now())
+  createdAt   DateTime      @default(now())
+
+  person Person @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@index([personId, calledAt])
+  @@index([accountId, userId])
+}
+
+/// Un cobro recurrente del cliente (suscripción o mensualidad) con su fecha de corte
+model PersonPlan {
+  id          String   @id @default(cuid())
+  accountId   String
+  personId    String
+  name        String
+  amount      Decimal  @db.Decimal(14, 2)
+  currency    String   @default("COP")
+  /// Cada cuántos meses se cobra: 1 mensual, 3 trimestral, 12 anual…
+  everyMonths Int      @default(1)
+  /// Día del mes del corte (1 a 31); en meses más cortos se usa el último día
+  dueDay      Int
+  /// Próxima fecha de pago (solo la fecha, a las 00:00 UTC)
+  nextDueAt   DateTime
+  active      Boolean  @default(true)
+  notes       String?
+  createdById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  person   Person          @relation(fields: [personId], references: [id], onDelete: Cascade)
+  payments PersonPayment[]
+
+  @@index([personId])
+  @@index([accountId, active, nextDueAt])
+}
+
+/// Un pago recibido de un cliente; cada pago cubre uno o más periodos de su cobro
+model PersonPayment {
+  id           String   @id @default(cuid())
+  accountId    String
+  personId     String
+  planId       String?
+  amount       Decimal  @db.Decimal(14, 2)
+  currency     String   @default("COP")
+  paidAt       DateTime @default(now())
+  /// Cuántos periodos cubre este pago
+  cycles       Int      @default(1)
+  note         String?
+  recordedById String?
+  createdAt    DateTime @default(now())
+
+  person Person      @relation(fields: [personId], references: [id], onDelete: Cascade)
+  plan   PersonPlan? @relation(fields: [planId], references: [id], onDelete: SetNull)
+
+  @@index([personId, paidAt])
+  @@index([planId])
+}
+
+/// Una carga manual de contactos: a quiénes creó, para deshacerla durante unos minutos
+model ContactImportBatch {
+  id          String    @id @default(cuid())
+  accountId   String
+  createdById String
+  /// Las personas que esa carga creó (no las que ya existían)
+  personIds   String[]
+  created     Int
+  undoneAt    DateTime?
+  createdAt   DateTime  @default(now())
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@index([accountId, createdAt])
 }

@@ -10,14 +10,16 @@ import { IDENTITY_MERGING, type IdentityMergingEvent } from '../identity/identit
 import { TenantContext, isAdvisorScoped, type TenantScope } from '../../common/context/tenant-context.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import type { AccountRole, AiState, ChannelType, ConversationStatus, Message, SenderType } from '../../generated/prisma/client.js';
-import { codigoDeError, type InboundMessage } from '../channels/channel-adapter.js';
+import { codigoDeError, type InboundMessage, type PhoneMessage } from '../channels/channel-adapter.js';
 import { resolutionDueAt } from './sla-policy.js';
 import { acceptMediaFile } from '../channels/template-draft.js';
-import { DIFUSION_ENTREGABLE, DIFUSION_VENTANA_MS, INBOX_VIEWS, MESSAGE_STATUS_EVENT, SERVICE_WINDOW_MS, StatusBeforeMessageError, broadcastMark, claveChatSilencioso, TX_CON_CANDADO, type BroadcastMedia, type BroadcastSendResult, type InboxView, type MessageStatusEvent } from './inbox.types.js';
+import { DIFUSION_ENTREGABLE, DIFUSION_VENTANA_MS, INBOX_VIEWS, MESSAGE_STATUS_EVENT, SERVICE_WINDOW_MS, EchoBeforeMessageError, StatusBeforeMessageError, broadcastMark, claveChatSilencioso, TX_CON_CANDADO, type BroadcastMedia, type BroadcastSendResult, type InboxView, type MessageStatusEvent } from './inbox.types.js';
 import { pickRecipient } from './recipient.js';
 import { SEND_BLOCK_MESSAGES, sendState, type SendBlock } from './send-state.js';
 import { vistaPreviaDelTipo } from './message-preview.js';
+import { textoDeLlamada, type EstadoDeLlamada } from './llamada-texto.js';
 import { condicionesDeBusqueda, fragmentoAlrededor, MIN_BUSQUEDA_EN_MENSAJES } from './inbox-search.js';
+import { mensajeSinRespuestaDeIa } from './unread-rules.js';
 import { enMB, limiteDeClase, MAX_PESO_POR_REENVIO, MAX_VIDEO_A_COMPRIMIR, nombreSeguro, validarGrabacion, validarSubida, type ClaseDeArchivo } from './attachment-rules.js';
 import { aNotaDeVoz } from './audio-converter.js';
 import { avisoDeTamano, dimensionesWebp, LADO_STICKER } from './sticker-rules.js';
@@ -34,10 +36,10 @@ export const MAX_ALMACENADO_POR_CUENTA = 1024 * 1024 * 1024;
 export const MAX_PINNED = 5;
 
 /** Cuánto dura cada silencio. «always» no tiene fin. */
-/** Tope de etiquetas a la vez en el filtro de la Bandeja (la pantalla nunca manda tantas). */
+/** Tope de valores a la vez en un filtro de la Bandeja (etiquetas, canales, responsables): la pantalla nunca manda tantos. */
 const MAX_ETIQUETAS_FILTRO = 20;
 
-/** «a,b,c» → ['a','b','c'], sin espacios ni vacíos y con tope. */
+/** «a,b,c» → ['a','b','c'], sin espacios ni vacíos y con tope. Sirve para etiquetas, canales y responsables. */
 function etiquetasDelFiltro(valor: string | undefined): string[] {
   return (valor ?? '')
     .split(',')
@@ -109,10 +111,14 @@ interface ReplyTo {
 
 export interface ListConversationsParams {
   view?: InboxView;
+  /** Uno o varios canales separados por coma: pasa quien esté en cualquiera de ellos. */
   channelId?: string;
+  /** Uno o varios responsables separados por coma: pasa quien tenga cualquiera de ellos. */
   assigneeId?: string;
   /** Una o varias etiquetas separadas por coma: pasa quien tenga cualquiera de ellas. */
   tagId?: string;
+  /** Una o varias etapas de embudo separadas por coma: pasa el chat de quien tenga una oportunidad en cualquiera de ellas. */
+  stageId?: string;
   search?: string;
   personId?: string;
   sort?: 'recent' | 'sla';
@@ -198,6 +204,12 @@ export class InboxService {
     private readonly emitter: EventEmitter2 = new EventEmitter2(),
   ) {}
 
+  /** C2 · ¿Alguien del equipo ya escribió un mensaje en esta cuenta? Solo cuenta lo que envía una persona; las notas internas no. */
+  async hayMensajeDePersona(accountId: string): Promise<boolean> {
+    const m = await this.prisma.message.findFirst({ where: { accountId, senderType: 'USER', type: { not: 'NOTE' } }, select: { id: true } });
+    return m !== null;
+  }
+
   /** Aviso interno del estado de un mensaje de difusión (no pasa por el outbox). Los demás mensajes no avisan. */
   private avisarEstadoDeDifusion(message: Message, status: MessageStatusEvent['status'], errorCode?: number, reason?: string) {
     const marca = broadcastMark(message);
@@ -257,7 +269,13 @@ export class InboxService {
   }
 
   private async resolveView(view: InboxView, scope: TenantScope): Promise<Prisma.ConversationWhereInput> {
-    const where = this.viewWhere(view, scope, view === 'overdue' ? await this.resolutionHours(scope) : null);
+    if (view === 'overdue') {
+      const sla = await this.slaConfig(scope);
+      // Con los tiempos de respuesta apagados nada vence: la vista queda vacía.
+      if (!sla.enabled) return { id: { in: [] } };
+      return this.viewWhere(view, scope, sla.hours);
+    }
+    const where = this.viewWhere(view, scope, null);
     if (view !== 'unread') return where;
     return { ...where, id: { in: await this.unreadIds(scope) } };
   }
@@ -275,10 +293,11 @@ export class InboxService {
     return rows.map((r) => r.id);
   }
 
-  /** Horas que la cuenta da para resolver un chat (sin valor: no tiene ese plazo). */
-  private async resolutionHours(scope: TenantScope): Promise<number | null> {
-    const account = await this.prisma.account.findUnique({ where: { id: scope.accountId }, select: { slaResolutionHours: true } });
-    return account?.slaResolutionHours ?? null;
+  /** Si la cuenta tiene encendidos los tiempos de respuesta y cuántas horas da para resolver un chat (sin valor: no tiene ese plazo). */
+  private async slaConfig(scope: TenantScope): Promise<{ enabled: boolean; hours: number | null }> {
+    const account = await this.prisma.account.findUnique({ where: { id: scope.accountId }, select: { slaEnabled: true, slaResolutionHours: true } });
+    const enabled = account?.slaEnabled !== false;
+    return { enabled, hours: enabled ? (account?.slaResolutionHours ?? null) : null };
   }
 
   /** Desde cuándo cuentan los mensajes para quien no tiene registro de lectura: desde que entró al equipo. */
@@ -289,7 +308,8 @@ export class InboxService {
 
   /**
    * Conversaciones sin leer de esta persona: las que marcó como no leídas y las que tienen mensajes de la persona
-   * posteriores a su última lectura. Siempre dentro de la cuenta; el alcance del asesor se aplica después con `baseWhere`.
+   * posteriores a su última lectura que la IA no contestó (ver `mensajeSinRespuestaDeIa`). Siempre dentro de la cuenta;
+   * el alcance del asesor se aplica después con `baseWhere`.
    */
   private async unreadIds(scope: TenantScope): Promise<string[]> {
     const rows = await this.prisma.$queryRaw<{ id: string }[]>(Prisma.sql`
@@ -301,7 +321,8 @@ export class InboxService {
           SELECT 1 FROM "Message" m
           WHERE m."conversationId" = c."id" AND m."accountId" = ${scope.accountId}
             AND m."direction" = 'INBOUND' AND m."type" <> 'NOTE'
-            AND m."createdAt" > COALESCE(s."lastReadAt", mb."createdAt", TIMESTAMP 'epoch')))`);
+            AND m."createdAt" > COALESCE(s."lastReadAt", mb."createdAt", TIMESTAMP 'epoch')
+            AND ${mensajeSinRespuestaDeIa}))`);
     return rows.map((r) => r.id);
   }
 
@@ -312,13 +333,13 @@ export class InboxService {
   private async withPersonalState<T extends { id: string; createdAt: Date; status: 'BOT' | 'OPEN' | 'RESOLVED' }>(scope: TenantScope, items: T[]) {
     if (items.length === 0) return [] as (T & { unreadCount: number; markedUnread: boolean; pinned: boolean; favorite: boolean; muted: boolean; mutedUntil: Date | null; draft: string | null; resolutionDueAt: Date | null; reminders: ReminderSummary })[];
     const ids = items.map((i) => i.id);
-    const [states, since, horas, reminderRows] = await Promise.all([
+    const [states, since, sla, reminderRows] = await Promise.all([
       this.prisma.conversationUserState.findMany({
         where: { accountId: scope.accountId, userId: scope.userId, conversationId: { in: ids } },
         select: { conversationId: true, lastReadAt: true, markedUnread: true, pinnedAt: true, draft: true, favoritedAt: true, mutedUntil: true, mutedForever: true },
       }),
       this.memberSince(scope),
-      this.resolutionHours(scope),
+      this.slaConfig(scope),
       // Recordatorios del equipo: los que esperan su hora y los que fallaron (esos piden atención).
       this.prisma.scheduledReminder.findMany({
         where: { accountId: scope.accountId, conversationId: { in: ids }, status: { in: ['PENDING', 'SENDING', 'FAILED'] } },
@@ -337,17 +358,18 @@ export class InboxService {
       }
       reminders.set(r.conversationId, summary);
     }
-    const groups = await this.prisma.message.groupBy({
-      by: ['conversationId'],
-      where: {
-        accountId: scope.accountId,
-        direction: 'INBOUND',
-        type: { not: 'NOTE' },
-        OR: ids.map((id) => ({ conversationId: id, createdAt: { gt: byConversation.get(id)?.lastReadAt ?? since } })),
-      },
-      _count: { _all: true },
-    });
-    const unread = new Map(groups.map((g) => [g.conversationId, g._count._all]));
+    // Lo que esta persona no ha leído y la IA no contestó: la misma regla que la vista «No leídas» y el número del icono.
+    const groups = await this.prisma.$queryRaw<{ conversationId: string; n: number }[]>(Prisma.sql`
+      SELECT m."conversationId", COUNT(*)::int AS n
+      FROM "Message" m
+      JOIN "Conversation" c ON c."id" = m."conversationId"
+      LEFT JOIN "ConversationUserState" s ON s."conversationId" = m."conversationId" AND s."userId" = ${scope.userId}
+      WHERE m."accountId" = ${scope.accountId} AND m."conversationId" IN (${Prisma.join(ids)})
+        AND m."direction" = 'INBOUND' AND m."type" <> 'NOTE'
+        AND m."createdAt" > COALESCE(s."lastReadAt", ${since})
+        AND ${mensajeSinRespuestaDeIa}
+      GROUP BY m."conversationId"`);
+    const unread = new Map(groups.map((g) => [g.conversationId, g.n]));
     const now = new Date();
     return items.map((item) => {
       const state = byConversation.get(item.id);
@@ -360,7 +382,9 @@ export class InboxService {
         muted: isMuted(state, now),
         mutedUntil: !state?.mutedForever && state?.mutedUntil && state.mutedUntil > now ? state.mutedUntil : null,
         draft: state?.draft ?? null,
-        resolutionDueAt: resolutionDueAt(item.createdAt, horas, item.status),
+        resolutionDueAt: resolutionDueAt(item.createdAt, sla.hours, item.status),
+        // Con los tiempos apagados no se muestra ninguna hora límite de respuesta.
+        ...(sla.enabled ? {} : { slaDueAt: null }),
         reminders: reminders.get(item.id) ?? { pending: 0, failed: 0, nextAt: null },
       };
     });
@@ -392,11 +416,17 @@ export class InboxService {
     else if (params.archived) and.push({ id: { in: archivedIds } });
     else if (archivedIds.length) and.push({ id: { notIn: archivedIds } });
     if (params.favorite) and.push({ id: { in: await this.favoriteIds(scope) } });
-    if (params.channelId) and.push({ channelId: params.channelId });
-    if (params.assigneeId) and.push({ assigneeId: params.assigneeId });
+    // Canales y responsables aceptan varios («a,b»): pasa quien cumpla cualquiera de los elegidos; entre un filtro y otro se cruzan.
+    const canales = etiquetasDelFiltro(params.channelId);
+    if (canales.length) and.push({ channelId: { in: canales } });
+    const responsables = etiquetasDelFiltro(params.assigneeId);
+    if (responsables.length) and.push({ assigneeId: { in: responsables } });
     if (params.personId) and.push({ personId: params.personId });
     const etiquetas = etiquetasDelFiltro(params.tagId);
     if (etiquetas.length) and.push({ person: { tags: { some: { tagId: { in: etiquetas } } } } });
+    // Etapas de embudo: un cliente puede estar en varios; basta con tener una oportunidad en cualquiera de las elegidas.
+    const etapas = etiquetasDelFiltro(params.stageId);
+    if (etapas.length) and.push({ person: { opportunities: { some: { stageId: { in: etapas } } } } });
     const term = params.search?.trim();
     if (term) and.push(condicionesDeBusqueda(term, scope.accountId));
     const orderBy: Prisma.ConversationOrderByWithRelationInput[] =
@@ -580,6 +610,32 @@ export class InboxService {
     return Object.fromEntries(entries);
   }
 
+  /**
+   * Cuántos chats abiertos tiene asignados cada asesor (para elegir a quién asignar). Cuenta lo que esta persona puede ver;
+   * los asesores sin chats no salen (valen 0).
+   */
+  async countsByAssignee(): Promise<Record<string, number>> {
+    const scope = TenantContext.current();
+    const rows = await this.prisma.conversation.groupBy({
+      by: ['assigneeId'],
+      where: { AND: [this.visibleWhere(scope), { status: 'OPEN', assigneeId: { not: null } }] },
+      _count: { _all: true },
+    });
+    return Object.fromEntries(rows.map((r) => [r.assigneeId as string, r._count._all]));
+  }
+
+  /** ¿La persona escribió por algún canal después de este momento? */
+  async hasInboundSince(accountId: string, personId: string, since: Date): Promise<boolean> {
+    return (await this.prisma.conversation.count({ where: { accountId, personId, lastInboundAt: { gt: since } } })) > 0;
+  }
+
+  /** De estos chats, los que la persona actual puede ver (un asesor solo ve lo suyo). Para listas que arma otro módulo. */
+  async visibleIds(ids: string[]): Promise<string[]> {
+    if (ids.length === 0) return [];
+    const rows = await this.prisma.conversation.findMany({ where: { id: { in: ids }, ...this.baseWhere(TenantContext.current()) }, select: { id: true } });
+    return rows.map((r) => r.id);
+  }
+
   async get(conversationId: string) {
     const scope = TenantContext.current();
     const conversation = await this.prisma.conversation.findFirst({
@@ -644,7 +700,7 @@ export class InboxService {
    * El archivo de un mensaje recibido, pedido al canal en el momento. Imágenes, stickers, audios y videos, solo con un tipo
    * seguro de su clase (nunca algo que el navegador pueda ejecutar). Quien no tiene acceso a la conversación no llega aquí (`get`).
    */
-  async getMedia(conversationId: string, messageId: string): Promise<{ data: Uint8Array; mimeType: string }> {
+  async getMedia(conversationId: string, messageId: string, paraGuardar = false): Promise<{ data: Uint8Array; mimeType: string }> {
     const scope = TenantContext.current();
     await this.get(conversationId);
     const message = await this.prisma.message.findFirst({
@@ -654,12 +710,13 @@ export class InboxService {
     const attachment = message?.attachment;
     if (!attachment?.providerMediaId && !attachment?.storageRef) throw new NotFoundException('Este mensaje no tiene un archivo disponible');
     const permitidos = TIPOS_SEGUROS[attachment.kind];
-    if (!permitidos) throw new UnprocessableEntityException('Este tipo de archivo no se puede abrir desde aquí');
+    // Para guardarlo en un archivo de exportación (no se muestra en pantalla) valen todos los tipos, documentos incluidos.
+    if (!permitidos && !paraGuardar) throw new UnprocessableEntityException('Este tipo de archivo no se puede abrir desde aquí');
 
     // Lo que envió el equipo está en el disco de la cuenta: no hace falta pedírselo a WhatsApp.
     if (attachment.storageRef) {
       const tipoGuardado = attachment.mimeType.split(';')[0].trim().toLowerCase();
-      if (!permitidos.includes(tipoGuardado)) throw new UnprocessableEntityException('El archivo no es de un tipo que se pueda mostrar');
+      if (!paraGuardar && !permitidos?.includes(tipoGuardado)) throw new UnprocessableEntityException('El archivo no es de un tipo que se pueda mostrar');
       return { data: await this.storage.read(scope.accountId, attachment.storageRef), mimeType: tipoGuardado };
     }
     if (!attachment.providerMediaId) throw new NotFoundException('Este mensaje no tiene un archivo disponible');
@@ -674,7 +731,7 @@ export class InboxService {
       throw new NotFoundException((err as Error).message);
     }
     const tipo = file.mimeType.split(';')[0].trim().toLowerCase();
-    if (!permitidos.includes(tipo)) throw new UnprocessableEntityException('El archivo no es de un tipo que se pueda mostrar');
+    if (!paraGuardar && !permitidos?.includes(tipo)) throw new UnprocessableEntityException('El archivo no es de un tipo que se pueda mostrar');
     return { data: file.data, mimeType: tipo };
   }
 
@@ -1154,6 +1211,9 @@ export class InboxService {
   ): Promise<Message> {
     const now = new Date();
     const wasAwaiting = conversation.awaitingSince;
+    // En modo entrenamiento la IA solo propone (no responde sola): que una persona envíe no la pausa.
+    const entrenando = conversation.aiState === 'ATTENDING' && !!(await this.prisma.aiAgentConfig.findUnique({ where: { accountId: scope.accountId }, select: { trainingMode: true } }))?.trainingMode;
+    const pausaLaIa = conversation.aiState === 'ATTENDING' && !entrenando;
     const updated = await this.prisma.conversation.update({
       where: { id: conversationId },
       data: {
@@ -1163,14 +1223,14 @@ export class InboxService {
         status: 'OPEN',
         firstResponseAt: conversation.firstResponseAt ?? now,
         hiddenAt: null,
-        aiState: conversation.aiState === 'ATTENDING' ? 'PAUSED' : conversation.aiState,
+        aiState: pausaLaIa ? 'PAUSED' : conversation.aiState,
         assigneeId: conversation.assigneeId ?? scope.userId,
       },
       include: conversationInclude,
     });
     this.realtime.toAccount(scope.accountId, 'conversation.updated', updated);
-    if (conversation.aiState === 'ATTENDING') {
-      await this.addSystemNote(scope.accountId, conversationId, `⏸️ El bot se pausó porque ${await this.actorName(scope.userId)} respondió en el chat.`);
+    if (pausaLaIa) {
+      await this.addSystemNote(scope.accountId, conversationId, `⏸️ Redzy se pausó porque ${await this.actorName(scope.userId)} respondió en el chat.`);
     }
     // Quien responde ya leyó la conversación (para los demás sigue como estaba).
     await this.savePersonalState(conversationId, { lastReadAt: new Date(), markedUnread: false });
@@ -1389,9 +1449,9 @@ export class InboxService {
       include: conversationInclude,
     });
     const quien = await this.actorName(scope.userId);
-    if (devolver) await this.addSystemNote(scope.accountId, conversationId, `🤖 ${quien} devolvió el chat a la IA: vuelve a atender ella.`);
+    if (devolver) await this.addSystemNote(scope.accountId, conversationId, `🤖 ${quien} devolvió el chat a Redzy: vuelve a atender.`);
     else if (current.aiEnabled !== enabled || (enabled && current.aiState !== 'ATTENDING') || (!enabled && current.aiState === 'ATTENDING')) {
-      await this.addSystemNote(scope.accountId, conversationId, enabled ? `🤖 ${quien} activó el bot en este chat.` : `⏸️ ${quien} desactivó el bot en este chat.`);
+      await this.addSystemNote(scope.accountId, conversationId, enabled ? `🤖 ${quien} activó a Redzy en este chat.` : `⏸️ ${quien} desactivó a Redzy en este chat.`);
     }
     this.realtime.toAccount(scope.accountId, 'conversation.updated', updated);
     return updated;
@@ -1478,7 +1538,7 @@ export class InboxService {
    * `isNewContact`: la persona se creó con este mensaje (lo sabe quien resolvió la identidad); los avisos lo usan
    * para distinguir un contacto que escribe por primera vez de uno que abre otra conversación.
    */
-  async ingestInbound(msg: InboundMessage, personId: string, options: { isNewContact?: boolean } = {}) {
+  async ingestInbound(msg: InboundMessage, personId: string, options: { isNewContact?: boolean; esLlamada?: boolean } = {}) {
     // Una reacción no es un mensaje: se pega al mensaje reaccionado y no abre ni mueve la conversación.
     if (msg.reaction) return this.applyReaction(msg.accountId, msg.reaction);
     if (msg.externalMessageId) {
@@ -1606,6 +1666,8 @@ export class InboxService {
         isNewContact,
       });
     }
+    // La fila de una llamada no es un mensaje que haya que contestar: no la atiende el bot ni corren automatizaciones o avisos de mensaje.
+    if (options.esLlamada) return { conversation: updated, message, isNew };
     // Un chat que ya existía (abierto) puede tener una difusión reciente: una sola consulta acotada a este chat y a esta cuenta.
     if (!isNew && !broadcastId) broadcastId = (await this.ultimaDifusion(this.prisma, msg.accountId, { id: conversation.id, accountId: msg.accountId }, now))?.broadcastId;
     await this.events.publish(msg.accountId, 'message.received', {
@@ -1614,12 +1676,87 @@ export class InboxService {
       personId,
       channelId: msg.channelId,
       body: msg.body ?? null,
+      ...(typeof msg.payload?.chosenId === 'string' ? { chosenId: msg.payload.chosenId } : {}),
       isNewConversation: isNew,
       isNewContact,
       humanHandling: Boolean(humanHandling),
       ...(broadcastId ? { broadcastId } : {}),
     });
     return { conversation: updated, message, isNew };
+  }
+
+  /**
+   * Deja la llamada que entra como una fila del chat (mensaje de tipo CALL). Crea o reabre el chat como lo haría un mensaje, pero no
+   * dispara al bot ni a las automatizaciones. Un aviso repetido de Meta devuelve la fila que ya existe.
+   */
+  async registrarLlamada(
+    accountId: string,
+    llamada: { channelId: string; personId: string; callId: string; timestamp: string; isNewContact?: boolean },
+  ): Promise<{ conversationId: string; messageId: string }> {
+    const externalMessageId = `call:${llamada.callId}`;
+    const resultado = await this.ingestInbound(
+      {
+        accountId,
+        channelId: llamada.channelId,
+        externalMessageId,
+        from: { identifiers: [] },
+        type: 'CALL',
+        body: textoDeLlamada('RINGING'),
+        payload: { kind: 'call', callId: llamada.callId, estado: 'RINGING' },
+        timestamp: llamada.timestamp,
+      },
+      llamada.personId,
+      { isNewContact: llamada.isNewContact, esLlamada: true },
+    );
+    if (resultado && 'message' in resultado) return { conversationId: resultado.message.conversationId, messageId: resultado.message.id };
+    const existente = await this.prisma.message.findUnique({ where: { accountId_externalId: { accountId, externalId: externalMessageId } }, select: { id: true, conversationId: true } });
+    if (!existente) throw new NotFoundException('No se encontró la fila de la llamada');
+    return { conversationId: existente.conversationId, messageId: existente.id };
+  }
+
+  /** Quién atiende el chat (para saber a quién le suena una llamada); `null` si no hay chat o nadie lo atiende. */
+  async asignadaDe(accountId: string, conversationId: string): Promise<string | null> {
+    return (await this.prisma.conversation.findFirst({ where: { id: conversationId, accountId }, select: { assigneeId: true } }))?.assigneeId ?? null;
+  }
+
+  /** Cambia la fila de la llamada (estado, duración y texto) y avisa a la pantalla; la vista previa de la lista solo cambia si la llamada es lo último del chat. */
+  async actualizarFilaLlamada(accountId: string, messageId: string, cambio: { estado: EstadoDeLlamada; duracionSeg?: number | null }): Promise<void> {
+    const fila = await this.prisma.message.findFirst({ where: { id: messageId, accountId, type: 'CALL' }, include: { attachment: ADJUNTO_VISIBLE } });
+    if (!fila) return;
+    const previo = fila.payload && typeof fila.payload === 'object' && !Array.isArray(fila.payload) ? (fila.payload as Record<string, unknown>) : {};
+    const { duracionSeg: _anterior, ...resto } = previo;
+    const body = textoDeLlamada(cambio.estado, cambio.duracionSeg);
+    const updated = await this.prisma.message.update({
+      where: { id: fila.id },
+      data: { body, payload: { ...resto, kind: 'call', estado: cambio.estado, ...(cambio.duracionSeg ? { duracionSeg: cambio.duracionSeg } : {}) } as Prisma.InputJsonValue },
+      include: { attachment: ADJUNTO_VISIBLE },
+    });
+    this.realtime.toAccount(accountId, 'message.updated', (await this.conNombreDeAutor([updated]))[0]);
+    const { count } = await this.prisma.conversation.updateMany({ where: { id: fila.conversationId, accountId, lastMessageAt: fila.createdAt }, data: { lastMessagePreview: body } });
+    if (count > 0) {
+      const conversacion = await this.prisma.conversation.findFirstOrThrow({ where: { id: fila.conversationId, accountId }, include: conversationInclude });
+      this.realtime.toAccount(accountId, 'conversation.updated', conversacion);
+    }
+  }
+
+  /**
+   * El chat para abrir desde la hoja de vida o el embudo: el más reciente de la persona (en el canal pedido, si lo hay) o, si todavía
+   * no tiene ninguno, uno vacío en ese canal; sin canal pedido, en un número de WhatsApp conectado si tiene teléfono, o en cualquier canal conectado.
+   */
+  async openChatForPerson(personId: string, channelId?: string): Promise<{ conversationId: string }> {
+    const { accountId } = TenantContext.current();
+    const persona = await this.prisma.person.findFirst({ where: { id: personId, accountId }, select: { id: true, identifiers: { where: { retiredAt: null }, select: { type: true } } } });
+    if (!persona) throw new NotFoundException('Contacto no encontrado');
+    const ultimo = await this.prisma.conversation.findFirst({ where: { accountId, personId, ...(channelId ? { channelId } : {}) }, orderBy: { lastMessageAt: 'desc' }, select: { id: true } });
+    if (ultimo) return { conversationId: ultimo.id };
+    let canal = channelId;
+    if (!canal) {
+      const conectados = await this.prisma.channelConnection.findMany({ where: { accountId, status: 'CONNECTED' }, orderBy: { createdAt: 'asc' }, select: { id: true, type: true } });
+      const conTelefono = persona.identifiers.some((i) => i.type === 'PHONE');
+      canal = (conTelefono ? conectados.find((c) => c.type === 'WHATSAPP') : undefined)?.id ?? conectados[0]?.id;
+    }
+    if (!canal) throw new BadRequestException('No hay un número o canal conectado para abrir este chat');
+    return { conversationId: await this.ensureQuietConversation(accountId, personId, canal) };
   }
 
   /**
@@ -1642,6 +1779,32 @@ export class InboxService {
       const creado = await tx.conversation.create({ data: { accountId, personId, channelId, status: 'RESOLVED', unreadCount: 0, assigneeId: null }, select: { id: true } });
       return creado.id;
     }, TX_CON_CANDADO);
+  }
+
+  /**
+   * Chat para el envío de una secuencia: crea sin ruido el de la persona si no tiene (`ensureQuietConversation`) y dice si la
+   * ventana de 24 h está abierta. La ventana se mide con el último mensaje que la persona escribió en CUALQUIERA de sus chats
+   * de la cuenta (`lastInboundAt`), igual que en los envíos a mano. Sin `channelId`, usa el primer WhatsApp conectado.
+   */
+  async chatForSequence(accountId: string, personId: string, channelId: string | null, now = new Date()): Promise<{ conversationId: string; windowOpen: boolean; lastInboundAt: Date | null } | { error: string }> {
+    let canal = channelId;
+    if (!canal) {
+      canal = (await this.prisma.channelConnection.findFirst({ where: { accountId, type: 'WHATSAPP', status: 'CONNECTED' }, orderBy: { createdAt: 'asc' }, select: { id: true } }))?.id ?? null;
+    }
+    if (!canal) return { error: 'No hay un número de WhatsApp conectado' };
+    let conversationId: string;
+    try {
+      conversationId = await this.ensureQuietConversation(accountId, personId, canal);
+    } catch (err) {
+      return { error: err instanceof HttpException ? err.message : 'No se pudo abrir el chat del contacto' };
+    }
+    const lastInboundAt = await this.lastInboundOfPerson(accountId, personId);
+    return { conversationId, lastInboundAt, windowOpen: !!lastInboundAt && now.getTime() - lastInboundAt.getTime() < 24 * 3_600_000 };
+  }
+
+  /** Cuándo escribió por última vez la persona en cualquiera de sus chats (para saber si respondió después de entrar a una secuencia). */
+  async lastInboundOfPerson(accountId: string, personId: string): Promise<Date | null> {
+    return (await this.prisma.conversation.aggregate({ where: { accountId, personId }, _max: { lastInboundAt: true } }))._max.lastInboundAt;
   }
 
   /**
@@ -1684,7 +1847,7 @@ export class InboxService {
   async deliver(
     accountId: string,
     conversationId: string,
-    input: { senderType: SenderType; senderUserId?: string; type: 'TEXT' | 'TEMPLATE' | 'LOCATION' | ClaseDeArchivo; body?: string; /** Un lugar en el mapa (tipo `LOCATION`): se guarda como las ubicaciones que llegan y sale por el canal con su mapa. */ location?: { latitude: number; longitude: number; name?: string; address?: string }; media?: MediaParaEnviar; /** Un sticker: se guarda como imagen marcada `kind: 'sticker'` y sale por el canal como sticker. */ sticker?: boolean; /** Un mensaje reenviado desde otro chat: se guarda con la marca `forwarded` (solo la ve el equipo). */ forwarded?: boolean; templateName?: string; templateLanguage?: string; templateComponents?: unknown[]; templateButtons?: string[]; templateMedia?: SentMedia; aiModel?: string; clientId?: string; replyTo?: ReplyTo; /** Mensaje de una difusión: lleva la marca `payload.broadcast` y, si su chat está resuelto, no avisa a las pantallas. */ broadcast?: { id: string; name: string; recipientId: string } },
+    input: { senderType: SenderType; senderUserId?: string; type: 'TEXT' | 'TEMPLATE' | 'INTERACTIVE' | 'LOCATION' | ClaseDeArchivo; body?: string; /** Pregunta con botones de respuesta (tipo `INTERACTIVE`, solo WhatsApp). */ interactiveButtons?: { id: string; title: string }[]; /** Un lugar en el mapa (tipo `LOCATION`): se guarda como las ubicaciones que llegan y sale por el canal con su mapa. */ location?: { latitude: number; longitude: number; name?: string; address?: string }; media?: MediaParaEnviar; /** Un sticker: se guarda como imagen marcada `kind: 'sticker'` y sale por el canal como sticker. */ sticker?: boolean; /** Un mensaje reenviado desde otro chat: se guarda con la marca `forwarded` (solo la ve el equipo). */ forwarded?: boolean; templateName?: string; templateLanguage?: string; templateComponents?: unknown[]; templateButtons?: string[]; templateMedia?: SentMedia; aiModel?: string; clientId?: string; replyTo?: ReplyTo; /** Mensaje de una difusión: lleva la marca `payload.broadcast` y, si su chat está resuelto, no avisa a las pantallas. */ broadcast?: { id: string; name: string; recipientId: string } },
   ): Promise<Message> {
     const conversation = await this.prisma.conversation.findFirstOrThrow({
       where: { id: conversationId, accountId },
@@ -1709,9 +1872,11 @@ export class InboxService {
       ? { forwarded: true }
       : input.replyTo
         ? { replyTo: { id: input.replyTo.id, preview: input.replyTo.preview, fromContact: input.replyTo.fromContact } }
-        : input.templateButtons?.length
-          ? { buttons: input.templateButtons }
-          : undefined;
+        : input.interactiveButtons?.length
+          ? { kind: 'question', buttons: input.interactiveButtons.map((b) => b.title) }
+          : input.templateButtons?.length
+            ? { buttons: input.templateButtons }
+            : undefined;
     // La marca de difusión se suma a lo demás (los botones de la plantilla se conservan).
     const payloadDelMensaje: Prisma.InputJsonObject | undefined = input.broadcast ? { ...payloadBase, broadcast: { id: input.broadcast.id, name: input.broadcast.name, recipientId: input.broadcast.recipientId } } : payloadBase;
     const crearMensaje = (db: Pick<Prisma.TransactionClient, 'message'>) => db.message.create({
@@ -1772,9 +1937,10 @@ export class InboxService {
         await this.prisma.messageAttachment.update({ where: { messageId: message.id }, data: { providerMediaId } });
         media = { providerMediaId, fileName: input.media.fileName };
       }
-      const result = await this.channels.send(conversation.channel, { recipient: identifier.value }, {
+      const result = await this.channels.send(conversation.channel, { recipient: identifier.value, recipientType: identifier.type }, {
         type: input.sticker ? 'STICKER' : input.type,
         body: textoDelMensaje,
+        ...(input.interactiveButtons ? { buttons: input.interactiveButtons } : {}),
         location: lugar,
         media,
         templateName: input.templateName,
@@ -1921,6 +2087,21 @@ export class InboxService {
   }
 
   /**
+   * Pregunta con botones enviada por un flujo (E2). Solo WhatsApp y solo con la ventana de 24 h abierta (medida con lo último que
+   * escribió la persona en cualquiera de sus chats): fuera de ella Meta rechaza los mensajes con botones. `buttons` sale como llegó:
+   * sus ids dicen a qué ejecución contestan.
+   */
+  async sendQuestionForSystem(accountId: string, conversationId: string, input: { text: string; buttons: { id: string; title: string }[] }): Promise<{ sent: true; messageId: string } | { sent: false; reason: string }> {
+    const conversation = await this.prisma.conversation.findFirst({ where: { id: conversationId, accountId }, select: { personId: true, channel: { select: { type: true } } } });
+    if (!conversation) return { sent: false, reason: 'La conversación no existe' };
+    if (conversation.channel.type !== 'WHATSAPP') return { sent: false, reason: 'Los botones de respuesta solo funcionan en WhatsApp' };
+    const lastInboundAt = await this.lastInboundOfPerson(accountId, conversation.personId);
+    if (!lastInboundAt || Date.now() - lastInboundAt.getTime() >= 24 * 3_600_000) return { sent: false, reason: 'La ventana de 24 h cerró: los botones solo se envían dentro de ella' };
+    const message = await this.deliver(accountId, conversationId, { senderType: 'SYSTEM', type: 'INTERACTIVE', body: input.text, interactiveButtons: input.buttons });
+    return message.status === 'FAILED' ? { sent: false, reason: `No se pudo entregar: ${message.error}` } : { sent: true, messageId: message.id };
+  }
+
+  /**
    * Plantilla enviada sin una persona delante (automatizaciones): solo si no tiene huecos, o tiene uno y el
    * contacto tiene nombre. En cualquier otro caso no se llama a Meta y se devuelve el motivo.
    */
@@ -1948,6 +2129,48 @@ export class InboxService {
       templateMedia: prepared.media,
     });
     return message.status === 'FAILED' ? { sent: false, reason: `No se pudo entregar: ${message.error}` } : { sent: true };
+  }
+
+  /**
+   * Envía el «siguiente mensaje» programado, como lo habría enviado a mano quien lo programó: mismas reglas de canal y de
+   * ventana de 24 h, y los mismos efectos (corta el reloj de atención, pausa a la IA). Justo antes revisa que el cliente no
+   * haya escrito mientras tanto. El `clientId` propio hace que, si el envío se repite, no salga dos veces.
+   */
+  async sendScheduledText(
+    accountId: string,
+    userId: string,
+    conversationId: string,
+    body: string,
+    scheduledId: string,
+    scheduledAt: Date,
+  ): Promise<{ sent: true } | { sent: false; reason: string; clienteRespondio?: true }> {
+    const conversation = await this.prisma.conversation.findFirst({ where: { id: conversationId, accountId }, select: { lastInboundAt: true } });
+    if (!conversation) return { sent: false, reason: 'La conversación no existe' };
+    if (conversation.lastInboundAt && conversation.lastInboundAt > scheduledAt) {
+      return { sent: false, reason: 'El cliente respondió después de programar el mensaje', clienteRespondio: true };
+    }
+    const membership = await this.prisma.membership.findFirst({ where: { accountId, userId, isActive: true }, select: { role: true } });
+    if (!membership) return { sent: false, reason: 'Quien programó el mensaje ya no puede enviar en esta cuenta' };
+    try {
+      const message = await TenantContext.run({ userId, accountId, role: membership.role, isPlatformAdmin: false }, () =>
+        this.sendFromUser(conversationId, { type: 'TEXT', body, clientId: `sm:${scheduledId}` }),
+      );
+      return message.status === 'FAILED' ? { sent: false, reason: `No se pudo entregar: ${message.error}` } : { sent: true };
+    } catch (err) {
+      // Solo los motivos de negocio (ventana cerrada, canal, permisos) llegan a la nota del chat; un error interno no se muestra al equipo.
+      return { sent: false, reason: err instanceof HttpException ? err.message : 'Error interno al enviar el mensaje' };
+    }
+  }
+
+  /** ¿Es miembro activo de la cuenta? Solo un miembro puede programar mensajes: salen a su nombre. */
+  async hasActiveMembership(accountId: string, userId: string): Promise<boolean> {
+    return (await this.prisma.membership.count({ where: { accountId, userId, isActive: true } })) > 0;
+  }
+
+  /** ¿Ya salió el mensaje programado? Un reinicio pudo cortar el proceso entre enviarlo y anotarlo. */
+  async scheduledTextWasSent(accountId: string, conversationId: string, scheduledId: string): Promise<boolean> {
+    const message = await this.prisma.message.findFirst({ where: { accountId, conversationId, clientId: `sm:${scheduledId}`, status: { not: 'FAILED' } }, select: { id: true } });
+    return message !== null;
   }
 
   /**
@@ -1981,7 +2204,7 @@ export class InboxService {
     if (!identifier) throw new UnprocessableEntityException({ message: SEND_BLOCK_MESSAGES.NO_RECIPIENT, code: 'NO_RECIPIENT' });
 
     try {
-      await this.channels.send(full.channel, { recipient: identifier.value }, { type: 'REACTION', reaction: { targetExternalId: target.externalId, emoji } });
+      await this.channels.send(full.channel, { recipient: identifier.value, recipientType: identifier.type }, { type: 'REACTION', reaction: { targetExternalId: target.externalId, emoji } });
     } catch (err) {
       throw new UnprocessableEntityException(`No se pudo enviar la reacción: ${(err as Error).message}`);
     }
@@ -2013,9 +2236,10 @@ export class InboxService {
     return user?.name ?? 'Un usuario';
   }
 
-  async addSystemNote(accountId: string, conversationId: string, body: string, senderType: SenderType = 'SYSTEM') {
+  /** `payload` marca el tipo de nota (p. ej. `{ kind: 'assignment' }`) para que la pantalla la dibuje distinta. */
+  async addSystemNote(accountId: string, conversationId: string, body: string, senderType: SenderType = 'SYSTEM', payload?: Prisma.InputJsonObject) {
     const note = await this.prisma.message.create({
-      data: { accountId, conversationId, direction: 'OUTBOUND', senderType, type: 'NOTE', body, status: 'SENT' },
+      data: { accountId, conversationId, direction: 'OUTBOUND', senderType, type: 'NOTE', body, status: 'SENT', ...(payload ? { payload } : {}) },
     });
     this.realtime.toAccount(accountId, 'message.created', note);
     return note;
@@ -2052,11 +2276,152 @@ export class InboxService {
    * el estado). Sin ningún envío en curso el identificador es de otro sistema y nunca va a existir: se descarta sin reintentar.
    */
   private async estadoSinMensaje(accountId: string) {
+    if (await this.hayEnvioEnCurso(accountId)) throw new StatusBeforeMessageError();
+  }
+
+  /** ¿Hay en la cuenta un mensaje saliente de los últimos minutos que todavía no guardó su identificador de Meta? */
+  private async hayEnvioEnCurso(accountId: string): Promise<boolean> {
     const enCurso = await this.prisma.message.findFirst({
       where: { accountId, direction: 'OUTBOUND', status: 'PENDING', externalId: null, createdAt: { gt: new Date(Date.now() - ENVIO_EN_CURSO_MS) } },
       select: { id: true },
     });
-    if (enCurso) throw new StatusBeforeMessageError();
+    return enCurso !== null;
+  }
+
+  /**
+   * B2 · Coexistencia. Guarda lo que no escribió el cliente: el eco de lo que la persona envió desde la app WhatsApp Business de su
+   * teléfono, o un mensaje del historial que Meta entrega al conectar.
+   *
+   * Eco: es saliente (el contacto es el destinatario), así que NO abre la ventana de 24 h ni dispara «mensaje recibido». Pausa a la IA
+   * en ese chat (menos en modo entrenamiento, como cuando responde una persona en Redzy), apaga el reloj de atención y los sin leer.
+   * Historial: entra en silencio y con su fecha original; nunca despierta a la IA, a los flujos ni a los avisos.
+   * Devuelve `null` si no creó nada (ya estaba guardado, o era una edición o un borrado).
+   */
+  async ingestFromPhone(msg: PhoneMessage, personId: string, options: { sinEsperar?: boolean } = {}) {
+    if (msg.edit || msg.revoke) {
+      await this.aplicarCambioDelTelefono(msg, options.sinEsperar ?? false);
+      return null;
+    }
+    const duplicado = await this.prisma.message.findUnique({ where: { accountId_externalId: { accountId: msg.accountId, externalId: msg.externalMessageId } }, select: { id: true } });
+    if (duplicado) return null; // Meta reenvía avisos, o es un mensaje que Redzy ya envió: idempotencia por wamid (regla 11).
+    // Puede ser el aviso de un mensaje que Redzy está enviando justo ahora y aún no guardó su identificador: se espera, no se duplica.
+    if (!msg.imported && !options.sinEsperar && (await this.hayEnvioEnCurso(msg.accountId))) throw new EchoBeforeMessageError();
+
+    const now = new Date(msg.timestamp);
+    const entrante = msg.direction === 'INBOUND';
+    const vista = (msg.body ?? vistaPreviaDelTipo(msg.type, msg.payload)).slice(0, 140);
+    const buscar = (db: Pick<Prisma.TransactionClient, 'conversation'>) =>
+      db.conversation.findFirst({ where: { accountId: msg.accountId, personId, channelId: msg.channelId, status: { not: 'RESOLVED' } }, orderBy: { lastMessageAt: 'desc' } });
+    let conversation = await buscar(this.prisma);
+    if (!conversation) {
+      // Mismo candado que usa un mensaje que llega, para que un eco y una respuesta a la vez no abran dos chats.
+      conversation = await this.prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${claveChatSilencioso(msg.accountId, personId, msg.channelId)}))`;
+        const ahora = await buscar(tx);
+        if (ahora) return ahora;
+        return tx.conversation.create({
+          data: {
+            accountId: msg.accountId,
+            personId,
+            channelId: msg.channelId,
+            // Un chat que nace del historial lleva la fecha de su primer mensaje y ya sabe cuál fue el último.
+            ...(msg.imported ? { createdAt: now, lastMessageAt: now, lastMessagePreview: vista, ...(entrante ? { lastInboundAt: now } : {}) } : {}),
+          },
+        });
+      }, TX_CON_CANDADO);
+    }
+
+    // El entrenamiento solo importa para el eco en vivo: se mira antes de abrir la transacción.
+    const entrenando = !msg.imported && conversation.aiState === 'ATTENDING' && !!(await this.prisma.aiAgentConfig.findUnique({ where: { accountId: msg.accountId }, select: { trainingMode: true } }))?.trainingMode;
+    const pausaLaIa = !msg.imported && conversation.aiState === 'ATTENDING' && !entrenando;
+    const chatId = conversation.id;
+    const firstResponseAt = conversation.firstResponseAt;
+    const aiState = conversation.aiState;
+    // El mensaje y lo que cambia en el chat van juntos: si algo falla a medias, el reintento no encuentra el mensaje «ya guardado» con el chat desfasado.
+    const { message, updated } = await this.prisma.$transaction(async (tx) => {
+      const creado = await tx.message.create({
+        data: {
+          accountId: msg.accountId,
+          conversationId: chatId,
+          direction: msg.direction,
+          senderType: entrante ? 'CONTACT' : 'USER',
+          type: msg.type,
+          body: msg.body,
+          payload: msg.payload as Prisma.InputJsonValue | undefined,
+          externalId: msg.externalMessageId,
+          status: entrante ? 'RECEIVED' : (msg.status ?? 'SENT'),
+          fromPhone: !entrante,
+          imported: msg.imported,
+          createdAt: now,
+          attachment: msg.media
+            ? { create: { accountId: msg.accountId, kind: msg.media.kind, mimeType: msg.media.mimeType, fileName: msg.media.fileName, providerMediaId: msg.media.providerMediaId, status: 'PENDING' } }
+            : undefined,
+        },
+        include: { attachment: ADJUNTO_VISIBLE },
+      });
+      if (msg.imported) {
+        // Solo adelanta lo «último» del chat si este mensaje es más nuevo. Nada de sin leer, reloj de atención, IA, avisos ni sonidos.
+        // La comparación va en la propia actualización: el historial llega en paralelo y dos lotes a la vez no pueden dejar el más viejo.
+        await tx.conversation.updateMany({ where: { id: chatId, accountId: msg.accountId, lastMessageAt: { lt: now } }, data: { lastMessageAt: now, lastMessagePreview: vista } });
+        if (entrante) {
+          await tx.conversation.updateMany({ where: { id: chatId, accountId: msg.accountId, OR: [{ lastInboundAt: null }, { lastInboundAt: { lt: now } }] }, data: { lastInboundAt: now } });
+        }
+        return { message: creado, updated: null };
+      }
+      // Eco en vivo: una persona respondió desde el teléfono (sin sesión en Redzy). Se hace lo mismo que cuando responde en Redzy,
+      // menos tomar el chat (no hay a quién asignárselo) y menos mirar el chat como leído por alguien.
+      // Se mira el chat en este instante: un eco que se procesó tarde no puede borrar la espera de un cliente que escribió después,
+      // ni retroceder la fecha del último mensaje, ni devolver un estado de IA que cambió mientras tanto.
+      const fresco = await tx.conversation.findUniqueOrThrow({ where: { id: chatId }, select: { lastInboundAt: true, lastMessageAt: true } });
+      const clienteEscribioDespues = !!fresco.lastInboundAt && fresco.lastInboundAt.getTime() > now.getTime();
+      const actualizado = await tx.conversation.update({
+        where: { id: chatId },
+        data: {
+          ...(clienteEscribioDespues ? {} : { awaitingSince: null, slaDueAt: null, unreadCount: 0 }),
+          status: 'OPEN',
+          firstResponseAt: firstResponseAt ?? now,
+          hiddenAt: null,
+          ...(fresco.lastMessageAt.getTime() < now.getTime() ? { lastMessageAt: now, lastMessagePreview: vista } : {}),
+          ...(pausaLaIa ? { aiState: 'PAUSED' as const } : {}),
+        },
+        include: conversationInclude,
+      });
+      return { message: creado, updated: actualizado };
+    });
+    if (!updated) return { conversation, message };
+    await this.channels.touch(msg.channelId);
+    this.realtime.toAccount(msg.accountId, 'message.created', message);
+    this.realtime.toAccount(msg.accountId, 'conversation.updated', updated);
+    if (pausaLaIa) await this.addSystemNote(msg.accountId, chatId, '⏸️ Redzy se pausó porque respondieron desde el teléfono.');
+    return { conversation: updated, message };
+  }
+
+  /** B2 · Editar o borrar desde el teléfono un mensaje que ya está en el chat. Si no existe en esta cuenta, no hace nada. */
+  private async aplicarCambioDelTelefono(msg: PhoneMessage, sinEsperar: boolean): Promise<void> {
+    const original = msg.edit?.originalExternalId ?? msg.revoke?.originalExternalId;
+    if (!original) return;
+    const actual = await this.prisma.message.findUnique({ where: { accountId_externalId: { accountId: msg.accountId, externalId: original } }, select: { id: true, accountId: true, payload: true } });
+    if (!actual) {
+      // El mensaje original puede estar esperando su turno (llegó antes el aviso del cambio): se reintenta; en el último intento se descarta.
+      if (sinEsperar) return;
+      throw new EchoBeforeMessageError();
+    }
+    const data: Prisma.MessageUpdateInput = msg.revoke
+      ? { body: null, payload: { ...((actual.payload ?? {}) as Record<string, unknown>), revoked: true } as Prisma.InputJsonValue }
+      : msg.edit?.body !== undefined
+        ? { body: msg.edit.body }
+        : {};
+    if (Object.keys(data).length === 0) return;
+    const updated = await this.prisma.message.update({ where: { id: actual.id }, data, include: { attachment: ADJUNTO_VISIBLE } });
+    this.realtime.toAccount(msg.accountId, 'message.updated', updated);
+  }
+
+  /** Lectura de un mensaje para otros módulos (por ejemplo la IA): solo de esa cuenta y solo lo necesario. */
+  messageForSystem(accountId: string, messageId: string) {
+    return this.prisma.message.findFirst({
+      where: { id: messageId, accountId },
+      select: { id: true, conversationId: true, type: true, direction: true, senderType: true, body: true, clientId: true },
+    });
   }
 
   findForSystem(accountId: string, conversationId: string) {
@@ -2076,18 +2441,20 @@ export class InboxService {
       this.prisma.conversationUserState.findFirst({ where: { accountId, userId, conversationId }, select: { lastReadAt: true } }),
       this.prisma.membership.findFirst({ where: { accountId, userId }, select: { createdAt: true } }),
     ]);
-    const where = {
-      accountId,
-      conversationId,
-      direction: 'INBOUND' as const,
-      type: { not: 'NOTE' as const },
-      createdAt: { gt: state?.lastReadAt ?? member?.createdAt ?? new Date(0) },
-    };
-    const [count, latest] = await Promise.all([
-      this.prisma.message.count({ where }),
-      this.prisma.message.findMany({ where, orderBy: { createdAt: 'desc' }, take: limit, select: { type: true, body: true, createdAt: true } }),
+    const desde = state?.lastReadAt ?? member?.createdAt ?? new Date(0);
+    // Mismas condiciones que la lista: del cliente, sin notas, después de la última lectura y sin respuesta de la IA.
+    const donde = Prisma.sql`
+      FROM "Message" m
+      JOIN "Conversation" c ON c."id" = m."conversationId"
+      WHERE m."accountId" = ${accountId} AND m."conversationId" = ${conversationId}
+        AND m."direction" = 'INBOUND' AND m."type" <> 'NOTE'
+        AND m."createdAt" > ${desde}
+        AND ${mensajeSinRespuestaDeIa}`;
+    const [total, latest] = await Promise.all([
+      this.prisma.$queryRaw<{ n: number }[]>(Prisma.sql`SELECT COUNT(*)::int AS n ${donde}`),
+      this.prisma.$queryRaw<{ type: Message['type']; body: string | null; createdAt: Date }[]>(Prisma.sql`SELECT m."type", m."body", m."createdAt" ${donde} ORDER BY m."createdAt" DESC LIMIT ${limit}`),
     ]);
-    return { count, latest: latest.reverse() };
+    return { count: total[0]?.n ?? 0, latest: latest.reverse() };
   }
 
   /**

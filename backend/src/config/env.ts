@@ -20,6 +20,15 @@ const envSchema = z.object({
     .default('')
     .transform((v) => v.trim()),
   META_GRAPH_VERSION: z.string().default('v23.0'),
+  /** Bold (cobro de la suscripción). Llave de identidad: la que crea el link de pago. No es la secreta. */
+  BOLD_IDENTITY_KEY: z.string().optional().default('').transform((v) => v.trim()),
+  /** Bold: llave secreta con la que se verifica la firma de cada aviso. Obligatoria en producción (falla cerrado). */
+  BOLD_SECRET_KEY: z.string().optional().default('').transform((v) => v.trim()),
+  /** Bold con llaves de pruebas: ahí los avisos se firman con secreto vacío. Nunca vale en producción. */
+  BOLD_SANDBOX: z
+    .string()
+    .optional()
+    .transform((v) => v === 'true'),
   /** Carpeta privada del servidor donde se guardan los archivos que se envían por las conversaciones. */
   MEDIA_DIR: z.string().default('./data/media'),
   /** Programa ffmpeg con el que se convierten las grabaciones del navegador en notas de voz de WhatsApp. */
@@ -32,6 +41,20 @@ const envSchema = z.object({
     .trim()
     .regex(/^\d{0,32}$/)
     .optional(),
+  /** B1 · Id de la configuración del asistente de Meta («Embedded Signup»). No es secreto: la pantalla lo usa para abrir el asistente. */
+  META_EMBEDDED_CONFIG_ID: z
+    .string()
+    .trim()
+    .regex(/^\d{0,32}$/)
+    .optional()
+    .default(''),
+  /**
+   * P4 · Número de WhatsApp de soporte de Redzilla, desde el que se avisa a los dueños (nunca el canal que conecta el cliente).
+   * Opcionales: sin ellos los avisos quedan como fallidos («número de soporte sin configurar») y nada se envía. El token es secreto.
+   */
+  SOPORTE_WA_PHONE_NUMBER_ID: z.string().optional().default('').transform((v) => v.trim()),
+  SOPORTE_WA_WABA_ID: z.string().optional().default('').transform((v) => v.trim()),
+  SOPORTE_WA_ACCESS_TOKEN: z.string().optional().default('').transform((v) => v.trim()),
   /** Publica la documentación OpenAPI de /v1 (página y JSON), también en producción. Solo el texto `false` la apaga. */
   PUBLIC_API_DOCS: z
     .string()
@@ -50,6 +73,11 @@ const envSchema = z.object({
     .enum(['true', 'false'])
     .default('true')
     .transform((v) => v === 'true'),
+  /** Si el reloj de las secuencias (cada minuto) corre en este proceso. Las pruebas e2e lo apagan y llaman a `tick`. */
+  SEQUENCES_CLOCK_ENABLED: z
+    .enum(['true', 'false'])
+    .default('true')
+    .transform((v) => v === 'true'),
   /** Tope de peticiones por minuto de cada llave de la API pública. */
   API_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).max(100_000).default(120),
   // Avisos push de la PWA (Web Push, VAPID). Sin las tres variables los avisos quedan apagados.
@@ -59,8 +87,49 @@ const envSchema = z.object({
   VAPID_SUBJECT: z.string().optional().default('').transform((v) => v.trim()),
   ANTHROPIC_API_KEY: z.string().optional().default(''),
   OPENAI_API_KEY: z.string().optional().default(''),
+  /** Llaves gratuitas de la plataforma para la cadena por defecto. Sin llave, ese proveedor no entra solo en la cadena. */
+  GROQ_API_KEY: z.string().optional().default('').transform((v) => v.trim()),
+  GEMINI_API_KEY: z.string().optional().default('').transform((v) => v.trim()),
+  OPENROUTER_API_KEY: z.string().optional().default('').transform((v) => v.trim()),
+  /** Llamadas al día que una cuenta puede gastar con la llave compartida de la plataforma. */
+  AI_PLATFORM_DAILY_CAP: z.coerce.number().int().min(0).max(1_000_000).default(400),
+  /** Llave de la API de geocodificación de Google (solo ese servicio). Sin ella, «Enviar ubicación» no busca direcciones nuevas. */
+  GOOGLE_MAPS_API_KEY: z.string().optional().default('').transform((v) => v.trim()),
+  /** Ingreso con Google (A8): ID y secreto del «cliente OAuth» de Google Cloud. Sin los dos, el botón avisa que no está disponible. */
+  GOOGLE_CLIENT_ID: z.string().optional().default('').transform((v) => v.trim()),
+  GOOGLE_CLIENT_SECRET: z.string().optional().default('').transform((v) => v.trim()),
+  /** Solo pruebas: dirección de un «Google» falso (`/auth` y `/token`). En producción se ignora. */
+  GOOGLE_OAUTH_BASE_URL: z.string().optional().default('').transform((v) => v.trim().replace(/\/$/, '')),
+  /** Solo pruebas (A9): dirección de un «Facebook» falso (`/dialog/oauth`, `/<versión>/oauth/access_token` y `/<versión>/me`). En producción se ignora. */
+  FACEBOOK_OAUTH_BASE_URL: z.string().optional().default('').transform((v) => v.trim().replace(/\/$/, '')),
+  /**
+   * A9 · Aplicación de Meta propia del ingreso con Facebook (tipo Consumidor). Opcionales: sin ellas se usan `META_APP_ID` y `META_APP_SECRET`.
+   * El identificador no se valida por formato: un valor mal pegado no debe impedir que arranque toda la API; Meta lo rechaza en el ingreso.
+   */
+  FACEBOOK_LOGIN_APP_ID: z.string().optional().default('').transform((v) => v.trim()),
+  FACEBOOK_LOGIN_APP_SECRET: z.string().optional().default('').transform((v) => v.trim()),
   AI_DEFAULT_PROVIDER: z.string().default('mock'),
+  // Correo saliente (registro y contraseña). Con Google Workspace bastan usuario y «contraseña de aplicación».
+  SMTP_HOST: z.string().trim().min(1).default('smtp.gmail.com'),
+  SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(465),
+  SMTP_USER: z.string().optional().default('').transform((v) => v.trim()),
+  /** Google la muestra en grupos con espacios: se quitan. */
+  SMTP_PASSWORD: z.string().optional().default('').transform((v) => v.replace(/\s/g, '')),
+  /** Remitente, p. ej. `Redzy <no-responder@empresa.com>`. Vacío: el usuario SMTP. */
+  MAIL_FROM: z.string().optional().default('').transform((v) => v.trim()),
+  /** Fuera de producción y sin credenciales, los correos se escriben aquí en vez de enviarse. */
+  MAIL_DIR: z.string().trim().min(1).default('./data/mail'),
   ENABLE_DEV_TOOLS: z
+    .string()
+    .optional()
+    .transform((v) => v === 'true'),
+  /** X3 · Intentos de ingreso del administrador por minuto y por conexión. Más estricto que el de clientes (10); solo se sube en pruebas. */
+  ADMIN_LOGIN_PER_MINUTE: z.coerce.number().int().min(1).max(1000).default(5),
+  /**
+   * X3 · «true»: las rutas de operador exigen un token con audiencia «admin» (el ingreso propio del administrador).
+   * Apagado (por defecto) los operadores siguen entrando como antes; es la vuelta atrás.
+   */
+  ADMIN_AUDIENCE_ENFORCED: z
     .string()
     .optional()
     .transform((v) => v === 'true'),
@@ -77,6 +146,15 @@ const envSchema = z.object({
       path: ['META_APP_SECRET'],
       message: 'META_APP_SECRET es obligatorio en producción: sin él no se puede verificar la firma de los webhooks de Meta',
     });
+  }
+  // A3: un aviso de Bold sin firma verificable no puede activar una cuenta. Falla cerrado.
+  if (value.NODE_ENV === 'production') {
+    if (!value.BOLD_SECRET_KEY) {
+      ctx.addIssue({ code: 'custom', path: ['BOLD_SECRET_KEY'], message: 'BOLD_SECRET_KEY es obligatorio en producción: sin él no se puede verificar la firma de los avisos de Bold' });
+    }
+    if (value.BOLD_SANDBOX) {
+      ctx.addIssue({ code: 'custom', path: ['BOLD_SANDBOX'], message: 'BOLD_SANDBOX no se permite en producción' });
+    }
   }
   // M31: el chat y las difusiones nunca comparten cola.
   if (value.BROADCASTS_QUEUE_NAME === 'inbound-messages') {

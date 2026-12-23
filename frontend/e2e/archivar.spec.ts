@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { abrir, expect, test } from "./fixtures";
+import { abrirFiltros, volverALaBandeja, esperarListaAparte } from "./ayudas-filtros";
 
 /**
  * Archivar chats: el menú de la fila trae «Archivar chat», el chat sale de la bandeja y aparece en «Archivadas»,
@@ -23,6 +24,8 @@ test.describe("Archivar chats", () => {
     await app.getByRole("menuitem", { name: "Archivar chat" }).click();
     await expect(fila(app, laura)).toHaveCount(0);
 
+    await abrirFiltros(app);
+
     await app.getByRole("button", { name: "Archivadas" }).click();
     await expect(app).toHaveURL(/archivadas=1/);
     try {
@@ -40,7 +43,7 @@ test.describe("Archivar chats", () => {
       }
     }
 
-    await app.getByRole("button", { name: /Volver a la bandeja/ }).click();
+    await volverALaBandeja(app);
     await expect(app).not.toHaveURL(/archivadas=1/);
     await expect(fila(app, laura)).toBeVisible();
   });
@@ -75,21 +78,23 @@ test.describe("Archivar chats", () => {
     await abrirMenu(app, laura);
     await app.getByRole("menuitem", { name: "Archivar chat" }).click();
     try {
+      await abrirFiltros(app);
       await expect(app.getByLabel("1 archivados")).toHaveText("1");
       await app.reload();
+      await abrirFiltros(app);
       await expect(app.getByLabel("1 archivados")).toBeVisible();
     } finally {
       await abrir(app, "/bandeja?vista=todas&archivadas=1");
       await abrirMenu(app, laura);
       await app.getByRole("menuitem", { name: "Desarchivar chat" }).click();
     }
-    await app.getByRole("button", { name: /Volver a la bandeja/ }).click();
+    await volverALaBandeja(app);
     await expect(app.getByLabel(/\d+ archivados/)).toHaveCount(0);
   });
 
   test("sin chats archivados la vista lo dice con claridad", async ({ app }) => {
     await abrir(app, "/bandeja?vista=todas&archivadas=1");
     await expect(app.getByText("No tienes chats archivados")).toBeVisible();
-    await expect(app.getByRole("button", { name: /Volver a la bandeja/ })).toBeVisible();
+    await esperarListaAparte(app, "Archivadas");
   });
 });

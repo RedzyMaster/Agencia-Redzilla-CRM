@@ -45,7 +45,7 @@ describe('reloj: programadas que llegan a su hora', () => {
   it('arrancada: audita con cantidades y sin nombres ni teléfonos, a nombre de quien la creó', async () => {
     const { clock, audit } = build({ due: [due()], launch: { state: 'started', recipients: 7, excluded: { NO_IDENTIFIER: 1, OPTED_OUT: 2, BLOCKED: 3 } } });
     await clock.runDue(NOW);
-    expect(audit.logFor).toHaveBeenCalledWith('a1', 'u1', 'broadcast.started', 'Broadcast', 'b1', { recipients: 7, excluded: { NO_IDENTIFIER: 1, OPTED_OUT: 2, BLOCKED: 3 }, scheduledAt: '2026-12-10T14:59:00.000Z', automatic: true });
+    expect(audit.logFor).toHaveBeenCalledWith('a1', 'u1', 'broadcast.started', 'Broadcast', 'b1', { recipients: 7, excluded: { NO_IDENTIFIER: 1, OPTED_OUT: 2, BLOCKED: 3 }, scheduledAt: '2026-12-10T14:59:00.000Z', automatic: true }, { kind: 'AUTOMATION' });
   });
 
   it.each([
@@ -432,5 +432,20 @@ describe('reloj: una vuelta a la vez por proceso', () => {
     expect(prisma.broadcast.findMany).toHaveBeenCalledTimes(1);
     release();
     await first;
+  });
+});
+
+describe('reloj: cuenta bloqueada por falta de pago (A4)', () => {
+  it('no arranca programadas, no da por fallidas las detenidas y no reencola las de una cuenta vencida', async () => {
+    const { clock, prisma } = build();
+    await clock.runDue(NOW);
+    const wheres = (prisma.broadcast.findMany.mock.calls as unknown as { where: Record<string, any> }[][]).map((c) => c[0]!.where);
+    const programadas = wheres.find((w) => w.status === 'SCHEDULED')!;
+    const vencidas = wheres.find((w) => 'startedAt' in w)!;
+    const enviando = wheres.find((w) => !('startedAt' in w) && w.recipients && JSON.stringify(w.recipients).includes('some'))!;
+    const alDia = { OR: [{ planVenceEl: null }, { planVenceEl: { gt: NOW } }] };
+    expect(programadas.account).toEqual(alDia);
+    expect(enviando.account).toEqual(alDia);
+    expect(vencidas.account).toEqual(alDia);
   });
 });

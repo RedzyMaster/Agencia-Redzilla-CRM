@@ -35,7 +35,7 @@ async function abrirChat(page: Page, ventanaAbierta = true) {
       if (json?.send) {
         json.channel = { ...json.channel, type: "WHATSAPP" };
         json.send = { canSend: true, reason: null };
-        json.window = { applies: true, expiresAt: null, isOpen: ventanaAbierta };
+        json.window = { applies: true, expiresAt: ventanaAbierta ? null : new Date(Date.now() - 3_600_000).toISOString(), isOpen: ventanaAbierta };
       }
       await route.fulfill({ response: res, json });
     } catch {
@@ -46,6 +46,8 @@ async function abrirChat(page: Page, ventanaAbierta = true) {
     if (route.request().method() !== "GET") return route.fallback();
     await route.fulfill({ json: [PREGUNTA] });
   });
+  // Sin los botones flotantes de «Ayuda» (que quedan abajo a la derecha, sobre el borde de la caja de escribir).
+  await page.addInitScript(() => window.localStorage.setItem("redzy.barra", JSON.stringify({ state: { activas: { notificaciones: true, compacto: true, ayuda: false } }, version: 3 })));
   await abrir(page, "/bandeja?vista=todas");
   await page.locator('a[href^="/bandeja/"]').first().click();
   await expect(page.getByText(PREGUNTA.body)).toBeVisible();

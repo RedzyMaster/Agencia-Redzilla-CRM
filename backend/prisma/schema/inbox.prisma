@@ -34,6 +34,11 @@ model ChannelConnection {
 
   account       Account        @relation(fields: [accountId], references: [id], onDelete: Cascade)
   conversations Conversation[]
+  whatsappCalls Call[]
+  /// Contactos cargados a esta línea al importarlos
+  people        Person[]       @relation("PersonLine")
+  /// Su embudo (uno por número)
+  pipeline      Pipeline?
 
   @@unique([type, externalId])
   @@index([accountId])
@@ -81,12 +86,14 @@ model Conversation {
   createdAt          DateTime           @default(now())
   updatedAt          DateTime           @updatedAt
 
-  account  Account           @relation(fields: [accountId], references: [id], onDelete: Cascade)
-  person   Person            @relation(fields: [personId], references: [id], onDelete: Cascade)
-  channel  ChannelConnection @relation(fields: [channelId], references: [id])
-  messages Message[]
-  userStates ConversationUserState[]
-  reminders ScheduledReminder[]
+  account       Account                 @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  person        Person                  @relation(fields: [personId], references: [id], onDelete: Cascade)
+  channel       ChannelConnection       @relation(fields: [channelId], references: [id])
+  messages      Message[]
+  userStates    ConversationUserState[]
+  reminders     ScheduledReminder[]
+  whatsappCalls Call[]
+  aiSuggestions AiSuggestion[]
 
   @@index([accountId, lastMessageAt])
   @@index([accountId, assigneeId])
@@ -150,6 +157,8 @@ enum MessageType {
   LOCATION
   INTERACTIVE
   UNSUPPORTED
+  /// Registro de una llamada de WhatsApp (el detalle está en Call y en el payload)
+  CALL
 }
 
 enum MessageStatus {
@@ -184,15 +193,23 @@ model Message {
   errorCode      Int?
   /// Modelo de IA que escribió la respuesta
   aiModel        String?
+  /// B2 · La persona lo envió desde la app WhatsApp Business de su teléfono (coexistencia): sale marcado «Desde el teléfono»
+  fromPhone      Boolean          @default(false)
+  /// B2 · Vino del historial que Meta entrega al conectar: no despierta a la IA, flujos ni avisos y no suma sin leer
+  imported       Boolean          @default(false)
+  /// Mensaje destacado por el equipo: aparece en la hoja de vida del contacto
+  starredAt      DateTime?
+  starredById    String?
   createdAt      DateTime         @default(now())
 
-  conversation Conversation      @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  conversation Conversation       @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   attachment   MessageAttachment?
   reactions    MessageReaction[]
 
   @@unique([accountId, externalId])
   @@unique([accountId, conversationId, clientId])
   @@index([conversationId, createdAt])
+  @@index([conversationId, starredAt])
   /// Búsqueda de la bandeja por texto dentro de los mensajes (necesita la extensión pg_trgm)
   @@index([body(ops: raw("gin_trgm_ops"))], type: Gin, map: "Message_body_trgm_idx")
 }
@@ -273,23 +290,23 @@ enum TemplateStatus {
 }
 
 model MessageTemplate {
-  id        String           @id @default(cuid())
-  accountId String
+  id              String           @id @default(cuid())
+  accountId       String
   /// Cuenta de WhatsApp (WABA) de la que se trajo. Vacío: plantilla local, solo para canales simulados.
-  wabaId    String           @default("")
-  name      String
-  language  String           @default("es")
-  category  TemplateCategory @default(UTILITY)
-  body      String
-  status    TemplateStatus   @default(APPROVED)
+  wabaId          String           @default("")
+  name            String
+  language        String           @default("es")
+  category        TemplateCategory @default(UTILITY)
+  body            String
+  status          TemplateStatus   @default(APPROVED)
   /// `components` tal como los entrega Meta; nulo en las locales.
   components      Json?
-  parameterFormat String   @default("POSITIONAL")
+  parameterFormat String           @default("POSITIONAL")
   /// Identificador de la plantilla en Meta: con él se edita y se borra.
   metaId          String?
   /// Motivo del rechazo, tal como lo da Meta (solo si está rechazada).
   rejectedReason  String?
-  createdAt DateTime         @default(now())
+  createdAt       DateTime         @default(now())
 
   media TemplateMedia?
 
@@ -298,17 +315,17 @@ model MessageTemplate {
 
 /// Copia del archivo del encabezado (imagen, video o documento) de una plantilla: se envía con ella cada vez.
 model TemplateMedia {
-  id         String         @id @default(cuid())
-  accountId  String
-  templateId String         @unique
-  kind       AttachmentKind
-  mimeType   String
-  fileName   String
-  sizeBytes  Int
-  data       Bytes
+  id          String         @id @default(cuid())
+  accountId   String
+  templateId  String         @unique
+  kind        AttachmentKind
+  mimeType    String
+  fileName    String
+  sizeBytes   Int
+  data        Bytes
   /// Por canal: el id que WhatsApp le dio al archivo y cuándo ({ [channelId]: { id, at } }). Se reutiliza mientras dure.
-  providerIds Json          @default("{}")
-  createdAt  DateTime       @default(now())
+  providerIds Json           @default("{}")
+  createdAt   DateTime       @default(now())
 
   template MessageTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
 
@@ -331,6 +348,8 @@ enum ReminderKind {
   FLOW
   /// Enviar una plantilla de mensaje aprobada
   TEMPLATE
+  /// Enviar un texto libre escrito por la persona (el «siguiente mensaje»); un índice único parcial en la base deja uno activo por conversación
+  TEXT
 }
 
 enum ReminderStatus {
@@ -354,7 +373,9 @@ model ScheduledReminder {
   automationId     String?
   templateName     String?
   templateLanguage String?
-  /// Nombre del flujo o de la plantilla al programar: se muestra aunque luego cambie o se borre
+  /// Texto del mensaje (solo en el tipo TEXT)
+  body             String?
+  /// Nombre del flujo o de la plantilla al programar (en un texto, su comienzo): se muestra aunque luego cambie o se borre
   label            String
   status           ReminderStatus @default(PENDING)
   /// Por qué no salió (solo si falló)

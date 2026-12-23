@@ -1,17 +1,15 @@
 import type { Page } from "@playwright/test";
 import { abrir, expect, test } from "./fixtures";
+import { elegirVista, esperarVista } from "./ayudas-filtros";
 
 /**
  * P2-1: la vista «Requiere asesor» (chats que la IA entregó a una persona y siguen esperando) y el botón para devolver un
  * chat a la IA. La API se simula para no tocar los datos de la demo.
  */
-const ancho = (page: Page) => page.viewportSize()?.width ?? 1280;
-const hayColumna = (page: Page) => ancho(page) >= 1280;
-const chip = (page: Page, nombre: string | RegExp) => page.getByRole("group", { name: "Vistas de la bandeja" }).getByRole("button", { name: nombre });
 const fila = (page: Page, nombre: RegExp) => page.locator('a[href^="/bandeja/"]').filter({ hasText: nombre });
 
 test.describe("Requiere asesor", () => {
-  test("está en «Más», se elige, queda en la dirección y pide al servidor esa vista", async ({ app }) => {
+  test("está en «Atención», se elige, queda en la dirección y pide al servidor esa vista", async ({ app }) => {
     const pedidas: string[] = [];
     await app.route(/\/api\/conversations(\?.*)?$/, async (route) => {
       const url = new URL(route.request().url());
@@ -22,16 +20,14 @@ test.describe("Requiere asesor", () => {
       return route.fallback();
     });
     await abrir(app, "/bandeja");
-    await chip(app, /^Más/).click();
-    await app.getByRole("menuitem", { name: /^Requiere asesor/ }).click();
+    await elegirVista(app, /^Requiere asesor/);
     await expect(app).toHaveURL(/vista=requiere-asesor/);
-    await expect(chip(app, /^Requiere asesor/)).toHaveAttribute("aria-pressed", "true");
+    await esperarVista(app, "Requiere asesor");
     await expect(app.getByText("Ningún chat espera a un asesor")).toBeVisible();
     expect(pedidas.length).toBeGreaterThan(0);
   });
 
-  test("un chat entregado por la IA ofrece «Devolver a la IA» y lo pide al servidor", async ({ app }) => {
-    test.skip(!hayColumna(app) && ancho(app) < 1024, "la ficha del contacto se prueba aparte en pantallas pequeñas");
+  test("un chat entregado por la IA se devuelve con el interruptor del encabezado y lo pide al servidor", async ({ app }) => {
     const enviados: unknown[] = [];
     await app.route(/\/api\/members\/me\/view$/, (route) => route.fulfill({ json: { ficha: true, menuCompacto: null } }));
     await app.route(/\/api\/conversations\/[a-z0-9]+$/, async (route) => {
@@ -54,12 +50,10 @@ test.describe("Requiere asesor", () => {
     });
     await abrir(app, "/bandeja?vista=todas");
     await fila(app, /Carlos Andrés Pérez/).click();
-    const ficha = app.getByRole("complementary", { name: "Ficha del contacto" });
-    const boton = app.getByRole("button", { name: /^(Ver|Ocultar) ficha$/ });
-    await expect(boton).toBeVisible();
-    if (/^Ver/.test((await boton.getAttribute("aria-label")) ?? (await boton.innerText()))) await boton.click();
-    await expect(ficha.getByText("Entregada a un asesor")).toBeVisible();
-    await ficha.getByRole("button", { name: "Devolver a la IA" }).click();
+    const interruptor = app.locator("header").getByRole("switch", { name: "Redzy en esta conversación" });
+    await expect(interruptor).toHaveAttribute("aria-checked", "false");
+    await expect(interruptor).toHaveAttribute("title", /Entregada a un asesor/);
+    await interruptor.click();
     await expect.poll(() => enviados).toEqual([{ enabled: true }]);
   });
 });

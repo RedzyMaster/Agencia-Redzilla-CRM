@@ -7,7 +7,8 @@ import { IdentityService } from './identity.service.js';
 function setup(role: 'ADMIN' | 'MANAGER' | 'ADVISOR' | 'VIEWER', note: unknown = { id: 'n1', authorId: 'otro' }, chat: unknown = { id: 'c1' }) {
   const prisma = {
     person: { findFirst: vi.fn(async () => ({ id: 'p1', accountId: 'acc-1' })), count: vi.fn(async () => 1) },
-    personNote: { findFirst: vi.fn(async () => note), delete: vi.fn(async () => ({})), create: vi.fn(async (a: Record<string, any>) => a.data) },
+    personNote: { findFirst: vi.fn(async () => note), delete: vi.fn(async () => ({})), create: vi.fn(async (a: Record<string, any>) => a.data), updateMany: vi.fn(async () => ({})) },
+    $transaction: vi.fn(async (ops: unknown[]) => Promise.all(ops)),
     conversation: { findFirst: vi.fn(async () => chat) },
     user: { findUnique: vi.fn(async () => ({ name: 'Ana Pérez' })) },
     message: { create: vi.fn(async (_a: Record<string, any>) => ({})) },
@@ -80,6 +81,14 @@ describe('Eliminar contactos desde Contactos', () => {
     expect(p.person.findMany).toHaveBeenCalledWith({ where: { accountId: 'acc-1', id: { in: ['a', 'b', 'ajeno'] } }, select: { id: true } });
     expect(p.person.deleteMany).toHaveBeenCalledWith({ where: { accountId: 'acc-1', id: { in: ['a', 'b'] } } });
     expect(p.identitySuggestion.deleteMany).toHaveBeenCalled();
+  });
+
+  it('en la auditoría deja la lista de ids en el detalle, no en entityId (una lista larga no cabe en el índice por entidad)', async () => {
+    const ids = Array.from({ length: 150 }, (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`);
+    const { service, as } = conBorrado('ADMIN', ids);
+    await as(() => service.removeMany(ids));
+    const log = (service as unknown as { audit: { log: ReturnType<typeof vi.fn> } }).audit.log;
+    expect(log).toHaveBeenCalledWith('person.deleted', 'Person', undefined, { count: 150, ids, by: expect.any(String) });
   });
 
   it('si ninguno es de esta cuenta, no borra nada', async () => {

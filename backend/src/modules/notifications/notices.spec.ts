@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { assignedNotice, contactNotice, handoffNotice, messageNotice, slaNotice } from './notices.js';
+import { assignedNotice, contactNotice, handoffNotice, messageNotice, slaNotice, callMissedNotice, trialNotice } from './notices.js';
 
 const LABEL = 'María López · +57 300 123 4567';
 
 describe('avisos que abren una conversación', () => {
+  it('llamada sin atender: abre el chat y se agrupa por conversación', () => {
+    expect(callMissedNotice('c1', LABEL)).toMatchObject({ title: 'Llamada sin atender', url: '/bandeja/c1', tag: 'call-c1', conversationId: 'c1', body: `${LABEL} llamó por WhatsApp y no había nadie conectado.` });
+  });
+
   it('asignada: dice de quién se trata y abre esa conversación', () => {
     expect(assignedNotice('c1', LABEL)).toEqual({
       title: 'Nueva conversación asignada',
@@ -23,7 +27,7 @@ describe('avisos que abren una conversación', () => {
   });
 
   it('la IA te pasó una conversación: dice de quién se trata', () => {
-    expect(handoffNotice('c1', LABEL)).toMatchObject({ title: 'La IA te pasó una conversación', body: `${LABEL} necesita una persona.`, url: '/bandeja/c1' });
+    expect(handoffNotice('c1', LABEL)).toMatchObject({ title: 'Redzy te pasó una conversación', body: `${LABEL} necesita una persona.`, url: '/bandeja/c1' });
   });
 
   it('contacto nuevo, asignada y la IA te pasó comparten etiqueta (A11)', () => {
@@ -71,5 +75,19 @@ describe('mensajes nuevos (A8)', () => {
   it('todos los mensajes de una conversación comparten etiqueta, y no la de apertura', () => {
     expect(messageNotice('c1', LABEL, 1, ['a'], false).tag).toBe(messageNotice('c1', LABEL, 2, ['a', 'b'], true).tag);
     expect(messageNotice('c1', LABEL, 1, ['a'], false).tag).not.toBe(assignedNotice('c1', LABEL).tag);
+  });
+});
+
+describe('A2 · aviso de la prueba', () => {
+  it('el día 4 y el día 5 llevan a Suscripción y no se mezclan entre sí', () => {
+    const d4 = trialNotice(4);
+    const d5 = trialNotice(5);
+    expect(d4.url).toBe('/suscripcion');
+    expect(d5.url).toBe('/suscripcion');
+    expect(d4.title).toBe('Tu prueba termina en 2 días');
+    expect(d5.title).toBe('Último día de tu prueba');
+    expect(d4.body).toContain('2 días');
+    expect(d5.body).toContain('último día');
+    expect(d4.tag).not.toBe(d5.tag);
   });
 });

@@ -9,8 +9,10 @@ import { useSession } from "@/features/auth/store/session.store";
 import { aplicarAviso, broadcastsKeys, type BroadcastNotice } from "@/features/broadcasts";
 import { inboxKeys } from "@/features/inbox/hooks/use-inbox";
 import { inboxService } from "@/features/inbox/api/inbox.service";
-import { combinarMensaje } from "@/features/inbox/lib/mensajes";
+import { combinarMensaje, mezclarMensajes } from "@/features/inbox/lib/mensajes";
 import { debeSonar, prepararSonido, sonarMensaje } from "@/features/inbox/lib/sonido";
+import { useBarra } from "../store/barra.store";
+import { useLlamadasStore, type AvisoDeCambioDeLlamada, type AvisoDeLlamadaEntrante } from "@/features/calls";
 import { pushService } from "@/features/push/api/push.service";
 import type { ConversationListItem, Message } from "@/features/inbox/types";
 
@@ -49,6 +51,8 @@ export function RealtimeBridge() {
     // o si hay silencio general, no suena: mejor callar que sonar sobre algo que la persona silenció.
     const sonarSiCorresponde = async (m: Message) => {
       if (m.direction !== "INBOUND" || m.senderType !== "CONTACT") return;
+      // El interruptor «Notificaciones» de la barra de arriba apaga el tono.
+      if (!useBarra.getState().activas.notificaciones) return;
       try {
         const abiertaYVisible = window.location.pathname.includes(`/bandeja/${m.conversationId}`) && document.visibilityState === "visible";
         if (abiertaYVisible) return;
@@ -90,6 +94,12 @@ export function RealtimeBridge() {
       delete compartido.unreadCount;
       qc.setQueryData(inboxKeys.detail(acc, c.id), (old: object | undefined) => (old ? { ...old, ...compartido } : old));
       qc.invalidateQueries({ queryKey: inboxKeys.detail(acc, c.id) });
+      // El mensaje programado de este chat pudo cambiar (el cliente respondió, salió o falló).
+      qc.invalidateQueries({ queryKey: ["inbox", acc, "siguiente-mensaje", c.id] });
+      // La IA pudo dejar, reemplazar o resolver su propuesta de respuesta en este chat.
+      qc.invalidateQueries({ queryKey: ["inbox", acc, "propuesta-ia", c.id] });
+      // Y la lista de chats que la tienen esperando.
+      qc.invalidateQueries({ queryKey: ["inbox", acc, "propuestas-pendientes"] });
     };
     const onConversationDeleted = () => {
       qc.invalidateQueries({ queryKey: ["inbox", acc, "list"] });
@@ -108,6 +118,36 @@ export function RealtimeBridge() {
       });
     };
 
+    // Llamadas de WhatsApp: suena para quien puede contestar (el observador no las recibe); lo que cambia o termina se quita o se marca.
+    const puedeContestar = () => useSession.getState().user?.accounts.find((a) => a.id === acc)?.role !== "VIEWER";
+    const onLlamada = (a: AvisoDeLlamadaEntrante) => {
+      if (!puedeContestar()) return;
+      useLlamadasStore.getState().llega(a);
+      qc.invalidateQueries({ queryKey: ["calls", acc] });
+    };
+    const onLlamadaCambia = (c: AvisoDeCambioDeLlamada) => {
+      useLlamadasStore.getState().cambia(c, useSession.getState().user?.id);
+      qc.invalidateQueries({ queryKey: ["calls", acc] });
+    };
+
+    // Si la conexión se cae y vuelve, los avisos de ese rato se perdieron: se piden de nuevo los chats, los contadores y lo último de
+    // cada chat abierto (sin tirar el historial ya cargado). Sin esto, un mensaje nuevo solo aparecía al cambiar de chat.
+    const alReconectar = () => {
+      qc.invalidateQueries({ queryKey: ["inbox", acc, "list"] });
+      qc.invalidateQueries({ queryKey: inboxKeys.counts(acc) });
+      for (const [key] of qc.getQueriesData<Message[]>({ queryKey: ["inbox", acc, "messages"] })) {
+        const id = String(key[3]);
+        qc.invalidateQueries({ queryKey: inboxKeys.detail(acc, id) });
+        inboxService
+          .messages(id)
+          .then((ultimos) => qc.setQueryData<Message[]>(key, (old) => (old ? mezclarMensajes(old, ultimos) : old)))
+          .catch(() => {
+            /* Sin red todavía: se vuelve a intentar en la próxima reconexión. */
+          });
+      }
+    };
+    socket.io.on("reconnect", alReconectar);
+
     // Al (re)conectar, la presencia cambia en el servidor: refrescamos el equipo.
     socket.on("connect", onPresence);
     socket.on("connect", onBroadcastsResync);
@@ -121,9 +161,16 @@ export function RealtimeBridge() {
     socket.on("task.updated", onTask);
     socket.on("presence.updated", onPresence);
     socket.on("notification", onNotification);
+    socket.on("call.incoming", onLlamada);
+    socket.on("call.updated", onLlamadaCambia);
     return () => {
+      // Lo que sonaba era de la cuenta o la sesión que se deja.
+      useLlamadasStore.getState().limpia();
+      socket.off("call.incoming", onLlamada);
+      socket.off("call.updated", onLlamadaCambia);
       window.removeEventListener("pointerdown", prepararSonido);
       window.removeEventListener("keydown", prepararSonido);
+      socket.io.off("reconnect", alReconectar);
       socket.off("connect", onPresence);
       socket.off("connect", onBroadcastsResync);
       socket.off("broadcast.updated", onBroadcast);

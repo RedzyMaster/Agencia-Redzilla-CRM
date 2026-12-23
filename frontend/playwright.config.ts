@@ -42,12 +42,19 @@ export default defineConfig({
     { name: "escritorio-1366", use: escritorio(1366, 768) },
     { name: "escritorio-1024", use: escritorio(1024, 768) },
     { name: "movil-390", use: movil(390, 844) },
+    { name: "movil-375", use: movil(375, 812) },
     { name: "movil-360", use: movil(360, 740) },
   ],
   webServer: {
     command: "pnpm dev",
     url: BASE_URL,
     reuseExistingServer: true,
+    // Número falso de asistencia: las pruebas de ayuda exigen que llegue a los enlaces.
+    env: {
+      NEXT_PUBLIC_SOPORTE_WHATSAPP: process.env.NEXT_PUBLIC_SOPORTE_WHATSAPP || "573000000000",
+      // Calendario de la llamada gratis (C1): un enlace falso para comprobar que llega al botón.
+      NEXT_PUBLIC_LLAMADA_URL: process.env.NEXT_PUBLIC_LLAMADA_URL || "https://calendar.app.google/redzy-prueba",
+    },
     timeout: 120_000,
   },
 });

@@ -670,13 +670,12 @@ describe('Motor de difusiones (T10, e2e)', () => {
   it('M22: con la fecha congelada en un domingo a las 23:00 (America/Bogota) el motor envía igual: lo que prueba es que no depende del reloj, no que lo consulte', async () => {
     const { ids } = await people(A, 10);
     const id = await sendingBroadcast(A, ids);
-    // El PRÓXIMO domingo a las 23:00 en Bogotá (UTC-5), que son las 04:00 UTC del lunes. Se calcula desde hoy porque una
-    // fecha fija que ya pasó deja el reloj de la prueba por detrás del de la base y el motor espera hasta agotar el tiempo.
-    const domingo = new Date();
-    domingo.setUTCHours(4, 0, 0, 0);
-    do domingo.setUTCDate(domingo.getUTCDate() + 1);
-    while (domingo.getUTCDay() !== 1);
-    vi.useFakeTimers({ toFake: ['Date'], now: domingo });
+    // Un domingo a las 23:00 en Bogotá (UTC-5) son las 04:00 UTC del lunes. Solo se congela la fecha.
+    // Siempre el de la semana que viene: con una fecha ya pasada, el ritmo de envío (que recuerda el último turno) esperaría esa diferencia.
+    const lunes = new Date(Date.now() + 7 * 86_400_000);
+    lunes.setUTCDate(lunes.getUTCDate() + ((8 - lunes.getUTCDay()) % 7));
+    lunes.setUTCHours(4, 0, 0, 0);
+    vi.useFakeTimers({ toFake: ['Date'], now: lunes });
     try {
       const bogota = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Bogota', weekday: 'long', hour: '2-digit', hourCycle: 'h23' }).formatToParts(new Date());
       expect(bogota.find((p) => p.type === 'weekday')?.value).toBe('Sunday');

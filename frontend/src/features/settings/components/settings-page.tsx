@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Copy, Pencil, Plus, Trash2 } from "lucide-react";
+import { Code2, Copy, Pencil, Phone, Plus, QrCode, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/overlays";
@@ -17,13 +17,20 @@ import { usePushMembers } from "@/features/push";
 import { PRESENCE_COLOR, PRESENCE_LABEL, useMembers, useTeamMutations } from "@/features/team";
 import { timeAgo } from "@/lib/format";
 import { useAccountSettings, useChannels, useSettingsMutations } from "../hooks/use-settings";
-import type { AccountSettings, Channel } from "../api/settings.service";
+import { esDeFabrica, type AccountSettings, type Channel } from "../api/settings.service";
 import { PlantillasCard } from "./plantillas-card";
 import { ConectarCanal } from "./conectar-canal";
+import { ConectarWhatsapp } from "./conectar-whatsapp";
+import { EstadoDelHistorial } from "./estado-del-historial";
 import { EditarCanal, esNumeroReal } from "./editar-canal";
+import { LlamadasHorario } from "./llamadas-horario";
+import { ProbarNumero } from "./probar-numero";
+import { BotonWeb } from "./boton-web";
+import { ApiWebhooksTab } from "./api-webhooks-tab";
+import { AuditoriaTab } from "@/features/audit/components/auditoria-tab";
 import type { Pipeline } from "@/features/pipeline/types";
 
-const TABS = ["cuenta", "equipo", "canales", "etiquetas", "embudo"] as const;
+const TABS = ["cuenta", "equipo", "canales", "etiquetas", "embudo", "api", "auditoria"] as const;
 type Tab = (typeof TABS)[number];
 
 /** Un interruptor con su nombre a la vista, para que se sepa cuál es cuál. */
@@ -65,7 +72,7 @@ function AccountForm({ data }: { data: AccountSettings }) {
           </Field>
           <Field label="Color principal">
             <div className="flex gap-2">
-              <input type="color" value={form.color} onChange={(e) => setForm({ ...form, color: e.target.value })} className="h-10 w-14 cursor-pointer rounded-lg border border-border bg-surface" />
+              <input type="color" value={form.color} onChange={(e) => setForm({ ...form, color: e.target.value })} className="h-10 max-md:h-11 w-14 cursor-pointer rounded-lg border border-border bg-surface" />
               <Input value={form.color} onChange={(e) => setForm({ ...form, color: e.target.value })} className="font-mono" />
             </div>
           </Field>
@@ -154,7 +161,7 @@ function TeamTab() {
               </option>
             ))}
           </Select>
-          <Button variant="primary" loading={invite.isPending} disabled={!email} onClick={() => invite.mutate({ email, role }, { onSuccess: (r) => (setLink(r.inviteUrl), setEmail("")) })}>
+          <Button variant="primary" loading={invite.isPending} disabled={!email} onClick={() => invite.mutate({ email, role }, { onSuccess: (r) => (setLink(r.inviteUrl), setEmail(""), r.sentTo && toast.success(`Le enviamos la invitación a ${r.sentTo}`)) })}>
             <Plus /> Invitar
           </Button>
           {link ? (
@@ -245,9 +252,14 @@ function ChannelsTab() {
   const { updateChannel } = useSettingsMutations();
   const role = useActiveAccount()?.role;
   const puedeEditar = role === "OWNER" || role === "ADMIN";
+  const puedeLlamadas = puedeEditar || role === "MANAGER";
   const [editando, setEditando] = useState<Channel | null>(null);
+  const [llamadas, setLlamadas] = useState<Channel | null>(null);
   const [conectando, setConectando] = useState(false);
+  const [conectandoWhatsapp, setConectandoWhatsapp] = useState(false);
   const [desactivando, setDesactivando] = useState<Channel | null>(null);
+  const [probando, setProbando] = useState<Channel | null>(null);
+  const [botonWeb, setBotonWeb] = useState(false);
   const cambiarEstado = (c: Channel, activo: boolean, alTerminar?: () => void) =>
     updateChannel.mutate(
       { id: c.id, status: activo ? "CONNECTED" : "DISCONNECTED" },
@@ -266,8 +278,8 @@ function ChannelsTab() {
           description="Los números de WhatsApp y el chat web de tu cuenta. Todos llegan a la misma bandeja."
           action={
             puedeEditar && data?.length ? (
-              <Button size="sm" variant="primary" onClick={() => setConectando(true)}>
-                <Plus /> Conectar canal
+              <Button size="sm" variant="primary" className="min-h-11 sm:min-h-0" onClick={() => setConectandoWhatsapp(true)}>
+                <Plus /> Conectar WhatsApp
               </Button>
             ) : null
           }
@@ -287,7 +299,7 @@ function ChannelsTab() {
             compact
             title="Aún no hay canales conectados"
             description="Conecta un número de WhatsApp o el chat web para empezar a recibir mensajes en la bandeja."
-            action={puedeEditar ? <Button variant="primary" onClick={() => setConectando(true)}><Plus /> Conectar el primer canal</Button> : null}
+            action={puedeEditar ? (<Button variant="primary" className="min-h-11" onClick={() => setConectandoWhatsapp(true)}><Plus /> Conectar WhatsApp</Button>) : null}
           />
         ) : (
           <ul className="p-2">
@@ -301,6 +313,7 @@ function ChannelsTab() {
                   <p className="text-[12px] break-words text-muted">
                     {CHANNEL_META[c.type].label} · {c.displayIdentifier ?? c.externalId} · {c.lastMessageAt ? `último mensaje ${timeAgo(c.lastMessageAt)}` : "sin mensajes"}
                   </p>
+                  <EstadoDelHistorial canal={c} />
                 </div>
                 <div className="flex items-center gap-2">
                   {c.settings?.simulated ? <Badge tone="info">De prueba</Badge> : null}
@@ -312,6 +325,13 @@ function ChannelsTab() {
                       </Button>
                     </Tip>
                   ) : null}
+                  {puedeLlamadas && c.type === "WHATSAPP" ? (
+                    <Tip content="Horario de llamadas">
+                      <Button size="sm" variant="ghost" aria-label={`Llamadas de ${c.name}`} onClick={() => setLlamadas(c)}>
+                        <Phone />
+                      </Button>
+                    </Tip>
+                  ) : null}
                   {/* Apagar un canal corta los mensajes: se confirma. Encenderlo no hace daño: va directo. */}
                   <Switch
                     checked={c.status === "CONNECTED"}
@@ -320,10 +340,39 @@ function ChannelsTab() {
                     label={`Canal ${c.name} activo`}
                   />
                 </div>
+                {/* B3 · Probar que el número recibe y compartir su chat. */}
+                {puedeLlamadas && c.type === "WHATSAPP" && c.status === "CONNECTED" ? (
+                  <Button size="sm" variant="secondary" className="min-h-11 basis-full sm:min-h-9 sm:basis-auto" aria-label={`Probar ${c.name}`} onClick={() => setProbando(c)}>
+                    <QrCode /> Probar mi número y compartir
+                  </Button>
+                ) : null}
               </li>
             ))}
           </ul>
         )}
+        {/* E4 · Botón de WhatsApp para la página web del cliente, con código y QR. */}
+        {puedeLlamadas && data?.length ? (
+          <div className="flex flex-col gap-3 border-t border-border px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0">
+              <p className="text-sm font-medium">Botón de WhatsApp para tu web</p>
+              <p className="text-[13px] text-muted">Pon un botón en tu página, o imprime un código QR, para que te escriban con un toque.</p>
+            </div>
+            <Button size="sm" variant="secondary" className="min-h-11 w-full sm:min-h-9 sm:w-auto" onClick={() => setBotonWeb(true)}>
+              <Code2 /> Crear mi botón
+            </Button>
+          </div>
+        ) : null}
+        {puedeEditar ? (
+          <details className="border-t border-border px-5 text-[13px]">
+            <summary className="min-h-11 cursor-pointer py-3 font-medium">Avanzado</summary>
+            <div className="space-y-2 pb-3">
+              <p className="text-[12px] text-muted">Para conexiones hechas a mano con el ID del número y el token de Meta, un número de prueba o el chat web. Si puedes, usa «Conectar WhatsApp».</p>
+              <Button size="sm" variant="secondary" className="min-h-11" onClick={() => setConectando(true)}>
+                <Plus /> Conectar con ID y token
+              </Button>
+            </div>
+          </details>
+        ) : null}
         <details className="border-t border-border px-5 py-3 text-[12px] text-muted">
           <summary className="cursor-pointer font-medium">Datos técnicos</summary>
           <p className="mt-2 break-words">
@@ -333,7 +382,11 @@ function ChannelsTab() {
       </Card>
       <PlantillasCard />
       <ConectarCanal open={conectando} onClose={() => setConectando(false)} />
+      <ConectarWhatsapp open={conectandoWhatsapp} onClose={() => setConectandoWhatsapp(false)} />
       <EditarCanal channel={editando} onClose={() => setEditando(null)} />
+      <LlamadasHorario channel={llamadas} onClose={() => setLlamadas(null)} />
+      <ProbarNumero channel={probando} onClose={() => setProbando(null)} />
+      <BotonWeb open={botonWeb} onClose={() => setBotonWeb(false)} />
       <Dialog
         open={!!desactivando}
         onOpenChange={(abierto) => !abierto && setDesactivando(null)}
@@ -362,10 +415,10 @@ function TagsTab() {
   const [category, setCategory] = useState("intención");
   return (
     <Card>
-      <CardHeader title="Catálogo de etiquetas" description="Catálogo cerrado: el agente de IA solo usa estos nombres, así filtros, reparto y difusiones hablan el mismo idioma." />
+      <CardHeader title="Catálogo de etiquetas" description="Catálogo cerrado: Redzy solo usa estos nombres, así filtros, reparto y difusiones hablan el mismo idioma." />
       <div className="flex flex-wrap gap-2 p-5">
         <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Nombre" className="max-w-56" />
-        <input type="color" value={color} onChange={(e) => setColor(e.target.value)} className="h-10 w-12 rounded-lg border border-border" />
+        <input type="color" value={color} onChange={(e) => setColor(e.target.value)} className="h-10 max-md:h-11 w-12 rounded-lg border border-border" />
         <Select value={category} onChange={(e) => setCategory(e.target.value)} className="w-40">
           {["servicio", "intención", "objeción", "origen", "ciudad"].map((c) => (
             <option key={c}>{c}</option>
@@ -381,9 +434,11 @@ function TagsTab() {
             <span className="size-3 rounded-full" style={{ background: t.color }} />
             <span className="flex-1 text-sm font-medium">{t.name}</span>
             <span className="text-[11px] text-muted">{t.category}</span>
-            <button onClick={() => deleteTag.mutate(t.id)} className="text-muted hover:text-danger" aria-label={`Eliminar ${t.name}`}>
-              <Trash2 className="size-4" />
-            </button>
+            {esDeFabrica(t) ? null : (
+              <button onClick={() => deleteTag.mutate(t.id)} className="text-muted hover:text-danger" aria-label={`Eliminar ${t.name}`}>
+                <Trash2 className="size-4" />
+              </button>
+            )}
           </li>
         ))}
       </ul>
@@ -448,14 +503,18 @@ function StagesEditor({ pipeline }: { pipeline: Pipeline }) {
 
 export function SettingsPage({ tabInicial }: { tabInicial?: string }) {
   const account = useActiveAccount();
+  // Llaves, webhooks y la auditoría muestran datos de toda la cuenta: solo propietario y administrador.
+  const veApi = account?.role === "OWNER" || account?.role === "ADMIN";
   const [tab, setTab] = useState<Tab>(() => TABS.find((t) => t === tabInicial) ?? "cuenta");
+  const tabVisible: Tab = (tab === "api" || tab === "auditoria") && !veApi ? "cuenta" : tab;
   return (
     <PageContainer className="space-y-6">
       <PageHeader title="Ajustes" description={account?.name} />
       <Segmented
         label="Secciones de Ajustes"
+        deslizante
         className="max-w-full overflow-x-auto"
-        value={tab}
+        value={tabVisible}
         onChange={(t) => {
           setTab(t);
           // La pestaña queda en la dirección: recargar o compartir el enlace vuelve aquí. No pide nada al servidor.
@@ -467,9 +526,10 @@ export function SettingsPage({ tabInicial }: { tabInicial?: string }) {
           { value: "canales", label: "Canales" },
           { value: "etiquetas", label: "Etiquetas" },
           { value: "embudo", label: "Embudo" },
+          ...(veApi ? [{ value: "api" as const, label: "API y webhooks" }, { value: "auditoria" as const, label: "Auditoría" }] : []),
         ]}
       />
-      {tab === "cuenta" ? <AccountTab /> : tab === "equipo" ? <TeamTab /> : tab === "canales" ? <ChannelsTab /> : tab === "etiquetas" ? <TagsTab /> : <PipelineTab />}
+      {tabVisible === "cuenta" ? <AccountTab /> : tabVisible === "equipo" ? <TeamTab /> : tabVisible === "canales" ? <ChannelsTab /> : tabVisible === "etiquetas" ? <TagsTab /> : tabVisible === "api" ? <ApiWebhooksTab /> : tabVisible === "auditoria" ? <AuditoriaTab /> : <PipelineTab />}
     </PageContainer>
   );
 }

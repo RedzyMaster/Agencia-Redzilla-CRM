@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
-import { Clock, FileText, Film, FolderOpen, Image as ImageIcon, Lock, MapPin, Mic, Music, Paperclip, SendHorizontal, Sparkles, StickyNote, X } from "lucide-react";
+import { Clock, FileText, MessageCircleDashed, Workflow, Film, FolderOpen, Zap, Image as ImageIcon, Lock, MapPin, Mic, Music, Paperclip, Plus, SendHorizontal, Sparkles, StickyNote, X } from "lucide-react";
 import { toast } from "sonner";
 import { ChannelIcon } from "./channel-icon";
 import { OcultarNotas } from "./filtro-de-notas";
@@ -10,7 +10,8 @@ import { Tip } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
 import { inboxService } from "../api/inbox.service";
 import { ApiError } from "@/lib/api/client";
-import { useEnviarArchivo, useGuardarBorrador, useQuickReplies, useSendMessage } from "../hooks/use-inbox";
+import { librarDeLaAyuda } from "@/features/shell/components/ayuda-flotante";
+import { useCorregirPropuestaIa, useDescartarPropuestaIa, useEnviarArchivo, useGuardarBorrador, usePedirPropuestaIa, usePropuestaIa, useQuickReplies, useSendMessage } from "../hooks/use-inbox";
 import { useGrabadora } from "../hooks/use-grabadora";
 import { PanelDeVoz } from "./panel-de-voz";
 import { BibliotecaDeArchivos } from "./biblioteca-de-archivos";
@@ -23,7 +24,10 @@ import { EmojiPicker } from "./emoji-picker";
 import { RespuestasRapidas } from "./respuestas-rapidas";
 import { EnviarUbicacion } from "./enviar-ubicacion";
 import { SelectorPlantillas } from "./selector-plantillas";
-import { useVentanaCerrada } from "./window-countdown";
+import { PropuestaIa } from "./propuesta-ia";
+import { aunNoTeEscribio, useVentanaCerrada } from "./window-countdown";
+import { IniciarFlujo } from "./iniciar-flujo";
+import { useMediaQuery } from "@/lib/use-media";
 
 type Mode = "reply" | "note";
 
@@ -59,6 +63,9 @@ const textoDeCita = (m: Message) => ETIQUETAS_DE_TIPO[m.type] ?? "Mensaje";
 /** Lo que el chat puede pedirle a la caja: adjuntar archivos que la persona suelta sobre la conversación. */
 export interface ManejoDeComposer {
   soltar: (archivos: File[]) => void;
+  /** Desde el menú ⋮ del encabezado (celular): abre las plantillas de Meta y pide una sugerencia de la IA. */
+  abrirPlantillas: () => void;
+  sugerir: () => void;
 }
 
 export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef }: { conversation: ConversationDetail; readOnly?: boolean; cita?: Message | null; onQuitarCita?: () => void; manejoRef?: Ref<ManejoDeComposer> }) {
@@ -81,7 +88,6 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
   });
   const text = textos[mode];
   const setText = (valor: string) => setTextos((t) => ({ ...t, [mode]: valor }));
-  const [suggesting, setSuggesting] = useState(false);
   const [quickIndex, setQuickIndex] = useState(0);
   const ref = useRef<HTMLTextAreaElement>(null);
   const send = useSendMessage(conversation.id);
@@ -100,10 +106,32 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
   useEffect(() => (vistaDelAdjunto ? () => URL.revokeObjectURL(vistaDelAdjunto) : undefined), [vistaDelAdjunto]);
   const { data: quickReplies } = useQuickReplies();
   const [plantillas, setPlantillas] = useState(false);
+  const [rapidas, setRapidas] = useState(false);
   const [biblioteca, setBiblioteca] = useState(false);
   const [ubicacion, setUbicacion] = useState(false);
+  const enCelular = useMediaQuery("(max-width: 639px)");
+  // Donde, en el celular, se abre el panel de emojis y stickers: debajo de la caja de texto, como en WhatsApp (el chat se encoge, la caja sigue a la vista).
+  const [ranuraDelPanel, setRanuraDelPanel] = useState<HTMLDivElement | null>(null);
   const windowClosed = useVentanaCerrada(conversation.window);
+  const nuncaEscribio = aunNoTeEscribio(conversation.window);
+  const [flujo, setFlujo] = useState(false);
   const firstName = conversation.person.name?.split(" ")[0] ?? "";
+
+  // La propuesta de la IA (modo entrenamiento o «Sugerir»). Si hay cuadro de texto y está vacío, se pone una sola vez;
+  // si la persona ya escribió, su texto no se toca. Sin cuadro (ventana cerrada, contacto bloqueado) solo se muestra.
+  const puedeEscribir = conversation.send.canSend && !windowClosed;
+  const { data: propuesta } = usePropuestaIa(conversation.id);
+  const pedirPropuesta = usePedirPropuestaIa(conversation.id);
+  const descartarPropuesta = useDescartarPropuestaIa(conversation.id);
+  const corregirPropuesta = useCorregirPropuestaIa(conversation.id);
+  const [propuestaPuesta, setPropuestaPuesta] = useState<string | null>(null);
+  const propuestaId = propuesta?.id;
+  const propuestaTexto = propuesta?.text;
+  // Se ajusta al renderizar (patrón de React para estado derivado de lo que llega): cada propuesta se pone una sola vez.
+  if (propuestaId && propuestaTexto && propuestaPuesta !== propuestaId) {
+    setPropuestaPuesta(propuestaId);
+    if (puedeEscribir && !textos.reply.trim()) setTextos((t) => ({ ...t, reply: propuestaTexto }));
+  }
 
   // La nota interna se guarda sola en este navegador (diseño tolerante a errores). La respuesta ya no: va al servidor.
   useEffect(() => {
@@ -218,12 +246,12 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
     if (readOnly) return void toast.error("Tienes acceso de solo lectura: no puedes enviar archivos.");
     if (mode !== "reply") return void toast.error("Las notas internas no llevan archivos. Cambia a «Mensaje» para enviarlos.");
     if (!conversation.send.canSend) return void toast.error("Ahora no se puede enviar nada a este chat.");
+    if (nuncaEscribio) return void toast.error("Aún no te ha escrito", { description: "Primero envíale una plantilla aprobada." });
     if (windowClosed) return void toast.error("La ventana de 24 h cerró", { description: "Envía una plantilla aprobada para retomar la conversación." });
     if (adjunto?.enviando) return void toast.error("Espera a que termine el envío del archivo anterior.");
     if (archivos.length > 1) toast.info(`Solo se adjunta un archivo a la vez: se adjuntó «${file.name}». Para enviar varios, usa la biblioteca de archivos.`);
     elegirArchivo(file);
   }
-  useImperativeHandle(manejoRef, () => ({ soltar }));
 
   function quitarAdjunto() {
     // Si se está subiendo, se corta la subida: el mensaje no llega a crearse.
@@ -264,8 +292,11 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
     const body = text.trim();
     if (!body || send.isPending) return;
     const clientId = crypto.randomUUID();
-    if (mode === "note") send.mutate({ type: "NOTE", body, clientId });
-    else {
+    if (mode === "note") {
+      send.mutate({ type: "NOTE", body, clientId });
+      // En el celular, al guardar la nota la caja vuelve sola a «Mensaje» (lo normal es seguir conversando).
+      if (enCelular) setMode("reply");
+    } else {
       // Si se está citando un mensaje, la respuesta lo lleva citado; después la cita se quita.
       const citaVista = cita ? { id: cita.id, preview: (cita.body ?? textoDeCita(cita)).slice(0, 120), fromContact: cita.direction === "INBOUND" } : undefined;
       send.mutate({ type: "TEXT", body, clientId, replyToMessageId: cita?.id, cita: citaVista });
@@ -274,29 +305,220 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
     setText("");
   }
 
-  async function suggest() {
-    setSuggesting(true);
+  /** «Corregir»: igual que «Pedir otra», nunca pisa lo que la persona escribió. Devuelve si salió bien. */
+  async function corregir(feedback: string, asLesson: boolean) {
+    const anterior = propuestaTexto;
     try {
-      const res = await inboxService.suggest(conversation.id);
-      if (res.text) {
-        setMode("reply");
-        setText(res.text);
+      const res = await corregirPropuesta.mutateAsync({ feedback, asLesson });
+      setPropuestaPuesta(res.id);
+      if (puedeEscribir) {
+        const nueva = res.text;
+        setTextos((t) => (!t.reply.trim() || (!!anterior && t.reply === anterior) ? { ...t, reply: nueva } : t));
         ref.current?.focus();
-      } else toast("La IA no tiene una sugerencia todavía");
-    } catch (e) {
-      toast.error((e as Error).message);
-    } finally {
-      setSuggesting(false);
+      }
+      return true;
+    } catch {
+      // El aviso de error ya lo mostró el hook; la propuesta sigue como estaba.
+      return false;
     }
   }
+
+  /** «Sugerir» y «Pedir otra». Nunca pisa lo que la persona escribió: solo llena un cuadro vacío o con la propuesta anterior sin tocar. */
+  async function suggest() {
+    // Desde el menú ⋮ del celular no hay botón que se bloquee: se evita pedir dos veces a la IA.
+    if (pedirPropuesta.isPending) return toast("Redzy ya está pensando una respuesta…");
+    const anterior = propuestaTexto;
+    try {
+      const res = await pedirPropuesta.mutateAsync();
+      if (!res.id || !res.text) return;
+      const nueva = res.text;
+      setMode("reply");
+      setPropuestaPuesta(res.id);
+      if (!puedeEscribir) return;
+      setTextos((t) => (!t.reply.trim() || (!!anterior && t.reply === anterior) ? { ...t, reply: nueva } : t));
+      ref.current?.focus();
+    } catch {
+      // El aviso de error ya lo mostró el hook.
+    }
+  }
+
+  /** Copia la propuesta, para cuando no hay cuadro de texto (por ejemplo con la ventana de 24 h cerrada). */
+  async function copiarPropuesta() {
+    if (!propuestaTexto) return;
+    try {
+      await navigator.clipboard.writeText(propuestaTexto);
+      toast.success("Respuesta copiada");
+    } catch {
+      toast.error("No se pudo copiar: selecciona el texto y cópialo a mano");
+    }
+  }
+
+  useImperativeHandle(manejoRef, () => ({
+    soltar,
+    abrirPlantillas: () => {
+      setMode("reply");
+      setPlantillas(true);
+    },
+    sugerir: () => void suggest(),
+  }));
 
   if (readOnly) {
     return <div className="border-t border-border bg-surface px-4 py-3 text-center text-sm text-muted">Tienes acceso de solo lectura.</div>;
   }
 
+  // Sin pestañas en el celular, la nota interna es este botón: enciende o apaga el modo nota.
+  // Como en WhatsApp: sin nada escrito (ni archivo elegido) el botón de la derecha es el micrófono; al escribir se cambia por «Enviar».
+  // Redondo y rojo en todas las pantallas; en las anchas se sube 3 px para quedar centrado con el campo (que es algo más alto que el botón).
+  const redondo = cn("size-11 shrink-0 rounded-full", !enCelular && "mb-[3px]");
+  const botonVozOEnviar =
+    mode === "reply" && !text.trim() && !adjunto ? (
+      <Tip content="Grabar una nota de voz">
+        <Button size="icon-sm" variant="primary" className={redondo} onClick={() => void grabadora.empezar()} disabled={grabadora.estado !== "inactiva"} aria-label="Grabar una nota de voz">
+          <Mic />
+        </Button>
+      </Tip>
+    ) : (
+      <Button size="icon-sm" variant={mode === "note" ? "secondary" : "primary"} className={redondo} onClick={submit} disabled={Boolean(adjunto?.enviando) || (!text.trim() && !(adjunto && mode === "reply"))} aria-label="Enviar">
+        <SendHorizontal />
+      </Button>
+    );
+  const botonNota = (
+            <Button
+              type="button"
+              size="icon-sm"
+              variant={mode === "note" ? "secondary" : "ghost"}
+              aria-pressed={mode === "note"}
+              aria-label="Nota interna"
+              title={mode === "note" ? "Nota interna activada: pulsa para volver al mensaje" : "Nota interna: solo la ve el equipo"}
+              onClick={() => setMode(mode === "note" ? "reply" : "note")}
+              className={mode === "note" ? "text-warning" : undefined}
+            >
+              <StickyNote />
+            </Button>
+  );
+
+  // El clip: en el escritorio va a la izquierda del cuadro; en el celular, a la derecha, con la biblioteca y las respuestas rápidas dentro.
+  const menuAdjuntar = (
+  <DropdownMenu>
+    <Tip content="Adjuntar">
+      <DropdownTrigger asChild>
+        <Button size="icon-sm" variant="ghost" disabled={Boolean(adjunto?.enviando)} aria-label="Adjuntar un archivo">
+          <Paperclip />
+        </Button>
+      </DropdownTrigger>
+    </Tip>
+    <DropdownContent align="start" side="top" className="min-w-64 p-1.5">
+      {(Object.keys(GRUPOS_DE_ADJUNTO) as GrupoDeAdjunto[]).map((g) => {
+        const Icono = ICONO_DE_GRUPO[g];
+        return (
+          <DropdownItem key={g} onSelect={() => elegirDe(g)} className="gap-3 rounded-xl py-2">
+            {/* Un icono de color por tipo, como en WhatsApp. */}
+            <span aria-hidden className={cn("grid size-10 shrink-0 place-items-center rounded-full", COLOR_DE_GRUPO[g])}>
+              <Icono className="!size-5 !text-current" />
+            </span>
+            <span className="flex flex-col">
+              <span className="text-[14px] font-semibold">{GRUPOS_DE_ADJUNTO[g].etiqueta}</span>
+              <span className="text-[11.5px] text-muted">{GRUPOS_DE_ADJUNTO[g].ayuda}</span>
+            </span>
+          </DropdownItem>
+        );
+      })}
+      <DropdownItem onSelect={() => setUbicacion(true)} className="gap-3 rounded-xl py-2">
+        <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+          <MapPin className="!size-5 !text-current" />
+        </span>
+        <span className="flex flex-col">
+          <span className="text-[14px] font-semibold">Ubicación</span>
+          <span className="text-[11.5px] text-muted">Tu ubicación o un lugar del mapa</span>
+        </span>
+      </DropdownItem>
+      {enCelular ? (
+        <>
+          <DropdownItem onSelect={() => setBiblioteca(true)} disabled={Boolean(adjunto)} className="gap-3 rounded-xl py-2">
+            <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-full bg-sky-500/15 text-sky-600 dark:text-sky-400">
+              <FolderOpen className="!size-5 !text-current" />
+            </span>
+            <span className="flex flex-col">
+              <span className="text-[14px] font-semibold">Biblioteca de archivos</span>
+              <span className="text-[11.5px] text-muted">Los archivos que guardaste</span>
+            </span>
+          </DropdownItem>
+        </>
+      ) : null}
+    </DropdownContent>
+  </DropdownMenu>
+  );
+
+  // Respuestas rápidas: el rayo de siempre (en el celular va a la derecha del campo, como en WhatsApp Business).
+  const botonRapidas = (
+    <RespuestasRapidas
+      nombre={firstName}
+      alElegir={(q) => {
+        insertar(q.content);
+        void inboxService.useQuickReply(q.id);
+      }}
+      {...(enCelular ? { abierto: rapidas, alCambiarAbierto: setRapidas, ancla: true } : {})}
+    />
+  );
+
+  // El «+» del celular, a la izquierda del campo: lo que es de enviar mensajes (plantilla de Meta y sugerencia de la IA).
+  const puedeConPlantilla = conversation.window.applies && !windowClosed && conversation.send.canSend;
+  const menuMas = (
+    <DropdownMenu>
+      <Tip content="Más para responder">
+        <DropdownTrigger asChild>
+          <Button size="icon-sm" variant="subtle" className="size-11 shrink-0 rounded-full" aria-label="Más para responder">
+            <Plus className="!size-6" />
+          </Button>
+        </DropdownTrigger>
+      </Tip>
+      <DropdownContent align="start" side="top" className="min-w-64 p-1.5">
+        {puedeConPlantilla ? (
+          <DropdownItem onSelect={() => setPlantillas(true)} className="gap-3 rounded-xl py-2">
+            <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-full bg-success/15 text-success">
+              <FileText className="!size-5 !text-current" />
+            </span>
+            <span className="flex flex-col">
+              <span className="text-[14px] font-semibold">Enviar una plantilla</span>
+              <span className="text-[11.5px] text-muted">Plantillas aprobadas por Meta</span>
+            </span>
+          </DropdownItem>
+        ) : null}
+        <DropdownItem onSelect={suggest} className="gap-3 rounded-xl py-2">
+          <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-full bg-brand/15 text-brand">
+            <Sparkles className="!size-5 !text-current" />
+          </span>
+          <span className="flex flex-col">
+            <span className="text-[14px] font-semibold">Sugerir respuesta con Redzy</span>
+            <span className="text-[11.5px] text-muted">No se envía sola</span>
+          </span>
+        </DropdownItem>
+        <DropdownItem onSelect={() => window.setTimeout(() => setRapidas(true), 60)} className="gap-3 rounded-xl py-2">
+          <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400">
+            <Zap className="!size-5 !text-current" />
+          </span>
+          <span className="flex flex-col">
+            <span className="text-[14px] font-semibold">Respuestas rápidas</span>
+            <span className="text-[11.5px] text-muted">Textos que usas seguido</span>
+          </span>
+        </DropdownItem>
+        <DropdownItem onSelect={() => setMode("note")} className="gap-3 rounded-xl py-2">
+          <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-full bg-warning/15 text-warning">
+            <StickyNote className="!size-5 !text-current" />
+          </span>
+          <span className="flex flex-col">
+            <span className="text-[14px] font-semibold">Nota interna</span>
+            <span className="text-[11.5px] text-muted">Solo la ve el equipo</span>
+          </span>
+        </DropdownItem>
+      </DropdownContent>
+    </DropdownMenu>
+  );
+
   return (
-    <div className="border-t border-border bg-surface">
+    <div ref={librarDeLaAyuda} data-testid="caja-de-escribir" className="border-t border-border bg-surface">
       {/* Pestañas como las del navegador: la elegida se une al cuadro de abajo y las otras quedan hundidas en la barra. */}
+      {enCelular ? null : (
       <div className="flex items-end gap-1 border-b border-border bg-surface-2 px-3 pt-2">
         {(["reply", "note"] as Mode[]).map((m) => (
           <button
@@ -312,7 +534,7 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
             )}
           >
             {m === "reply" ? <SendHorizontal className="size-3.5" /> : <StickyNote className="size-3.5" />}
-            {m === "reply" ? "Mensaje" : "Nota interna"}
+            {m === "reply" ? "Mensaje" : <>Nota<span className="max-sm:sr-only"> interna</span></>}
           </button>
         ))}
         <div className="mb-1 ml-auto flex items-center gap-1">
@@ -324,13 +546,37 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
               </Button>
             </Tip>
           ) : null}
-          <Tip content="Sugerir respuesta con IA">
-            <Button size="sm" variant="ghost" onClick={suggest} loading={suggesting} className="text-brand" aria-label="Sugerir">
-              {!suggesting ? <Sparkles /> : null} <span className="hidden sm:inline">Sugerir</span>
+          <Tip content="Pídele a Redzy una respuesta para este chat (no se envía sola)">
+            <Button size="sm" variant="subtle" onClick={suggest} loading={pedirPropuesta.isPending} className="text-brand" aria-label={pedirPropuesta.isPending ? "Pensando…" : "Sugerir"}>
+              {!pedirPropuesta.isPending ? <Sparkles /> : null} <span className={pedirPropuesta.isPending ? undefined : "hidden sm:inline"}>{pedirPropuesta.isPending ? "Pensando…" : "Sugerir"}</span>
             </Button>
           </Tip>
         </div>
       </div>
+      )}
+
+      {mode === "reply" && propuestaId && propuestaTexto ? (
+        <PropuestaIa
+          texto={propuestaTexto}
+          puedeEscribir={puedeEscribir}
+          motivoSinCaja={nuncaEscribio ? "Aún no te ha escrito: no se puede escribir texto libre. Copia la idea o envía una plantilla." : windowClosed ? "La ventana de 24 h está cerrada: no se puede escribir texto libre. Copia la idea y envía una plantilla." : "En este chat no se puede escribir ahora. Si te sirve, copia la idea."}
+          enLaCaja={textos.reply === propuestaTexto}
+          pensando={pedirPropuesta.isPending}
+          onUsar={() => {
+            setTextos((t) => ({ ...t, reply: propuestaTexto }));
+            ref.current?.focus();
+          }}
+          onCopiar={copiarPropuesta}
+          onOtra={suggest}
+          onCorregir={corregir}
+          corrigiendo={corregirPropuesta.isPending}
+          onDescartar={() => {
+            // Si la persona no la cambió, también se vacía el cuadro; si ya la editó, su texto no se toca.
+            if (textos.reply === propuestaTexto) setTextos((t) => ({ ...t, reply: "" }));
+            descartarPropuesta.mutate();
+          }}
+        />
+      ) : null}
 
       {mode === "reply" && !conversation.send.canSend ? (
         <div className="p-3">
@@ -342,22 +588,48 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
                 ? "No se puede responder: la cuenta del canal está desconectada. Puedes dejar una nota interna."
                 : "No se puede responder: esta persona no tiene un identificador para este canal. Puedes dejar una nota interna."}
           </div>
+          {enCelular ? <div className="mt-2 flex justify-end">{botonNota}</div> : null}
+        </div>
+      ) : mode === "reply" && nuncaEscribio ? (
+        <div className="p-3">
+          <div role="status" className="mb-2.5 flex items-start gap-3 rounded-xl border border-border bg-surface-2 px-3.5 py-3 text-[13px] leading-snug max-sm:mb-2 max-sm:gap-2.5 max-sm:py-2.5">
+            <MessageCircleDashed className="mt-0.5 size-5 shrink-0 text-info" />
+            <p className="min-w-0">
+              <strong className="block text-[14px] font-semibold">Aún no te ha escrito.</strong>
+              <span className="sm:hidden">Empieza con una plantilla o un flujo.</span>
+              <span className="max-sm:hidden">En este chat todavía no hay mensajes suyos. WhatsApp solo permite escribirle primero con una plantilla aprobada: envíala tú o inicia un flujo que la envíe.</span>
+            </p>
+          </div>
+          <div className="flex gap-2 max-sm:flex-col">
+            <Button size="sm" variant="primary" className="max-sm:h-11 max-sm:w-full" onClick={() => setPlantillas(true)}>
+              <span aria-hidden className="grid size-5 place-items-center rounded-full bg-white">
+                <ChannelIcon type="WHATSAPP" className="size-3.5" />
+              </span>
+              Elegir plantilla
+            </Button>
+            <Button size="sm" variant="secondary" className="max-sm:h-11 max-sm:w-full" onClick={() => setFlujo(true)}>
+              <Workflow /> Iniciar con un flujo
+            </Button>
+          </div>
+          {enCelular ? <div className="mt-2 flex justify-end [&_button]:size-11">{botonNota}</div> : null}
         </div>
       ) : mode === "reply" && windowClosed ? (
         <div className="p-3">
-          <div role="status" className="mb-2.5 flex items-start gap-3 rounded-xl border border-amber-300/70 bg-amber-50 px-3.5 py-3 text-[13px] leading-snug text-amber-950 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100">
+          <div role="status" className="mb-2.5 flex items-start gap-3 rounded-xl border border-amber-300/70 bg-amber-50 px-3.5 py-3 max-sm:mb-2 max-sm:gap-2.5 max-sm:py-2.5 text-[13px] leading-snug text-amber-950 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100">
             <Clock className="mt-0.5 size-5 shrink-0 text-amber-600 dark:text-amber-400" />
             <p className="min-w-0">
               <strong className="block text-[14px] font-semibold">La ventana de 24 horas está cerrada.</strong>
-              WhatsApp solo permite texto libre dentro de las 24 horas siguientes al último mensaje del cliente. Para retomar la conversación, espera a que el cliente responda o envía una plantilla aprobada.
+              <span className="sm:hidden">Solo puedes escribirle con una plantilla aprobada.</span>
+              <span className="max-sm:hidden">WhatsApp solo permite texto libre dentro de las 24 horas siguientes al último mensaje del cliente. Para retomar la conversación, espera a que el cliente responda o envía una plantilla aprobada.</span>
             </p>
           </div>
-          <Button size="sm" variant="primary" onClick={() => setPlantillas(true)}>
+          <Button size="sm" variant="primary" className="max-sm:h-11 max-sm:w-full" onClick={() => setPlantillas(true)}>
             <span aria-hidden className="grid size-5 place-items-center rounded-full bg-white">
               <ChannelIcon type="WHATSAPP" className="size-3.5" />
             </span>
             Elegir plantilla
           </Button>
+          {enCelular ? <div className="mt-2 flex justify-end [&_button]:size-11">{botonNota}</div> : null}
         </div>
       ) : (
         <div className="relative p-3 pt-2">
@@ -416,6 +688,16 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
               </button>
             </div>
           ) : null}
+          {/* Celular, en una nota: una franja lo deja claro y vuelve al mensaje de un toque. */}
+          {enCelular && mode === "note" ? (
+            <div role="status" className="mb-2 flex items-center gap-2 rounded-xl border border-warning/40 bg-warning/10 py-1.5 pr-1.5 pl-3 text-[12.5px] text-warning">
+              <StickyNote className="size-4 shrink-0" />
+              <span className="min-w-0 flex-1 font-medium">Nota interna · solo la ve el equipo</span>
+              <Button type="button" size="sm" variant="secondary" onClick={() => setMode("reply")}>
+                Volver al mensaje
+              </Button>
+            </div>
+          ) : null}
           <input
             ref={selector}
             type="file"
@@ -433,63 +715,29 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
           {mode === "reply" && grabadora.estado !== "inactiva" ? (
             <PanelDeVoz conversationId={conversation.id} grabadora={grabadora} onEnviada={() => onQuitarCita?.()} />
           ) : (
-          <div className={cn("flex items-end gap-2 rounded-xl border px-3 py-2 transition focus-within:ring-4", mode === "note" ? "border-note-border bg-note/50 focus-within:ring-warning/15" : "border-border bg-surface-2/60 focus-within:border-brand/40 focus-within:ring-ring/25")}>
+          <div className="flex items-end gap-2">
+          {enCelular && mode === "reply" ? menuMas : null}
+          <div className={cn("flex items-end border transition focus-within:ring-4", "min-w-0 flex-1", enCelular ? "gap-1 rounded-3xl px-2 py-[5px]" : "gap-2 rounded-xl px-3 py-2", mode === "note" ? "border-note-border bg-note/50 focus-within:ring-warning/15" : "border-border bg-surface-2/60 focus-within:border-brand/40 focus-within:ring-ring/25")}>
             {mode === "reply" ? (
               <div className="flex shrink-0 items-center">
-                <EmojiPicker alElegir={insertar} stickers={{ conversationId: conversation.id, puedeEnviar: conversation.send.canSend && !windowClosed }} />
-                <DropdownMenu>
-                  <Tip content="Adjuntar">
-                    <DropdownTrigger asChild>
-                      <Button size="icon-sm" variant="ghost" disabled={Boolean(adjunto?.enviando)} aria-label="Adjuntar un archivo">
-                        <Paperclip />
-                      </Button>
-                    </DropdownTrigger>
-                  </Tip>
-                  <DropdownContent align="start" side="top" className="min-w-64 p-1.5">
-                    {(Object.keys(GRUPOS_DE_ADJUNTO) as GrupoDeAdjunto[]).map((g) => {
-                      const Icono = ICONO_DE_GRUPO[g];
-                      return (
-                        <DropdownItem key={g} onSelect={() => elegirDe(g)} className="gap-3 rounded-xl py-2">
-                          {/* Un icono de color por tipo, como en WhatsApp. */}
-                          <span aria-hidden className={cn("grid size-10 shrink-0 place-items-center rounded-full", COLOR_DE_GRUPO[g])}>
-                            <Icono className="!size-5 !text-current" />
-                          </span>
-                          <span className="flex flex-col">
-                            <span className="text-[14px] font-semibold">{GRUPOS_DE_ADJUNTO[g].etiqueta}</span>
-                            <span className="text-[11.5px] text-muted">{GRUPOS_DE_ADJUNTO[g].ayuda}</span>
-                          </span>
-                        </DropdownItem>
-                      );
-                    })}
-                    <DropdownItem onSelect={() => setUbicacion(true)} className="gap-3 rounded-xl py-2">
-                      <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
-                        <MapPin className="!size-5 !text-current" />
-                      </span>
-                      <span className="flex flex-col">
-                        <span className="text-[14px] font-semibold">Ubicación</span>
-                        <span className="text-[11.5px] text-muted">Tu ubicación o un lugar del mapa</span>
-                      </span>
-                    </DropdownItem>
-                  </DropdownContent>
-                </DropdownMenu>
+                <EmojiPicker alElegir={insertar} ranura={ranuraDelPanel} stickers={{ conversationId: conversation.id, puedeEnviar: conversation.send.canSend && !windowClosed }} />
+                {enCelular ? null : menuAdjuntar}
+                {enCelular ? null : (
                 <Tip content="Biblioteca de archivos">
                   <Button size="icon-sm" variant="ghost" onClick={() => setBiblioteca(true)} disabled={Boolean(adjunto)} aria-label="Biblioteca de archivos">
                     <FolderOpen />
                   </Button>
                 </Tip>
-                <RespuestasRapidas
-                  nombre={firstName}
-                  alElegir={(q) => {
-                    insertar(q.content);
-                    void inboxService.useQuickReply(q.id);
-                  }}
-                />
+                )}
+                {botonRapidas}
               </div>
             ) : (
               <div className="flex shrink-0 items-center">
-                <EmojiPicker alElegir={insertar} />
+                <EmojiPicker alElegir={insertar} ranura={ranuraDelPanel} />
               </div>
             )}
+            {/* En el celular la etiqueta ocupa todo el alto de la caja (44 px) sin cambiar lo que se ve: tocarla enfoca el campo. */}
+            <label className="min-w-0 flex-1 max-sm:-my-1.5 max-sm:py-2.5">
             <textarea
               ref={ref}
               value={text}
@@ -511,24 +759,20 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
                   submit();
                 }
               }}
-              placeholder={mode === "note" ? "Nota visible solo para el equipo…" : "Escribe un mensaje · «/» para respuestas rápidas"}
-              className="max-h-44 min-h-6 flex-1 resize-none bg-transparent text-[14px] leading-6 outline-none placeholder:text-muted"
+              placeholder={mode === "note" ? (enCelular ? "Nota visible solo para el equipo" : "Nota visible solo para el equipo…") : enCelular ? "Escribe un mensaje" : "Escribe un mensaje · «/» para respuestas rápidas"}
+              className="block max-h-44 min-h-6 w-full resize-none bg-transparent text-[14px] leading-6 outline-none placeholder:text-muted max-sm:[&::placeholder]:overflow-hidden max-sm:[&::placeholder]:text-ellipsis max-sm:[&::placeholder]:whitespace-nowrap"
             />
-            {/* Como en WhatsApp: sin nada escrito (ni archivo elegido) el botón de la derecha es el micrófono; al escribir se cambia por «Enviar». */}
-            {mode === "reply" && !text.trim() && !adjunto ? (
-              <Tip content="Grabar una nota de voz">
-                <Button size="icon-sm" variant="ghost" onClick={() => void grabadora.empezar()} disabled={grabadora.estado !== "inactiva"} aria-label="Grabar una nota de voz">
-                  <Mic />
-                </Button>
-              </Tip>
-            ) : (
-              <Button size="icon-sm" variant={mode === "note" ? "secondary" : "primary"} onClick={submit} disabled={Boolean(adjunto?.enviando) || (!text.trim() && !(adjunto && mode === "reply"))} aria-label="Enviar">
-                <SendHorizontal />
-              </Button>
-            )}
+            </label>
+            {/* En el celular, a la derecha del cuadro: el clip (con la biblioteca). Respuestas rápidas y nota interna van en el «+». */}
+            {enCelular && mode === "reply" ? menuAdjuntar : null}
+            {/* La nota interna se elige desde el «+»; mientras está activa, este botón (encendido) sirve para volver al mensaje. */}
+            {enCelular && mode === "note" ? botonNota : null}
+          </div>
+          {/* Como en WhatsApp, en todas las pantallas: el micrófono (o «Enviar») es un botón redondo y rojo aparte, a la derecha del campo. */}
+          {botonVozOEnviar}
           </div>
           )}
-          <p className="mt-1.5 px-1 text-[11px] text-muted">Enter para enviar · Shift + Enter para nueva línea</p>
+          <p className="mt-1.5 px-1 text-[11px] text-muted max-sm:hidden">Enter para enviar · Shift + Enter para nueva línea</p>
         </div>
       )}
       <BibliotecaDeArchivos
@@ -544,6 +788,8 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
       />
       <EnviarUbicacion conversationId={conversation.id} open={ubicacion} onOpenChange={setUbicacion} puedeEnviar={conversation.send.canSend && !windowClosed} />
       <SelectorPlantillas conversationId={conversation.id} firstName={firstName} open={plantillas} onOpenChange={setPlantillas} />
+      <IniciarFlujo conversationId={conversation.id} open={flujo} onOpenChange={setFlujo} />
+      <div ref={setRanuraDelPanel} />
     </div>
   );
 }

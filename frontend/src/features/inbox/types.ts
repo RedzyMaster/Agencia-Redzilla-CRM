@@ -47,7 +47,7 @@ export interface ConversationListItem {
   aiState: AiState;
   summary: string | null;
   priority: number;
-  referral: { headline?: string; body?: string; source_id?: string; ctwa_clid?: string; thumbnail_url?: string } | null;
+  referral: { headline?: string; body?: string; source_id?: string; source_type?: string; source_url?: string; media_type?: string; ctwa_clid?: string; thumbnail_url?: string } | null;
   createdAt: string;
   person: {
     id: string;
@@ -77,7 +77,7 @@ export interface Message {
   senderUserId: string | null;
   /** Nombre de quien lo escribió, puesto por el servidor: sale aunque esa persona no esté en la lista del equipo (administradores de plataforma o de agencia). */
   senderName?: string | null;
-  type: "TEXT" | "IMAGE" | "AUDIO" | "VIDEO" | "DOCUMENT" | "TEMPLATE" | "NOTE" | "LOCATION" | "INTERACTIVE" | "UNSUPPORTED";
+  type: "TEXT" | "IMAGE" | "AUDIO" | "VIDEO" | "DOCUMENT" | "TEMPLATE" | "NOTE" | "LOCATION" | "INTERACTIVE" | "UNSUPPORTED" | "CALL";
   body: string | null;
   mediaUrl: string | null;
   /** Datos propios del tipo: ubicación { lat, lng, name?, address? }, sticker { kind: "sticker" }, respuesta { kind: "reply" }, cita { replyTo: { id, preview, fromContact } } */
@@ -90,19 +90,26 @@ export interface Message {
   status: "PENDING" | "SENT" | "DELIVERED" | "READ" | "FAILED" | "RECEIVED";
   error: string | null;
   aiModel: string | null;
+  /** B2 · Lo envió la persona desde la app WhatsApp Business de su teléfono (coexistencia). */
+  fromPhone?: boolean;
+  /** B2 · Vino del historial que WhatsApp entrega al conectar el número. */
+  imported?: boolean;
+  /** Destacado por el equipo: queda guardado en la hoja de vida del contacto */
+  starredAt?: string | null;
   createdAt: string;
   /** Solo en mensajes optimistas */
   optimistic?: boolean;
 }
 
-/** Vista guardada: los filtros de la bandeja (como van en la dirección) con un nombre, personal de cada persona. */
-export interface VistaGuardada {
-  id: string;
-  name: string;
-  query: string;
+/** Lugar guardado de la cuenta («Oficina», «Sucursal»): lo ve y lo manda todo el equipo. */
+/** Una coincidencia del mapa para «dirección, ciudad». `exact` es falso si solo se ubicó la zona. */
+export interface CandidatoDeDireccion {
+  address: string;
+  latitude: number;
+  longitude: number;
+  exact: boolean;
 }
 
-/** Lugar guardado de la cuenta («Oficina», «Sucursal»): lo ve y lo manda todo el equipo. */
 export interface LugarGuardado {
   id: string;
   name: string;
@@ -181,12 +188,20 @@ export type InboxCounts = Record<InboxView, number> & { archived: number; blocke
 export interface Recordatorio {
   id: string;
   runAt: string;
-  kind: "FLOW" | "TEMPLATE";
-  /** Nombre del flujo o de la plantilla. */
+  kind: "FLOW" | "TEMPLATE" | "TEXT";
+  /** Nombre del flujo o de la plantilla (o el comienzo del texto). */
   label: string;
   status: "PENDING" | "SENDING" | "FAILED";
   /** Por qué no salió (solo si falló). */
   error: string | null;
+}
+
+/** El «siguiente mensaje» de un chat: un texto que sale solo a su hora (siempre antes de que cierre la ventana de 24 h). */
+export interface SiguienteMensaje {
+  id: string;
+  runAt: string;
+  body: string;
+  status: "PENDING" | "SENDING";
 }
 
 /** Un flujo activo que se puede elegir para un recordatorio. */
@@ -206,6 +221,8 @@ export interface InboxFilters {
   channelId?: string;
   assigneeId?: string;
   tagId?: string;
+  /** Una o varias etapas de embudo separadas por coma. */
+  stageId?: string;
   search?: string;
   sort?: "recent" | "sla";
   /** Ver solo los chats que esta persona archivó. */
@@ -225,7 +242,7 @@ export const VIEW_LABEL: Record<InboxView, string> = {
   mine: "Asignadas a mí",
   unassigned: "Sin asignar",
   overdue: "Vencidas",
-  bot: "Con la IA",
+  bot: "Con Redzy",
   handoff: "Requiere asesor",
   all: "Todas",
 };

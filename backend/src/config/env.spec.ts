@@ -1,5 +1,6 @@
 import { parseEnv } from './env.js';
 
+const bold = { BOLD_SECRET_KEY: 'bold-secret' };
 const base = {
   DATABASE_URL: 'postgresql://x:x@localhost:5433/x',
   JWT_ACCESS_SECRET: 'a'.repeat(32),
@@ -31,12 +32,12 @@ describe('parseEnv: secreto de firma de Meta (A4, A5)', () => {
   });
 
   it('A4: en producción con META_APP_SECRET arranca y lo guarda sin espacios sobrantes', () => {
-    const parsed = parseEnv({ ...base, NODE_ENV: 'production', META_APP_SECRET: ' s3cret ' });
+    const parsed = parseEnv({ ...base, NODE_ENV: 'production', ...bold, META_APP_SECRET: ' s3cret ' });
     expect(parsed.META_APP_SECRET).toBe('s3cret');
   });
 
   it('A4: en producción se niega a arrancar si alguien activa ALLOW_UNSIGNED_WEBHOOKS', () => {
-    expect(() => parseEnv({ ...base, NODE_ENV: 'production', META_APP_SECRET: 's3cret', ALLOW_UNSIGNED_WEBHOOKS: 'true' })).toThrow(
+    expect(() => parseEnv({ ...base, NODE_ENV: 'production', ...bold, META_APP_SECRET: 's3cret', ALLOW_UNSIGNED_WEBHOOKS: 'true' })).toThrow(
       /ALLOW_UNSIGNED_WEBHOOKS/,
     );
   });
@@ -66,6 +67,25 @@ describe('parseEnv: secreto de firma de Meta (A4, A5)', () => {
   });
 });
 
+describe('parseEnv: aplicación de Meta propia del ingreso con Facebook (A9)', () => {
+  it('sin las variables propias quedan vacías (el ingreso usa entonces la aplicación de WhatsApp)', () => {
+    const parsed = parseEnv(base);
+    expect(parsed.FACEBOOK_LOGIN_APP_ID).toBe('');
+    expect(parsed.FACEBOOK_LOGIN_APP_SECRET).toBe('');
+  });
+
+  it('se guardan sin espacios sobrantes, y un valor de solo espacios cuenta como vacío', () => {
+    const parsed = parseEnv({ ...base, FACEBOOK_LOGIN_APP_ID: ' 2318750079049031 ', FACEBOOK_LOGIN_APP_SECRET: ' s3cret ' });
+    expect(parsed.FACEBOOK_LOGIN_APP_ID).toBe('2318750079049031');
+    expect(parsed.FACEBOOK_LOGIN_APP_SECRET).toBe('s3cret');
+    expect(parseEnv({ ...base, FACEBOOK_LOGIN_APP_ID: '   ', FACEBOOK_LOGIN_APP_SECRET: '   ' }).FACEBOOK_LOGIN_APP_ID).toBe('');
+  });
+
+  it('un identificador mal pegado (comillas o letras) no impide arrancar la API', () => {
+    expect(() => parseEnv({ ...base, FACEBOOK_LOGIN_APP_ID: '"123abc"' })).not.toThrow();
+  });
+});
+
 describe('parseEnv: tope de la API pública (C7)', () => {
   it('por defecto son 120 peticiones por minuto', () => {
     expect(parseEnv({ ...base }).API_RATE_LIMIT_PER_MINUTE).toBe(120);
@@ -86,12 +106,12 @@ describe('parseEnv: claves VAPID de los avisos push', () => {
   const vapid = { VAPID_PUBLIC_KEY: 'pub', VAPID_PRIVATE_KEY: 'priv', VAPID_SUBJECT: 'mailto:equipo@redzilla.co' };
 
   it('sin ninguna variable arranca y los avisos quedan apagados', () => {
-    const parsed = parseEnv({ ...base, NODE_ENV: 'production', META_APP_SECRET: 's3cret' });
+    const parsed = parseEnv({ ...base, NODE_ENV: 'production', ...bold, META_APP_SECRET: 's3cret' });
     expect(parsed.VAPID_PUBLIC_KEY).toBe('');
   });
 
   it('con las tres arranca, también en producción', () => {
-    expect(() => parseEnv({ ...base, NODE_ENV: 'production', META_APP_SECRET: 's3cret', ...vapid })).not.toThrow();
+    expect(() => parseEnv({ ...base, NODE_ENV: 'production', ...bold, META_APP_SECRET: 's3cret', ...vapid })).not.toThrow();
   });
 
   it('con un https:// como contacto también vale', () => {
@@ -115,7 +135,7 @@ describe('parseEnv: claves VAPID de los avisos push', () => {
 describe('parseEnv: publicación de la documentación de la API pública (F11, F13)', () => {
   it('por defecto la documentación de /v1 está publicada, también en producción', () => {
     expect(parseEnv({ ...base }).PUBLIC_API_DOCS).toBe(true);
-    expect(parseEnv({ ...base, NODE_ENV: 'production', META_APP_SECRET: 's3cret' }).PUBLIC_API_DOCS).toBe(true);
+    expect(parseEnv({ ...base, NODE_ENV: 'production', ...bold, META_APP_SECRET: 's3cret' }).PUBLIC_API_DOCS).toBe(true);
   });
 
   it('solo el texto «false» la apaga, sin importar mayúsculas ni espacios', () => {
@@ -149,5 +169,48 @@ describe('parseEnv: cola y conexiones del motor de difusiones (T10)', () => {
     expect(() => parseEnv({ ...base, DB_POOL_MAX: '11' })).toThrow(/DB_POOL_MAX/);
     expect(() => parseEnv({ ...base, DB_POOL_MAX: '5' })).toThrow(/DB_POOL_MAX/);
     expect(parseEnv({ ...base, DB_POOL_MAX: '12' }).DB_POOL_MAX).toBe(12);
+  });
+});
+
+describe('parseEnv: llave secreta de Bold (A3)', () => {
+  const prod = { ...base, NODE_ENV: 'production', META_APP_SECRET: 's3cret' };
+  it('en producción sin BOLD_SECRET_KEY se niega a arrancar', () => {
+    expect(() => parseEnv(prod)).toThrow(/BOLD_SECRET_KEY/);
+    expect(() => parseEnv({ ...prod, BOLD_SECRET_KEY: '   ' })).toThrow(/BOLD_SECRET_KEY/);
+  });
+  it('en producción con la llave arranca y la guarda sin espacios', () => {
+    expect(parseEnv({ ...prod, BOLD_SECRET_KEY: ' k ' }).BOLD_SECRET_KEY).toBe('k');
+  });
+  it('en producción no se permite el modo de pruebas de Bold', () => {
+    expect(() => parseEnv({ ...prod, BOLD_SECRET_KEY: 'k', BOLD_SANDBOX: 'true' })).toThrow(/BOLD_SANDBOX/);
+  });
+  it('fuera de producción las llaves de Bold son opcionales y el modo de pruebas vale', () => {
+    const p = parseEnv({ ...base, BOLD_SANDBOX: 'true' });
+    expect(p.BOLD_SANDBOX).toBe(true);
+    expect(p.BOLD_SECRET_KEY).toBe('');
+  });
+});
+
+describe('parseEnv: tope diario de la IA de arranque (S5)', () => {
+  it('sin la variable, el respaldo es el tope del Básico: 400 al día', () => {
+    expect(parseEnv(base).AI_PLATFORM_DAILY_CAP).toBe(400);
+  });
+  it('con la variable puesta, manda la variable', () => {
+    expect(parseEnv({ ...base, AI_PLATFORM_DAILY_CAP: '250' }).AI_PLATFORM_DAILY_CAP).toBe(250);
+  });
+  it('los ejemplos de configuración dicen 400, igual que el código', async () => {
+    const { readFileSync } = await import('node:fs');
+    for (const ruta of ['.env.example', '../deploy/.env.production.example']) {
+      expect(readFileSync(new URL(`../../${ruta}`, import.meta.url), 'utf8'), ruta).toMatch(/^AI_PLATFORM_DAILY_CAP=400$/m);
+    }
+  });
+  it('el compose de producción tampoco deja el respaldo en 300', async () => {
+    const { readFileSync } = await import('node:fs');
+    expect(readFileSync(new URL('../../../docker-compose.prod.yml', import.meta.url), 'utf8')).toMatch(/AI_PLATFORM_DAILY_CAP: \$\{AI_PLATFORM_DAILY_CAP:-400\}/);
+  });
+  it('la migración siembra el Básico en 400 al día', async () => {
+    const { readFileSync } = await import('node:fs');
+    const sql = readFileSync(new URL('../../prisma/migrations/20261223090000_ia_arranque_tope_por_plan/migration.sql', import.meta.url), 'utf8');
+    expect(sql).toMatch(/VALUES \('Básico', 400,/);
   });
 });

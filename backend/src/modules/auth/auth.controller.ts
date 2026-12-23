@@ -2,15 +2,28 @@ import { Body, Controller, Get, HttpCode, Post, Req, Res } from '@nestjs/common'
 import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
 import { CurrentUser, Public, type AuthUser } from '../../common/decorators/auth.decorators.js';
-import { env } from '../../config/env.js';
-import { AuthService, REFRESH_TTL_DAYS } from './auth.service.js';
-import { acceptInvitationSchema, loginSchema, type AcceptInvitationInput, type LoginInput } from './auth.schemas.js';
-
-const REFRESH_COOKIE = 'redzy_rt';
+import { AuthService } from './auth.service.js';
+import { PasswordResetService } from './password-reset.service.js';
+import { REFRESH_COOKIE, setRefreshCookie } from './refresh-cookie.js';
+import {
+  acceptInvitationSchema,
+  previewInvitationSchema,
+  forgotPasswordSchema,
+  loginSchema,
+  resetPasswordSchema,
+  type AcceptInvitationInput,
+  type PreviewInvitationInput,
+  type ForgotPasswordInput,
+  type LoginInput,
+  type ResetPasswordInput,
+} from './auth.schemas.js';
 
 @Controller('auth')
 export class AuthController {
-  constructor(private readonly auth: AuthService) {}
+  constructor(
+    private readonly auth: AuthService,
+    private readonly resets: PasswordResetService,
+  ) {}
 
   @Public()
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
@@ -18,7 +31,7 @@ export class AuthController {
   @HttpCode(200)
   async login(@Body({ schema: loginSchema }) body: LoginInput, @Res({ passthrough: true }) res: Response) {
     const result = await this.auth.login(body);
-    this.setRefreshCookie(res, result.refreshToken);
+    setRefreshCookie(res, result.refreshToken);
     return { accessToken: result.accessToken, expiresIn: result.expiresIn, user: result.user };
   }
 
@@ -27,7 +40,7 @@ export class AuthController {
   @HttpCode(200)
   async refresh(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
     const result = await this.auth.refresh(req.cookies?.[REFRESH_COOKIE]);
-    this.setRefreshCookie(res, result.refreshToken);
+    setRefreshCookie(res, result.refreshToken);
     return { accessToken: result.accessToken, expiresIn: result.expiresIn, user: result.user };
   }
 
@@ -40,6 +53,13 @@ export class AuthController {
   }
 
   @Public()
+  @Post('invitations/preview')
+  @HttpCode(200)
+  preview(@Body({ schema: previewInvitationSchema }) body: PreviewInvitationInput) {
+    return this.auth.previewInvitation(body.token);
+  }
+
+  @Public()
   @Post('invitations/accept')
   @HttpCode(200)
   async accept(
@@ -47,7 +67,7 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
   ) {
     const result = await this.auth.acceptInvitation(body);
-    this.setRefreshCookie(res, result.refreshToken);
+    setRefreshCookie(res, result.refreshToken);
     return { accessToken: result.accessToken, expiresIn: result.expiresIn, user: result.user };
   }
 
@@ -56,13 +76,23 @@ export class AuthController {
     return this.auth.me(user.id);
   }
 
-  private setRefreshCookie(res: Response, token: string) {
-    res.cookie(REFRESH_COOKIE, token, {
-      httpOnly: true,
-      secure: env().NODE_ENV === 'production',
-      sameSite: 'lax',
-      path: '/api/auth',
-      maxAge: REFRESH_TTL_DAYS * 86_400_000,
-    });
+  @Public()
+  // Cada petición puede enviar un correo: tope por hora.
+  @Throttle({ default: { limit: 20, ttl: 3_600_000 } })
+  @Post('password/forgot')
+  @HttpCode(202)
+  async forgot(@Body({ schema: forgotPasswordSchema }) body: ForgotPasswordInput) {
+    await this.resets.forgot(body.email);
+    return { ok: true };
+  }
+
+  @Public()
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Post('password/reset')
+  @HttpCode(200)
+  async reset(@Body({ schema: resetPasswordSchema }) body: ResetPasswordInput, @Res({ passthrough: true }) res: Response) {
+    const result = await this.resets.reset(body);
+    setRefreshCookie(res, result.refreshToken);
+    return { accessToken: result.accessToken, expiresIn: result.expiresIn, user: result.user };
   }
 }

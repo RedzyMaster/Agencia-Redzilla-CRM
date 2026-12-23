@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { abrir, expect, test } from "./fixtures";
+import { abrirFiltros, volverALaBandeja, esperarListaAparte } from "./ayudas-filtros";
 
 /**
  * Bloquear contacto: la opción roja del menú de la fila (con confirmación) saca a la persona de la bandeja y la manda a
@@ -45,15 +46,17 @@ test.describe("Bloquear contacto", () => {
       await bloquear(app, laura);
       await expect(app.getByText(/Contacto bloqueado en el CRM/)).toBeVisible();
 
+      await abrirFiltros(app);
+
       await app.getByRole("button", { name: /Bloqueados/ }).click();
       await expect(app).toHaveURL(/bloqueados=1/);
       await expect(fila(app, laura)).toBeVisible();
-      await expect(app.getByRole("button", { name: /Volver a la bandeja/ })).toBeVisible();
+      await esperarListaAparte(app, "Bloqueados");
 
       await abrirMenu(app, laura);
       await app.getByRole("menuitem", { name: "Desbloquear contacto" }).click();
       await expect(fila(app, laura)).toHaveCount(0);
-      await app.getByRole("button", { name: /Volver a la bandeja/ }).click();
+      await volverALaBandeja(app);
       await expect(fila(app, laura)).toBeVisible();
     } finally {
       await desbloquearSiHaceFalta(app, laura);
@@ -86,11 +89,12 @@ test.describe("Bloquear contacto", () => {
     await abrir(app, "/bandeja?vista=todas");
     try {
       await bloquear(app, laura);
+      await abrirFiltros(app);
       await expect(app.getByLabel(/\d+ bloqueados/)).toBeVisible();
       await app.getByRole("button", { name: /Bloqueados/ }).click();
       await abrirMenu(app, laura);
       await app.getByRole("menuitem", { name: "Desbloquear contacto" }).click();
-      await app.getByRole("button", { name: /Volver a la bandeja/ }).click();
+      await volverALaBandeja(app);
       await expect(fila(app, laura)).toBeVisible();
       await expect(app.getByLabel(/\d+ bloqueados/)).toHaveCount(0);
     } finally {
@@ -102,6 +106,7 @@ test.describe("Bloquear contacto", () => {
     await abrir(app, "/bandeja?vista=todas");
     try {
       await bloquear(app, laura);
+      await abrirFiltros(app);
       await app.getByRole("button", { name: /Bloqueados/ }).click();
       await fila(app, laura).click();
       await expect(app.getByRole("alert").filter({ hasText: "Este contacto está bloqueado" })).toBeVisible();

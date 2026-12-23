@@ -17,18 +17,25 @@ export function useFiltrosBandeja() {
   const account = useActiveAccount();
   const esAsesor = account?.role === "ADVISOR";
   const permitidas = esAsesor ? VISTAS_ASESOR : VISTAS_EQUIPO;
-  const porDefecto: InboxView = esAsesor ? "mine" : "unanswered";
+  // Al entrar: el equipo ve todo («Todas», arriba del todo en los filtros); el asesor, lo suyo (no tiene «Todas»).
+  const porDefecto: InboxView = esAsesor ? "mine" : "all";
 
   const filtros = useMemo(() => leerFiltros(params, porDefecto, permitidas), [params, porDefecto, permitidas]);
   /** Cadena de consulta actual (sin «?»): se agrega a los enlaces para no perder la vista al abrir un chat. */
   const consulta = useMemo(() => escribirFiltros(filtros, porDefecto), [filtros, porDefecto]);
 
+  /**
+   * Cambia filtros. Parte siempre de la dirección *de ese momento* (no de lo último que pintó React): si se marcan dos
+   * casillas seguidas muy rápido, la segunda no pisa a la primera. Acepta los cambios, o una función que los calcula
+   * a partir de los filtros actuales (para marcar y desmarcar en una lista).
+   */
   const cambiar = useCallback(
-    (cambios: Partial<InboxFilters>) => {
-      const siguiente = escribirFiltros({ ...filtros, ...cambios }, porDefecto);
+    (cambios: Partial<InboxFilters> | ((actuales: InboxFilters) => Partial<InboxFilters>)) => {
+      const actuales = leerFiltros(new URLSearchParams(window.location.search), porDefecto, permitidas);
+      const siguiente = escribirFiltros({ ...actuales, ...(typeof cambios === "function" ? cambios(actuales) : cambios) }, porDefecto);
       window.history.replaceState(null, "", siguiente ? `${pathname}?${siguiente}` : pathname);
     },
-    [filtros, porDefecto, pathname],
+    [porDefecto, permitidas, pathname],
   );
 
   /** Reemplaza todos los filtros por los de una cadena de consulta guardada (sin «?»). */

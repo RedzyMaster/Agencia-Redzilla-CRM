@@ -3,10 +3,15 @@ import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { env } from '../../config/env.js';
-import { IS_PUBLIC, PLATFORM_ADMIN, type AuthUser } from '../decorators/auth.decorators.js';
+import { IS_PUBLIC, PERSONA_PROPIA, PLATFORM_ADMIN, ROLES, SESION_ADMIN, type AuthUser } from '../decorators/auth.decorators.js';
+
+/** X3 · A quién sirve un token: la app de clientes o el ingreso propio del administrador. */
+export type Audiencia = 'cliente' | 'admin';
 
 export interface AccessTokenPayload {
   sub: string;
+  /** Los tokens anteriores a X3 no la traen: cuentan como de cliente. */
+  aud?: Audiencia;
 }
 
 /**
@@ -39,14 +44,34 @@ export class JwtAuthGuard implements CanActivate {
 
     const user = await this.prisma.user.findUnique({
       where: { id: payload.sub },
-      select: { id: true, email: true, name: true, isPlatformAdmin: true, lockedUntil: true },
+      select: { id: true, email: true, name: true, isPlatformAdmin: true, lockedUntil: true, totpActivadoAt: true },
     });
     if (!user) throw new UnauthorizedException('Tu sesión venció');
 
-    const authUser: AuthUser = { id: user.id, email: user.email, name: user.name, isPlatformAdmin: user.isPlatformAdmin };
+    const aud: Audiencia = payload.aud === 'admin' ? 'admin' : 'cliente';
+    const esRutaOperador = Boolean(this.reflector.getAllAndOverride<boolean>(PLATFORM_ADMIN, targets));
+    const esRutaSesionAdmin = Boolean(this.reflector.getAllAndOverride<boolean>(SESION_ADMIN, targets));
+    const esRutaPersona = Boolean(this.reflector.getAllAndOverride<boolean>(PERSONA_PROPIA, targets));
+    const esRutaCuenta = this.reflector.getAllAndOverride<unknown>(ROLES, targets) !== undefined;
+    if (aud === 'admin') {
+      // Un token de administrador de quien ya no es operador deja de valer al instante.
+      // X7 · Lo mismo si le reiniciaron el segundo factor: tiene que volver a activarlo.
+      if (!user.isPlatformAdmin || !user.totpActivadoAt) throw new UnauthorizedException('Tu sesión venció');
+      // Solo abre las rutas de operador, la propia sesión y las de una cuenta (sesión de soporte; el servidor exige además el motivo).
+      if (!esRutaOperador && !esRutaSesionAdmin && !esRutaCuenta && !esRutaPersona) throw new ForbiddenException('Esta sesión es del administrador de la plataforma');
+    } else {
+      if (esRutaSesionAdmin) throw new ForbiddenException('Esta ruta es solo para la sesión del administrador');
+      // Segunda barrera nueva: con el interruptor encendido, ni un operador abre rutas de operador con una sesión de cliente.
+      if (esRutaOperador && env().ADMIN_AUDIENCE_ENFORCED) throw new ForbiddenException('Solo el operador de la plataforma puede hacer esto');
+    }
+
+    // X7 · Con las audiencias exigidas, una sesión de la app de clientes (contraseña, Google…) no lleva poderes de operador:
+    // tampoco para entrar a cuentas ajenas. Los poderes solo viajan en la sesión que pasó por el código.
+    const conPoderes = user.isPlatformAdmin && (aud === 'admin' || !env().ADMIN_AUDIENCE_ENFORCED);
+    const authUser: AuthUser = { id: user.id, email: user.email, name: user.name, isPlatformAdmin: conPoderes };
     req.user = authUser;
 
-    if (this.reflector.getAllAndOverride<boolean>(PLATFORM_ADMIN, targets) && !user.isPlatformAdmin) {
+    if (esRutaOperador && !user.isPlatformAdmin) {
       throw new ForbiddenException('Solo el operador de la plataforma puede hacer esto');
     }
     return true;

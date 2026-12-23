@@ -174,6 +174,9 @@ La persona responsable pidió que la imagen, el video o el documento de una plan
 - Las plantillas se muestran con su nombre en palabras normales («Seguimiento general») y el nombre de Meta en pequeño. Los datos se llaman «Dato 1», sin llaves.
 - Las pruebas de navegador del selector simulan abierta la ventana de 24 h: los datos de demostración envejecen y, sin eso, fallan solas con el paso de los días.
 
+## 2026-12-05 — Spec para las pruebas inestables del servidor (spec pruebas-inestables)
+- La guarda de publicación marca la rama como riesgo 2 al compararla con `main` y exige spec. La persona responsable pidió escribirla; no se desactiva ni se rodea la guarda.
+
 ## 2026-12-05 — Difusiones: versión 2, envío masivo sencillo (spec difusiones)
 - La persona responsable dejó la versión 1 (horario legal, cupo, tandas, pausas, bajas por palabra, costo): demasiado grande para ver un primer envío. Opciones vistas: seguir con la versión 1, recortarla a tres entregas, o reescribir el requerimiento. Eligió reescribirlo.
 - Redzy no pone horarios ni restricciones a los envíos masivos: cada cliente responde por los suyos y lo confirma con una casilla obligatoria en cada envío. Cambia lo que piden DIF-2, DIF-3, DIF-4 y DIF-7 del PRD. Riesgos anotados en la spec: cupo diario de Meta, calidad del número y leyes 2300 y 1581.

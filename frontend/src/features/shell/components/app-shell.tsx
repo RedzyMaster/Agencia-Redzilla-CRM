@@ -16,6 +16,7 @@ import { CommandPalette } from "./command-palette";
 import { BarraSuperior } from "./barra-superior";
 import { EncabezadoMovil } from "./contador-de-prueba";
 import { AvisoDePrueba } from "./aviso-de-prueba";
+import { AvisoDeGracia } from "./aviso-de-gracia";
 import { useEstadoDelPlan } from "../hooks/use-estado-del-plan";
 import { ENTRADA_ESCALA_KEY } from "../entrada";
 import { PushBootstrap } from "@/features/push";
@@ -132,6 +133,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               {/* U5: la franja de instalar/avisos va arriba del contenido, no sale en el primer ingreso y en celular se esconde dentro de un chat (la caja de escribir necesita el alto). El registro del dispositivo corre siempre. */}
               {bloqueada ? null : <PushBootstrap mostrarAviso={Boolean(vistaAlEntrar)} enChat={estaEnUnChat(pathname)} />}
               {estaEnUnChat(pathname) ? null : <AvisoDePrueba />}
+              {estaEnUnChat(pathname) ? null : <AvisoDeGracia />}
               {children}
             </>
           )}

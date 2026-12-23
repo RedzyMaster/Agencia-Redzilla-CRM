@@ -141,6 +141,52 @@ test.describe("Redzy · pedir y aprobar", () => {
     await expect(panel(app).getByRole("button", { name: "Sí, hazlo" })).toHaveCount(0);
   });
 
+  test("si pregunta, se le puede responder y no pierde lo que se pidió antes", async ({ app }) => {
+    await abrirRedzy(app);
+    await pedir(app, "Programa un mensaje");
+    await expect(panel(app).getByText(/¿Para quién es el mensaje\?/)).toBeVisible();
+    await pedir(app, "para María Fernanda: «Hola, ¿sigues interesada?»");
+    await expect(panel(app).getByTestId("redzy-item").first()).toContainText("Programar un mensaje para María Fernanda");
+    await expect(panel(app).getByRole("button", { name: "Sí, hazlo" })).toBeVisible();
+    await expect(panel(app).getByRole("button", { name: "Cancelar" })).toBeVisible();
+    await expect(panel(app).getByRole("textbox", { name: "Tarea para Redzy" })).toHaveValue("");
+  });
+
+  test("una respuesta demasiado larga no se recorta: avisa, no envía y deja lo escrito", async ({ app }) => {
+    await abrirRedzy(app);
+    await pedir(app, "Programa un mensaje");
+    await expect(panel(app).getByText(/¿Para quién es el mensaje\?/)).toBeVisible();
+    const larga = "a".repeat(590);
+    await pedir(app, larga);
+    await expect(panel(app).getByText(/queda muy largo/)).toBeVisible();
+    await expect(panel(app).getByRole("textbox", { name: "Tarea para Redzy" })).toHaveValue(larga);
+  });
+
+  test("si la segunda acción falla, al reintentar no se repite la que ya se hizo", async ({ app }) => {
+    const item = (titulo: string, marca: string) => ({ type: "CREATE_FOLLOWUP", title: titulo, count: null, examples: [], warnings: [], approved: { type: "CREATE_FOLLOWUP", title: marca }, href: null, blocked: null });
+    await app.route("**/api/redzy/pedir", (r) => r.fulfill({ json: { message: "Haré dos cosas.", needsClarification: false, items: [item("Primera tarea", "una"), item("Segunda tarea", "dos")] } }));
+    const enviadas: string[] = [];
+    await app.route("**/api/redzy/ejecutar", (r) => {
+      const marca = (r.request().postDataJSON() as { action: { title: string } }).action.title;
+      enviadas.push(marca);
+      if (enviadas.length === 2) return r.fulfill({ status: 500, json: { message: "Falló la segunda." } });
+      return r.fulfill({ json: { ok: true, changed: 1, message: `Listo: ${marca}.`, title: marca, actionId: marca, reversible: false, undoUntil: new Date().toISOString() } });
+    });
+    await abrirRedzy(app);
+    await pedir(app, "Haz las dos tareas");
+    await panel(app).getByRole("button", { name: "Sí, hazlo" }).click();
+    await expect(panel(app).getByText("Falló la segunda.")).toBeVisible();
+    // Lo hecho se dice y ya no está entre lo pendiente.
+    await expect(panel(app).getByText("Listo: una.")).toBeVisible();
+    await expect(panel(app).getByTestId("redzy-item")).toHaveCount(1);
+    await expect(panel(app).getByTestId("redzy-item")).toContainText("Segunda tarea");
+    await panel(app).getByRole("button", { name: "Sí, hazlo" }).click();
+    await expect(panel(app).getByRole("button", { name: "Pedirle otra cosa" })).toBeVisible();
+    expect(enviadas).toEqual(["una", "dos", "dos"]);
+    await expect(panel(app).getByText("Listo: una.")).toBeVisible();
+    await expect(panel(app).getByText("Listo: dos.")).toBeVisible();
+  });
+
   test("preparar una difusión abre el asistente con el nombre ya puesto y no envía nada", async ({ app }) => {
     await abrirRedzy(app);
     await pedir(app, "Prepara una difusión de promo");
@@ -197,6 +243,10 @@ test.describe("Redzy · permisos y aislamiento", () => {
       await pedir(app, "Etiqueta como interesados a los que preguntaron por precio");
       await expect(panel(app).getByText("Tu rol no puede hacer esto")).toBeVisible();
       await expect(panel(app).getByRole("button", { name: "Sí, hazlo" })).toHaveCount(0);
+      // Lo que su rol no permite no se arrastra: lo siguiente es un pedido nuevo.
+      const envio = app.waitForRequest("**/api/redzy/pedir");
+      await pedir(app, "Resúmeme el día");
+      expect((await envio).postDataJSON()).toEqual({ text: "Resúmeme el día" });
     });
   });
 

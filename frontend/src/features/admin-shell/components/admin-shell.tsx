@@ -128,7 +128,8 @@ export function AdminShell({ children }: { children: ReactNode }) {
         </nav>
       </header>
 
-      <main className="flex min-w-0 flex-1 flex-col">{children}</main>
+      {/* En celular se deja aire al final: los avisos emergentes salen abajo y no deben tapar el último botón de la pantalla. */}
+      <main className="flex min-w-0 flex-1 flex-col pb-20 md:pb-0">{children}</main>
 
       <MenuMovil abierto={menuAbierto} alCambiar={setMenuAbierto} pathname={pathname} vuelveA={botonMenu} />
     </div>

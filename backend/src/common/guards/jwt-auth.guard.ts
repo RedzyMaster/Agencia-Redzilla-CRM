@@ -44,7 +44,7 @@ export class JwtAuthGuard implements CanActivate {
 
     const user = await this.prisma.user.findUnique({
       where: { id: payload.sub },
-      select: { id: true, email: true, name: true, isPlatformAdmin: true, lockedUntil: true },
+      select: { id: true, email: true, name: true, isPlatformAdmin: true, lockedUntil: true, totpActivadoAt: true },
     });
     if (!user) throw new UnauthorizedException('Tu sesión venció');
 
@@ -55,7 +55,8 @@ export class JwtAuthGuard implements CanActivate {
     const esRutaCuenta = this.reflector.getAllAndOverride<unknown>(ROLES, targets) !== undefined;
     if (aud === 'admin') {
       // Un token de administrador de quien ya no es operador deja de valer al instante.
-      if (!user.isPlatformAdmin) throw new UnauthorizedException('Tu sesión venció');
+      // X7 · Lo mismo si le reiniciaron el segundo factor: tiene que volver a activarlo.
+      if (!user.isPlatformAdmin || !user.totpActivadoAt) throw new UnauthorizedException('Tu sesión venció');
       // Solo abre las rutas de operador, la propia sesión y las de una cuenta (sesión de soporte; el servidor exige además el motivo).
       if (!esRutaOperador && !esRutaSesionAdmin && !esRutaCuenta && !esRutaPersona) throw new ForbiddenException('Esta sesión es del administrador de la plataforma');
     } else {
@@ -64,7 +65,10 @@ export class JwtAuthGuard implements CanActivate {
       if (esRutaOperador && env().ADMIN_AUDIENCE_ENFORCED) throw new ForbiddenException('Solo el operador de la plataforma puede hacer esto');
     }
 
-    const authUser: AuthUser = { id: user.id, email: user.email, name: user.name, isPlatformAdmin: user.isPlatformAdmin };
+    // X7 · Con las audiencias exigidas, una sesión de la app de clientes (contraseña, Google…) no lleva poderes de operador:
+    // tampoco para entrar a cuentas ajenas. Los poderes solo viajan en la sesión que pasó por el código.
+    const conPoderes = user.isPlatformAdmin && (aud === 'admin' || !env().ADMIN_AUDIENCE_ENFORCED);
+    const authUser: AuthUser = { id: user.id, email: user.email, name: user.name, isPlatformAdmin: conPoderes };
     req.user = authUser;
 
     if (esRutaOperador && !user.isPlatformAdmin) {

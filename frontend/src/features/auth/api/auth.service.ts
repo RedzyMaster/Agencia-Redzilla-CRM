@@ -2,7 +2,14 @@ import { api } from "@/lib/api/client";
 import { rutaAuth } from "@/lib/modo-admin";
 import type { AuthResponse, SessionUser } from "../types";
 
+/** X7 · Lo que responde el ingreso del operador tras la contraseña: falta el código, o falta activarlo. */
+export type InicioDeSegundoFactor = { paso: "codigo"; desafio: string } | { paso: "activar"; desafio: string; secreto: string; url: string };
+
 export const authService = {
+  loginDeOperador: (email: string, password: string) => api.post<InicioDeSegundoFactor>("/admin-auth/login", { email, password }, { noAccount: true }),
+  codigoDeIngreso: (desafio: string, codigo: string) => api.post<AuthResponse & { codigosRestantes?: number }>("/admin-auth/codigo", { desafio, codigo }, { noAccount: true }),
+  activarSegundoFactor: (desafio: string, codigo: string) => api.post<AuthResponse & { codigosDeRecuperacion: string[] }>("/admin-auth/activar", { desafio, codigo }, { noAccount: true }),
+  cambiarTelefono: (codigo: string) => api.post<InicioDeSegundoFactor>("/admin-auth/cambiar-telefono", { codigo }, { noAccount: true }),
   login: (email: string, password: string) => api.post<AuthResponse>(`${rutaAuth()}/login`, { email, password }, { noAccount: true }),
   logout: () => api.post<void>(`${rutaAuth()}/logout`, {}, { noAccount: true }),
   me: () => api.get<SessionUser>(`${rutaAuth()}/me`, { noAccount: true }),

@@ -631,3 +631,11 @@ Contexto   — Las cuentas existentes tienen fechas de corte a 30 días del pago
 Opciones   — (a) ponerles fecha a todas, incluidas las que no tienen y las internas, (b) alargar solo las de pago al día y dejar el resto como está, marcado en la tabla.
 Decisión   — (b), aprobada por la persona responsable el 2026-12-22: sin fecha e internas no se tocan; en prueba conservan sus días; las ya vencidas no cambian. Sin migración de Prisma: las fechas anteriores quedan en la auditoría.
 Why        — Ponerle fecha a una cuenta sin fecha es acortarle el plazo; la persona responsable decide cada una al ver la tabla.
+
+## 2026-12-23 — Segundo factor para operadores  (feature: x7-segundo-factor-operadores)
+
+Contexto   — El operador entraba con solo la contraseña, y además podía entrar por la app de clientes (contraseña, Google, Facebook o «olvidé mi contraseña») sin pasar por el ingreso del administrador.
+Opciones   — Puertas laterales: (a) pedir el código solo en el ingreso del administrador, (b) además quitar los poderes de operador a las sesiones de clientes, atado al interruptor `ADMIN_AUDIENCE_ENFORCED`, (c) quitarlos siempre.
+Decisión   — (b), aprobada por la persona responsable el 2026-12-23 junto con la migración `20270109090000_x7_segundo_factor`. Códigos TOTP (RFC 6238) sin dependencia nueva; clave cifrada con `CryptoService`; 10 códigos de recuperación de un solo uso guardados como huella; 5 intentos y 15 minutos de bloqueo, en contador aparte del de contraseña. Recuperación: código propio, otro operador con motivo, o `pnpm operador:reiniciar-segundo-factor` en el servidor.
+Why        — Regla 10 y «un operador no entra sin su código». Con (c), si `admin.<dominio>` aún no funciona, fusionar dejaría a los operadores por fuera.
+Límite     — La primera activación la protege solo la contraseña: cada operador debe activar apenas se publique.

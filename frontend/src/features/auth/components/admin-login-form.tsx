@@ -2,17 +2,17 @@
 
 import { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Eye, EyeOff, Loader2, ShieldCheck, TriangleAlert } from "lucide-react";
+import { Eye, EyeOff, Loader2, ShieldCheck } from "lucide-react";
+import { toast } from "sonner";
 import { Logo } from "@/components/brand/brand";
-import { authService } from "../api/auth.service";
+import { authService, type InicioDeSegundoFactor } from "../api/auth.service";
+import { BOTON, CAMPO, ErrorDeIngreso, PasoSegundoFactor, TARJETA } from "./paso-segundo-factor";
+import type { AuthResponse } from "../types";
 import { mensajeDeError } from "../mensaje-de-error";
 import { destinoSeguro } from "@/lib/modo-admin";
 import { useSession } from "../store/session.store";
 
 const DESTINO = "/admin/empresas";
-
-const CAMPO =
-  "h-12 w-full rounded-xl border border-zinc-600 bg-zinc-900 px-4 text-base text-white placeholder:text-zinc-400 outline-none transition focus:border-white focus:ring-4 focus:ring-white/20 disabled:opacity-60";
 
 /**
  * X3 · Ingreso solo para operadores: sin «Crear cuenta», sin Google ni Facebook. Una columna, campos de 48 px
@@ -27,6 +27,13 @@ export function AdminLoginForm() {
   const [ver, setVer] = useState(false);
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [inicio, setInicio] = useState<InicioDeSegundoFactor | null>(null);
+
+  function alEntrar(res: AuthResponse & { codigosRestantes?: number }) {
+    setSession(res.accessToken, res.user);
+    if (res.codigosRestantes !== undefined) toast.warning(`Te quedan ${res.codigosRestantes} códigos de recuperación.`);
+    router.replace(destinoSeguro(params.get("next"), DESTINO));
+  }
 
   async function enviar(e: React.FormEvent) {
     e.preventDefault();
@@ -38,13 +45,13 @@ export function AdminLoginForm() {
     setError(null);
     setEnviando(true);
     try {
-      const res = await authService.login(correo.trim(), clave);
-      setSession(res.accessToken, res.user);
-      router.replace(destinoSeguro(params.get("next"), DESTINO));
+      setInicio(await authService.loginDeOperador(correo.trim(), clave));
+      // La contraseña no se guarda en la pantalla mientras se pide el código.
+      setClave("");
     } catch (err) {
       setError(mensajeDeError(err));
-      setEnviando(false);
     }
+    setEnviando(false);
   }
 
   return (
@@ -57,7 +64,10 @@ export function AdminLoginForm() {
           </span>
         </div>
 
-        <form onSubmit={enviar} noValidate className="flex flex-col gap-3 rounded-2xl border border-zinc-700 bg-[#16181d] p-4 sm:p-6">
+        {inicio ? (
+          <PasoSegundoFactor inicio={inicio} alEntrar={alEntrar} alVolver={() => setInicio(null)} />
+        ) : (
+        <form onSubmit={enviar} noValidate className={TARJETA}>
           <h1 className="font-display text-xl font-bold">Ingreso de operadores</h1>
           <label className="flex flex-col gap-1.5 text-sm font-medium text-zinc-200">
             Correo
@@ -98,23 +108,18 @@ export function AdminLoginForm() {
             </span>
           </label>
 
-          <p role="alert" aria-live="polite" className={error ? "flex items-start gap-2 text-sm text-red-300" : "sr-only"}>
-            {error ? (
-              <>
-                <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden /> {error}
-              </>
-            ) : null}
-          </p>
+          <ErrorDeIngreso error={error} />
 
           <button
             type="submit"
             disabled={enviando}
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#e52228] text-base font-semibold text-white transition active:scale-[0.99] disabled:opacity-70"
+            className={BOTON}
           >
             {enviando ? <Loader2 className="size-5 animate-spin" aria-hidden /> : null}
             {enviando ? "Ingresando…" : "Ingresar"}
           </button>
         </form>
+        )}
 
         <p className="mt-4 text-center text-xs text-zinc-400">Acceso solo para el equipo de Redzilla.</p>
       </div>

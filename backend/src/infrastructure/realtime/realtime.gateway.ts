@@ -58,9 +58,13 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection {
       const token = client.handshake.auth?.token as string | undefined;
       const accountId = client.handshake.auth?.accountId as string | undefined;
       if (!token) throw new Error('sin token');
-      const { sub } = await this.jwt.verifyAsync<{ sub: string }>(token, { secret: env().JWT_ACCESS_SECRET });
-      const user = await this.prisma.user.findUnique({ where: { id: sub }, select: { id: true, isPlatformAdmin: true } });
-      if (!user) throw new Error('usuario no existe');
+      const { sub, aud } = await this.jwt.verifyAsync<{ sub: string; aud?: string }>(token, { secret: env().JWT_ACCESS_SECRET });
+      const fila = await this.prisma.user.findUnique({ where: { id: sub }, select: { id: true, isPlatformAdmin: true, totpActivadoAt: true } });
+      if (!fila) throw new Error('usuario no existe');
+      // X7 · Mismas reglas que el guard: la sesión del administrador exige el segundo factor, y con las audiencias exigidas
+      // una sesión de la app de clientes no lleva poderes de operador.
+      if (aud === 'admin' && !(fila.isPlatformAdmin && fila.totpActivadoAt)) throw new Error('sesión de administrador sin efecto');
+      const user = { id: fila.id, isPlatformAdmin: fila.isPlatformAdmin && (aud === 'admin' || !env().ADMIN_AUDIENCE_ENFORCED) };
       client.data.userId = user.id;
       await client.join(`user:${user.id}`);
 

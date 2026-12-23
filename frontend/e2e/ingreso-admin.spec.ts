@@ -7,6 +7,7 @@ import { resolve } from "node:path";
 import { expect, test, type APIRequestContext } from "@playwright/test";
 import { decidirRuta, destinoSeguro, esHostAdmin, origenClientes } from "../src/lib/modo-admin";
 import { sesionDe } from "./fixtures";
+import { codigoDeLaAplicacion, ingresarOperador, reiniciarSegundoFactor } from "./segundo-factor";
 import { USUARIOS } from "./usuarios";
 
 test.use({ storageState: { cookies: [], origins: [] } });
@@ -89,10 +90,18 @@ test.describe("pantalla de ingreso del administrador", () => {
   });
 
   test("el operador ingresa por su propio ingreso y queda con su propia cookie", async ({ page, context }) => {
+    reiniciarSegundoFactor();
     await page.goto(`${ADMIN}/login`);
     await page.getByLabel("Correo").fill(USUARIOS.operador);
     await page.getByLabel("Contraseña", { exact: true }).fill(CLAVE);
     await page.getByRole("button", { name: "Ingresar" }).click();
+    // X7 · Tras la contraseña viene el segundo factor (aquí, activándolo).
+    const secreto = (await page.getByTestId("clave-manual").innerText()).replace(/\s/g, "");
+    await page.getByRole("button", { name: "Ya la añadí" }).click();
+    await page.getByLabel("Código de 6 cifras").fill(codigoDeLaAplicacion(secreto));
+    await page.getByRole("button", { name: "Activar" }).click();
+    await page.getByLabel("Ya los guardé").check();
+    await page.getByRole("button", { name: "Entrar" }).click();
     await expect(page).toHaveURL(/\/admin\/empresas/, { timeout: 20_000 });
     const cookies = await context.cookies();
     expect(cookies.map((c) => c.name)).toContain("redzy_art");
@@ -124,9 +133,7 @@ test.describe("las tres barreras de la API", () => {
   });
 
   test("el operador no abre la app de clientes con su sesión de administrador, ni la renueva allí", async ({ request }) => {
-    const res = await entrar(request, "/api/admin-auth", USUARIOS.operador);
-    expect(res.status()).toBe(200);
-    const { accessToken } = (await res.json()) as { accessToken: string };
+    const { accessToken } = await ingresarOperador(request);
     const auth = { authorization: `Bearer ${accessToken}` };
     expect((await request.get("/api/admin/accounts", { headers: auth })).status()).toBe(200);
     expect((await request.get("/api/admin-auth/me", { headers: auth })).status()).toBe(200);
@@ -144,7 +151,7 @@ test.describe("las tres barreras de la API", () => {
   });
 
   test("cerrar la sesión de administrador invalida su llave", async ({ request }) => {
-    await entrar(request, "/api/admin-auth", USUARIOS.operador);
+    await ingresarOperador(request);
     expect((await request.post("/api/admin-auth/logout")).status()).toBe(204);
     expect((await request.post("/api/admin-auth/refresh")).status()).toBe(401);
   });
@@ -157,7 +164,10 @@ test("el mismo navegador tiene a la vez sesión de cliente y de administrador si
   await page.goto(`${CLIENTES}/login`);
   expect(await ingresar("/api/auth/login", USUARIOS.gerente)).toBe(200);
   await page.goto(`${ADMIN}/login`);
-  expect(await ingresar("/api/admin-auth/login", USUARIOS.operador)).toBe(200);
+  // X7 · La sesión de administrador sale del código: se activa por la API, que comparte las cookies del navegador.
+  reiniciarSegundoFactor();
+  const sesionDeAdmin = await page.evaluate(([c, k]) => fetch("/api/admin-auth/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: c, password: k }) }).then((x) => x.json()), [USUARIOS.operador, CLAVE]);
+  expect(await page.evaluate(([d, c]) => fetch("/api/admin-auth/activar", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ desafio: d, codigo: c }) }).then((x) => x.status), [sesionDeAdmin.desafio, codigoDeLaAplicacion(sesionDeAdmin.secreto)])).toBe(200);
   const nombres = (await context.cookies()).map((c) => c.name);
   expect(nombres).toContain("redzy_rt");
   expect(nombres).toContain("redzy_art");

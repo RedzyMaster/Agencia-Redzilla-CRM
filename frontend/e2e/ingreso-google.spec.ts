@@ -230,6 +230,10 @@ test("quien entró con Google puede ponerse una contraseña desde su perfil", as
   await page.getByRole("button", { name: "Explorar por mi cuenta" }).click();
 
   await page.goto("/perfil");
+  // P4 · A quien es dueño y aún no dejó su WhatsApp se le pide al entrar: la ventana tapa el Perfil hasta que dice «Ahora no».
+  const whatsapp = page.getByRole("dialog", { name: "Deja tu WhatsApp" });
+  await whatsapp.getByRole("button", { name: "Ahora no" }).click();
+  await expect(whatsapp).toBeHidden();
   await expect(page.getByRole("heading", { name: "Perfil" })).toBeVisible();
   await expect(page.getByText("Entras con tu cuenta de Google.")).toBeVisible();
   await expect(page.getByText("Todavía no tienes contraseña")).toBeVisible();
@@ -237,7 +241,6 @@ test("quien entró con Google puede ponerse una contraseña desde su perfil", as
   if (isMobile) expect(await altoTactil(crear)).toBeGreaterThanOrEqual(44);
   await sinDesplazamientoLateral(page);
   await captura(page, "perfil", info.project.name);
-  await page.getByRole("checkbox", { name: /Acepto los términos/ }).check();
   await crear.click();
   await expect(page.getByText(/Te enviamos un enlace a/).first()).toBeVisible();
   await expect(crear).toBeDisabled();

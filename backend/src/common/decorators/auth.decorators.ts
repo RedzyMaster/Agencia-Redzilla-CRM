@@ -8,6 +8,13 @@ export const PLATFORM_ADMIN = 'redzy:platformAdmin';
 export const SESION_ADMIN = 'redzy:sesionAdmin';
 export const PERSONA_PROPIA = 'redzy:personaPropia';
 export const PERMITIDO_BLOQUEADA = 'redzy:permitidoBloqueada';
+export const LECTURA_DE_SOPORTE = 'redzy:lecturaDeSoporte';
+
+/**
+ * X5 · Ruta que no es GET pero no cambia nada de la cuenta del cliente (una vista previa, o quitar el propio dispositivo de los avisos):
+ * el operador en sesión de soporte la usa en solo lectura. Se marca una por una; lo que no esté marcado y no sea GET pide permiso de escritura.
+ */
+export const LecturaDeSoporte = () => SetMetadata(LECTURA_DE_SOPORTE, true);
 
 /** Ruta que una cuenta bloqueada por falta de pago SÍ puede usar: ver su cuenta, pagar y desconectar el WhatsApp (A4). */
 export const PermitidoBloqueada = () => SetMetadata(PERMITIDO_BLOQUEADA, true);

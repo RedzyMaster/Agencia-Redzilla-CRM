@@ -13,6 +13,7 @@ import {
   extenderPruebaSchema,
   suspenderCuentaSchema,
   entrarCuentaSchema,
+  permisoDeEscrituraSchema,
   type CreateAccountInput,
   type CreateAgencyInput,
   type UpdateAccountSettingsInput,
@@ -75,6 +76,26 @@ export class PlatformAdminController {
   @HttpCode(200)
   entrar(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body({ schema: entrarCuentaSchema }) body: { motivo: string }) {
     return this.tenancy.entrarACuenta(id, body.motivo, user.id);
+  }
+
+  /** X5 · Estado de la sesión de soporte del operador en esa cuenta (para la franja «estás en la cuenta de otro»). */
+  @Get('accounts/:id/soporte')
+  soporte(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.tenancy.estadoDeSoporte(id, user.id);
+  }
+
+  /** X5 · La sesión de soporte es de solo lectura: escribir pide este permiso, con su motivo, y dura 30 minutos. */
+  @Post('accounts/:id/permiso-escritura')
+  @HttpCode(200)
+  permisoDeEscritura(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body({ schema: permisoDeEscrituraSchema }) body: { motivo: string }) {
+    return this.tenancy.pedirPermisoDeEscritura(id, body.motivo, user.id);
+  }
+
+  /** X5 · «Salir» de la cuenta del cliente: la entrada deja de valer en ese momento. */
+  @Post('accounts/:id/salir')
+  @HttpCode(200)
+  salir(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.tenancy.salirDeCuenta(id, user.id);
   }
 
   @Post('accounts/:id/extender-prueba')

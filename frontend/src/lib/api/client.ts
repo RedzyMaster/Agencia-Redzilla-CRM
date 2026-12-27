@@ -117,6 +117,8 @@ async function request<T>(method: string, path: string, opts: RequestOptions = {
       // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- recarga completa a propósito: reinicia la sesión de la cuenta que ya no sirve
       if (!window.location.pathname.startsWith("/admin")) window.location.href = "/admin/empresas";
     }
+    // X5 · El operador quiso cambiar algo en la cuenta de otro sin permiso (o el permiso caducó): la franja de soporte se pone al día.
+    if (res.status === 403 && data?.code === "SOPORTE_SOLO_LECTURA" && typeof window !== "undefined") window.dispatchEvent(new Event("redzy:soporte-solo-lectura"));
     const raw = data?.message;
     const message = Array.isArray(raw) ? raw.join(" · ") : (raw ?? "Algo salió mal. Intenta de nuevo.");
     throw new ApiError(message, res.status, data?.code, data);

@@ -3,9 +3,26 @@ import { Reflector } from '@nestjs/core';
 import type { AccountRole } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { TenantContext } from '../context/tenant-context.js';
-import { PERMITIDO_BLOQUEADA, ROLES, type AuthUser } from '../decorators/auth.decorators.js';
-import { ENTRADA_SIN_MOTIVO, MENSAJE_ENTRADA_SIN_MOTIVO, operadorEntroConMotivo } from '../../modules/audit/entrada-de-operador.js';
+import { LECTURA_DE_SOPORTE, PERMITIDO_BLOQUEADA, ROLES, type AuthUser } from '../decorators/auth.decorators.js';
+import {
+  ENTRADA_SIN_MOTIVO,
+  MENSAJE_ENTRADA_SIN_MOTIVO,
+  MENSAJE_SOPORTE_SOLO_LECTURA,
+  SOPORTE_SOLO_LECTURA,
+  anotarEscrituraDeSoporte,
+  sesionDeSoporte,
+  type SesionDeSoporte,
+} from '../../modules/audit/entrada-de-operador.js';
 import { CUENTA_BLOQUEADA, MENSAJE_CUENTA_BLOQUEADA, estaBloqueada } from '../../modules/tenancy/cuenta-bloqueada.js';
+
+/** X5 · Métodos que no cambian nada: es lo único que hace sin permiso el operador en la cuenta de otro. */
+const METODOS_DE_LECTURA = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+interface Acceso {
+  role: AccountRole;
+  /** X5 · Solo cuando entra un operador que no es miembro: su sesión de soporte. */
+  soporte?: SesionDeSoporte;
+}
 
 /**
  * Resuelve la cuenta activa (encabezado X-Account-Id), comprueba que el usuario
@@ -25,21 +42,35 @@ export class AccountGuard implements CanActivate {
     if (!user) return false;
     if (!accountId) throw new ForbiddenException('Elige una cuenta (falta X-Account-Id)');
 
-    const role = await this.resolveRole(user, accountId);
-    if (!role) throw new ForbiddenException('No tienes acceso a esta cuenta');
+    const acceso = await this.resolveRole(user, accountId);
+    if (!acceso) throw new ForbiddenException('No tienes acceso a esta cuenta');
+    const { role, soporte } = acceso;
 
-    const required = this.reflector.getAllAndOverride<AccountRole[]>(ROLES, [context.getHandler(), context.getClass()]);
+    const targets = [context.getHandler(), context.getClass()];
+    const required = this.reflector.getAllAndOverride<AccountRole[]>(ROLES, targets);
     if (required?.length && !required.includes(role)) {
       throw new ForbiddenException('Tu rol no permite esta acción');
     }
 
     // A4 · Vencida sin pago: solo pasan las rutas marcadas (ver cuenta, pagar, desconectar). El administrador de plataforma nunca se bloquea.
     const bloqueada = !user.isPlatformAdmin && (await this.estaBloqueada(accountId));
-    if (bloqueada && !this.reflector.getAllAndOverride<boolean>(PERMITIDO_BLOQUEADA, [context.getHandler(), context.getClass()])) {
+    if (bloqueada && !this.reflector.getAllAndOverride<boolean>(PERMITIDO_BLOQUEADA, targets)) {
       throw new ForbiddenException({ message: MENSAJE_CUENTA_BLOQUEADA, code: CUENTA_BLOQUEADA });
     }
 
-    TenantContext.set({ userId: user.id, accountId, role, isPlatformAdmin: user.isPlatformAdmin, bloqueada });
+    // X5 · Sesión de soporte: el operador en la cuenta de otro lee todo y no cambia nada sin el permiso de escritura; lo que escribe queda anotado.
+    const escritura = soporte ? soporte.escribeHasta !== null : false;
+    if (soporte) {
+      const metodo = String(req.method ?? 'GET').toUpperCase();
+      const soloConsulta = METODOS_DE_LECTURA.has(metodo) || this.reflector.getAllAndOverride<boolean>(LECTURA_DE_SOPORTE, targets) === true;
+      if (!soloConsulta) {
+        if (!escritura) throw new ForbiddenException({ message: MENSAJE_SOPORTE_SOLO_LECTURA, code: SOPORTE_SOLO_LECTURA });
+        // Se anota antes de ejecutar: si no se puede anotar, la escritura no pasa.
+        await anotarEscrituraDeSoporte(this.prisma, user.id, accountId, metodo, String(req.originalUrl ?? req.url ?? '').split('?')[0]!);
+      }
+    }
+
+    TenantContext.set({ userId: user.id, accountId, role, isPlatformAdmin: user.isPlatformAdmin, bloqueada, ...(soporte ? { soporte: { escritura } } : {}) });
     return true;
   }
 
@@ -47,7 +78,7 @@ export class AccountGuard implements CanActivate {
     return estaBloqueada(this.prisma, accountId);
   }
 
-  private async resolveRole(user: AuthUser, accountId: string): Promise<AccountRole | null> {
+  private async resolveRole(user: AuthUser, accountId: string): Promise<Acceso | null> {
     const membership = await this.prisma.membership.findUnique({
       where: { accountId_userId: { accountId, userId: user.id } },
       select: { role: true, isActive: true, account: { select: { status: true } } },
@@ -56,21 +87,23 @@ export class AccountGuard implements CanActivate {
       if (membership.account.status === 'SUSPENDED' && !user.isPlatformAdmin) {
         throw new ForbiddenException('Esta cuenta está suspendida. Contacta a tu agencia.');
       }
-      return membership.role;
+      return { role: membership.role };
     }
     if (user.isPlatformAdmin) {
       const exists = await this.prisma.account.count({ where: { id: accountId } });
       if (!exists) return null;
       // G3 · El operador que no es miembro entra a ver una cuenta solo si anotó el motivo (Empresas → Entrar): lo exige el servidor.
-      if (!(await operadorEntroConMotivo(this.prisma, user.id, accountId))) {
+      const soporte = await sesionDeSoporte(this.prisma, user.id, accountId);
+      if (!soporte.vigente) {
         throw new ForbiddenException({ message: MENSAJE_ENTRADA_SIN_MOTIVO, code: ENTRADA_SIN_MOTIVO });
       }
-      return 'OWNER';
+      // Ve la cuenta completa (como el propietario); lo que puede cambiar lo decide la sesión de soporte, no el rol.
+      return { role: 'OWNER', soporte };
     }
     // Un administrador de agencia entra a las cuentas de su agencia como ADMIN.
     const agencyAccess = await this.prisma.account.count({
       where: { id: accountId, agency: { members: { some: { userId: user.id } } } },
     });
-    return agencyAccess ? 'ADMIN' : null;
+    return agencyAccess ? { role: 'ADMIN' } : null;
   }
 }

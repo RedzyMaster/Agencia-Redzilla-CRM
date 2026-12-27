@@ -2,9 +2,10 @@
 
 import type { ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { CircleHelp, CreditCard, LifeBuoy, LogOut, User, Zap } from "lucide-react";
+import { CircleHelp, CreditCard, LifeBuoy, LogOut, ShieldCheck, User, Zap } from "lucide-react";
 import { DropdownContent, DropdownItem, DropdownMenu, DropdownSeparator, DropdownTrigger } from "@/components/ui/overlays";
-import { useActiveAccount } from "@/features/auth/store/session.store";
+import { useActiveAccount, useSession } from "@/features/auth/store/session.store";
+import { INICIO_ADMIN } from "@/features/admin-shell/navigation";
 import { useCerrarSesion } from "../hooks/use-cerrar-sesion";
 import { useNumeroSoporte } from "../hooks/use-numero-soporte";
 import { enlaceDeSoporte } from "../soporte";
@@ -35,6 +36,7 @@ export function PerfilMenu({
   const numeroSoporte = useNumeroSoporte();
   const cerrarSesion = useCerrarSesion();
   const router = useRouter();
+  const esOperador = useSession((s) => s.user?.isPlatformAdmin ?? false);
   return (
     <DropdownMenu>
       <DropdownTrigger className={triggerClassName} aria-label={ariaLabel}>
@@ -64,6 +66,13 @@ export function PerfilMenu({
           Centro de ayuda
         </DropdownItem>
         <DropdownSeparator />
+        {/* X4 · El operador que entró a la cuenta de un cliente vuelve a su entorno. Un cliente nunca lo ve. */}
+        {esOperador ? (
+          <DropdownItem onSelect={() => router.push(INICIO_ADMIN)} className={`${fila} min-h-11`}>
+            <ShieldCheck />
+            Volver al administrador
+          </DropdownItem>
+        ) : null}
         <DropdownItem onSelect={cerrarSesion} className={fila}>
           <LogOut />
           Cerrar sesión

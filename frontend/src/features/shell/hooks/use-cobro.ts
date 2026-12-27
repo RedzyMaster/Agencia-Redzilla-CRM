@@ -4,10 +4,16 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useSession } from "@/features/auth/store/session.store";
 import { billingService, type PagoDeSuscripcion } from "../api/billing.service";
 
-/** Precio y comprobantes de la cuenta. */
+/** Cada cuánto se vuelve a pedir el cobro con la app abierta: el total y los días de gracia cambian con el día. */
+export const REFRESCAR_COBRO_MS = 10 * 60_000;
+
+/**
+ * Precio, comprobantes y lo que se cobraría hoy. Se vuelve a pedir al regresar a la pestaña y cada 10 minutos: así el total del
+ * botón y el aviso de gracia no se quedan con el dato de ayer en una app que nadie recargó.
+ */
 export function useResumenDeCobro() {
   const acc = useSession((s) => s.activeAccountId);
-  return useQuery({ queryKey: ["billing", acc, "resumen"], queryFn: billingService.resumen, enabled: !!acc });
+  return useQuery({ queryKey: ["billing", acc, "resumen"], queryFn: billingService.resumen, enabled: !!acc, refetchOnWindowFocus: "always", refetchInterval: REFRESCAR_COBRO_MS });
 }
 
 /** A5 · Uso de cada límite del plan de la cuenta (números, personas y contactos activos). */

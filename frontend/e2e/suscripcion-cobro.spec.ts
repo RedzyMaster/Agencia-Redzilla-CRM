@@ -26,7 +26,9 @@ async function conCuenta(page: Page, parche: Record<string, unknown>) {
 }
 
 const enUnaSemana = () => new Date(Date.now() + 2 * 86_400_000).toISOString();
-const resumen = (pagos: object[] = []) => ({ precioMensualCop: 80_000, meses: 1, pagos });
+/** Lo que el servidor cobraría hoy (P1): aquí, el mes completo. El desglose se prueba en `cobro-explicado.spec.ts`. */
+const COBRO = { montoCop: 80_000, meses: 1, primerPago: false, planVenceEl: "2027-04-06T05:00:00.000Z", desglose: [{ concepto: "Marzo completo", montoCop: 80_000 }], explicacion: "Pagas marzo completo: $80.000. Tu plan queda activo hasta el 5 de abril.", motivo: null, activoHasta: "5 de abril", gracia: null };
+const resumen = (pagos: object[] = []) => ({ precioMensualCop: 80_000, meses: 1, pagos, cobro: COBRO });
 const boton = (page: Page) => page.getByRole("button", { name: /^Pagar/ });
 
 test.describe("Suscripción: cobro con Bold", () => {

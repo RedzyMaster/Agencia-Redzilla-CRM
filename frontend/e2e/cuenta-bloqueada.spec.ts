@@ -20,7 +20,7 @@ async function conCuenta(page: Page, parche: Record<string, unknown>, opciones: 
 }
 
 async function simularApi(page: Page, canales: object[] = [CANAL]) {
-  await page.route("**/api/billing/subscription", (r) => r.fulfill({ json: { precioMensualCop: 80_000, meses: 1, pagos: [] } }));
+  await page.route("**/api/billing/subscription", (r) => r.fulfill({ json: { precioMensualCop: 80_000, meses: 1, pagos: [], cobro: { montoCop: 80_000, meses: 1, primerPago: true, planVenceEl: "2027-04-06T05:00:00.000Z", desglose: [{ concepto: "Marzo completo", montoCop: 80_000 }], explicacion: "Pagas marzo completo: $80.000. Tu plan queda activo hasta el 5 de abril.", motivo: null, activoHasta: "5 de abril", gracia: null } } }));
   const estado = { canales: canales.map((c) => ({ ...c })), patch: [] as { id: string; cuerpo: unknown }[] };
   await page.route("**/api/channels", (r) => r.fulfill({ json: estado.canales }));
   await page.route("**/api/channels/*", (r) => {

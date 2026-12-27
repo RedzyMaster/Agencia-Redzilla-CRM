@@ -31,6 +31,7 @@ El servidor ya calcula el cobro por calendario (P1), pero las pantallas siguen m
 - Pantallas: Playwright en 6 anchos, 366 pasan y 18 saltadas por diseño (ninguna de P3). Web: tipos, lint y compilación sin errores.
 - Tres revisores (corrección, seguridad, pruebas): hallazgos corregidos y 8 pruebas más; ronda de cierre con 2 arreglos menores y 7 pruebas más (2 de servidor, 5 de pantalla); revisión final con 0 hallazgos importantes.
 - Capturas a 375 px y 1366 px: `p3-capturas/`.
+- 2026-12-27 · «Ya estás al día» (pedido por la persona responsable): prueba del servidor roja (5 fallos) y luego 46/46; registro: `../sdd/verifications/p3-pantallas-de-pago-2026-12-27.md`.
 
 ### Estándar de celular
 - 375 px y 1366 px probados: sí (más 1440, 1024, 390 y 360).

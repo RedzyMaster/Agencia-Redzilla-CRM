@@ -42,10 +42,11 @@ Leer cuánto paga, por qué y hasta cuándo; pagar desde «Suscripción», desde
 ## What result they get
 - «Suscripción» muestra «Lo que pagas hoy»: un renglón por cada parte («7 días de diciembre», «Enero completo»), el total, la razón cuando el pago lleva el mes siguiente y «Tu plan queda activo hasta el 5 de febrero». El botón dice «Pagar» con el total.
 - Del 1 al 5, con el mes sin pagar, toda la app (menos dentro de un chat) muestra arriba: «Ya empezó tu mes. Paga antes del 5 para no perder el servicio.» y los días que quedan. No se puede cerrar; se va al pagar.
+- Quien ya tiene su mes pagado lee primero «Ya estás al día: tienes pagado hasta enero. Si pagas ahora, adelantas febrero.» y el desglose se titula «Si pagas ahora» (decidido por la persona responsable el 2026-12-27).
 - La cuenta cortada muestra «Tu servicio se cortó el … por falta de pago», el desglose de lo que paga hoy, el botón con el total y el recordatorio de que puede desconectar sus canales.
 
 ## What it must respect
-- El cálculo vive en una sola copia (`cobro-calendario.ts`); P3 solo le agrega datos de lectura (`desglose`, `explicacion`, `motivo`, `activoHasta`, `gracia`) sin tocar montos ni fechas.
+- El cálculo vive en una sola copia (`cobro-calendario.ts`); P3 solo le agrega datos de lectura (`desglose`, `explicacion`, `motivo`, `activoHasta`, `gracia`, `alDia`) sin tocar montos ni fechas.
 - La pantalla no suma, no cuenta días ni arma fechas.
 - Palabras sencillas: nunca «prorrateo» ni la cuenta con signos; se dice «los días que faltan del mes».
 - Estándar de celular del proyecto (nada se desplaza de lado, toques de 44 px, textos que no se cortan, nada tapa la barra de abajo ni la de escribir del chat) y reglas 13 y 14 de la constitución.
@@ -62,6 +63,7 @@ Vitest sobre `calcularCobro` (renglones que suman el total, frases exactas, grac
 - Del 1 al 5 con el mes sin pagar sale el aviso con los días que quedan; con el mes pagado, en la prueba o desde el día 6 no sale.
 - La cuenta cortada dice que fue por falta de pago, muestra cuánto paga ahora y recuerda que puede desconectar sus canales; todo cabe en una vista.
 - La pantalla muestra el total que manda el servidor aunque no coincida con la suma de los renglones.
+- Con el mes ya pagado se lee «Ya estás al día…» antes de los renglones; en gracia, en la prueba, sin fecha o con la cuenta cortada no sale.
 - A 375 px y a 1366 px nada se desplaza de lado, nada se corta y los botones miden 44 px o más.
 - `planVencido`, los montos y las fechas de P1 no cambiaron (sus pruebas siguen pasando sin tocarlas).
 

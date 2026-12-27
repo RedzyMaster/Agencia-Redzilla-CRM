@@ -22,7 +22,7 @@ import { TenantContext, type TenantScope } from '../src/common/context/tenant-co
 import { PrismaService } from '../src/infrastructure/prisma/prisma.service.js';
 import { RealtimeService } from '../src/infrastructure/realtime/realtime.service.js';
 import type { Prisma } from '../src/generated/prisma/client.js';
-import { BroadcastCountersService } from '../src/modules/broadcasts/counters.service.js';
+import { BroadcastCountersService, NOTIFY_EVERY_MS } from '../src/modules/broadcasts/counters.service.js';
 import { BroadcastEngineService } from '../src/modules/broadcasts/engine.service.js';
 import { BroadcastLifecycleService } from '../src/modules/broadcasts/lifecycle.service.js';
 import { BroadcastSenderService } from '../src/modules/broadcasts/sender.service.js';
@@ -427,10 +427,12 @@ describe('Contadores de difusiones (T12, e2e)', () => {
       await waitFor(async () => updates(cierre.id).length > 0);
       expect(updates(cierre.id).at(-1)).toMatchObject({ status: 'SENDING', counters: { sent: 1, pending: 0 } });
       // y un cierre que no cambia nada (la fila ya no es de ese reclamo) no avisa
-      const antes = spy.mock.calls.length;
+      // Solo cuentan los avisos de esta difusión: los de pruebas anteriores salen con retraso y pueden caer aquí.
+      const antes = updates(cierre.id).length;
       expect(await sender.closeStalled(A.accountId, cierre.id, { id: cierre.rows[0].id, claimToken: 'tok' }, { status: 'SENT', messageId: 'm1' })).toBe(false);
-      await new Promise((r) => setTimeout(r, 100));
-      expect(spy.mock.calls.length).toBe(antes);
+      // Hay que pasar del segundo en que se juntan los avisos: uno de más de esta difusión saldría recién entonces.
+      await new Promise((r) => setTimeout(r, NOTIFY_EVERY_MS + 200));
+      expect(updates(cierre.id).length).toBe(antes);
 
       // 2) cancelar
       const cancelada = await setup(A, 2, { rowStatus: 'SENDING' });

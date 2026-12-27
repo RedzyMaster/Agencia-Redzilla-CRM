@@ -1,5 +1,5 @@
 /**
- * X4 · Entorno visual aparte del administrador. Las cinco pantallas viven en su propio marco, con su propio menú
+ * X4 · Entorno visual aparte del administrador. Las seis pantallas viven en su propio marco, con su propio menú
  * (también en celular) y su propio aspecto, sin nada de la app de clientes. Quien no es operador es sacado, y el menú
  * del cliente ya no muestra nada del administrador. Se revisa en celular (375 px) y en computador (1366 px).
  */
@@ -12,6 +12,7 @@ const PANTALLAS = [
   { ruta: "/admin/ia-plataforma", menu: "IA de la plataforma", titulo: "IA de la plataforma", archivo: "ia-plataforma" },
   { ruta: "/admin/soporte", menu: "Soporte", titulo: "Soporte", archivo: "soporte" },
   { ruta: "/admin/auditoria", menu: "Auditoría", titulo: "Auditoría", archivo: "auditoria" },
+  { ruta: "/admin/operadores", menu: "Operadores", titulo: "Operadores", archivo: "operadores" },
 ] as const;
 
 const esCelular = (page: Page) => (page.viewportSize()?.width ?? 0) < 768;
@@ -59,7 +60,7 @@ test.describe("Entorno del administrador", () => {
       });
     }
 
-    test("en computador el menú propio trae las cinco secciones y lleva a cada una", async ({ app }) => {
+    test("en computador el menú propio trae las seis secciones y lleva a cada una", async ({ app }) => {
       test.skip(esCelular(app), "Solo computador.");
       test.setTimeout(90_000);
       await abrir(app, "/admin/empresas");
@@ -159,7 +160,7 @@ test.describe("Entorno del administrador", () => {
 
   test.describe("menú del cliente", () => {
     test.use({ rol: "propietario" });
-    const DEL_ADMIN = ["Empresas", "Consumo IA", "IA de la plataforma", "Auditoría", "Volver al administrador"];
+    const DEL_ADMIN = ["Empresas", "Consumo IA", "IA de la plataforma", "Auditoría", "Operadores", "Volver al administrador"];
 
     test("ni la barra lateral, ni «Más», ni el menú de perfil muestran nada del administrador", async ({ app }) => {
       await abrir(app, "/inicio");

@@ -5,8 +5,8 @@ vi.mock('../../config/env.js', () => ({ env: () => ({ JWT_ACCESS_SECRET: 'x'.rep
 const { AuthService } = await import('./auth.service.js');
 
 /** X3 · El ingreso del administrador solo abre para operadores y anota su propia audiencia. */
-function montar(opts: { operador: boolean; claveBuena?: boolean; llave?: { audience: string; userId?: string; revokedAt?: Date | null } | null }) {
-  const usuario = { id: 'u1', email: 'op@redzy.co', passwordHash: 'h', failedLoginAttempts: 0, lockedUntil: null, isPlatformAdmin: opts.operador };
+function montar(opts: { operador: boolean; claveBuena?: boolean; sinSegundoFactor?: boolean; llave?: { audience: string; userId?: string; revokedAt?: Date | null } | null }) {
+  const usuario = { id: 'u1', email: 'op@redzy.co', passwordHash: 'h', failedLoginAttempts: 0, lockedUntil: null, isPlatformAdmin: opts.operador, totpActivadoAt: opts.sinSegundoFactor ? null : new Date() };
   const prisma = {
     user: { findUnique: vi.fn(async () => usuario), findMany: vi.fn(async () => []), update: vi.fn(async () => usuario) },
     refreshToken: {
@@ -24,9 +24,21 @@ function montar(opts: { operador: boolean; claveBuena?: boolean; llave?: { audie
 }
 
 describe('AuthService · ingreso del administrador (X3)', () => {
-  it('un operador con la clave buena recibe un token con audiencia admin y su llave queda anotada como admin', async () => {
+  it('X7 · la clave buena sola no abre sesión: solo dice quién es', async () => {
     const { servicio, jwt, prisma } = montar({ operador: true });
-    await servicio.loginAdmin({ email: 'op@redzy.co', password: 'una-clave-larga' });
+    await expect(servicio.comprobarOperador({ email: 'op@redzy.co', password: 'una-clave-larga' })).resolves.toBe('u1');
+    expect(jwt.signAsync).not.toHaveBeenCalled();
+    expect(prisma.refreshToken.create).not.toHaveBeenCalled();
+  });
+
+  it('X7 · sin segundo factor activado la llave de administrador no renueva', async () => {
+    const { servicio } = montar({ operador: true, sinSegundoFactor: true, llave: { audience: 'admin' } });
+    await expect(servicio.refreshAdmin('x')).rejects.toBeInstanceOf(UnauthorizedException);
+  });
+
+  it('tras el código, la sesión sale con audiencia admin y su llave queda anotada como admin', async () => {
+    const { servicio, jwt, prisma } = montar({ operador: true });
+    await servicio.abrirSesionAdmin('u1');
     expect((jwt.signAsync.mock.calls[0] as unknown[])[0]).toMatchObject({ sub: 'u1', aud: 'admin' });
     expect(prisma.refreshToken.create).toHaveBeenCalledWith({ data: expect.objectContaining({ audience: 'admin' }) });
   });
@@ -34,8 +46,8 @@ describe('AuthService · ingreso del administrador (X3)', () => {
   it('un cliente con la clave BUENA no entra y recibe el mismo mensaje que con la clave mala', async () => {
     const bueno = montar({ operador: false, claveBuena: true });
     const malo = montar({ operador: false, claveBuena: false });
-    const a = await bueno.servicio.loginAdmin({ email: 'c@x.co', password: 'x' }).catch((e: unknown) => e);
-    const b = await malo.servicio.loginAdmin({ email: 'c@x.co', password: 'x' }).catch((e: unknown) => e);
+    const a = await bueno.servicio.comprobarOperador({ email: 'c@x.co', password: 'x' }).catch((e: unknown) => e);
+    const b = await malo.servicio.comprobarOperador({ email: 'c@x.co', password: 'x' }).catch((e: unknown) => e);
     expect(a).toBeInstanceOf(UnauthorizedException);
     expect((a as Error).message).toBe((b as Error).message);
     expect(bueno.prisma.refreshToken.create).not.toHaveBeenCalled();
@@ -81,7 +93,7 @@ describe('AuthService · ingreso del administrador (X3)', () => {
   it('la llave del administrador dura 7 días y la de clientes 30', async () => {
     const dias = (ms: number) => Math.round(ms / 86_400_000);
     const a = montar({ operador: true });
-    await a.servicio.loginAdmin({ email: 'op@redzy.co', password: 'x' });
+    await a.servicio.abrirSesionAdmin('u1');
     const dataA = (a.prisma.refreshToken.create.mock.calls[0] as unknown as [{ data: { expiresAt: Date } }])[0].data;
     expect(dias(dataA.expiresAt.getTime() - Date.now())).toBe(7);
     const c = montar({ operador: false });

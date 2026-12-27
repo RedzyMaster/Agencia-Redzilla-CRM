@@ -12,23 +12,37 @@ const { JwtAuthGuard } = await import('./jwt-auth.guard.js');
 type Marcas = Partial<Record<string, unknown>>;
 
 /** X3 · Las tres barreras: sin sesión, cliente en rutas de operador y sesión de operador en rutas de clientes. */
-async function intentar(opts: { aud?: 'admin' | 'cliente' | null; esOperador?: boolean; marcas?: Marcas; sinToken?: boolean }) {
+async function intentar(opts: { aud?: 'admin' | 'cliente' | null; esOperador?: boolean; marcas?: Marcas; sinToken?: boolean; sinSegundoFactor?: boolean }) {
   const jwt = new JwtService({});
   const payload: Record<string, unknown> = { sub: 'u1' };
   if (opts.aud) payload.aud = opts.aud;
   const token = await jwt.signAsync(payload, { secret: config.JWT_ACCESS_SECRET, expiresIn: 60 });
   const marcas = opts.marcas ?? {};
   const reflector = { getAllAndOverride: vi.fn((clave: string) => marcas[clave]) } as unknown as Reflector;
-  const prisma = { user: { findUnique: vi.fn(async () => ({ id: 'u1', email: 'a@b.co', name: 'A', isPlatformAdmin: opts.esOperador ?? false, lockedUntil: null })) } };
+  const prisma = { user: { findUnique: vi.fn(async () => ({ id: 'u1', email: 'a@b.co', name: 'A', isPlatformAdmin: opts.esOperador ?? false, lockedUntil: null, totpActivadoAt: opts.sinSegundoFactor ? null : new Date() })) } };
   const req: { headers: Record<string, string>; user?: unknown } = { headers: opts.sinToken ? {} : { authorization: `Bearer ${token}` } };
   const ctx = { switchToHttp: () => ({ getRequest: () => req }), getHandler: () => 'h', getClass: () => 'c' } as unknown as ExecutionContext;
   const guard = new JwtAuthGuard(reflector, jwt, prisma as never);
+  usuarioDeLaPeticion = () => req.user as { isPlatformAdmin: boolean } | undefined;
   return guard.canActivate(ctx).then(() => true as const, (e: unknown) => e);
 }
+let usuarioDeLaPeticion: () => { isPlatformAdmin: boolean } | undefined;
 
 describe('JwtAuthGuard · audiencia del token (X3)', () => {
   beforeEach(() => {
     config.ADMIN_AUDIENCE_ENFORCED = true;
+  });
+
+  it('X7 · un token de administrador sin segundo factor activado no vale', async () => {
+    expect(await intentar({ aud: 'admin', esOperador: true, sinSegundoFactor: true, marcas: { [PLATFORM_ADMIN]: true } })).toBeInstanceOf(UnauthorizedException);
+  });
+
+  it('X7 · la sesión de clientes de un operador no lleva poderes de operador cuando la audiencia se exige', async () => {
+    expect(await intentar({ aud: 'cliente', esOperador: true, marcas: { [ROLES]: ['OWNER'] } })).toBe(true);
+    expect(usuarioDeLaPeticion()?.isPlatformAdmin).toBe(false);
+    config.ADMIN_AUDIENCE_ENFORCED = false;
+    await intentar({ aud: 'cliente', esOperador: true, marcas: { [ROLES]: ['OWNER'] } });
+    expect(usuarioDeLaPeticion()?.isPlatformAdmin).toBe(true);
   });
 
   it('sin sesión: una ruta de operador responde 401', async () => {

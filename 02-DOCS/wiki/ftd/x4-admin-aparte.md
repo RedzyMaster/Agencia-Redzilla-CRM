@@ -51,3 +51,10 @@ Queda a decisión de la persona responsable (no se cambió):
 
 ## Next
 PR hacia `desarrollo` y esperar a que la persona responsable lo fusione.
+
+### Unión con `desarrollo` del 2026-12-27 (llegó X7)
+
+- Chocaban `frontend/src/features/shell/navigation.ts` y `frontend/e2e/auditoria-admin.spec.ts`. Se resolvió a favor de X4: el menú de clientes sigue sin nada del administrador.
+- X7 trajo la pantalla «Operadores». Vive ahora en el entorno del administrador (`(admin)/admin/operadores`) y está en su menú (`ADMIN_NAV`) y en `admin-aparte.spec.ts`.
+- Observado: `tsc --noEmit` limpio; `eslint` 0 errores (5 avisos de antes); `next build` correcto, con las seis rutas `/admin/*`.
+- No ejecutado: pruebas de pantalla (Playwright) tras esta unión. Docker estaba apagado y la base de pruebas no respondía.

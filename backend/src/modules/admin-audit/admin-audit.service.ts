@@ -2,6 +2,7 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { AuditService, type PuntoDeLectura } from '../audit/audit.service.js';
 import { ACCION_DE_LLAVE, ENTIDADES_DE_CUENTA, ETIQUETAS_DEL_EQUIPO, ETIQUETAS_DE_LLAVES, LLAVE_DE_ACCION } from '../audit/acciones-del-equipo.js';
 import { TenancyService } from '../tenancy/tenancy.service.js';
+import { ACCION_PASO_AL_CALENDARIO, ACCION_PASO_REVERTIDO, fechaEnColombia } from '../tenancy/paso-al-calendario.js';
 import { PlatformAiKeysService } from '../ai/platform-ai-keys.service.js';
 import type { ConsultaDeAuditoria } from './admin-audit.schemas.js';
 
@@ -47,6 +48,9 @@ function detalleDe(accion: string, diff: Record<string, unknown> | null): string
       return texto(diff.plan) ? `Plan: ${diff.plan as string}` : null;
     case 'account.plan_due_changed':
       return diff.vence === null ? 'Sin fecha de renovación' : texto(diff.vence) ? `Renueva el ${diff.vence as string}` : null;
+    case ACCION_PASO_AL_CALENDARIO:
+    case ACCION_PASO_REVERTIDO:
+      return texto(diff.antes) && texto(diff.despues) ? `Del ${fechaEnColombia(new Date(diff.antes as string))} al ${fechaEnColombia(new Date(diff.despues as string))}` : null;
     case 'account.plan_period_changed':
       return texto(diff.periodo) ? `Periodo: ${diff.periodo as string}` : null;
     case 'account.trial_extended':

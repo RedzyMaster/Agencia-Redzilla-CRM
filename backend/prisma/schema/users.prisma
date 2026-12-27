@@ -31,6 +31,14 @@ model User {
   tourVistoAt         DateTime?
   /// P4 · WhatsApp del dueño con indicativo (+573001234567): a este número Redzilla le manda los avisos de cobro desde el número de soporte. Sin número = aviso «sin número».
   whatsapp            String?
+  /// X7 · Segundo factor de los operadores: clave de la aplicación de códigos, cifrada (AES-256-GCM). Con clave y sin fecha = activación a medias.
+  totpSecreto         String?
+  totpActivadoAt      DateTime?
+  /// X7 · Último intervalo de 30 s aceptado: un código no sirve dos veces.
+  totpUltimoPaso      Int?
+  /// X7 · Intentos de código fallidos, aparte de los de contraseña (entrar por otra puerta no los borra).
+  totpIntentos        Int       @default(0)
+  totpBloqueadoHasta  DateTime?
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt
 
@@ -44,6 +52,7 @@ model User {
   viewPreferences         UserViewPreference[]
   savedViews              SavedView[]
   passwordResets          PasswordReset[]
+  codigosDeRecuperacion   CodigoDeRecuperacion[]
   identities              AuthIdentity[]
   termsAcceptances TermsAcceptance[]
 }
@@ -81,6 +90,19 @@ model Membership {
 
   @@unique([accountId, userId])
   @@index([accountId, role])
+}
+
+/// X7 · Códigos de recuperación del segundo factor, de un solo uso. Se guarda la huella, nunca el código.
+model CodigoDeRecuperacion {
+  id        String    @id @default(cuid())
+  userId    String
+  codeHash  String
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, codeHash])
 }
 
 model RefreshToken {

@@ -1,4 +1,4 @@
-import { Building2, Coins, Headset, KeyRound, ScrollText, type LucideIcon } from "lucide-react";
+import { Building2, Coins, Headset, KeyRound, ScrollText, ShieldCheck, type LucideIcon } from "lucide-react";
 
 export interface SeccionAdmin {
   href: string;
@@ -13,6 +13,7 @@ export const ADMIN_NAV: SeccionAdmin[] = [
   { href: "/admin/ia-plataforma", label: "IA de la plataforma", icon: KeyRound },
   { href: "/admin/soporte", label: "Soporte", icon: Headset },
   { href: "/admin/auditoria", label: "Auditoría", icon: ScrollText },
+  { href: "/admin/operadores", label: "Operadores", icon: ShieldCheck },
 ];
 
 /** A dónde entra el operador y a dónde vuelve desde la cuenta de un cliente. */

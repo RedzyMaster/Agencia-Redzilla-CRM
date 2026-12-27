@@ -8,8 +8,7 @@ import {
   LineChart,
   ListOrdered,
   Megaphone,
-  Settings,
-  Workflow,
+  Settings,  Workflow,
   type LucideIcon,
 } from "lucide-react";
 import type { AccountRole } from "@/features/auth/types";

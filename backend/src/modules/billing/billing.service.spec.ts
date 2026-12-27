@@ -9,6 +9,7 @@ function montar(row: Record<string, unknown> | null = { id: 'p1', accountId: 'ac
   const prisma = {
     subscriptionPayment: {
       findUnique: vi.fn().mockResolvedValue(row),
+      findFirst: vi.fn().mockResolvedValue(null),
       updateMany: vi.fn().mockResolvedValue({ count: 1 }),
       update: vi.fn().mockResolvedValue({}),
       count: vi.fn().mockResolvedValue(0),
@@ -53,6 +54,52 @@ describe('BillingService.procesarAviso', () => {
     expect(tenancy.activarSuscripcion).not.toHaveBeenCalled();
   });
 
+  // S3 · La documentación de Bold dice en un sitio que el aviso trae nuestra referencia y en otro que trae el código del enlace (LNK_…).
+  it('si Bold avisa con el código del enlace (LNK_…) en vez de nuestra referencia, encuentra el pago por su enlace y lo activa', async () => {
+    const { service, prisma, tenancy } = montar();
+    prisma.subscriptionPayment.findUnique.mockResolvedValue(null);
+    prisma.subscriptionPayment.findFirst.mockResolvedValue({ id: 'p1', accountId: 'acc1', status: 'PENDING', amountCop: 80_000, months: 1 });
+    await service.procesarAviso(aprobado({ data: { payment_id: 'bp-1', amount: { total: 80_000 }, metadata: { reference: 'LNK_H7S4X2ABCD' } } }));
+    const { where } = prisma.subscriptionPayment.findFirst.mock.calls[0]![0] as { where: { OR: unknown[] } };
+    expect(where.OR).toEqual([{ checkoutUrl: { endsWith: '/LNK_H7S4X2ABCD' } }, { checkoutUrl: { contains: '/LNK_H7S4X2ABCD?' } }, { checkoutUrl: { contains: '/LNK_H7S4X2ABCD/' } }]);
+    expect(tenancy.activarSuscripcion).toHaveBeenCalledWith('acc1', null);
+  });
+
+  it('un código de enlace que no es de ningún pago no activa nada', async () => {
+    const { service, prisma, tenancy } = montar(null);
+    await service.procesarAviso(aprobado({ data: { amount: { total: 80_000 }, metadata: { reference: 'LNK_NOEXISTE1' } } }));
+    expect(prisma.subscriptionPayment.findFirst).toHaveBeenCalled();
+    expect(tenancy.activarSuscripcion).not.toHaveBeenCalled();
+  });
+
+  it('solo se busca por enlace cuando la referencia tiene forma de código de enlace: nunca con texto libre', async () => {
+    const { service, prisma } = montar(null);
+    for (const reference of ['rz-no-existe', 'LNK_', 'LNK_a%b', 'LNK_a_b_c_d', 'LNK_a/bcdefg', 'xLNK_ABCDEF12', '%', 'LNK_abcdef%', 'LNK_abcdef12/x', 'LNK_abcdef12?', 'lnk_ABCDEF12']) {
+      await service.procesarAviso(aprobado({ data: { amount: { total: 80_000 }, metadata: { reference } } }));
+    }
+    expect(prisma.subscriptionPayment.findFirst).not.toHaveBeenCalled();
+  });
+
+  it('acepta códigos de enlace cortos y con minúsculas (6 a 60 letras o números), y ni uno más', async () => {
+    const { service, prisma } = montar(null);
+    const probar = (reference: string) => service.procesarAviso(aprobado({ data: { amount: { total: 80_000 }, metadata: { reference } } }));
+    await probar('LNK_abc123');
+    await probar(`LNK_${'a'.repeat(60)}`);
+    expect(prisma.subscriptionPayment.findFirst).toHaveBeenCalledTimes(2);
+    await probar('LNK_abc12');
+    await probar(`LNK_${'a'.repeat(61)}`);
+    expect(prisma.subscriptionPayment.findFirst).toHaveBeenCalledTimes(2);
+  });
+
+  it('un cobro rechazado que llega con el código del enlace también se anota en su pago', async () => {
+    const { service, prisma, events } = montar();
+    prisma.subscriptionPayment.findUnique.mockResolvedValue(null);
+    prisma.subscriptionPayment.findFirst.mockResolvedValue({ id: 'p1', accountId: 'acc1', status: 'PENDING', amountCop: 80_000, months: 1 });
+    await service.procesarAviso({ id: 'evt-r', type: 'SALE_REJECTED', data: { payment_id: 'bp-1', metadata: { reference: 'LNK_H7S4X2ABCD' } } });
+    expect(prisma.subscriptionPayment.updateMany).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'p1', status: 'PENDING' }, data: expect.objectContaining({ status: 'REJECTED' }) }));
+    expect(events.emit).toHaveBeenCalledWith(PAGO_FALLIDO, expect.objectContaining({ paymentId: 'p1' }));
+  });
+
   it('un aviso sin referencia no activa nada', async () => {
     const { service, prisma, tenancy } = montar();
     await service.procesarAviso({ id: 'e', type: 'SALE_APPROVED', data: { amount: { total: 80_000 } } });
@@ -60,11 +107,24 @@ describe('BillingService.procesarAviso', () => {
     expect(tenancy.activarSuscripcion).not.toHaveBeenCalled();
   });
 
-  it('si el monto no es el del pago, no activa y lo deja marcado para revisar', async () => {
-    const { service, prisma, tenancy } = montar();
+  it('si el monto no es el del pago, no activa, no avisa ni manda recibo, y lo deja marcado para revisar', async () => {
+    const { service, prisma, tenancy, events, sender } = montar();
     await service.procesarAviso(aprobado({}, 1_000));
     expect(tenancy.activarSuscripcion).not.toHaveBeenCalled();
-    expect(prisma.subscriptionPayment.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: 'MISMATCH', boldEventId: null, failureReason: 'El valor pagado no coincide' }) }));
+    expect(events.emit).not.toHaveBeenCalled();
+    expect(sender.sendReceipt).not.toHaveBeenCalled();
+    expect(prisma.subscriptionPayment.updateMany).toHaveBeenCalledTimes(1);
+    expect(prisma.subscriptionPayment.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: 'MISMATCH', boldEventId: null, failureReason: 'El valor pagado no coincide' }) }));
+  });
+
+  it('un pago ya aprobado no pasa a «valor distinto» por un aviso posterior con otro valor', async () => {
+    const { service, prisma, tenancy, events } = montar({ id: 'p1', accountId: 'acc1', status: 'APPROVED', amountCop: 80_000, months: 1 });
+    await service.procesarAviso(aprobado({ id: 'evt-tarde' }, 1_000));
+    // La marca solo se escribe si el pago no está aprobado: la condición va en la misma escritura, no en una lectura previa.
+    expect(prisma.subscriptionPayment.updateMany).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'p1', status: { not: 'APPROVED' } } }));
+    expect(prisma.subscriptionPayment.update).not.toHaveBeenCalled();
+    expect(tenancy.activarSuscripcion).not.toHaveBeenCalled();
+    expect(events.emit).not.toHaveBeenCalled();
   });
 
   it('si la cuenta no se pudo actualizar, el pago vuelve a pendiente y el error sube para que Bold reintente', async () => {

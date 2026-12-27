@@ -53,7 +53,7 @@ export function Dialog({
                     {description ? <DialogPrimitive.Description className="mt-0.5 text-sm text-white/80">{description}</DialogPrimitive.Description> : null}
                   </div>
                 </div>
-                <DialogPrimitive.Close className="grid size-7 place-items-center rounded-full bg-white text-brand shadow-sm transition hover:bg-white/90" aria-label="Cerrar">
+                <DialogPrimitive.Close className="grid size-7 shrink-0 place-items-center rounded-full bg-white text-brand shadow-sm transition hover:bg-white/90 max-md:-m-2 max-md:size-11" aria-label="Cerrar">
                   <X className="size-4" strokeWidth={2.75} />
                 </DialogPrimitive.Close>
               </div>
@@ -65,7 +65,7 @@ export function Dialog({
                 <DialogPrimitive.Title className="font-display text-lg font-bold">{title}</DialogPrimitive.Title>
                 {description ? <DialogPrimitive.Description className="mt-1 text-sm text-muted">{description}</DialogPrimitive.Description> : null}
               </div>
-              <DialogPrimitive.Close className={cn("rounded-md p-1 text-muted hover:bg-surface-2 hover:text-foreground", centered && "absolute top-5 right-5")} aria-label="Cerrar">
+              <DialogPrimitive.Close className={cn("shrink-0 rounded-md p-1 text-muted hover:bg-surface-2 hover:text-foreground max-md:-m-2.5 max-md:grid max-md:size-11 max-md:place-items-center", centered && "absolute top-5 right-5")} aria-label="Cerrar">
                 <X className="size-4" />
               </DialogPrimitive.Close>
             </div>

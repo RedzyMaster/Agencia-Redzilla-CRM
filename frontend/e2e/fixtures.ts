@@ -27,10 +27,9 @@ export function sesionDe(rol: Rol): string {
  */
 async function borrarBorradores(page: Page, sesion: string) {
   const { accessToken, user } = JSON.parse(sesion) as { accessToken: string; user: { accounts: { id: string; porOperador?: boolean }[] } };
-  // Solo una cuenta propia: las que el operador ve por ser del equipo (`porOperador`) no son su bandeja, y el servidor no le deja
-  // leerlas sin motivo ni escribir en ellas sin permiso (X5).
+  // Solo las cuentas propias: a las `porOperador` el equipo de la plataforma entra dando un motivo (G3) y sin él el servidor responde 403.
   const cuenta = user.accounts.find((a) => !a.porOperador);
-  if (!cuenta) return; // El operador de la plataforma no tiene bandeja.
+  if (!cuenta) return;
   const headers = { authorization: `Bearer ${accessToken}`, "x-account-id": cuenta.id };
   let cursor: string | null = null;
   do {

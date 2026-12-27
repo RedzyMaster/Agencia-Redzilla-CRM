@@ -10,7 +10,6 @@ import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
 import { redzyService, type PlanRedzy, type ResultadoRedzy, type VistaPreviaItem } from "../api/redzy.service";
-import { CLAVE_ACCIONES } from "../hooks/use-acciones-redzy";
 import { useDictado } from "../hooks/use-dictado";
 import { useRedzy } from "../store/redzy.store";
 import { AvisoDeshacer, SEGUNDOS_DEL_AVISO } from "./aviso-deshacer";
@@ -21,6 +20,16 @@ type Fase = "escribir" | "pensando" | "vista" | "ejecutando" | "hecho";
 type Pestana = "pedir" | "historial";
 
 const EJEMPLOS = ["Resúmeme el día", "Etiqueta como interesados a los que preguntaron por precio esta semana", "Prepara una difusión de las promociones de diciembre", "Programa un mensaje para Ana en una hora", "Sugiéreme una plantilla de bienvenida"];
+
+/** Tope de la frase que acepta el servidor. */
+const MAX_FRASE = 600;
+
+/** Lo que se le manda al responder: lo pedido antes más la respuesta. Si no cabe devuelve `null`: nunca se recorta a escondidas. */
+function conRespuesta(anterior: string, respuesta: string) {
+  const union = "\nY aclaro: ";
+  const junto = `${anterior}${union}${respuesta}`;
+  return junto.length <= MAX_FRASE ? junto : null;
+}
 
 /** Una de las poses de Redzy que ya existen (no se crean nuevas). */
 function PoseDeRedzy({ pose }: { pose: Pose }) {
@@ -78,12 +87,15 @@ export function PanelRedzy() {
   const [avisoHasta, setAvisoHasta] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const campo = useRef<HTMLTextAreaElement>(null);
+  /** Lo último que se le pidió, con sus aclaraciones: el servidor no guarda la conversación. */
+  const pedido = useRef("");
   const dictado = useDictado(setTexto);
 
   const aprobadas = plan?.items.filter((i) => i.approved) ?? [];
   const pose: Pose = error || plan?.needsClarification ? "atiende" : fase === "pensando" || fase === "ejecutando" ? "trabaja" : fase === "hecho" ? "celebra" : "saluda";
 
   function reiniciar() {
+    dictado.parar();
     setTexto("");
     setPlan(null);
     setHechos([]);
@@ -105,13 +117,25 @@ export function PanelRedzy() {
     if (limpio.length < 2) return;
     dictado.parar();
     setError(null);
+    // Es una respuesta si lo anterior quedó pendiente (preguntó, propuso o no pudo). Tras algo que solo informa, o si ya se hizo una parte, es un pedido nuevo.
+    const responde = fase === "vista" && !hechos.length && !!plan && (plan.needsClarification || plan.items.some((i) => i.approved || (i.blocked && !i.blocked.startsWith("Tu rol"))));
+    const completo = responde ? conRespuesta(pedido.current, limpio) : limpio;
+    if (completo === null) {
+      setError("Junto con lo anterior queda muy largo. Toca «Cancelar» y pídemelo en una frase más corta.");
+      return;
+    }
+    const antes = fase;
     setFase("pensando");
     try {
-      setPlan(await redzyService.pedir(limpio));
+      setPlan(await redzyService.pedir(completo));
+      pedido.current = completo;
+      setHechos([]);
+      setTexto("");
       setFase("vista");
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "No pude atender la tarea. Intenta de nuevo.");
-      setFase("escribir");
+      // Lo escrito se queda en la caja y la propuesta anterior sigue a la vista.
+      setFase(antes);
     }
   }
 
@@ -121,44 +145,23 @@ export function PanelRedzy() {
     const listos: ResultadoRedzy[] = [];
     try {
       for (const item of aprobadas) listos.push(await redzyService.ejecutar(item.approved!));
-      setHechos(listos);
+      setHechos([...hechos, ...listos]);
       setAvisoHasta(Date.now() + SEGUNDOS_DEL_AVISO * 1000);
       setFase("hecho");
       void qc.invalidateQueries();
     } catch (e) {
       // Lo que ya se hizo antes del fallo queda anotado y se puede deshacer desde la lista.
-      if (listos.length) void qc.invalidateQueries({ queryKey: CLAVE_ACCIONES });
-      setHechos(listos);
+      if (listos.length) void qc.invalidateQueries();
+      setHechos([...hechos, ...listos]);
+      // Lo que sí se hizo sale de lo pendiente: un nuevo «Sí, hazlo» solo intenta lo que faltó.
+      const completadas = new Set(aprobadas.slice(0, listos.length));
+      setPlan((p) => p && { ...p, items: p.items.filter((i) => !completadas.has(i)) });
       setError(e instanceof ApiError ? e.message : "Algo falló al hacerlo. No se completó todo.");
       setFase("vista");
     }
   }
 
-  const pie =
-    fase === "vista" || fase === "ejecutando" ? (
-      <div className="flex gap-2">
-        <Button variant="secondary" size="lg" className="h-11 flex-1" onClick={reiniciar} disabled={fase === "ejecutando"}>
-          Cancelar
-        </Button>
-        {aprobadas.length ? (
-          <Button size="lg" className="h-11 flex-[1.4]" onClick={hacerlo} loading={fase === "ejecutando"}>
-            <Check /> Sí, hazlo
-          </Button>
-        ) : null}
-      </div>
-    ) : fase === "hecho" ? (
-      <div>
-        <AvisoDeshacer key={avisoHasta} hechos={hechos} hasta={avisoHasta} />
-        <div className="flex gap-2">
-          <Button variant="secondary" size="lg" className="h-11 flex-1" onClick={() => setPestana("historial")}>
-            Ver lo que hice
-          </Button>
-          <Button size="lg" className="h-11 flex-1" onClick={reiniciar}>
-            Pedirle otra cosa
-          </Button>
-        </div>
-      </div>
-    ) : (
+  const caja = (
       <form
         className="flex items-end gap-2"
         onSubmit={(e) => {
@@ -174,7 +177,7 @@ export function PanelRedzy() {
           maxLength={600}
           inputMode="text"
           enterKeyHint="send"
-          placeholder={dictado.escuchando ? "Te escucho…" : "Dile a Redzy qué hacer"}
+          placeholder={dictado.escuchando ? "Te escucho…" : fase === "vista" ? "Respóndele a Redzy" : "Dile a Redzy qué hacer"}
           aria-label="Tarea para Redzy"
           disabled={fase === "pensando"}
           className="min-h-11 min-w-0 flex-1 resize-none rounded-xl border border-border bg-background px-3 py-2.5 text-[16px] outline-none focus:border-brand"
@@ -200,6 +203,37 @@ export function PanelRedzy() {
           <Send className="size-5" />
         </button>
       </form>
+  );
+
+  const pie =
+    fase === "vista" || fase === "ejecutando" ? (
+      <div className="flex flex-col gap-2">
+        {fase === "vista" ? caja : null}
+        <div className="flex gap-2">
+          <Button variant="secondary" size="lg" className="h-11 flex-1" onClick={reiniciar} disabled={fase === "ejecutando"}>
+            Cancelar
+          </Button>
+          {aprobadas.length ? (
+            <Button size="lg" className="h-11 flex-[1.4]" onClick={hacerlo} loading={fase === "ejecutando"}>
+              <Check /> Sí, hazlo
+            </Button>
+          ) : null}
+        </div>
+      </div>
+    ) : fase === "hecho" ? (
+      <div>
+        <AvisoDeshacer key={avisoHasta} hechos={hechos} hasta={avisoHasta} />
+        <div className="flex gap-2">
+          <Button variant="secondary" size="lg" className="h-11 flex-1" onClick={() => setPestana("historial")}>
+            Ver lo que hice
+          </Button>
+          <Button size="lg" className="h-11 flex-1" onClick={reiniciar}>
+            Pedirle otra cosa
+          </Button>
+        </div>
+      </div>
+    ) : (
+      caja
     );
 
   return (
@@ -236,8 +270,9 @@ export function PanelRedzy() {
           {fase === "pensando" ? <Burbuja>Entendiendo tu tarea…</Burbuja> : null}
           {fase === "ejecutando" ? <Burbuja>Manos a la obra…</Burbuja> : null}
           {error ? <Burbuja tono="aviso">{error}</Burbuja> : null}
+          {fase === "vista" && dictado.error ? <Burbuja tono="aviso">{dictado.error}</Burbuja> : null}
           {plan && (fase === "vista" || fase === "ejecutando") ? <Burbuja>{plan.message}</Burbuja> : null}
-          {fase === "hecho" ? (
+          {fase === "hecho" || (fase === "vista" && hechos.length) ? (
             <Burbuja>
               {hechos.map((h) => (
                 <p key={h.actionId}>{h.message}</p>

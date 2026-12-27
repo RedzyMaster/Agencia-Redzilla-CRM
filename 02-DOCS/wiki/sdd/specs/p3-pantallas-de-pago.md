@@ -63,7 +63,7 @@ Vitest sobre `calcularCobro` (renglones que suman el total, frases exactas, grac
 - Del 1 al 5 con el mes sin pagar sale el aviso con los días que quedan; con el mes pagado, en la prueba o desde el día 6 no sale.
 - La cuenta cortada dice que fue por falta de pago, muestra cuánto paga ahora y recuerda que puede desconectar sus canales; todo cabe en una vista.
 - La pantalla muestra el total que manda el servidor aunque no coincida con la suma de los renglones.
-- Con el mes ya pagado se lee «Ya estás al día…» antes de los renglones; en gracia, en la prueba, sin fecha o con la cuenta cortada no sale.
+- Con el mes ya pagado se lee «Ya estás al día…» antes de los renglones; en gracia, en la prueba, sin fecha, con la cuenta cortada o con una fecha que no es de corte del calendario (puesta a mano o de 30 días) no sale.
 - A 375 px y a 1366 px nada se desplaza de lado, nada se corta y los botones miden 44 px o más.
 - `planVencido`, los montos y las fechas de P1 no cambiaron (sus pruebas siguen pasando sin tocarlas).
 

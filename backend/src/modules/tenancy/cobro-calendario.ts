@@ -59,6 +59,11 @@ export function fechaPorCalendario(planVenceEl: Date | null, ahora: Date): Date 
   return pagado === null ? null : fechaDeCorte(pagado);
 }
 
+/** ¿Es una fecha de corte del calendario (día 6 a las 00:00 de Colombia)? Es la que deja un pago; una puesta a mano desde el panel no lo es. */
+function esFechaDeCorte(fecha: Date): boolean {
+  return fecha.getTime() === inicioDeDia(enColombia(fecha).mes, DIA_DE_CORTE).getTime();
+}
+
 const pesos = (n: number) => `$${n.toLocaleString('es-CO')}`;
 const conMayuscula = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 /** Hasta qué día queda activa la cuenta si paga hasta ese mes: el último día de gracia del mes siguiente («5 de febrero»). */
@@ -149,7 +154,9 @@ export function calcularCobro({ ahora, planVenceEl, precioMensualCop: precio, es
       activoHasta,
       gracia,
       // Al día: el mes que se paga todavía no empieza. Nunca coincide con la gracia (ahí el mes ya empezó sin pagar).
-      alDia: mes === hoy.mes ? null : `Ya estás al día: tienes pagado hasta ${nombreDe(pagado)}. Si pagas ahora, adelantas ${nombreDe(mes)}.`,
+      // Solo se afirma con una fecha de corte del calendario: con una fecha puesta a mano no se sabe hasta qué mes pagó, y decirle
+      // «estás al día» a quien está por quedar cortado sería peor que no decir nada.
+      alDia: mes === hoy.mes || !planVenceEl || !esFechaDeCorte(planVenceEl) ? null : `Ya estás al día: tienes pagado hasta ${nombreDe(pagado)}. Si pagas ahora, adelantas ${nombreDe(mes)}.`,
     };
   }
 

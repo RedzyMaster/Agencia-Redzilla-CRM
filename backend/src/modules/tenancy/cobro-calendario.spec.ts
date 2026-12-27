@@ -285,9 +285,30 @@ describe('calcularCobro · quien ya está al día (P3)', () => {
     expect(cobrar(co('2027-01-20 09:00'), corte(2027, 2)).alDia).toBe('Ya estás al día: tienes pagado hasta enero. Si pagas ahora, adelantas febrero.');
   });
 
-  it('cambio de año y fecha vieja de 30 días', () => {
+  it('cambio de año', () => {
     expect(cobrar(co('2026-12-15 09:00'), corte(2027, 1)).alDia).toBe('Ya estás al día: tienes pagado hasta diciembre. Si pagas ahora, adelantas enero.');
-    expect(cobrar(co('2027-01-10 09:00'), co('2027-01-20 11:30')).alDia).toBe('Ya estás al día: tienes pagado hasta enero. Si pagas ahora, adelantas febrero.');
+  });
+
+  it('quien ya pagó el mes que empezó lo sigue leyendo del 1 al 5', () => {
+    for (const dia of ['01', '03', '05']) {
+      const r = cobrar(co(`2027-02-${dia} 09:00`), corte(2027, 3)); // febrero ya pagado
+      expect(r.alDia).toBe('Ya estás al día: tienes pagado hasta febrero. Si pagas ahora, adelantas marzo.');
+      expect(r.gracia).toBeNull();
+    }
+  });
+
+  it('con dos meses pagados por adelantado nombra el último pagado y el que sigue', () => {
+    expect(cobrar(co('2026-12-22 09:00'), corte(2027, 4)).alDia).toBe('Ya estás al día: tienes pagado hasta marzo. Si pagas ahora, adelantas abril.');
+  });
+
+  it('con una fecha que no es de corte (vieja de 30 días o puesta a mano desde el panel) no afirma nada', () => {
+    // El panel guarda a las 12:00 UTC (07:00 de Colombia), nunca a las 00:00 del día 6: no se sabe hasta qué mes pagó.
+    expect(cobrar(co('2027-02-03 09:00'), new Date('2027-02-06T12:00:00Z')).alDia).toBeNull(); // a 3 días de quedar cortada
+    expect(cobrar(co('2027-01-18 09:00'), new Date('2027-01-20T12:00:00Z')).alDia).toBeNull(); // vence en 2 días
+    expect(cobrar(co('2027-01-10 09:00'), co('2027-01-20 11:30')).alDia).toBeNull(); // vieja de 30 días
+    expect(cobrar(co('2027-01-10 09:00'), new Date('2028-01-20T12:00:00Z')).alDia).toBeNull(); // a mano, a más de un año
+    // El monto y la fecha de esos casos siguen siendo los de P1: aquí solo se calla la frase.
+    expect(cobrar(co('2027-01-10 09:00'), co('2027-01-20 11:30')).planVenceEl).toEqual(corte(2027, 3));
   });
 
   it('no lo dice a quien sí debe: en gracia, en la prueba, sin fecha o ya cortado', () => {
@@ -295,12 +316,16 @@ describe('calcularCobro · quien ya está al día (P3)', () => {
     expect(cobrar(co('2027-01-15 08:00'), co('2027-01-18 08:00'), true).alDia).toBeNull(); // prueba
     expect(cobrar(co('2027-01-15 08:00')).alDia).toBeNull(); // sin fecha
     expect(cobrar(co('2027-02-06 00:00'), corte(2027, 2)).alDia).toBeNull(); // cortado
+    expect(cobrar(co('2027-01-25 08:00')).alDia).toBeNull(); // primer pago de dos meses
+    expect(cobrar(co('2027-01-25 08:00'), co('2027-01-28 08:00'), true).alDia).toBeNull(); // prueba, pago de dos meses
   });
 
   it('nunca hay gracia y «al día» a la vez', () => {
-    for (const dia of ['01', '05', '06', '20']) {
-      const r = cobrar(co(`2027-02-${dia} 09:00`), corte(2027, 2));
-      expect(r.gracia !== null && r.alDia !== null).toBe(false);
+    for (const vence of [corte(2027, 2), corte(2027, 3)]) {
+      for (const dia of ['01', '05', '06', '20']) {
+        const r = cobrar(co(`2027-02-${dia} 09:00`), vence);
+        expect(r.gracia !== null && r.alDia !== null).toBe(false);
+      }
     }
   });
 });

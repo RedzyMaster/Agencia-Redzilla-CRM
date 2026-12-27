@@ -273,3 +273,34 @@ describe('calcularCobro · gracia del 1 al 5 (P3)', () => {
     expect(cobrar(new Date('2027-02-04T03:00:00Z'), corte(2027, 2)).gracia?.diasQueQuedan).toBe(3);
   });
 });
+
+describe('calcularCobro · quien ya está al día (P3)', () => {
+  it('con el mes pagado dice que no debe nada y que el pago es para adelantar el siguiente', () => {
+    const r = cobrar(co('2026-12-22 09:00'), corte(2027, 2)); // enero ya pagado
+    expect(r.alDia).toBe('Ya estás al día: tienes pagado hasta enero. Si pagas ahora, adelantas febrero.');
+    expect(r.desglose).toEqual([{ concepto: 'Febrero completo', montoCop: 80_000 }]);
+  });
+
+  it('con el mes en curso pagado (día 20) también', () => {
+    expect(cobrar(co('2027-01-20 09:00'), corte(2027, 2)).alDia).toBe('Ya estás al día: tienes pagado hasta enero. Si pagas ahora, adelantas febrero.');
+  });
+
+  it('cambio de año y fecha vieja de 30 días', () => {
+    expect(cobrar(co('2026-12-15 09:00'), corte(2027, 1)).alDia).toBe('Ya estás al día: tienes pagado hasta diciembre. Si pagas ahora, adelantas enero.');
+    expect(cobrar(co('2027-01-10 09:00'), co('2027-01-20 11:30')).alDia).toBe('Ya estás al día: tienes pagado hasta enero. Si pagas ahora, adelantas febrero.');
+  });
+
+  it('no lo dice a quien sí debe: en gracia, en la prueba, sin fecha o ya cortado', () => {
+    expect(cobrar(co('2027-02-03 09:00'), corte(2027, 2)).alDia).toBeNull(); // gracia: febrero empezó sin pagar
+    expect(cobrar(co('2027-01-15 08:00'), co('2027-01-18 08:00'), true).alDia).toBeNull(); // prueba
+    expect(cobrar(co('2027-01-15 08:00')).alDia).toBeNull(); // sin fecha
+    expect(cobrar(co('2027-02-06 00:00'), corte(2027, 2)).alDia).toBeNull(); // cortado
+  });
+
+  it('nunca hay gracia y «al día» a la vez', () => {
+    for (const dia of ['01', '05', '06', '20']) {
+      const r = cobrar(co(`2027-02-${dia} 09:00`), corte(2027, 2));
+      expect(r.gracia !== null && r.alDia !== null).toBe(false);
+    }
+  });
+});

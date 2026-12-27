@@ -103,6 +103,8 @@ export interface CobroCalculado {
   activoHasta: string;
   /** P3 · Días de gracia que quedan si el mes ya empezó y no está pagado; null en cualquier otro caso. */
   gracia: GraciaDeCobro | null;
+  /** P3 · Frase para quien no debe nada todavía (su mes ya está pagado y este pago adelanta el siguiente); null si sí debe. */
+  alDia: string | null;
 }
 
 export interface EntradaCobro {
@@ -146,6 +148,8 @@ export function calcularCobro({ ahora, planVenceEl, precioMensualCop: precio, es
       motivo: null,
       activoHasta,
       gracia,
+      // Al día: el mes que se paga todavía no empieza. Nunca coincide con la gracia (ahí el mes ya empezó sin pagar).
+      alDia: mes === hoy.mes ? null : `Ya estás al día: tienes pagado hasta ${nombreDe(pagado)}. Si pagas ahora, adelantas ${nombreDe(mes)}.`,
     };
   }
 
@@ -172,6 +176,7 @@ export function calcularCobro({ ahora, planVenceEl, precioMensualCop: precio, es
     motivo: conSiguiente ? `Como faltan ${DIAS_MINIMOS_PRIMER_PAGO} días o menos para terminar ${nombreDe(hoy.mes)}, este pago incluye ${nombreDe(ultimo)} completo.` : null,
     activoHasta,
     gracia: null,
+    alDia: null,
     montoCop: conSiguiente ? parte + precio : parte,
     meses: conSiguiente ? 2 : 1,
     primerPago: true,

@@ -135,6 +135,32 @@ test.describe("Pago explicado: cuánto, por qué y hasta cuándo", () => {
     await expect(app.getByTestId("activo-hasta")).toContainText("5 de un mes inventado");
   });
 
+  test("quien ya está al día lo lee primero: no debe nada y el pago es para adelantar el mes siguiente", async ({ app }) => {
+    await conCuenta(app, { plan: "Básico", planVenceEl: dentroDe(20) });
+    await conCobro(app, { ...COBRO_EN_GRACIA, gracia: null, alDia: "Ya estás al día: tienes pagado hasta enero. Si pagas ahora, adelantas febrero." });
+    await abrir(app, "/suscripcion");
+    const desglose = app.getByTestId("desglose-de-cobro");
+    await expect(desglose.getByTestId("al-dia")).toHaveText("Ya estás al día: tienes pagado hasta enero. Si pagas ahora, adelantas febrero.");
+    await expect(desglose.getByRole("heading", { name: "Si pagas ahora" })).toBeVisible();
+    await expect(desglose.getByRole("heading", { name: "Lo que pagas hoy" })).toHaveCount(0);
+    // La frase va antes de los renglones.
+    const frase = (await desglose.getByTestId("al-dia").boundingBox())!;
+    const renglon = (await desglose.getByTestId("renglon-de-cobro").first().boundingBox())!;
+    expect(frase.y + frase.height).toBeLessThanOrEqual(renglon.y);
+    await expect(pagar(app)).toContainText("80.000");
+    expect(await desplazamientoHorizontal(app)).toBeLessThanOrEqual(0);
+    expect(await seCorta(app, "desglose-de-cobro")).toBe(false);
+  });
+
+  test("quien sí debe no ve «ya estás al día» y el título sigue siendo «Lo que pagas hoy»", async ({ app }) => {
+    await conCuenta(app, { plan: "Demo", planVenceEl: dentroDe(2) });
+    await conCobro(app, { ...COBRO_DOS_MESES, alDia: null });
+    await abrir(app, "/suscripcion");
+    const desglose = app.getByTestId("desglose-de-cobro");
+    await expect(desglose.getByRole("heading", { name: "Lo que pagas hoy" })).toBeVisible();
+    await expect(desglose.getByTestId("al-dia")).toHaveCount(0);
+  });
+
   test("un solo renglón cuando se paga el mes completo, y sin frase de «por qué»", async ({ app }) => {
     await conCuenta(app, { plan: "Básico", planVenceEl: dentroDe(20) });
     await conCobro(app, { ...COBRO_EN_GRACIA, gracia: null });

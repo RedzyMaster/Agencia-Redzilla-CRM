@@ -39,6 +39,8 @@ export interface CobroDeHoy {
   activoHasta: string;
   /** Del 1 al 5 con el mes sin pagar; null en cualquier otro caso. */
   gracia: { diasQueQuedan: number; texto: string; quedan: string } | null;
+  /** Frase para quien no debe nada todavía (este pago adelanta el mes siguiente); null si sí debe. */
+  alDia?: string | null;
 }
 
 export interface ResumenDeCobro {

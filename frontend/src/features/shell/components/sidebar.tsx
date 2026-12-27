@@ -21,7 +21,7 @@ import { EVENTO_COMPACTAR_BANDEJA } from "../modo-compacto";
 import { colorDeCuenta } from "../color-de-cuenta";
 import { usePantallaAncha } from "../hooks/use-pantalla-ancha";
 import { useMenu } from "../hooks/use-menu";
-import { PLATFORM_NAV, type NavItem } from "../navigation";
+import type { NavItem } from "../navigation";
 import { useVista } from "../store/vista.store";
 import { PerfilMenu } from "./perfil-menu";
 import { PlanPastilla } from "./plan-pastilla";
@@ -170,7 +170,7 @@ export function Sidebar({ onOpenPalette }: { onOpenPalette: () => void }) {
   const navRef = useRef<HTMLElement>(null);
   const indicadorRef = useRef<HTMLDivElement>(null);
   const yaMedido = useRef(false);
-  const claveMenu = grupos.map((g) => g.items.map((i) => i.href).join(",")).join("|") + (user.isPlatformAdmin ? "|plataforma" : "");
+  const claveMenu = grupos.map((g) => g.items.map((i) => i.href).join(",")).join("|");
   const medirIndicador = useCallback(() => {
     const nav = navRef.current;
     const indicador = indicadorRef.current;
@@ -304,15 +304,7 @@ export function Sidebar({ onOpenPalette }: { onOpenPalette: () => void }) {
               </div>
             ))
           : null}
-        {user.isPlatformAdmin ? (
-          <div className="space-y-0.5">
-            {separador}
-            {PLATFORM_NAV.map((item) => (
-              <NavLink key={item.href} item={item} compacto={compacto} />
-            ))}
-          </div>
-        ) : null}
-        {/* El tema va al final de los bloques, después de Consumo IA. */}
+        {/* El tema va al final de los bloques. */}
         {separador}
         <TemaSwitch compacto={compacto} />
       </nav>

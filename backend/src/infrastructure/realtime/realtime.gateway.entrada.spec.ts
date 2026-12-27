@@ -60,6 +60,23 @@ describe('RealtimeGateway · entrar a una cuenta con motivo (G3)', () => {
     c.g.handleDisconnect(c.client as never).catch(() => undefined);
   });
 
+  it('una membresía desactivada no abre el tiempo real a quien no es operador: ni sala, ni presencia', async () => {
+    const c = montar({ operador: false, miembro: { id: 'm1', isActive: false }, entradas: [1] });
+    await unirse(c);
+    expect(salas(c)).toEqual(['user:u1']);
+    expect(c.client.data.accountId).toBeUndefined();
+    expect(c.prisma.membership.update).not.toHaveBeenCalled();
+    expect(c.realtime.toAccount).not.toHaveBeenCalled();
+  });
+
+  it('un miembro activo que no es operador entra y figura en línea', async () => {
+    const c = montar({ operador: false, miembro: { id: 'm1', isActive: true }, entradas: [0] });
+    await unirse(c);
+    expect(salas(c)).toContain('account:a1');
+    expect(c.prisma.membership.update).toHaveBeenCalled();
+    c.g.handleDisconnect(c.client as never).catch(() => undefined);
+  });
+
   it('quien no es operador ni miembro no entra', async () => {
     const c = montar({ operador: false, entradas: [1] });
     await unirse(c);

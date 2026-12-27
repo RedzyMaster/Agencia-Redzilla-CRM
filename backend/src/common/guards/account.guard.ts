@@ -100,6 +100,11 @@ export class AccountGuard implements CanActivate {
       // Ve la cuenta completa (como el propietario); lo que puede cambiar lo decide la sesión de soporte, no el rol.
       return { role: 'OWNER', soporte };
     }
+    // X5 · Quien es del equipo de la plataforma nunca entra por la puerta de agencia, lleve o no poderes de operador esta sesión: esa puerta
+    // lo dejaría escribir en cuentas de clientes sin motivo, sin permiso y sin anotación. Entra desde el administrador, con su motivo.
+    if (user.esDelEquipoDeLaPlataforma) {
+      throw new ForbiddenException('Para entrar a esta cuenta usa el administrador e indica el motivo (Empresas → Entrar).');
+    }
     // Un administrador de agencia entra a las cuentas de su agencia como ADMIN.
     const agencyAccess = await this.prisma.account.count({
       where: { id: accountId, agency: { members: { some: { userId: user.id } } } },

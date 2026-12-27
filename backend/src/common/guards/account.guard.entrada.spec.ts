@@ -13,9 +13,10 @@ const ENTRO: Fila = { action: 'account.entered', createdAt: hace(20) };
 const PERMISO: Fila = { action: 'account.write_granted', createdAt: hace(5) };
 
 /** G3 y X5 · El operador que no es miembro entra solo con el motivo anotado, y en la cuenta de otro lee todo pero no escribe sin permiso. */
-function montar(opts: { esMiembro?: boolean; esOperador?: boolean; filas?: Fila[]; metodo?: string; lecturaDeSoporte?: boolean; url?: string }) {
+function montar(opts: { esMiembro?: boolean; esOperador?: boolean; delEquipo?: boolean; deLaAgencia?: boolean; filas?: Fila[]; metodo?: string; lecturaDeSoporte?: boolean; url?: string }) {
   const reflector = { getAllAndOverride: vi.fn((clave: string) => (clave === LECTURA_DE_SOPORTE && opts.lecturaDeSoporte ? true : undefined)) } as unknown as Reflector;
-  const count = vi.fn(async () => (opts.esOperador === false ? 0 : 1));
+  // La misma consulta sirve para «¿existe la cuenta?» (operador) y «¿es de su agencia?» (quien no lleva poderes de operador).
+  const count = vi.fn(async () => (opts.esOperador === false ? (opts.deLaAgencia ? 1 : 0) : 1));
   const prisma = {
     membership: { findUnique: vi.fn(async () => (opts.esMiembro ? { role: 'OWNER', isActive: true, account: { status: 'ACTIVE' } } : null)) },
     account: { count, findUnique: vi.fn(async () => ({ planVenceEl: null })) },
@@ -24,7 +25,7 @@ function montar(opts: { esMiembro?: boolean; esOperador?: boolean; filas?: Fila[
       create: vi.fn(async (_q: unknown) => undefined),
     },
   };
-  const req = { user: { id: 'op1', isPlatformAdmin: opts.esOperador ?? true }, headers: { 'x-account-id': 'a1' }, method: opts.metodo, originalUrl: opts.url ?? '/api/contacts?x=1' };
+  const req = { user: { id: 'op1', isPlatformAdmin: opts.esOperador ?? true, esDelEquipoDeLaPlataforma: opts.delEquipo ?? opts.esOperador ?? true }, headers: { 'x-account-id': 'a1' }, method: opts.metodo, originalUrl: opts.url ?? '/api/contacts?x=1' };
   const ctx = { switchToHttp: () => ({ getRequest: () => req }), getHandler: () => 'h', getClass: () => 'c' } as unknown as ExecutionContext;
   return { guard: new AccountGuard(reflector, prisma as never), ctx, prisma };
 }
@@ -92,6 +93,39 @@ describe('rutas marcadas como lectura de soporte (X5)', () => {
       return lineas.flatMap((l, i) => (l.includes('@LecturaDeSoporte()') ? [`${ruta.replaceAll('\\', '/').split('/modules/')[1]} → ${lineas.slice(i, i + 4).find((x) => /@(Post|Put|Patch|Delete)\(/.test(x))?.trim()}`] : []));
     });
     expect(marcadas.sort((a, b) => a.localeCompare(b))).toEqual(["broadcasts/broadcasts.controller.ts → @Post('preview')", "notifications/push.controller.ts → @Delete('subscriptions')"]);
+  });
+});
+
+describe('AccountGuard · la puerta de agencia no es para el equipo de la plataforma (X5)', () => {
+  it('un administrador de agencia que no es del equipo entra a las cuentas de su agencia como ADMIN y escribe, como siempre', async () => {
+    const m = montar({ esOperador: false, deLaAgencia: true, metodo: 'POST' });
+    await TenantContext.open(async () => {
+      await expect(m.guard.canActivate(m.ctx)).resolves.toBe(true);
+      expect(TenantContext.current()).toMatchObject({ role: 'ADMIN', isPlatformAdmin: false });
+      expect(TenantContext.current().soporte).toBeUndefined();
+    });
+  });
+
+  it.each(['GET', 'POST'])('quien es del equipo, con una sesión sin poderes de operador, no entra por su membresía de agencia (%s)', async (metodo) => {
+    const m = montar({ esOperador: false, delEquipo: true, deLaAgencia: true, metodo });
+    const error = await pasar(m);
+    expect(error).toBeInstanceOf(ForbiddenException);
+    expect((error as ForbiddenException).message).toMatch(/usa el administrador e indica el motivo/);
+    // Ni siquiera se pregunta por la agencia: no hay forma de que esa puerta le abra.
+    expect(m.prisma.account.count).not.toHaveBeenCalled();
+    expect(m.prisma.auditLog.create).not.toHaveBeenCalled();
+  });
+
+  it('quien es del equipo sigue entrando a una cuenta de la que es miembro directo (la suya), aunque la sesión no lleve poderes', async () => {
+    const m = montar({ esOperador: false, delEquipo: true, esMiembro: true, metodo: 'POST' });
+    expect(await pasar(m)).toBe(true);
+  });
+
+  it('con poderes de operador y miembro de la agencia, entra solo con motivo y en solo lectura: la agencia no le da escritura', async () => {
+    const sinMotivo = await pasar(montar({ deLaAgencia: true, filas: [] }));
+    expect((sinMotivo as ForbiddenException).getResponse()).toMatchObject({ code: 'ENTRADA_SIN_MOTIVO' });
+    const escribe = await pasar(montar({ deLaAgencia: true, filas: [ENTRO], metodo: 'POST' }));
+    expect((escribe as ForbiddenException).getResponse()).toMatchObject({ code: 'SOPORTE_SOLO_LECTURA' });
   });
 });
 

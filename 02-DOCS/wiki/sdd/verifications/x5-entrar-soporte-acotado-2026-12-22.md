@@ -41,6 +41,8 @@ No se corrió la batería completa de Playwright (unas 4775 pruebas, varias hora
 | 7 | Otra cuenta y otro operador no heredan | API e2e «el permiso es de ese operador y de esa cuenta» |
 | 8 | Estándar de celular | Playwright a 375 px y 1366 px; capturas en `docs/capturas/x5-soporte-acotado/` |
 | 9 | Controles limpios | Tabla de arriba |
+| 10 | El equipo no entra por la puerta de agencia | `account.guard.entrada.spec.ts` («la puerta de agencia no es para el equipo») y `jwt-auth.guard.audiencia.spec.ts` (la sesión dice que la persona es del equipo aunque no lleve poderes) |
+| 11 | Membresía desactivada sin tiempo real | `realtime.gateway.entrada.spec.ts` («una membresía desactivada no abre el tiempo real») |
 
 ## Revisión
 

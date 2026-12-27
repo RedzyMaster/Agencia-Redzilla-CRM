@@ -6,14 +6,16 @@ import { UsersModule } from '../users/users.module.js';
 import { AdminAuthController } from './admin-auth.controller.js';
 import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
+import { OperadoresController } from './operadores.controller.js';
+import { SegundoFactorService } from './segundo-factor.service.js';
 import { PasswordService } from './password.service.js';
 import { PasswordResetService } from './password-reset.service.js';
 
 @Global()
 @Module({
   imports: [JwtModule.register({}), UsersModule, ChannelsModule, SoporteModule],
-  controllers: [AuthController, AdminAuthController],
-  providers: [AuthService, PasswordService, PasswordResetService],
+  controllers: [AuthController, AdminAuthController, OperadoresController],
+  providers: [AuthService, PasswordService, PasswordResetService, SegundoFactorService],
   exports: [AuthService, PasswordService, PasswordResetService, JwtModule],
 })
 export class AuthModule {}

@@ -26,9 +26,10 @@ export function sesionDe(rol: Rol): string {
  * y con texto en la caja el micrófono ya es «Enviar». Antes de cada prueba se borran los de la persona con la que entra.
  */
 async function borrarBorradores(page: Page, sesion: string) {
-  const { accessToken, user } = JSON.parse(sesion) as { accessToken: string; user: { accounts: { id: string }[] } };
-  const cuenta = user.accounts[0];
-  if (!cuenta) return; // El operador de la plataforma no tiene bandeja.
+  const { accessToken, user } = JSON.parse(sesion) as { accessToken: string; user: { accounts: { id: string; porOperador?: boolean }[] } };
+  // Solo las cuentas propias: a las `porOperador` el equipo de la plataforma entra dando un motivo (G3) y sin él el servidor responde 403.
+  const cuenta = user.accounts.find((a) => !a.porOperador);
+  if (!cuenta) return;
   const headers = { authorization: `Bearer ${accessToken}`, "x-account-id": cuenta.id };
   let cursor: string | null = null;
   do {

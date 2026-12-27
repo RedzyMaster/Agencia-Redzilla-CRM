@@ -22,6 +22,9 @@ describe('Cobro con Bold', () => {
   let advisor: Session;
   let manager: Session;
   let other: Session;
+  let operador: Session;
+  /** La dirección que devuelve Bold al crear el enlace; cada prueba puede poner la suya. */
+  let enlaceDeBold = 'https://checkout.bold.co/payment/LNK_prueba';
   const creados: string[] = [];
 
   async function login(email: string): Promise<Session> {
@@ -49,7 +52,7 @@ describe('Cobro con Bold', () => {
     process.env.BOLD_SANDBOX = 'true';
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(BoldClient)
-      .useValue({ crearLink: async () => 'https://checkout.bold.co/payment/LNK_prueba' })
+      .useValue({ crearLink: async () => enlaceDeBold })
       .compile();
     app = moduleRef.createNestApplication({ rawBody: true });
     app.setGlobalPrefix('api');
@@ -61,6 +64,7 @@ describe('Cobro con Bold', () => {
     advisor = await login('asesor1@redzilla.co');
     manager = await login('gerente@redzilla.co');
     other = await login('dueno@sonrisa.co');
+    operador = await login('operador@redzy.app');
   });
 
   afterAll(async () => {
@@ -107,6 +111,96 @@ describe('Cobro con Bold', () => {
     await enviar(cuerpo, firmar(cuerpo)).expect(200);
     expect((await prisma.subscriptionPayment.findUniqueOrThrow({ where: { id: p.id } })).status).toBe('MISMATCH');
     expect((await prisma.account.findUniqueOrThrow({ where: { id: owner.accountId } })).planVenceEl).toEqual(antes);
+  });
+
+  it('S3 · un monto distinto queda a la vista del equipo con su motivo, y un aviso posterior con el valor correcto no lo activa solo', async () => {
+    const antes = await prisma.account.findUniqueOrThrow({ where: { id: owner.accountId } });
+    const p = await pendiente(owner.accountId);
+    const malo = aviso('SALE_APPROVED', `mm1-${p.id}`, p.reference, 79_999);
+    await enviar(malo, firmar(malo)).expect(200);
+    const pagosDe = (s: Session) => request(app.getHttpServer()).get(`/api/admin/accounts/${owner.accountId}/pagos`).set('authorization', `Bearer ${s.token}`);
+    const res = await pagosDe(operador).expect(200);
+    const fila = (res.body.items as { id: string }[]).find((x) => x.id === p.id);
+    expect(fila).toMatchObject({ status: 'MISMATCH', failureReason: 'El valor pagado no coincide', boldPaymentId: `bp-mm1-${p.id}`, amountCop: 80_000 });
+    // Esa lista es solo del equipo: ni el dueño de la cuenta ni otra cuenta la ven.
+    await pagosDe(owner).expect(403);
+    await pagosDe(other).expect(403);
+
+    const bueno = aviso('SALE_APPROVED', `mm2-${p.id}`, p.reference);
+    await enviar(bueno, firmar(bueno)).expect(200);
+    const pago = await prisma.subscriptionPayment.findUniqueOrThrow({ where: { id: p.id } });
+    expect(pago).toMatchObject({ status: 'MISMATCH', paidAt: null, receiptSentAt: null });
+    const tras = await prisma.account.findUniqueOrThrow({ where: { id: owner.accountId } });
+    expect({ plan: tras.plan, planVenceEl: tras.planVenceEl }).toEqual({ plan: antes.plan, planVenceEl: antes.planVenceEl });
+  });
+
+  it('S3 · «Pagar» con monto proporcional y su aviso activan la cuenta hasta el día 6 a las 00:00 de Colombia; un segundo aviso del mismo pago no activa dos veces', async () => {
+    await prisma.account.update({ where: { id: owner.accountId }, data: { plan: 'Demo', planVenceEl: new Date(Date.now() + 86_400_000) } });
+    const esperado = calcularCobro({ ahora: new Date(), planVenceEl: null, precioMensualCop: 80_000, esDemo: true });
+    const ok = await as('post', '/api/billing/checkout', owner).expect(201);
+    expect(ok.body.cobro.montoCop).toBe(esperado.montoCop);
+    const p = await prisma.subscriptionPayment.findUniqueOrThrow({ where: { id: ok.body.id } });
+    expect(p).toMatchObject({ status: 'PENDING', amountCop: esperado.montoCop, periodEnd: esperado.planVenceEl });
+
+    // Un peso menos que el valor del enlace no activa: tiene que ser exactamente el mismo.
+    const corto = aviso('SALE_APPROVED', `pp0-${p.id}`, p.reference, esperado.montoCop - 1);
+    await enviar(corto, firmar(corto)).expect(200);
+    expect((await prisma.account.findUniqueOrThrow({ where: { id: owner.accountId } })).plan).toBe('Demo');
+    await prisma.subscriptionPayment.update({ where: { id: p.id }, data: { status: 'PENDING', failureReason: null, boldPaymentId: null } });
+
+    const cuerpo = aviso('SALE_APPROVED', `pp1-${p.id}`, p.reference, esperado.montoCop);
+    await enviar(cuerpo, firmar(cuerpo)).expect(200);
+    const tras = await prisma.account.findUniqueOrThrow({ where: { id: owner.accountId } });
+    expect(tras.plan).toBe('Básico');
+    expect(tras.planVenceEl).toEqual(esperado.planVenceEl);
+    // Día 6 a las 00:00 de Colombia = día 6 a las 05:00 UTC, y siempre a futuro.
+    expect(tras.planVenceEl!.toISOString()).toMatch(/-06T05:00:00\.000Z$/);
+    expect(tras.planVenceEl!.getTime()).toBeGreaterThan(Date.now());
+    const comprobante = await as('get', `/api/billing/payments/${p.id}`, owner).expect(200);
+    expect(comprobante.body).toMatchObject({ status: 'APPROVED', amountCop: esperado.montoCop, periodEnd: esperado.planVenceEl.toISOString() });
+
+    // Bold reintenta o manda otro aviso del mismo pago con otro identificador: no suma tiempo ni cambia el pago.
+    const otro = aviso('SALE_APPROVED', `pp2-${p.id}`, p.reference, esperado.montoCop);
+    await enviar(otro, firmar(otro)).expect(200);
+    await enviar(cuerpo, firmar(cuerpo)).expect(200);
+    const fin = await prisma.account.findUniqueOrThrow({ where: { id: owner.accountId } });
+    expect(fin.planVenceEl).toEqual(tras.planVenceEl);
+    const pago = await prisma.subscriptionPayment.findUniqueOrThrow({ where: { id: p.id } });
+    expect(pago).toMatchObject({ status: 'APPROVED', boldEventId: `pp1-${p.id}` });
+
+    // Un aviso posterior por otro valor tampoco daña un pago que ya quedó aprobado.
+    const tarde = aviso('SALE_APPROVED', `pp3-${p.id}`, p.reference, esperado.montoCop + 500);
+    await enviar(tarde, firmar(tarde)).expect(200);
+    const intacto = await prisma.subscriptionPayment.findUniqueOrThrow({ where: { id: p.id } });
+    expect(intacto).toMatchObject({ status: 'APPROVED', boldEventId: `pp1-${p.id}`, boldPaymentId: `bp-pp1-${p.id}`, failureReason: null });
+    expect((await prisma.account.findUniqueOrThrow({ where: { id: owner.accountId } })).planVenceEl).toEqual(tras.planVenceEl);
+  });
+
+  it('S3 · si Bold avisa con el código del enlace (LNK_…) en vez de nuestra referencia, el pago se reconoce igual; con firma mala o monto distinto, no', async () => {
+    await prisma.account.update({ where: { id: owner.accountId }, data: { plan: 'Demo', planVenceEl: new Date(Date.now() + 86_400_000) } });
+    const codigo = `LNK_${Math.random().toString(36).slice(2, 10).toUpperCase().padEnd(8, 'X')}`;
+    enlaceDeBold = `https://checkout.bold.co/${codigo}`;
+    const ok = await as('post', '/api/billing/checkout', owner).expect(201);
+    enlaceDeBold = 'https://checkout.bold.co/payment/LNK_prueba';
+    const p = await prisma.subscriptionPayment.findUniqueOrThrow({ where: { id: ok.body.id } });
+
+    const cuerpo = aviso('SALE_APPROVED', `lk-${p.id}`, codigo, p.amountCop);
+    await enviar(cuerpo, firmar(cuerpo, 'otro')).expect(401);
+    const malo = aviso('SALE_APPROVED', `lk0-${p.id}`, codigo, p.amountCop + 1);
+    await enviar(malo, firmar(malo)).expect(200);
+    expect((await prisma.account.findUniqueOrThrow({ where: { id: owner.accountId } })).plan).toBe('Demo');
+    await prisma.subscriptionPayment.update({ where: { id: p.id }, data: { status: 'PENDING', failureReason: null, boldPaymentId: null } });
+
+    // Un código parecido (el mismo con una letra menos) no es el de este enlace.
+    const parecido = aviso('SALE_APPROVED', `lk1-${p.id}`, codigo.slice(0, -1), p.amountCop);
+    await enviar(parecido, firmar(parecido)).expect(200);
+    expect((await prisma.subscriptionPayment.findUniqueOrThrow({ where: { id: p.id } })).status).toBe('PENDING');
+
+    await enviar(cuerpo, firmar(cuerpo)).expect(200);
+    expect((await prisma.subscriptionPayment.findUniqueOrThrow({ where: { id: p.id } })).status).toBe('APPROVED');
+    const tras = await prisma.account.findUniqueOrThrow({ where: { id: owner.accountId } });
+    expect(tras.plan).toBe('Básico');
+    expect(tras.planVenceEl).toEqual(p.periodEnd);
   });
 
   it('un cobro rechazado queda anotado y no cambia la cuenta', async () => {

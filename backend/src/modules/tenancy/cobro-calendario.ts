@@ -50,6 +50,15 @@ function ultimoMesPagado(planVenceEl: Date | null, ahora: Date): MesAbsoluto | n
   return planVenceEl.getTime() === inicioDeDia(mes, DIA_DE_CORTE).getTime() ? mes - 1 : mes;
 }
 
+/**
+ * P2 · La fecha de corte por calendario que le corresponde a una cuenta según lo que ya tiene pagado: el día 6 a las 00:00 (Colombia)
+ * del mes siguiente al último mes pagado. Nunca queda antes de la fecha que ya tenía. Sin nada pagado vigente (sin fecha o ya cortada), null.
+ */
+export function fechaPorCalendario(planVenceEl: Date | null, ahora: Date): Date | null {
+  const pagado = ultimoMesPagado(planVenceEl, ahora);
+  return pagado === null ? null : fechaDeCorte(pagado);
+}
+
 const pesos = (n: number) => `$${n.toLocaleString('es-CO')}`;
 const conMayuscula = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 /** Hasta qué día queda activa la cuenta si paga hasta ese mes: el último día de gracia del mes siguiente («5 de febrero»). */

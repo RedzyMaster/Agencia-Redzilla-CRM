@@ -43,7 +43,8 @@ async function entrar(app: Page, nombre: string) {
   await expect(ventana).toContainText("en solo lectura");
   await ventana.getByLabel("Motivo").fill("Revisar la cuenta por soporte");
   await ventana.getByRole("button", { name: "Entrar" }).click();
-  await expect(app).toHaveURL(/\/bandeja/);
+  // Anotar la entrada, renovar la sesión y abrir la Bandeja: con la máquina cargada pasa de los 8 segundos de la espera normal.
+  await expect(app).toHaveURL(/\/bandeja/, { timeout: 20_000 });
 }
 
 const franja = (app: Page) => app.getByTestId("aviso-de-soporte");

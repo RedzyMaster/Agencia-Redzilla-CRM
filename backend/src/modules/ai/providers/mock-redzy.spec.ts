@@ -679,3 +679,29 @@ describe('IA de prueba: restos de las señales de encargo', () => {
     expect(r.query ?? null).toBeNull();
   });
 });
+
+// Los tres huecos de la última revisión: órdenes de mover en infinitivo, infinitivos que faltaban y difusión o flujo sin «un».
+describe('IA de prueba: órdenes que se escapaban a las señales de encargo', () => {
+  it.each([
+    ['Pasa a los clientes de Nuevo a Interesado', 'MOVE_STAGE'],
+    ['Pasa todos los contactos de Nuevo a Interesado', 'MOVE_STAGE'],
+    ['Quiero pasar de Nuevo a Interesado los contactos', 'MOVE_STAGE'],
+    ['Quiero agregar la etiqueta Interesados a los contactos', 'TAG_CONTACTS'],
+    ['Quiero poner la etiqueta Interesados a los contactos', 'TAG_CONTACTS'],
+    ['Necesito armar la difusión de clientes', 'OPEN_BROADCAST'],
+    ['Difusión para Clientes', 'OPEN_BROADCAST'],
+    ['Flujo de bienvenida para clientes', 'OPEN_FLOW'],
+  ])('«%s» propone %s', (frase, tipo) => {
+    const r = proponer(frase);
+    expect(r.actions?.map((a) => a.type)).toEqual([tipo]);
+    expect(r.query ?? null).toBeNull();
+  });
+
+  it('«¿qué pasa con mis seguimientos?» sigue siendo una pregunta', () => {
+    expect(proponer('¿Qué pasa con mis seguimientos?').query?.type).toBe('FOLLOWUPS');
+  });
+
+  it('«el informe de la difusión» sigue sin ser una difusión nueva', () => {
+    expect(proponer('el informe de la difusión').actions ?? []).toEqual([]);
+  });
+});

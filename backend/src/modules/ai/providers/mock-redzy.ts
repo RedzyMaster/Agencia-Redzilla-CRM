@@ -2,7 +2,9 @@
  * IA de mentira, solo para pruebas y demostraciones: entiende las frases de la spec y de las pruebas con reglas cerradas.
  * Señales de encargo (`esEncargo`), temas (`temaNombrado`) y filtros (`filtrosDe`); «no lo hago» sale de `NO_LO_HACE`.
  * Fuera de eso no pretende entender español libre.
- * Límite conocido: sin la lista de asesores, «el informe de camilo» (en minúscula) da el informe general.
+ * Límites conocidos: sin la lista de asesores, «el informe de camilo» (en minúscula) da el informe general; las órdenes en
+ * «usted» («etiquete», «póngales») no son señal; una pregunta con «un seguimiento» propone crearlo (pide «sí» antes de
+ * hacerlo); «configura el canal» pide más datos en vez de decir que no lo hace.
  */
 type Tipo = 'CONVERSATIONS' | 'REPORT' | 'TEAM' | 'CONTACTS' | 'FOLLOWUPS' | 'AI_ACTIVITY' | 'TEAM_ACTIVITY' | 'DAY_SUMMARY';
 type Filtros = Record<string, unknown>;
@@ -32,9 +34,9 @@ const MULETILLAS = /^[^\p{L}\p{N}]*(?:(?:redzy|porfa|porfis|por favor|oye|hola|b
  * pregunta. Se leen sin tildes ni mayúsculas.
  */
 // «Etiqueta» a secas se mira aparte, porque también es un nombre.
-const VERBO_DE_ENCARGO = /\b(?!etiqueta\b)(etiqueta|etiquetar|marca|marcar|pon|agrega|anade|arma|mueve|mover|crea|crear|agenda|agendar|programa|programar|prepara|preparar|configura|resume|haz)(me|le|les|lo|la|los|las)?\b/;
+const VERBO_DE_ENCARGO = /\b(?!etiqueta\b)(etiqueta|etiquetar|marca|marcar|pon|poner|agrega|agregar|anade|anadir|arma|armar|mueve|mover|crea|crear|agenda|agendar|programa|programar|prepara|preparar|configura|resume|haz)(me|le|les|lo|la|los|las)?\b/;
 /** «Pasa» solo encarga si es la orden de mover («¿qué pasa con…?» es una pregunta). */
-const ORDEN_DE_PASAR = /\bpasa(me|le|les|lo|la|los|las)\b|\bpasa (de .+ a |a la etapa|los\b|las\b)/;
+const ORDEN_DE_PASAR = /(?<!\bque )\bpasar?(me|le|les|lo|la|los|las)?\b/;
 /** «¿Quién me escribe?» pregunta; «escríbele» encarga. */
 const ORDEN_DE_ESCRIBIR = /(?<!\b(me|nos|quien) )\bescribe(me|le|les|lo|la|los|las)?\b/;
 const ORDEN_DE_RECORDAR = /\b(recuerda(s|me|le|les)?|recordar(me|le|les)?)\b/;
@@ -44,7 +46,7 @@ const ETIQUETA_COMO_VERBO = /(?<!\b(la|con|de|una|esa|esta|mi|su|sin|por|que|cad
 const VERBO_DE_ENVIO = /\b(manda|mandar|envia|enviar)(me|le|les|lo|la|los|las)?\b/;
 const COSA_QUE_SE_ENVIA = /difusion|mensaje|resumen/;
 // No hay temas de consulta sobre plantillas: nombrarlas va siempre por las acciones.
-const NOMBRE_DE_ENCARGO = /plantilla|\b(una difusion|un (flujo|seguimiento))\b|\bseguimiento (a|para|con)\b/;
+const NOMBRE_DE_ENCARGO = /plantilla|\b(una difusion|un (flujo|seguimiento))\b|\b(difusion|flujo)\b.* (a|para) |\bseguimiento (a|para|con)\b/;
 const esEncargo = (f: string) => VERBO_DE_ENCARGO.test(f) || ETIQUETA_COMO_VERBO.test(f) || (VERBO_DE_ENVIO.test(f) && COSA_QUE_SE_ENVIA.test(f)) || NOMBRE_DE_ENCARGO.test(f) || ORDEN_DE_PASAR.test(f) || ORDEN_DE_ESCRIBIR.test(f) || ORDEN_DE_RECORDAR.test(f);
 const NO_LO_HACE = /\b(borra|elimina|envia|manda|cobra|paga|exporta|descarga|grafica|configura|cambia|publica|(?<!se )llama|sube|imprime|factura)r?(le|les|me|lo|la|los|las)?\b|contrasena/;
 /** Corta donde empieza otra pregunta. */

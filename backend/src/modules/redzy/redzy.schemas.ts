@@ -1,11 +1,67 @@
 import { z } from 'zod';
-import type { AccountRole } from '../../generated/prisma/client.js';
+import { ChannelType, type AccountRole } from '../../generated/prisma/client.js';
+import type { Periodo } from '../analytics/period.js';
 
 const ESTADOS = ['NEW', 'INTERESTED', 'CUSTOMER', 'LOST'] as const;
 
-/** Lo que pide la persona, en una frase. */
-export const pedirSchema = z.object({ text: z.string().trim().min(2).max(600) });
+const TIPOS_DE_CONSULTA = ['CONVERSATIONS', 'REPORT', 'TEAM', 'CONTACTS', 'FOLLOWUPS', 'AI_ACTIVITY', 'TEAM_ACTIVITY', 'DAY_SUMMARY'] as const;
+const PERIODOS_SIN_DATOS = ['TODAY', 'YESTERDAY', 'THIS_WEEK', 'LAST_WEEK', 'THIS_MONTH', 'LAST_MONTH'] as const;
+const ESTADOS_DE_CHAT = ['UNANSWERED', 'UNREAD', 'OVERDUE', 'UNASSIGNED', 'HANDOFF'] as const;
+const TRAMOS_DE_SEGUIMIENTO = ['OVERDUE', 'TODAY', 'UPCOMING'] as const;
+
+/**
+ * El periodo dicho con palabras (el tipo es de `analytics`). Acepta periodos largos a propósito: quien decide que son
+ * demasiados es quien resuelve la consulta, para poder avisar el máximo.
+ */
+export const periodoSchema = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.enum(PERIODOS_SIN_DATOS) }),
+  z.strictObject({ kind: z.literal('LAST_N_DAYS'), days: z.number().int().min(1).max(3660) }),
+  z.strictObject({ kind: z.literal('RANGE'), from: z.iso.date(), to: z.iso.date() }),
+]) satisfies z.ZodType<Periodo>;
+
+const nombre = z.string().trim().min(1).max(60);
+const periodo = periodoSchema.optional();
+
+/**
+ * La consulta que la IA PROPONE, en nombres (nunca ids): lista cerrada y cada tipo admite solo sus campos, para no
+ * responder a medias.
+ */
+export const consultaPropuestaSchema = z.discriminatedUnion('type', [
+  z.strictObject({ type: z.literal('CONVERSATIONS'), period: periodo, state: z.enum(ESTADOS_DE_CHAT).optional(), advisorName: nombre.optional(), tagName: nombre.optional(), channel: z.enum(ChannelType).optional() }),
+  z.strictObject({ type: z.literal('REPORT'), period: periodo }),
+  z.strictObject({ type: z.literal('TEAM'), period: periodo, advisorName: nombre.optional() }),
+  z.strictObject({ type: z.literal('CONTACTS'), tagName: nombre.optional(), status: z.enum(ESTADOS).optional(), search: z.string().trim().max(80).optional() }),
+  z.strictObject({ type: z.literal('FOLLOWUPS'), bucket: z.enum(TRAMOS_DE_SEGUIMIENTO).optional() }),
+  z.strictObject({ type: z.literal('AI_ACTIVITY'), period: periodo }),
+  z.strictObject({ type: z.literal('TEAM_ACTIVITY'), period: periodo, advisorName: nombre.optional() }),
+  z.strictObject({ type: z.literal('DAY_SUMMARY') }),
+]);
+export type ConsultaPropuesta = z.infer<typeof consultaPropuestaSchema>;
+export type TipoConsulta = ConsultaPropuesta['type'];
+
+const id = z.string().min(1).max(64);
+
+/** La consulta ya resuelta con ids de la cuenta: viaja al navegador y vuelve. Sin nombres para mostrar. */
+export const consultaResueltaSchema = z.strictObject({
+  type: z.enum(TIPOS_DE_CONSULTA),
+  period: periodo,
+  state: z.enum(ESTADOS_DE_CHAT).optional(),
+  assigneeId: id.optional(),
+  tagId: id.optional(),
+  channelIds: z.array(id).max(20).optional(),
+  status: z.enum(ESTADOS).optional(),
+  search: z.string().trim().max(80).optional(),
+  bucket: z.enum(TRAMOS_DE_SEGUIMIENTO).optional(),
+});
+export type ConsultaResuelta = z.infer<typeof consultaResueltaSchema>;
+
+/** Lo que pide la persona, en una frase, con la consulta anterior si la hay. */
+export const pedirSchema = z.object({ text: z.string().trim().min(2).max(600), context: consultaResueltaSchema.optional() });
 export type PedirInput = z.infer<typeof pedirSchema>;
+
+/** Atajos, opciones de una aclaración y «Ver más»: una consulta ya resuelta, sin IA. */
+export const consultarSchema = z.object({ query: consultaResueltaSchema, cursor: z.string().max(200).optional() });
+export type ConsultarInput = z.infer<typeof consultarSchema>;
 
 /**
  * Lo que la IA PROPONE, en nombres (no en ids): una lista cerrada. Nada de aquí se ejecuta; el servidor lo resuelve,
@@ -29,8 +85,63 @@ export const propuestaSchema = z.object({
   /** `true` si no entendió: Redzy pregunta, no adivina. */
   needsClarification: z.boolean(),
   actions: z.array(propuestaAccionSchema).max(3),
+  /** Una pregunta sobre la cuenta. Si viene junto con acciones, manda la consulta. */
+  query: consultaPropuestaSchema.nullable().optional(),
+  /** La frase pide algo fuera de las dos listas. */
+  unsupported: z.boolean().optional(),
+  /** La frase traía una segunda pregunta que se dejó por fuera. */
+  extra: z.boolean().optional(),
 });
 export type Propuesta = z.infer<typeof propuestaSchema>;
+
+/*
+ * Lo que se le pide a la IA. `propuestaSchema` no se envía: pasa del máximo de campos opcionales que admite Anthropic en
+ * una salida estructurada. Aquí lo que no aplica va en `null`, sin uniones anidadas. Los topes de largo y de fechas no
+ * van aquí: los pone la forma estricta al convertir. `query`, `unsupported` y `extra` se completan si faltan, porque hay
+ * proveedores que no obligan el esquema.
+ */
+const periodoParaIA = z.object({
+  kind: z.enum([...PERIODOS_SIN_DATOS, 'LAST_N_DAYS', 'RANGE']),
+  days: z.number().nullable(),
+  from: z.string().nullable(),
+  to: z.string().nullable(),
+});
+
+export const propuestaParaIASchema = z.object({
+  message: propuestaSchema.shape.message,
+  needsClarification: z.boolean(),
+  actions: propuestaSchema.shape.actions,
+  unsupported: z.boolean().default(false),
+  extra: z.boolean().default(false),
+  query: z
+    .object({
+      type: z.enum(TIPOS_DE_CONSULTA),
+      period: periodoParaIA.nullable(),
+      state: z.enum(ESTADOS_DE_CHAT).nullable(),
+      advisorName: z.string().nullable(),
+      tagName: z.string().nullable(),
+      channel: z.enum(ChannelType).nullable(),
+      status: z.enum(ESTADOS).nullable(),
+      search: z.string().nullable(),
+      bucket: z.enum(TRAMOS_DE_SEGUIMIENTO).nullable(),
+    })
+    .nullable()
+    .default(null),
+});
+export type PropuestaParaIA = z.infer<typeof propuestaParaIASchema>;
+
+const sinNulos = (o: Record<string, unknown>) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== null));
+
+/**
+ * Pasa la respuesta plana de la IA a la forma estricta y la valida. `null` si no vale (quien llama la trata como algo
+ * fuera de la lista). Si vienen consulta y acciones, manda la consulta.
+ */
+export function aPropuestaEstricta(plana: PropuestaParaIA): Propuesta | null {
+  const { query, actions, ...resto } = plana;
+  const consulta = query && sinNulos({ ...query, period: query.period && sinNulos(query.period) });
+  const r = propuestaSchema.safeParse(consulta ? { ...resto, actions: [], query: consulta } : { ...resto, actions });
+  return r.success ? r.data : null;
+}
 
 /** Lo que el servidor ya resolvió (con ids de la cuenta) y que la persona aprobó con «Sí, hazlo». Lista cerrada. */
 export const ejecutarSchema = z.object({
@@ -56,6 +167,28 @@ export const ROLES_POR_ACCION: Record<string, readonly AccountRole[]> = {
   SUGGEST_TEMPLATE: ['OWNER', 'ADMIN', 'MANAGER', 'ADVISOR'],
 };
 
+/** Quién puede hacer cada consulta. Lo que depende del filtro lo decide `rolPermiteConsulta`. */
+export const ROLES_POR_CONSULTA: Record<TipoConsulta, readonly AccountRole[]> = {
+  CONVERSATIONS: ['OWNER', 'ADMIN', 'MANAGER', 'ADVISOR'],
+  REPORT: ['OWNER', 'ADMIN', 'MANAGER', 'ADVISOR'],
+  TEAM: ['OWNER', 'ADMIN', 'MANAGER', 'ADVISOR'],
+  CONTACTS: ['OWNER', 'ADMIN', 'MANAGER', 'ADVISOR'],
+  FOLLOWUPS: ['OWNER', 'ADMIN', 'MANAGER', 'ADVISOR'],
+  DAY_SUMMARY: ['OWNER', 'ADMIN', 'MANAGER', 'ADVISOR'],
+  AI_ACTIVITY: ['OWNER', 'ADMIN', 'MANAGER'],
+  TEAM_ACTIVITY: ['OWNER', 'ADMIN'],
+};
+
+/**
+ * La tabla de roles completa. `filtraPorOtroAsesor` es `true` solo si la consulta mira a una persona distinta de quien
+ * pregunta. Que el asesor vea «solo lo suyo» lo aplican además los servicios que traen los datos.
+ */
+export function rolPermiteConsulta(role: AccountRole, consulta: { type: TipoConsulta; state?: ConsultaResuelta['state'] }, opciones: { filtraPorOtroAsesor: boolean }): boolean {
+  if (!ROLES_POR_CONSULTA[consulta.type].includes(role)) return false;
+  if (role !== 'ADVISOR') return true;
+  return !opciones.filtraPorOtroAsesor && !(consulta.type === 'CONVERSATIONS' && consulta.state === 'UNASSIGNED');
+}
+
 export interface VistaPreviaItem {
   type: PropuestaAccion['type'];
   title: string;
@@ -72,8 +205,33 @@ export interface VistaPreviaItem {
   blocked: string | null;
 }
 
+/** La respuesta a una consulta. Las cifras y la frase las arma el servidor, nunca la IA. */
+export interface RespuestaRedzy {
+  query: ConsultaResuelta;
+  sentence: string;
+  note?: string;
+  periodLabel?: string;
+  /** De 0 a 6. */
+  figures: { label: string; value: number | string; tone?: 'alert' }[];
+  list?: {
+    title: string;
+    items: { key: string; kind: 'chat' | 'contact' | 'followup' | 'member' | 'change' | 'stage'; title: string; detail?: string; href?: string }[];
+    total: number | null;
+    more?: { kind: 'link'; label: string; href: string } | { kind: 'page'; cursor: string };
+  };
+  link?: { label: string; href: string };
+  /** De 0 a 3, ya resueltos. */
+  chips: { label: string; query: ConsultaResuelta }[];
+}
+
 export interface PlanRedzy {
+  /** Opcional mientras el servicio no lo ponga. */
+  kind?: 'plan' | 'answer' | 'clarify' | 'unsupported' | 'denied';
   message: string;
   needsClarification: boolean;
   items: VistaPreviaItem[];
+  answer?: RespuestaRedzy;
+  options?: { label: string; query: ConsultaResuelta }[];
+  examples?: string[];
+  notice?: string;
 }

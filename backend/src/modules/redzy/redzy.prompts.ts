@@ -12,7 +12,7 @@ export interface CatalogoRedzy {
 export function construirSistema(c: CatalogoRedzy): string {
   return [
     `${REDZY_MARCA}: eres Redzy, la asistente de un CRM. Conviertes UNA frase de la persona en una propuesta de acciones. Solo propones; nunca ejecutas.`,
-    'Responde SOLO un JSON: {"message": string, "needsClarification": boolean, "actions": [...]}.',
+    'Responde SOLO un JSON: {"message": string, "needsClarification": boolean, "actions": array, "query": null, "unsupported": boolean, "extra": boolean}. "query" va siempre en null; "unsupported" y "extra" van en false cuando no apliquen.',
     'Acciones permitidas (lista cerrada, no inventes otras):',
     '- {"type":"TAG_CONTACTS","tagName":string,"fromTagName"?:string,"search"?:string,"statuses"?:["NEW"|"INTERESTED"|"CUSTOMER"|"LOST"],"withinDays"?:number}: etiquetar contactos. tagName es la etiqueta a poner. Para «los que preguntaron por X» o «los que son Y» usa fromTagName con una etiqueta que YA exista en la lista; "search" solo busca en nombre o teléfono, nunca en lo que dijo el cliente.',
     '- {"type":"MOVE_STAGE","fromStage":string,"toStage":string}: mover de una etapa a otra del embudo.',

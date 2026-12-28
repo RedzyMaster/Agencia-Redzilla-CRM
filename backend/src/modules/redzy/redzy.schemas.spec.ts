@@ -1,0 +1,360 @@
+import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
+import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
+import type { Periodo } from '../analytics/period.js';
+import {
+  consultaPropuestaSchema,
+  consultaResueltaSchema,
+  aPropuestaEstricta,
+  consultarSchema,
+  pedirSchema,
+  periodoSchema,
+  propuestaParaIASchema,
+  propuestaSchema,
+  rolPermiteConsulta,
+  ROLES_POR_CONSULTA,
+} from './redzy.schemas.js';
+
+const acepta = (esquema: z.ZodType, valor: unknown) => expect(esquema.safeParse(valor).success, JSON.stringify(valor)).toBe(true);
+/** Rechaza `valor` y, de control, acepta `valido`: así un esquema que lo rechaza todo no pasa la prueba. */
+const rechaza = (esquema: z.ZodType, valor: unknown, valido: unknown) => {
+  acepta(esquema, valido);
+  expect(esquema.safeParse(valor).success, JSON.stringify(valor)).toBe(false);
+};
+
+const HOY = { kind: 'TODAY' };
+
+describe('periodoSchema', () => {
+  it.each<Periodo>([
+    { kind: 'TODAY' },
+    { kind: 'YESTERDAY' },
+    { kind: 'THIS_WEEK' },
+    { kind: 'LAST_WEEK' },
+    { kind: 'THIS_MONTH' },
+    { kind: 'LAST_MONTH' },
+    { kind: 'LAST_N_DAYS', days: 1 },
+    { kind: 'LAST_N_DAYS', days: 500 },
+    { kind: 'LAST_N_DAYS', days: 3660 },
+    { kind: 'RANGE', from: '2027-01-01', to: '2027-01-31' },
+    { kind: 'RANGE', from: '2028-02-29', to: '2028-02-29' },
+  ])('acepta %j tal cual', (periodo) => {
+    expect(periodoSchema.safeParse(periodo).data).toEqual(periodo);
+  });
+
+  it.each([0, -1, 3661, 1.5, '7', undefined])('rechaza days = %j', (days) => {
+    rechaza(periodoSchema, { kind: 'LAST_N_DAYS', days }, { kind: 'LAST_N_DAYS', days: 7 });
+  });
+
+  it.each(['2027-02-31', '2027-02-29', '2027-13-01', '2027-00-10', '31-01-2027', '2027-1-5', '2027-01-05T10:00:00Z', 'ayer', ''])('rechaza la fecha %j en from y en to', (fecha) => {
+    const bien = { kind: 'RANGE', from: '2027-01-01', to: '2027-01-31' };
+    rechaza(periodoSchema, { ...bien, from: fecha }, bien);
+    rechaza(periodoSchema, { ...bien, to: fecha }, bien);
+  });
+
+  it('rechaza otro kind, campos de más y un rango incompleto', () => {
+    rechaza(periodoSchema, { kind: 'NEXT_WEEK' }, HOY);
+    rechaza(periodoSchema, { kind: 'TODAY', days: 3 }, HOY);
+    rechaza(periodoSchema, { kind: 'LAST_N_DAYS', days: 3, from: '2027-01-01' }, HOY);
+    rechaza(periodoSchema, { kind: 'RANGE', from: '2027-01-01' }, HOY);
+  });
+});
+
+const CONSULTAS = [
+  { type: 'CONVERSATIONS' },
+  { type: 'CONVERSATIONS', period: HOY, state: 'UNANSWERED', advisorName: 'Ana', tagName: 'Interesados', channel: 'WHATSAPP' },
+  { type: 'CONVERSATIONS', state: 'UNREAD' },
+  { type: 'CONVERSATIONS', state: 'OVERDUE' },
+  { type: 'CONVERSATIONS', state: 'UNASSIGNED' },
+  { type: 'CONVERSATIONS', state: 'HANDOFF' },
+  ...['WEBCHAT', 'INSTAGRAM', 'MESSENGER', 'TELEGRAM', 'TIKTOK'].map((channel) => ({ type: 'CONVERSATIONS', channel })),
+  { type: 'REPORT' },
+  { type: 'REPORT', period: { kind: 'LAST_N_DAYS', days: 500 } },
+  { type: 'TEAM' },
+  { type: 'TEAM', period: HOY, advisorName: 'Ana' },
+  { type: 'CONTACTS' },
+  { type: 'CONTACTS', tagName: 'Interesados', status: 'NEW', search: 'ana' },
+  { type: 'CONTACTS', status: 'INTERESTED' },
+  { type: 'CONTACTS', status: 'CUSTOMER' },
+  { type: 'CONTACTS', status: 'LOST' },
+  { type: 'FOLLOWUPS' },
+  { type: 'FOLLOWUPS', bucket: 'OVERDUE' },
+  { type: 'FOLLOWUPS', bucket: 'TODAY' },
+  { type: 'FOLLOWUPS', bucket: 'UPCOMING' },
+  { type: 'AI_ACTIVITY' },
+  { type: 'AI_ACTIVITY', period: HOY },
+  { type: 'TEAM_ACTIVITY' },
+  { type: 'TEAM_ACTIVITY', period: HOY, advisorName: 'Ana' },
+  { type: 'DAY_SUMMARY' },
+];
+
+describe('consultaPropuestaSchema', () => {
+  it.each(CONSULTAS)('acepta %j tal cual', (consulta) => {
+    expect(consultaPropuestaSchema.safeParse(consulta).data).toEqual(consulta);
+  });
+
+  it('rechaza un tipo fuera de la lista', () => {
+    rechaza(consultaPropuestaSchema, { type: 'SALES' }, { type: 'REPORT' });
+    rechaza(consultaPropuestaSchema, {}, { type: 'REPORT' });
+  });
+
+  it.each([
+    ['CONVERSATIONS', { status: 'NEW' }],
+    ['CONVERSATIONS', { assigneeId: 'u1' }],
+    ['REPORT', { channel: 'WHATSAPP' }],
+    ['TEAM', { tagName: 'x' }],
+    ['CONTACTS', { period: HOY }],
+    ['FOLLOWUPS', { period: HOY }],
+    ['AI_ACTIVITY', { advisorName: 'Ana' }],
+    ['TEAM_ACTIVITY', { channel: 'WHATSAPP' }],
+    ['DAY_SUMMARY', { period: HOY }],
+  ])('%s rechaza el campo que no admite %j', (type, extra) => {
+    rechaza(consultaPropuestaSchema, { type, ...extra }, { type });
+  });
+
+  it('rechaza valores fuera de las listas', () => {
+    rechaza(consultaPropuestaSchema, { type: 'CONVERSATIONS', state: 'CLOSED' }, { type: 'CONVERSATIONS' });
+    rechaza(consultaPropuestaSchema, { type: 'CONVERSATIONS', channel: 'SMS' }, { type: 'CONVERSATIONS' });
+    rechaza(consultaPropuestaSchema, { type: 'CONTACTS', status: 'VIP' }, { type: 'CONTACTS' });
+    rechaza(consultaPropuestaSchema, { type: 'FOLLOWUPS', bucket: 'DONE' }, { type: 'FOLLOWUPS' });
+  });
+
+  it('recorta los textos y les pone tope', () => {
+    expect(consultaPropuestaSchema.safeParse({ type: 'CONTACTS', tagName: '  Interesados  ', search: ' ana ' }).data).toEqual({ type: 'CONTACTS', tagName: 'Interesados', search: 'ana' });
+    for (const [type, campo, tope] of [['CONVERSATIONS', 'advisorName', 60], ['CONVERSATIONS', 'tagName', 60], ['TEAM', 'advisorName', 60], ['TEAM_ACTIVITY', 'advisorName', 60], ['CONTACTS', 'tagName', 60], ['CONTACTS', 'search', 80]] as const) {
+      rechaza(consultaPropuestaSchema, { type, [campo]: 'a'.repeat(tope + 1) }, { type, [campo]: 'a'.repeat(tope) });
+    }
+    rechaza(consultaPropuestaSchema, { type: 'TEAM', advisorName: '   ' }, { type: 'TEAM' });
+  });
+});
+
+describe('propuestaSchema', () => {
+  const hoy = { message: 'Muevo', needsClarification: false, actions: [{ type: 'MOVE_STAGE', fromStage: 'Nuevo', toStage: 'Interesado' }] };
+
+  it('una propuesta de acciones sigue valiendo tal cual', () => {
+    expect(propuestaSchema.safeParse(hoy).data).toEqual(hoy);
+  });
+
+  it('acepta la consulta, null, unsupported y extra', () => {
+    const con = { message: '', needsClarification: false, actions: [], query: { type: 'REPORT', period: HOY }, unsupported: false, extra: true };
+    expect(propuestaSchema.safeParse(con).data).toEqual(con);
+    expect(propuestaSchema.safeParse({ ...hoy, query: null }).data).toEqual({ ...hoy, query: null });
+  });
+
+  it('rechaza una consulta fuera de la lista y marcas que no son sí o no', () => {
+    rechaza(propuestaSchema, { ...hoy, query: { type: 'SALES' } }, hoy);
+    rechaza(propuestaSchema, { ...hoy, query: { type: 'REPORT', channel: 'WHATSAPP' } }, hoy);
+    rechaza(propuestaSchema, { ...hoy, unsupported: 'sí' }, hoy);
+    rechaza(propuestaSchema, { ...hoy, extra: 1 }, hoy);
+  });
+
+  it('se puede convertir en el formato de salida que se le pide a la IA', () => {
+    expect(() => z.toJSONSchema(propuestaSchema)).not.toThrow();
+    expect(() => zodOutputFormat(propuestaSchema)).not.toThrow();
+    expect(JSON.stringify(z.toJSONSchema(propuestaSchema))).toContain('TEAM_ACTIVITY');
+  });
+});
+
+const RESUELTA = { type: 'CONVERSATIONS', period: HOY, state: 'UNANSWERED', assigneeId: 'u1', tagId: 't1', channelIds: ['c1', 'c2'], status: 'NEW', search: 'ana', bucket: 'TODAY' };
+
+describe('consultaResueltaSchema', () => {
+  it('acepta todos sus campos y cada tipo', () => {
+    expect(consultaResueltaSchema.safeParse(RESUELTA).data).toEqual(RESUELTA);
+    for (const type of ['CONVERSATIONS', 'REPORT', 'TEAM', 'CONTACTS', 'FOLLOWUPS', 'AI_ACTIVITY', 'TEAM_ACTIVITY', 'DAY_SUMMARY']) acepta(consultaResueltaSchema, { type });
+  });
+
+  it.each([
+    { type: 'SALES' },
+    { advisorName: 'Ana' },
+    { tagName: 'x' },
+    { channel: 'WHATSAPP' },
+    { accountId: 'otra' },
+    { assigneeId: '' },
+    { assigneeId: 'a'.repeat(65) },
+    { tagId: 'a'.repeat(65) },
+    { channelIds: [''] },
+    { channelIds: ['a'.repeat(65)] },
+    { channelIds: Array.from({ length: 21 }, (_, i) => `c${i}`) },
+    { state: 'CLOSED' },
+    { status: 'VIP' },
+    { bucket: 'DONE' },
+    { search: 'a'.repeat(81) },
+    { period: { kind: 'RANGE', from: '2027-02-31', to: '2027-03-01' } },
+  ])('rechaza %j', (cambio) => {
+    rechaza(consultaResueltaSchema, { ...RESUELTA, ...cambio }, RESUELTA);
+  });
+
+  it('acepta los topes justos', () => {
+    acepta(consultaResueltaSchema, { type: 'CONTACTS', assigneeId: 'a'.repeat(64), channelIds: Array.from({ length: 20 }, (_, i) => `c${i}`) });
+  });
+});
+
+describe('pedirSchema', () => {
+  it('sin context acepta exactamente { text }', () => {
+    expect(pedirSchema.safeParse({ text: 'hola redzy' }).data).toStrictEqual({ text: 'hola redzy' });
+  });
+
+  it('acepta la consulta anterior como context', () => {
+    expect(pedirSchema.safeParse({ text: 'y ayer', context: RESUELTA }).data).toEqual({ text: 'y ayer', context: RESUELTA });
+  });
+
+  it('rechaza un context con campos de más', () => {
+    rechaza(pedirSchema, { text: 'y ayer', context: { type: 'REPORT', advisorName: 'Ana' } }, { text: 'y ayer', context: { type: 'REPORT' } });
+  });
+});
+
+describe('consultarSchema', () => {
+  it('acepta la consulta con o sin cursor', () => {
+    expect(consultarSchema.safeParse({ query: RESUELTA }).data).toEqual({ query: RESUELTA });
+    acepta(consultarSchema, { query: RESUELTA, cursor: 'a'.repeat(200) });
+  });
+
+  it('rechaza un campo desconocido en query, un cursor largo y la falta de query', () => {
+    const bien = { query: { type: 'REPORT' } };
+    rechaza(consultarSchema, { query: { type: 'REPORT', otro: 1 } }, bien);
+    rechaza(consultarSchema, { ...bien, cursor: 'a'.repeat(201) }, bien);
+    rechaza(consultarSchema, {}, bien);
+  });
+});
+
+describe('roles por consulta (tabla del plan)', () => {
+  const ROLES = ['OWNER', 'ADMIN', 'MANAGER', 'ADVISOR', 'VIEWER'] as const;
+  const s = true;
+  const n = false;
+
+  // [consulta, estado, filtra por otro asesor, OWNER, ADMIN, MANAGER, ADVISOR, VIEWER]
+  it.each([
+    ['CONVERSATIONS', undefined, n, s, s, s, s, n],
+    ['CONVERSATIONS', 'UNANSWERED', n, s, s, s, s, n],
+    ['CONVERSATIONS', 'UNREAD', n, s, s, s, s, n],
+    ['CONVERSATIONS', 'OVERDUE', n, s, s, s, s, n],
+    ['CONVERSATIONS', 'HANDOFF', n, s, s, s, s, n],
+    ['CONVERSATIONS', 'UNASSIGNED', n, s, s, s, n, n],
+    ['REPORT', undefined, n, s, s, s, s, n],
+    ['CONTACTS', undefined, n, s, s, s, s, n],
+    ['FOLLOWUPS', undefined, n, s, s, s, s, n],
+    ['DAY_SUMMARY', undefined, n, s, s, s, s, n],
+    ['TEAM', undefined, n, s, s, s, s, n],
+    ['AI_ACTIVITY', undefined, n, s, s, s, n, n],
+    ['TEAM_ACTIVITY', undefined, n, s, s, n, n, n],
+    ['CONVERSATIONS', undefined, s, s, s, s, n, n],
+    ['REPORT', undefined, s, s, s, s, n, n],
+    ['CONTACTS', undefined, s, s, s, s, n, n],
+    ['FOLLOWUPS', undefined, s, s, s, s, n, n],
+    ['DAY_SUMMARY', undefined, s, s, s, s, n, n],
+    ['TEAM', undefined, s, s, s, s, n, n],
+    ['AI_ACTIVITY', undefined, s, s, s, s, n, n],
+    ['TEAM_ACTIVITY', undefined, s, s, s, n, n, n],
+  ] as const)('%s estado=%s otro asesor=%s', (type, state, filtraPorOtroAsesor, ...esperado) => {
+    expect(ROLES.map((rol) => rolPermiteConsulta(rol, { type, state }, { filtraPorOtroAsesor }))).toEqual(esperado);
+  });
+
+  it('la lista por tipo coincide con la tabla', () => {
+    const todos = ['OWNER', 'ADMIN', 'MANAGER', 'ADVISOR'];
+    expect(ROLES_POR_CONSULTA).toEqual({
+      CONVERSATIONS: todos,
+      REPORT: todos,
+      TEAM: todos,
+      CONTACTS: todos,
+      FOLLOWUPS: todos,
+      DAY_SUMMARY: todos,
+      AI_ACTIVITY: ['OWNER', 'ADMIN', 'MANAGER'],
+      TEAM_ACTIVITY: ['OWNER', 'ADMIN'],
+    });
+  });
+});
+
+/** Cuenta, sobre el formato que de verdad viaja, lo que Anthropic limita: campos opcionales y campos con unión. */
+function medir(esquema: z.ZodType) {
+  const total = { opcionales: 0, uniones: 0 };
+  const recorrer = (nodo: unknown) => {
+    if (!nodo || typeof nodo !== 'object') return;
+    const { properties, required = [] } = nodo as { properties?: Record<string, { anyOf?: unknown; oneOf?: unknown; type?: unknown }>; required?: string[] };
+    for (const [campo, v] of Object.entries(properties ?? {})) {
+      if (!required.includes(campo)) total.opcionales++;
+      if (v.anyOf || v.oneOf || Array.isArray(v.type)) total.uniones++;
+    }
+    Object.values(nodo).forEach(recorrer);
+  };
+  recorrer((zodOutputFormat(esquema) as { schema: unknown }).schema);
+  return total;
+}
+
+const SIN_FILTROS = { period: null, state: null, advisorName: null, tagName: null, channel: null, status: null, search: null, bucket: null };
+const SIN_DATOS = { days: null, from: null, to: null };
+const plana = (query: Record<string, unknown> | null, actions: unknown[] = []) => ({ message: 'Vale', needsClarification: false, actions, query: query && { ...SIN_FILTROS, ...query }, unsupported: false, extra: false });
+const estricta = (query?: Record<string, unknown>, actions: unknown[] = []) => ({ message: 'Vale', needsClarification: false, actions, ...(query && { query }), unsupported: false, extra: false });
+const ACCION = { type: 'CREATE_FOLLOWUP', title: 'Llamar', dueAt: '2027-01-05T10:00:00-05:00' };
+
+describe('esquema que se envía a la IA', () => {
+  it('el plano cabe con margen: como máximo 20 opcionales y 14 uniones', () => {
+    const { opcionales, uniones } = medir(propuestaParaIASchema);
+    expect(opcionales, `opcionales del plano: ${opcionales} (tope 20)`).toBeLessThanOrEqual(20);
+    expect(uniones, `uniones del plano: ${uniones} (tope 14)`).toBeLessThanOrEqual(14);
+    // Que de verdad se haya medido algo: la consulta entera viaja.
+    expect(JSON.stringify(z.toJSONSchema(propuestaParaIASchema))).toContain('TEAM_ACTIVITY');
+  });
+
+  it('el estricto no se envía: pasa de 24 opcionales', () => {
+    const { opcionales } = medir(propuestaSchema);
+    expect(opcionales, `opcionales del estricto: ${opcionales}`).toBeGreaterThan(24);
+  });
+
+  it('completa query, unsupported y extra cuando el proveedor los omite', () => {
+    const vieja = { message: 'Vale', needsClarification: false, actions: [ACCION] };
+    expect(propuestaParaIASchema.safeParse(vieja).data).toStrictEqual({ ...vieja, query: null, unsupported: false, extra: false });
+    // Los tres campos de siempre sí se exigen.
+    for (const falta of ['message', 'needsClarification', 'actions']) rechaza(propuestaParaIASchema, { ...vieja, [falta]: undefined }, plana(null));
+  });
+
+  it('dentro de la consulta y del periodo exige cada campo', () => {
+    const completa = plana({ type: 'REPORT', period: { kind: 'TODAY', ...SIN_DATOS } });
+    expect(propuestaParaIASchema.safeParse(completa).data).toEqual(completa);
+    for (const falta of ['type', ...Object.keys(SIN_FILTROS)]) rechaza(propuestaParaIASchema, { ...completa, query: { ...completa.query, [falta]: undefined } }, completa);
+    for (const falta of ['kind', ...Object.keys(SIN_DATOS)]) rechaza(propuestaParaIASchema, plana({ type: 'REPORT', period: { kind: 'TODAY', ...SIN_DATOS, [falta]: undefined } }), completa);
+  });
+});
+
+describe('aPropuestaEstricta', () => {
+  const rango = { kind: 'RANGE', days: null, from: '2027-01-01', to: '2027-01-31' };
+
+  it.each([
+    [{ type: 'CONVERSATIONS', period: { kind: 'TODAY', ...SIN_DATOS }, state: 'UNANSWERED', advisorName: 'Ana', tagName: 'Interesados', channel: 'WHATSAPP' }, { type: 'CONVERSATIONS', period: { kind: 'TODAY' }, state: 'UNANSWERED', advisorName: 'Ana', tagName: 'Interesados', channel: 'WHATSAPP' }],
+    [{ type: 'REPORT', period: { ...SIN_DATOS, kind: 'LAST_N_DAYS', days: 500 } }, { type: 'REPORT', period: { kind: 'LAST_N_DAYS', days: 500 } }],
+    [{ type: 'TEAM', period: rango, advisorName: 'Ana' }, { type: 'TEAM', period: { kind: 'RANGE', from: '2027-01-01', to: '2027-01-31' }, advisorName: 'Ana' }],
+    [{ type: 'CONTACTS', tagName: 'Interesados', status: 'NEW', search: 'ana' }, { type: 'CONTACTS', tagName: 'Interesados', status: 'NEW', search: 'ana' }],
+    [{ type: 'FOLLOWUPS', bucket: 'OVERDUE' }, { type: 'FOLLOWUPS', bucket: 'OVERDUE' }],
+    [{ type: 'AI_ACTIVITY' }, { type: 'AI_ACTIVITY' }],
+    [{ type: 'TEAM_ACTIVITY', advisorName: 'Ana' }, { type: 'TEAM_ACTIVITY', advisorName: 'Ana' }],
+    [{ type: 'DAY_SUMMARY' }, { type: 'DAY_SUMMARY' }],
+  ])('convierte %j', (query, esperada) => {
+    expect(aPropuestaEstricta(propuestaParaIASchema.parse(plana(query)) as never)).toStrictEqual(estricta(esperada));
+  });
+
+  it('una propuesta solo con acciones queda como las de hoy', () => {
+    expect(aPropuestaEstricta(propuestaParaIASchema.parse(plana(null, [ACCION])) as never)).toStrictEqual(estricta(undefined, [ACCION]));
+  });
+
+  it('si vienen consulta y acciones, manda la consulta', () => {
+    expect(aPropuestaEstricta(propuestaParaIASchema.parse(plana({ type: 'REPORT' }, [ACCION])) as never)).toStrictEqual(estricta({ type: 'REPORT' }));
+  });
+
+  it('conserva unsupported y extra', () => {
+    expect(aPropuestaEstricta({ ...plana(null), unsupported: true, extra: true } as never)).toMatchObject({ unsupported: true, extra: true });
+  });
+
+  it.each([
+    ['un campo que ese tipo no admite', { type: 'REPORT', channel: 'WHATSAPP' }],
+    ['un periodo donde no va', { type: 'FOLLOWUPS', period: { kind: 'TODAY', ...SIN_DATOS } }],
+    ['RANGE sin fechas', { type: 'REPORT', period: { kind: 'RANGE', ...SIN_DATOS } }],
+    ['RANGE sin fecha final', { type: 'REPORT', period: { ...rango, to: null } }],
+    ['una fecha imposible', { type: 'REPORT', period: { ...rango, to: '2027-02-31' } }],
+    ['LAST_N_DAYS sin days', { type: 'REPORT', period: { kind: 'LAST_N_DAYS', ...SIN_DATOS } }],
+    ['days fuera de rango', { type: 'REPORT', period: { ...SIN_DATOS, kind: 'LAST_N_DAYS', days: 4000 } }],
+    ['TODAY con days', { type: 'REPORT', period: { ...SIN_DATOS, kind: 'TODAY', days: 3 } }],
+    ['un nombre vacío', { type: 'TEAM', advisorName: '' }],
+  ])('devuelve null sin lanzar con %s', (_caso, query) => {
+    // Control: la misma consulta sin lo que sobra sí convierte.
+    expect(aPropuestaEstricta(plana({ type: 'REPORT' }) as never)).not.toBeNull();
+    expect(aPropuestaEstricta(propuestaParaIASchema.parse(plana(query)) as never)).toBeNull();
+  });
+});

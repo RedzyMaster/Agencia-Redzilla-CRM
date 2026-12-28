@@ -14,11 +14,12 @@ import { TagsService } from '../tags/tags.service.js';
 import { TasksService } from '../tasks/tasks.service.js';
 import { construirSistema } from './redzy.prompts.js';
 import { MAX_PARA_DESHACER, RedzyRegistroService, type DatosParaDeshacer } from './redzy-registro.service.js';
-import { propuestaSchema, ROLES_POR_ACCION, type AccionAprobada, type EjecutarInput, type PedirInput, type PlanRedzy, type PropuestaAccion, type VistaPreviaItem } from './redzy.schemas.js';
+import { aPropuestaEstricta, propuestaParaIASchema, ROLES_POR_ACCION, type AccionAprobada, type EjecutarInput, type PedirInput, type PlanRedzy, type Propuesta, type PropuestaAccion, type VistaPreviaItem } from './redzy.schemas.js';
 
 const norm = (s: string) => s.normalize('NFD').replace(/\p{Diacritic}/gu, '').trim().toLowerCase();
 const nombreDe = (p: { name?: string | null; firstName?: string | null; lastName?: string | null }) => p.name || [p.firstName, p.lastName].filter(Boolean).join(' ') || 'Sin nombre';
 const MAX_EJEMPLOS = 2;
+const RESPUESTA_INVALIDA = 'Redzy no entendió la respuesta de la IA. Intenta decirlo de otra forma.';
 
 const vacio = (type: PropuestaAccion['type'], title: string): VistaPreviaItem => ({ type, title, count: null, examples: [], warnings: [], approved: null, href: null, blocked: null });
 
@@ -49,20 +50,22 @@ export class RedzyService {
     if (scope.role === 'VIEWER') throw new ForbiddenException('El observador no puede pedirle tareas a Redzy');
     const [etiquetas, embudos, plantillas] = await Promise.all([this.tags.list(), this.pipeline.pipelines(), this.templates.list()]);
     const etapas = embudos.flatMap((p) => p.stages.map((s) => ({ ...s, pipelineId: p.id })));
-    let propuesta;
+    let propuesta: Propuesta | null;
     try {
       const r = await this.gateway.run(
         { accountId: scope.accountId, task: 'SUMMARIZE' },
-        { system: construirSistema({ ahora: new Date(), etiquetas: etiquetas.map((t) => t.name), etapas: [...new Set(etapas.map((s) => s.name))], plantillas: [...new Set(plantillas.filter((p) => p.status === 'APPROVED').map((p) => p.name))] }), messages: [{ role: 'user', content: input.text }], schema: propuestaSchema, maxTokens: 700 },
+        { system: construirSistema({ ahora: new Date(), etiquetas: etiquetas.map((t) => t.name), etapas: [...new Set(etapas.map((s) => s.name))], plantillas: [...new Set(plantillas.filter((p) => p.status === 'APPROVED').map((p) => p.name))] }), messages: [{ role: 'user', content: input.text }], schema: propuestaParaIASchema, maxTokens: 700 },
       );
-      propuesta = r.data ?? propuestaSchema.parse(JSON.parse(r.text));
+      propuesta = aPropuestaEstricta(r.data ?? propuestaParaIASchema.parse(JSON.parse(r.text)));
     } catch (err) {
       if (err instanceof AiDailyCapExceededError) throw new ServiceUnavailableException('No se pudo atender la tarea: Redzy agotó su tope de hoy. Conecta tu propia IA o vuelve mañana.');
       if (err instanceof AiBudgetExceededError) throw new ServiceUnavailableException('No se pudo atender la tarea: se alcanzó el tope mensual de gasto en IA.');
       if (err instanceof AiCuentaBloqueadaError) throw new ServiceUnavailableException(err.message);
       if (err instanceof AiUnavailableError) throw new ServiceUnavailableException('Redzy no está disponible');
-      throw new BadRequestException('Redzy no entendió la respuesta de la IA. Intenta decirlo de otra forma.');
+      throw new BadRequestException(RESPUESTA_INVALIDA);
     }
+    if (!propuesta) throw new BadRequestException(RESPUESTA_INVALIDA);
+    // La tarea de consultas reemplaza esto: hoy una `query` llega sin acciones y cae en la pregunta de aclaración.
     if (propuesta.needsClarification || !propuesta.actions.length) {
       return { message: propuesta.message || 'No entendí bien. ¿Me lo dices de otra forma?', needsClarification: true, items: [] };
     }

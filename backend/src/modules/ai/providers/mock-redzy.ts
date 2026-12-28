@@ -1,5 +1,10 @@
 /** Respuesta simulada de Redzy (D1): lee la frase y devuelve una propuesta en el formato fijo, con reglas simples. Solo para pruebas y demos. */
-export function proponerComoRedzy(system: string, frase: string): { message: string; needsClarification: boolean; actions: Record<string, unknown>[] } {
+export function proponerComoRedzy(system: string, frase: string): { message: string; needsClarification: boolean; actions: Record<string, unknown>[]; query: null; unsupported: false; extra: false } {
+  // La forma plana que el servicio le pide a la IA. La de prueba solo propone acciones.
+  return { ...proponerAcciones(system, frase), query: null, unsupported: false, extra: false };
+}
+
+function proponerAcciones(system: string, frase: string): { message: string; needsClarification: boolean; actions: Record<string, unknown>[] } {
   const lista = (rotulo: string) => (new RegExp(`^${rotulo}: (.*)$`, 'm').exec(system)?.[1] ?? '').split(' | ').map((s) => s.trim()).filter((s) => s && !s.startsWith('('));
   const en = (txt: string) => txt.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
   const f = en(frase);

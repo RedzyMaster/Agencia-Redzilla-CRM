@@ -3,17 +3,20 @@ import { describe, expect, it, vi } from 'vitest';
 import { TenantContext } from '../../common/context/tenant-context.js';
 import { AiDailyCapExceededError, AiUnavailableError } from '../ai/ai-gateway.service.js';
 import { proponerComoRedzy } from '../ai/providers/mock-redzy.js';
+import { MockProvider } from '../ai/providers/mock.provider.js';
 import { construirSistema } from './redzy.prompts.js';
 import { RedzyService } from './redzy.service.js';
-import type { Propuesta } from './redzy.schemas.js';
+import { propuestaParaIASchema, type Propuesta, type PropuestaParaIA } from './redzy.schemas.js';
 
 type Rol = 'OWNER' | 'ADMIN' | 'MANAGER' | 'ADVISOR' | 'VIEWER';
 const manana = new Date(Date.now() + 86_400_000).toISOString();
 
-function setup(propuesta: Propuesta | Error, o: { role?: Rol; total?: number; contactos?: { id: string; name: string }[]; stageKind?: string; enEtapa?: number; chats?: { id: string; person: { name: string } }[]; ventanaAbre?: boolean; expira?: Date; canSend?: boolean; pendiente?: boolean; siguiente?: boolean; previas?: number; agregados?: number } = {}) {
+function setup(propuesta: Propuesta | PropuestaParaIA | Error, o: { role?: Rol; total?: number; contactos?: { id: string; name: string }[]; stageKind?: string; enEtapa?: number; chats?: { id: string; person: { name: string } }[]; ventanaAbre?: boolean; expira?: Date; canSend?: boolean; pendiente?: boolean; siguiente?: boolean; previas?: number; agregados?: number } = {}) {
   const run = vi.fn(async (_c: Record<string, unknown>, _r: Record<string, unknown>) => {
     if (propuesta instanceof Error) throw propuesta;
-    return { data: propuesta, text: JSON.stringify(propuesta) };
+    // Lo que devuelve la IA es la forma plana; las propuestas escritas a mano se completan aquí.
+    const data = { query: null, unsupported: false, extra: false, ...propuesta };
+    return { data, text: JSON.stringify(data) };
   });
   const gateway = { run };
   const tags = { list: vi.fn(async () => [{ id: 't1', name: 'Interesados' }, { id: 't2', name: 'Pregunta precio' }]) };
@@ -74,6 +77,61 @@ describe('Redzy · entender la frase', () => {
     const err = await sinIa.as(() => sinIa.service.pedir({ text: 'hola' })).catch((e) => e);
     expect(err).toBeInstanceOf(ServiceUnavailableException);
     expect(err.message).toBe('Redzy no está disponible');
+  });
+});
+
+const SIN_FILTROS = { period: null, state: null, advisorName: null, tagName: null, channel: null, status: null, search: null, bucket: null };
+const planaDe = (cambios: Partial<PropuestaParaIA>): PropuestaParaIA => ({ message: 'Etiqueto.', needsClarification: false, actions: etiquetar.actions, query: null, unsupported: false, extra: false, ...cambios });
+
+describe('Redzy · lo que se le pide a la IA y lo que se hace con su respuesta', () => {
+  it('pide la forma plana, no la estricta', async () => {
+    const { service, run, as } = setup(etiquetar);
+    await as(() => service.pedir({ text: 'x' }));
+    expect(run.mock.calls[0][1].schema).toBe(propuestaParaIASchema);
+  });
+
+  it('una respuesta plana con solo acciones da el mismo plan de siempre', async () => {
+    const { service, as } = setup(planaDe({}));
+    expect(await as(() => service.pedir({ text: 'x' }))).toStrictEqual({
+      message: 'Etiqueto.',
+      needsClarification: false,
+      items: [{ type: 'TAG_CONTACTS', title: 'Etiquetar con «Interesados»', count: 14, examples: ['Ana Pérez', 'Luis Gómez'], warnings: [], approved: { type: 'TAG_CONTACTS', tagId: 't1', filter: { tagIds: ['t2'], search: undefined, statuses: undefined, from: expect.any(String) } }, href: null, blocked: null }],
+    });
+  });
+
+  it('un proveedor que no obliga el esquema y responde solo los tres campos de antes da el mismo plan', async () => {
+    const { service, run, as } = setup(etiquetar);
+    const completo = await as(() => service.pedir({ text: 'x' }));
+    // Como el proveedor compatible con OpenAI: valida lo que llegó con el esquema que le mandaron.
+    run.mockImplementationOnce(async (_c, pedido) => {
+      const data = (pedido.schema as typeof propuestaParaIASchema).parse({ message: etiquetar.message, needsClarification: false, actions: etiquetar.actions });
+      return { data, text: JSON.stringify(data) };
+    });
+    const plan = await as(() => service.pedir({ text: 'x' }));
+    expect(plan.items[0].approved).toMatchObject({ type: 'TAG_CONTACTS', tagId: 't1' });
+    expect({ ...plan, items: plan.items.map((i) => i.type) }).toEqual({ ...completo, items: completo.items.map((i) => i.type) });
+  });
+
+  it('las indicaciones piden la misma forma que se valida', () => {
+    const sistema = construirSistema({ ahora: new Date(), etiquetas: [], etapas: [] });
+    for (const campo of Object.keys(propuestaParaIASchema.shape)) expect(sistema).toContain(`"${campo}":`);
+    expect(Object.keys(propuestaParaIASchema.shape).sort()).toEqual(['actions', 'extra', 'message', 'needsClarification', 'query', 'unsupported']);
+    expect(sistema).toContain('"query": null');
+    expect(sistema).not.toContain('"actions": [...]}');
+  });
+
+  it('una respuesta que no convierte a la forma estricta es el mismo error de siempre', async () => {
+    const { service, list, as } = setup(planaDe({ query: { ...SIN_FILTROS, type: 'REPORT', channel: 'WHATSAPP' } }));
+    const err = await as(() => service.pedir({ text: 'x' })).catch((e) => e);
+    expect(err).toBeInstanceOf(BadRequestException);
+    expect(err.message).toBe('Redzy no entendió la respuesta de la IA. Intenta decirlo de otra forma.');
+    expect(list).not.toHaveBeenCalled();
+  });
+
+  it('una consulta válida todavía no se responde: pregunta, sin ejecutar nada', async () => {
+    const { service, list, as } = setup(planaDe({ message: 'Las cifras.', query: { ...SIN_FILTROS, type: 'REPORT' } }));
+    expect(await as(() => service.pedir({ text: 'x' }))).toStrictEqual({ message: 'Las cifras.', needsClarification: true, items: [] });
+    expect(list).not.toHaveBeenCalled();
   });
 });
 
@@ -313,5 +371,29 @@ describe('IA de prueba en formato de Redzy', () => {
     expect(proponerComoRedzy(sistema, 'Programa un mensaje').needsClarification).toBe(true);
     expect(proponerComoRedzy(sistema, '¿Qué plantilla uso para Luis?').actions[0]).toMatchObject({ type: 'SUGGEST_TEMPLATE', templateName: 'bienvenida', contactSearch: 'Luis' });
     expect(proponerComoRedzy(sistema, 'blablá').needsClarification).toBe(true);
+  });
+
+  it.each([
+    'Etiqueta como interesados a los que preguntaron por precio esta semana',
+    'Etiqueta a alguien',
+    'Mueve de Nuevo a Interesado',
+    'Mueve algo',
+    'Resúmeme el día',
+    'Programa un mensaje para Ana: «Hola Ana»',
+    'Programa un mensaje',
+    '¿Qué plantilla uso para Luis?',
+    'Prepara una difusión para Clientes',
+    'Crea un flujo de bienvenida',
+    'Crea un seguimiento',
+    'blablá',
+  ])('responde en la forma plana completa: %s', (frase) => {
+    const r = proponerComoRedzy(sistema, frase);
+    expect(propuestaParaIASchema.safeParse(r).success).toBe(true);
+    expect(r).toMatchObject({ query: null, unsupported: false, extra: false });
+  });
+
+  it('el proveedor de prueba pasa la validación del esquema que envía el servicio', async () => {
+    const r = await new MockProvider().call({ model: 'mock', system: sistema, messages: [{ role: 'user', content: 'Resúmeme el día' }], schema: propuestaParaIASchema, maxTokens: 700 } as never);
+    expect(r.data).toMatchObject({ actions: [{ type: 'DAY_SUMMARY' }], query: null });
   });
 });

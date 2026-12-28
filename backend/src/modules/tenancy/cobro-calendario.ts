@@ -29,6 +29,8 @@ const diasDelMes = (m: MesAbsoluto) => new Date(Date.UTC(anioDe(m), mesDe(m) + 1
 /** El instante en que empieza (00:00 en Colombia) el día `dia` de ese mes. */
 const inicioDeDia = (m: MesAbsoluto, dia: number) => new Date(Date.UTC(anioDe(m), mesDe(m), dia) + DESFASE_MS);
 const nombreDe = (m: MesAbsoluto) => MESES[mesDe(m)];
+/** El mes con su año solo cuando hace falta para no confundirlo: a un año o más de hoy («marzo de 2028»). */
+const nombreConAnio = (m: MesAbsoluto, hoy: MesAbsoluto) => (m - hoy >= 12 ? `${nombreDe(m)} de ${anioDe(m)}` : nombreDe(m));
 
 /** Año, mes y día que marca el calendario de Colombia en ese instante. */
 function enColombia(fecha: Date) {
@@ -156,7 +158,7 @@ export function calcularCobro({ ahora, planVenceEl, precioMensualCop: precio, es
       // Al día: el mes que se paga todavía no empieza. Nunca coincide con la gracia (ahí el mes ya empezó sin pagar).
       // Solo se afirma con una fecha de corte del calendario: con una fecha puesta a mano no se sabe hasta qué mes pagó, y decirle
       // «estás al día» a quien está por quedar cortado sería peor que no decir nada.
-      alDia: mes === hoy.mes || !planVenceEl || !esFechaDeCorte(planVenceEl) ? null : `Ya estás al día: tienes pagado hasta ${nombreDe(pagado)}. Si pagas ahora, adelantas ${nombreDe(mes)}.`,
+      alDia: mes === hoy.mes || !planVenceEl || !esFechaDeCorte(planVenceEl) ? null : `Ya estás al día: tienes pagado hasta ${nombreConAnio(pagado, hoy.mes)}. Si pagas ahora, adelantas ${nombreConAnio(mes, hoy.mes)}.`,
     };
   }
 

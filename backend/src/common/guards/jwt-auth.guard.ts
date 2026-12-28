@@ -3,6 +3,7 @@ import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { env } from '../../config/env.js';
+import { llegoPorElAdmin } from '../direccion-admin.js';
 import { IS_PUBLIC, PERSONA_PROPIA, PLATFORM_ADMIN, ROLES, SESION_ADMIN, type AuthUser } from '../decorators/auth.decorators.js';
 
 /** X3 · A quién sirve un token: la app de clientes o el ingreso propio del administrador. */
@@ -42,13 +43,21 @@ export class JwtAuthGuard implements CanActivate {
       throw new UnauthorizedException('Tu sesión venció');
     }
 
+    const aud: Audiencia = payload.aud === 'admin' ? 'admin' : 'cliente';
+    // X6 · Cada sesión en su dirección: con el interruptor encendido, la del administrador solo vale en admin.<dominio>
+    // y la de clientes no vale allí. Se decide por la dirección, antes de consultar a la persona.
+    if (env().ADMIN_AUDIENCE_ENFORCED) {
+      const porElAdmin = llegoPorElAdmin(req.headers, env().NODE_ENV);
+      if (aud === 'admin' && !porElAdmin) throw new ForbiddenException('La sesión del administrador solo vale en su dirección');
+      if (aud !== 'admin' && porElAdmin) throw new ForbiddenException('Esta dirección es solo del administrador de la plataforma');
+    }
+
     const user = await this.prisma.user.findUnique({
       where: { id: payload.sub },
       select: { id: true, email: true, name: true, isPlatformAdmin: true, lockedUntil: true, totpActivadoAt: true },
     });
     if (!user) throw new UnauthorizedException('Tu sesión venció');
 
-    const aud: Audiencia = payload.aud === 'admin' ? 'admin' : 'cliente';
     const esRutaOperador = Boolean(this.reflector.getAllAndOverride<boolean>(PLATFORM_ADMIN, targets));
     const esRutaSesionAdmin = Boolean(this.reflector.getAllAndOverride<boolean>(SESION_ADMIN, targets));
     const esRutaPersona = Boolean(this.reflector.getAllAndOverride<boolean>(PERSONA_PROPIA, targets));

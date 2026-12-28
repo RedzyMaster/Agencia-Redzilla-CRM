@@ -20,7 +20,9 @@ async function intentar(opts: { aud?: 'admin' | 'cliente' | null; esOperador?: b
   const marcas = opts.marcas ?? {};
   const reflector = { getAllAndOverride: vi.fn((clave: string) => marcas[clave]) } as unknown as Reflector;
   const prisma = { user: { findUnique: vi.fn(async () => ({ id: 'u1', email: 'a@b.co', name: 'A', isPlatformAdmin: opts.esOperador ?? false, lockedUntil: null, totpActivadoAt: opts.sinSegundoFactor ? null : new Date() })) } };
-  const req: { headers: Record<string, string>; user?: unknown } = { headers: opts.sinToken ? {} : { authorization: `Bearer ${token}` } };
+  // X6 · Con el interruptor encendido cada sesión llega por su dirección: la del administrador, por admin.<dominio>.
+  const host = opts.aud === 'admin' ? 'admin.redzy.test' : 'redzy.test';
+  const req: { headers: Record<string, string>; user?: unknown } = { headers: opts.sinToken ? { host } : { host, authorization: `Bearer ${token}` } };
   const ctx = { switchToHttp: () => ({ getRequest: () => req }), getHandler: () => 'h', getClass: () => 'c' } as unknown as ExecutionContext;
   const guard = new JwtAuthGuard(reflector, jwt, prisma as never);
   usuarioDeLaPeticion = () => req.user as { isPlatformAdmin: boolean; esDelEquipoDeLaPlataforma?: boolean } | undefined;

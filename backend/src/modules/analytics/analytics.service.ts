@@ -4,6 +4,7 @@ import { TenantContext } from '../../common/context/tenant-context.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import { noEsChatSilencioso, noEsChatSilenciosoSql } from '../inbox/silent-chat.js';
 import { env } from '../../config/env.js';
+import { endOfDayInZone } from '../../common/time/dia-en-zona.js';
 import { rangoDelPeriodo, type InformePeriodo, type RangoDePeriodo } from './period.js';
 
 function pctChange(current: number, previous: number) {
@@ -217,9 +218,9 @@ export class AnalyticsService {
     const { accountId } = scope;
     const mine = scope.role === 'ADVISOR' ? { assigneeId: scope.userId } : {};
     const now = new Date();
-    const endOfDay = new Date(now);
-    endOfDay.setHours(23, 59, 59, 999);
-    const sla = await this.prisma.account.findUnique({ where: { id: accountId }, select: { slaEnabled: true } });
+    const sla = await this.prisma.account.findUnique({ where: { id: accountId }, select: { slaEnabled: true, timezone: true } });
+    // «Hoy» termina a la medianoche de la zona horaria de la cuenta, no a la del servidor.
+    const endOfDay = endOfDayInZone(sla?.timezone ?? 'America/Bogota', now);
     const slaEncendido = sla?.slaEnabled !== false;
     const [overdueConversations, unassigned, overdueTasks, todayTasks, staleOpps, unanswered] = await Promise.all([
       slaEncendido
@@ -243,7 +244,7 @@ export class AnalyticsService {
         include: { person: { select: { name: true } } },
       }),
       this.prisma.task.findMany({
-        where: { accountId, status: 'OPEN', dueAt: { gte: now, lte: endOfDay }, ...(scope.role === 'ADVISOR' ? { assigneeId: scope.userId } : {}) },
+        where: { accountId, status: 'OPEN', dueAt: { gte: now, lt: endOfDay }, ...(scope.role === 'ADVISOR' ? { assigneeId: scope.userId } : {}) },
         orderBy: { dueAt: 'asc' },
         take: 10,
         include: { person: { select: { name: true } } },

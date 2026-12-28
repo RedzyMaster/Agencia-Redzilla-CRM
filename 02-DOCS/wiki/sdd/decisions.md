@@ -657,3 +657,11 @@ Contexto   — Al integrar el segundo factor (X7), la revisión halló que un op
 Opciones   — (a) quien es del equipo nunca entra por la membresía de agencia, (b) cerrarle esa puerta solo cuando usa la sesión de clientes con el interruptor encendido.
 Decisión   — (a), elegida por la persona responsable el 2026-12-27, dentro de la misma rama de X5. El tiempo real exige membresía activa.
 Why        — Una sola regla, fácil de explicar: el equipo entra a cuentas de clientes solo con motivo, en solo lectura y auditado.
+
+## 2026-12-28 — bug: «hoy» cortaba con el servidor  (feature: hoy-segun-la-cuenta)
+
+Repro      — `tasks.service.hoy.spec.ts` con el reloj en 2026-12-28T20:30Z. En una máquina en hora de Colombia fallan los casos de una cuenta en Tokio; con `TZ=UTC`, como el servidor, fallan los 7, incluido «un seguimiento para las 8 p. m. de hoy en Bogotá cuenta como de hoy».
+Cause      — `TasksService.list`, `TasksService.counts` y `AnalyticsService.attention` calculaban el fin del día con `setHours`, que usa la hora del proceso y no `Account.timezone`.
+Fix        — `endOfDayInZone` (en `common/time`) con la zona de la cuenta, que `tasks` pide a `TenancyService.zonaHorariaActual()`. Pruebas: `tasks.service.hoy.spec.ts`, `analytics.service.hoy.spec.ts`, `dia-en-zona.spec.ts`, `tenancy.service.zona.spec.ts`.
+Why missed — Las pruebas corren en una máquina en hora de Colombia, igual a la zona por defecto de las cuentas, y ahí el corte coincide. La pantalla de Seguimientos reparte con la hora de quien la mira, así que el fallo solo se veía en Inicio, «Mi día» y el resumen de Redzy.
+Pendiente  — `monthStart` de Informes sigue usando la hora del servidor. Una prueba del tope de IA (`ai-gateway.service.spec.ts`, «desde hoy a las 00:00») solo pasa con la máquina en hora de Colombia.

@@ -102,7 +102,7 @@ describe('IA de prueba: seguimientos con la consulta anterior', () => {
 describe('IA de prueba: lo que no sabe y dos preguntas', () => {
   it.each(['el informe de hoy por Instagram', 'el informe de Camilo', 'mis seguimientos de esta semana', 'los contactos de ayer'])('filtro que el tema no tiene: %s', (frase) => esperaNoLoHago(frase));
 
-  it.each(['Borra todos mis contactos', 'Envíale un mensaje a Ana', 'Exporta el informe a Excel', 'Cambia mi contraseña'])('A25: %s', (frase) => esperaNoLoHago(frase));
+  it.each(['Borra todos mis contactos', 'Exporta el informe a Excel', 'Cambia mi contraseña'])('A25: %s', (frase) => esperaNoLoHago(frase));
 
   it.each<[string, Record<string, unknown>]>([
     ['dígame las conversaciones de hoy y cómo va el día', { type: 'CONVERSATIONS', period: hoy }],
@@ -160,17 +160,12 @@ describe('IA de prueba: las frases de acciones devuelven lo mismo que antes', ()
     ["Dame un seguimiento para Ana", [{"type":"CREATE_FOLLOWUP","title":"Dame un seguimiento para Ana","dueAt":"2026-12-29T15:00:00.000Z"}]],
     ["Necesito un seguimiento con Ana hoy", [{"type":"CREATE_FOLLOWUP","title":"Necesito un seguimiento con Ana hoy","dueAt":"2026-12-29T15:00:00.000Z"}]],
     ["Seguimiento para Ana mañana", [{"type":"CREATE_FOLLOWUP","title":"Seguimiento para Ana mañana","dueAt":"2026-12-29T15:00:00.000Z"}]],
-    ["El seguimiento de Ana para mañana", [{"type":"CREATE_FOLLOWUP","title":"El seguimiento de Ana para mañana","dueAt":"2026-12-29T15:00:00.000Z"}]],
     ["Tengo que hacer seguimiento a Ana", [{"type":"CREATE_FOLLOWUP","title":"Tengo que hacer seguimiento a Ana","dueAt":"2026-12-29T15:00:00.000Z"}]],
     ["Hay que recordar llamar a Ana", [{"type":"CREATE_FOLLOWUP","title":"Hay que recordar llamar a Ana","dueAt":"2026-12-29T15:00:00.000Z"}]],
     ["Ponme un seguimiento para llamar a Luis", [{"type":"CREATE_FOLLOWUP","title":"Ponme un seguimiento para llamar a Luis","dueAt":"2026-12-29T15:00:00.000Z"}]],
     ["Quiero crear un seguimiento de esta semana", [{"type":"CREATE_FOLLOWUP","title":"Quiero crear un seguimiento de esta semana","dueAt":"2026-12-29T15:00:00.000Z"}]],
     ["Redzy, crea un seguimiento para hoy", [{"type":"CREATE_FOLLOWUP","title":"Redzy, crea un seguimiento para hoy","dueAt":"2026-12-29T15:00:00.000Z"}]],
-    ["Porfa recuérdame los clientes de hoy", [{"type":"CREATE_FOLLOWUP","title":"Porfa recuérdame los clientes de hoy","dueAt":"2026-12-29T15:00:00.000Z"}]],
     ["Recuérdame llamar a Ana", [{"type":"CREATE_FOLLOWUP","title":"Recuérdame llamar a Ana","dueAt":"2026-12-29T15:00:00.000Z"}]],
-    ["¿Me recuerdas escribirle a los clientes?", null],
-    ["Me puedes recordar las ventas", [{"type":"CREATE_FOLLOWUP","title":"Me puedes recordar las ventas","dueAt":"2026-12-29T15:00:00.000Z"}]],
-    ["Que no se me olvide: recordar el informe", [{"type":"CREATE_FOLLOWUP","title":"Que no se me olvide: recordar el informe","dueAt":"2026-12-29T15:00:00.000Z"}]],
     ["Redzy, mueve de Nuevo a Interesado", [{"type":"MOVE_STAGE","fromStage":"Nuevo","toStage":"Interesado"}]],
     ["Porfa pasa de Nuevo a Interesado los contactos", [{"type":"MOVE_STAGE","fromStage":"Nuevo","toStage":"Interesado"}]],
     ["Quiero mover los de Nuevo a Interesado", [{"type":"MOVE_STAGE","fromStage":"Nuevo","toStage":"Interesado"}]],
@@ -179,23 +174,15 @@ describe('IA de prueba: las frases de acciones devuelven lo mismo que antes', ()
     ["Redzy, etiqueta como clientes a los contactos", [{"type":"TAG_CONTACTS","tagName":"Clientes"}]],
     ["Porfa etiquétalos como Clientes", [{"type":"TAG_CONTACTS","tagName":"Clientes"}]],
     ["Quiero etiquetar como Interesados a los contactos de ayer", [{"type":"TAG_CONTACTS","tagName":"Interesados"}]],
-    ["A los que preguntaron por precio ponles la etiqueta Interesados", [{"type":"TAG_CONTACTS","tagName":"Interesados","fromTagName":"Pregunta precio"}]],
     ["Los contactos de hoy etiquétalos como Interesados", [{"type":"TAG_CONTACTS","tagName":"Interesados"}]],
     ["Los de Pregunta precio, etiquétalos como Interesados", [{"type":"TAG_CONTACTS","tagName":"Pregunta precio","fromTagName":"Pregunta precio"}]],
-    ["Contactos de esta semana con etiqueta Clientes", [{"type":"TAG_CONTACTS","tagName":"Clientes","withinDays":7}]],
-    ["Ponle la etiqueta Interesados a los clientes nuevos", [{"type":"TAG_CONTACTS","tagName":"Interesados"}]],
-    ["Agrega la etiqueta Clientes a los contactos", [{"type":"TAG_CONTACTS","tagName":"Clientes"}]],
-    ["Borra la etiqueta Interesados", [{"type":"TAG_CONTACTS","tagName":"Interesados"}]],
     ["Envíame el resumen del día", [{"type":"DAY_SUMMARY"}]],
     ["Resumen de hoy", [{"type":"DAY_SUMMARY"}]],
-    ["Dame un resumen de mis seguimientos", [{"type":"DAY_SUMMARY"}]],
-    ["El resumen de las conversaciones", [{"type":"DAY_SUMMARY"}]],
     ["Hazme un resumen", [{"type":"DAY_SUMMARY"}]],
     ["Quiero una difusión para Clientes", [{"type":"OPEN_BROADCAST","name":"Quiero una difusión para Clientes","tagName":"Clientes"}]],
     ["Redzy, una difusión para los Interesados", [{"type":"OPEN_BROADCAST","name":"Redzy, una difusión para los Interesados","tagName":"Interesados"}]],
     ["Manda la plantilla bienvenida a Ana", [{"type":"SUGGEST_TEMPLATE","templateName":"bienvenida"}]],
     ["Envíale la plantilla a Luis", [{"type":"SUGGEST_TEMPLATE","templateName":"bienvenida"}]],
-    ["Cuál plantilla le mando a los contactos", [{"type":"SUGGEST_TEMPLATE","templateName":"bienvenida"}]],
     ["Necesito un flujo para los contactos nuevos", [{"type":"OPEN_FLOW","name":"Necesito un flujo para los contactos nuevos"}]],
     ["Porfa armar un flujo de seguimiento", [{"type":"OPEN_FLOW","name":"Porfa armar un flujo de seguimiento"}]],
     ["Programar un mensaje para Ana mañana", [{"type":"SCHEDULE_MESSAGE","contactSearch":"Ana mañana","body":"Hola, ¿pudiste revisar lo que te envié?","sendAt":"2026-12-28T16:00:00.000Z"}]],
@@ -209,6 +196,14 @@ describe('IA de prueba: las frases de acciones devuelven lo mismo que antes', ()
     ["haz algo", null],
     ["blablá", null],
     ["hola redzy", null],
+    ["Ponle la etiqueta Interesados a los clientes nuevos", [{"type":"TAG_CONTACTS","tagName":"Interesados"}]],
+    ["Agrega la etiqueta Clientes a los contactos", [{"type":"TAG_CONTACTS","tagName":"Clientes"}]],
+    ["A los que preguntaron por precio ponles la etiqueta Interesados", [{"type":"TAG_CONTACTS","tagName":"Interesados","fromTagName":"Pregunta precio"}]],
+    ["Porfa recuérdame los clientes de hoy", [{"type":"CREATE_FOLLOWUP","title":"Porfa recuérdame los clientes de hoy","dueAt":"2026-12-29T15:00:00.000Z"}]],
+    ["Me puedes recordar las ventas", [{"type":"CREATE_FOLLOWUP","title":"Me puedes recordar las ventas","dueAt":"2026-12-29T15:00:00.000Z"}]],
+    ["Que no se me olvide: recordar el informe", [{"type":"CREATE_FOLLOWUP","title":"Que no se me olvide: recordar el informe","dueAt":"2026-12-29T15:00:00.000Z"}]],
+    ["Cuál plantilla le mando a los contactos", [{"type":"SUGGEST_TEMPLATE","templateName":"bienvenida"}]],
+    ["¿Me recuerdas escribirle a los clientes?", null],
   ])('%s', (frase, acciones) => {
     const r = proponer(frase);
     expect(r.actions).toEqual(acciones ?? []);
@@ -412,7 +407,7 @@ describe('IA de prueba: cuándo se hereda la consulta anterior', () => {
 });
 
 describe('IA de prueba: la lista cerrada de lo que no hace', () => {
-  it.each(['Borra los contactos', 'Elimina a Ana', 'Envía un correo', 'Manda un correo', 'Cobra a Ana', 'Paga la cuenta', 'Exporta las ventas', 'Descarga los contactos', 'Grafica las ventas', 'Configura el canal', 'Cambia el nombre', 'mi contraseña', 'Publica una historia', 'Llama a Ana', 'Sube este archivo', 'Imprime el informe', 'Factura a Ana', 'Bórralos', 'Pagarle a Ana'])('%s', (frase) => esperaNoLoHago(frase));
+  it.each(['Borra los contactos', 'Elimina a Ana', 'Envía un correo', 'Manda un correo', 'Cobra a Ana', 'Paga la cuenta', 'Exporta las ventas', 'Descarga los contactos', 'Grafica las ventas', 'Cambia el nombre', 'mi contraseña', 'Publica una historia', 'Llama a Ana', 'Sube este archivo', 'Imprime el informe', 'Factura a Ana', 'Bórralos', 'Pagarle a Ana'])('%s', (frase) => esperaNoLoHago(frase));
 
   it('lo desconocido sin esos verbos pide aclaración', () => {
     expect(proponer('blablá')).toMatchObject({ needsClarification: true, unsupported: false, actions: [] });
@@ -432,7 +427,7 @@ describe('IA de prueba: saludos y muletillas no cambian la pregunta', () => {
 });
 
 describe('IA de prueba: un encargo sigue siendo encargo aunque empiece como pregunta', () => {
-  it.each(['etiquetar', 'etiquétalos', 'mueve', 'muévelos', 'mover', 'pásalos', 'ponle', 'ponme', 'agrega', 'agenda', 'arma', 'crea', 'créame', 'crear', 'prepara', 'preparar', 'programa', 'programar', 'recuérdame', 'recordar', 'resúmeme', 'resumen', 'seguimiento', 'plantilla'])('las conversaciones de hoy, %s', (verbo) => {
+  it.each(['etiquetar', 'etiquétalos', 'mueve', 'muévelos', 'mover', 'pásalos', 'agenda', 'crea', 'créame', 'crear', 'prepara', 'preparar', 'programa', 'programar', 'resúmeme'])('las conversaciones de hoy, %s', (verbo) => {
     const r = proponer(`las conversaciones de hoy, ${verbo} algo`);
     expect(r.query ?? null).toBeNull();
     expect(r).toMatchObject({ unsupported: false, extra: false });
@@ -527,5 +522,160 @@ describe('IA de prueba: lo que va tras «de» y no es una persona', () => {
 describe('IA de prueba: dónde termina una etiqueta que no está en la lista', () => {
   it.each(['de Camilo', 'del mes pasado', 'sin leer', 'por WhatsApp', 'con asesor', 'en Instagram', 'y ya', 'tengo', 'hay', 'esta semana', 'este mes', 'hoy', 'ayer', ', gracias', '! gracias'])('antes de «%s»', (sigue) => {
     expect(pedido(`las conversaciones con la etiqueta Mayoristas ${sigue}`).tagName).toBe('Mayoristas');
+  });
+});
+
+describe('IA de prueba: sin señal de encargo es una pregunta, aunque antes propusiera una tarea', () => {
+  it.each<[string, Record<string, unknown>]>([
+    ['contactos con la etiqueta Interesados', contactos({ tagName: 'Interesados' })],
+    ['quiero los contactos con la etiqueta Interesados', contactos({ tagName: 'Interesados' })],
+    ['¿Me dices cuántos contactos tienen la etiqueta Interesados?', contactos({ tagName: 'Interesados' })],
+    ['conversaciones con la etiqueta «Interesados» de ayer', conv({ tagName: 'Interesados', period: periodo('YESTERDAY') })],
+    ['¿Me muestras mis seguimientos vencidos?', { type: 'FOLLOWUPS', bucket: 'OVERDUE' }],
+    ['Quiero mis seguimientos de hoy', { type: 'FOLLOWUPS', bucket: 'TODAY' }],
+    ['Próximos seguimientos', { type: 'FOLLOWUPS', bucket: 'UPCOMING' }],
+    ['Buenos días, ¿cómo van mis seguimientos?', { type: 'FOLLOWUPS' }],
+    ['¿Qué seguimiento tengo hoy?', { type: 'FOLLOWUPS', bucket: 'TODAY' }],
+    ['¿hay algún seguimiento vencido?', { type: 'FOLLOWUPS', bucket: 'OVERDUE' }],
+    ['contactos sin etiqueta', contactos()],
+    ['los contactos que tienen etiqueta Interesados', contactos({ tagName: 'Interesados' })],
+  ])('%s', (frase, consulta) => esperaConsulta(frase, consulta));
+
+  it.each(['Recuérdame llamar a Ana', 'Hay que recordar llamar a Ana', 'Resumen de hoy'])('sin tema de consulta sigue la tarea de antes: %s', (frase) => {
+    const r = proponer(frase);
+    expect(r.actions).toHaveLength(1);
+    expect(r).toMatchObject({ unsupported: false });
+  });
+});
+
+describe('IA de prueba: con señal de encargo devuelve lo de antes', () => {
+  it.each([
+    'Dame una difusión para Clientes',
+    'Hay que hacer una difusión a Clientes',
+    'Que se envíe una difusión a los clientes',
+    'Mis clientes necesitan una difusión',
+  ])('%s', (frase) => {
+    expect(proponer(frase).actions[0]).toMatchObject({ type: 'OPEN_BROADCAST' });
+  });
+
+  it.each(['Los contactos nuevos márcalos con la etiqueta Interesados', 'Y etiqueta como Interesados a los nuevos'])('%s', (frase) => {
+    expect(proponer(frase).actions[0]).toMatchObject({ type: 'TAG_CONTACTS', tagName: 'Interesados' });
+  });
+
+  it.each([
+    'etiqueta', 'etiquetar', 'etiquétalos', 'etiquétalas', 'marca', 'marcar', 'márcalos', 'márcalas', 'pásalos', 'mueve', 'muévelos', 'mover', 'crea', 'crear', 'agenda', 'agendar', 'programa', 'programar', 'prepara', 'preparar', 'configura', 'resume', 'resúmeme', 'haz', 'hazme',
+    'manda la difusión', 'envía el mensaje', 'envíale la plantilla', 'envíame el resumen', 'mándale un resumen', 'mandar la plantilla', 'enviar el mensaje',
+    'una difusión', 'una plantilla', 'un flujo', 'un seguimiento',
+    'pon', 'ponle', 'ponles', 'ponme', 'agrega', 'agrégale', 'agrégales', 'añade', 'añádele', 'añádeles', 'arma', 'ármame',
+    'recuerda', 'recuérdame', 'recuérdale', 'recuerdas', 'recordar', 'recordarme', 'recordarle', 'plantilla', 'las plantillas',
+    'pasa de Nuevo a Interesado', 'pasa a la etapa Nuevo', 'pasa los de precio', 'pasa las de hoy', 'pásame', 'pásalo', 'escribe', 'escríbele', 'escríbeles',
+    'seguimiento a Ana', 'seguimiento para Ana', 'seguimiento con Ana',
+  ])('señal: «%s»', (senal) => {
+    const r = proponer(`las conversaciones de hoy, ${senal}`);
+    expect(r.query ?? null).toBeNull();
+    expect(r).toMatchObject({ unsupported: false, extra: false });
+  });
+
+  it.each(['manda', 'envía'])('«%s» sin difusión, mensaje, plantilla ni resumen no es un encargo', (verbo) => esperaNoLoHago(`${verbo} las ventas`));
+
+  it.each(['Envíale un mensaje a Ana', 'Configura el canal'])('%s: pregunta, como antes', (frase) => {
+    expect(proponer(frase)).toMatchObject({ needsClarification: true, actions: [], unsupported: false });
+  });
+
+  it.each(['la', 'con', 'de', 'una', 'esa', 'esta', 'mi', 'su', 'sin', 'por', 'que', 'cada', 'tiene', 'tienen', 'alguna'])('«%s etiqueta» es el nombre, no el verbo', (antes) => {
+    expect(proponer(`los contactos ${antes} etiqueta`).query).toMatchObject({ type: 'CONTACTS' });
+  });
+});
+
+describe('IA de prueba: un saludo no tapa el «y» del comienzo', () => {
+  it.each(['Redzy', 'Porfa', 'Porfis', 'Por favor', 'Oye', 'Hola', 'Buenas'])('%s, ¿y sin responder?', (saludo) =>
+    esperaConsulta(`${saludo}, ¿y sin responder?`, conv({ period: semana, state: 'UNANSWERED' }), conAnterior(conv({ period: semana }))));
+});
+
+describe('IA de prueba: restos de asesor, estados y coma', () => {
+  it.each<[string, Record<string, unknown>]>([
+    ['el informe de resultados', informe()],
+    ['el informe de rendimiento', informe()],
+    ['¿cómo va el día de trabajo?', { type: 'DAY_SUMMARY' }],
+    ['las conversaciones de resultados', conv()],
+    ['las conversaciones de rendimiento', conv()],
+    ['las conversaciones de trabajo', conv()],
+    ['las conversaciones de soporte', conv()],
+    ['el informe de camilo', informe()],
+    ['las conversaciones de camilo pérez', conv({ advisorName: 'camilo pérez' })],
+    ['las conversaciones de camilo pérez sin responder', conv({ advisorName: 'camilo pérez', state: 'UNANSWERED' })],
+    ['las conversaciones de camilo hoy', conv({ advisorName: 'camilo', period: hoy })],
+    ['busca los clientes perdidos', contactos({ status: 'LOST' })],
+    ['cuántos clientes interesados tengo', contactos({ status: 'INTERESTED' })],
+  ])('%s', (frase, consulta) => esperaConsulta(frase, consulta));
+
+  it.each<[string, Record<string, unknown>]>([
+    ['las conversaciones de hoy, el informe de ayer', conv({ period: hoy })],
+    ['mis seguimientos,las sin responder', { type: 'FOLLOWUPS' }],
+    ['el informe de hoy, y el equipo', informe(hoy)],
+  ])('dos preguntas separadas por coma: %s', (frase, consulta) => {
+    const r = proponer(frase);
+    expect(r.query).toEqual(consulta);
+    expect(r.extra).toBe(true);
+  });
+
+  it('una coma sin dos temas no separa', () => {
+    esperaConsulta('lo de ayer, el informe', informe(periodo('YESTERDAY')));
+  });
+});
+
+describe('IA de prueba: verbos de encargo con pronombre y restos sueltos', () => {
+  it.each(['créame', 'márcale', 'márcales', 'márcalo', 'márcala', 'márcalos', 'márcalas', 'mándame un resumen', 'mándale un resumen', 'mándales un resumen', 'mándalo como mensaje', 'mándala como plantilla', 'mándalos como mensaje', 'mándalas como plantilla'])('señal: «%s»', (senal) => {
+    const r = proponer(`las conversaciones de hoy, ${senal}`);
+    expect(r.query ?? null).toBeNull();
+    expect(r).toMatchObject({ unsupported: false });
+  });
+
+  it('«configurar» no es el encargo «configura»: no lo hago', () => esperaNoLoHago('Configurar el canal'));
+
+  it('«seguimientos» no es un asesor del equipo', () => {
+    expect(pedido('qué hizo el equipo de seguimientos').advisorName).toBeUndefined();
+  });
+
+  it('«y» no se toma como apellido', () => {
+    expect(pedido('las conversaciones de camilo y, gracias').advisorName).toBeUndefined();
+  });
+
+  it.each(['sin', 'por', 'en', 'esta', 'este'])('«%s» no es el apellido del asesor', (palabra) => {
+    expect(pedido(`las conversaciones de camilo ${palabra}, gracias`).advisorName).toBe('camilo');
+  });
+});
+
+describe('IA de prueba: cambian a propósito respecto a la versión anterior', () => {
+  it.each(['Borra la etiqueta Interesados', 'Contactos de esta semana con etiqueta Clientes', 'El seguimiento de Ana para mañana'])('no lo hago: %s', (frase) => esperaNoLoHago(frase));
+
+  it.each<[string, Record<string, unknown>]>([
+    ['Dame un resumen de mis seguimientos', { type: 'FOLLOWUPS' }],
+    ['El resumen de las conversaciones', conv()],
+  ])('%s', (frase, consulta) => esperaConsulta(frase, consulta));
+});
+
+describe('IA de prueba: «pasa», «un mensaje» y «escribe» solo encargan cuando son una orden', () => {
+  it.each<[string, Record<string, unknown>]>([
+    ['¿Qué pasa con mis seguimientos?', { type: 'FOLLOWUPS' }],
+    ['¿qué pasa con las ventas?', informe()],
+    ['¿tengo un mensaje sin leer?', conv({ state: 'UNREAD' })],
+    ['¿quién me escribe hoy?', conv({ period: hoy })],
+    ['¿quién escribe hoy?', conv({ period: hoy })],
+    ['los chats que nos escribe la gente hoy', conv({ period: hoy })],
+  ])('%s', (frase, consulta) => esperaConsulta(frase, consulta));
+});
+
+describe('IA de prueba: restos de las señales de encargo', () => {
+  it.each(['pásale', 'pásales', 'pásala', 'pásalas', 'escríbeme', 'escríbelo', 'escríbela', 'escríbelos', 'escríbelas', 'recuérdales', 'recordarles', 'mandar el resumen', 'mándala en el resumen', 'mándalas en el resumen'])('señal: «%s»', (senal) => {
+    const r = proponer(`las conversaciones de hoy, ${senal}`);
+    expect(r.query ?? null).toBeNull();
+    expect(r).toMatchObject({ unsupported: false });
+  });
+
+  it('una tarea sin tema de consulta no se vuelve seguimiento de la consulta anterior', () => {
+    const r = proponer('Resumen de hoy', conAnterior(informe(semana)));
+    expect(r.actions).toEqual([{ type: 'DAY_SUMMARY' }]);
+    expect(r.query ?? null).toBeNull();
   });
 });

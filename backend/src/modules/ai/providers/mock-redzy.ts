@@ -1,8 +1,8 @@
 /*
- * IA de mentira, solo para pruebas y demos: reglas por palabras, no entiende español en general.
- * Si la frase ya proponía una acción, la sigue proponiendo, salvo que sea una pregunta clara sobre la cuenta.
- * «Eso todavía no lo hago» sale de una lista CERRADA de verbos (`NO_LO_HACE`): una frase desconocida sin esos verbos
- * pide aclaración.
+ * IA de mentira, solo para pruebas y demostraciones: entiende las frases de la spec y de las pruebas con reglas cerradas.
+ * Señales de encargo (`esEncargo`), temas (`temaNombrado`) y filtros (`filtrosDe`); «no lo hago» sale de `NO_LO_HACE`.
+ * Fuera de eso no pretende entender español libre.
+ * Límite conocido: sin la lista de asesores, «el informe de camilo» (en minúscula) da el informe general.
  */
 type Tipo = 'CONVERSATIONS' | 'REPORT' | 'TEAM' | 'CONTACTS' | 'FOLLOWUPS' | 'AI_ACTIVITY' | 'TEAM_ACTIVITY' | 'DAY_SUMMARY';
 type Filtros = Record<string, unknown>;
@@ -27,17 +27,30 @@ const listaDe = (system: string, rotulo: string) => (new RegExp(`^${rotulo}: (.*
 
 /** Saludos y muletillas del comienzo, que no cambian lo que se pide. */
 const MULETILLAS = /^[^\p{L}\p{N}]*(?:(?:redzy|porfa|porfis|por favor|oye|hola|buenas)(?!\p{L})[^\p{L}\p{N}]*)*/u;
-/** Encargos: estas frases van siempre por las acciones, aunque nombren un tema. */
-const PIDE_ORDEN =
-  /^(etiqueta|pasa|haz)\b|\b(etiquetar|etiquetal\w*|mueve|muevel\w*|mover|pasal\w*|ponle\w*|ponme|agrega\w*|agenda\w*|arma\w*|crea|creame|crear|prepara|preparar|programa|programar|recuerd\w*|recordar|resumeme|resumen|seguimiento)\b|plantilla/;
-/** Arranques de pregunta clara: solo con uno de estos se le quita la frase a una acción. */
-const PREGUNTA =
-  /^(y\b|cuant|cual|que\b|quien|como\b|mis\b|los\b|las\b|seguimientos\b|el (informe|embudo|equipo)\b|un informe|dime|digame|muestra|dame|ensename|ver\b|(quiero|necesito) (ver|saber)|busca|encuentra|hay\b|tengo\b(?! que))/;
+/*
+ * Señales de que la frase encarga una tarea (lista cerrada, en cualquier parte). Sin ninguna, si nombra un tema es una
+ * pregunta. Se leen sin tildes ni mayúsculas.
+ */
+// «Etiqueta» a secas se mira aparte, porque también es un nombre.
+const VERBO_DE_ENCARGO = /\b(?!etiqueta\b)(etiqueta|etiquetar|marca|marcar|pon|agrega|anade|arma|mueve|mover|crea|crear|agenda|agendar|programa|programar|prepara|preparar|configura|resume|haz)(me|le|les|lo|la|los|las)?\b/;
+/** «Pasa» solo encarga si es la orden de mover («¿qué pasa con…?» es una pregunta). */
+const ORDEN_DE_PASAR = /\bpasa(me|le|les|lo|la|los|las)\b|\bpasa (de .+ a |a la etapa|los\b|las\b)/;
+/** «¿Quién me escribe?» pregunta; «escríbele» encarga. */
+const ORDEN_DE_ESCRIBIR = /(?<!\b(me|nos|quien) )\bescribe(me|le|les|lo|la|los|las)?\b/;
+const ORDEN_DE_RECORDAR = /\b(recuerda(s|me|le|les)?|recordar(me|le|les)?)\b/;
+/** «Etiqueta» es verbo salvo que la palabra de antes la vuelva un nombre («con la etiqueta»). */
+const ETIQUETA_COMO_VERBO = /(?<!\b(la|con|de|una|esa|esta|mi|su|sin|por|que|cada|tiene|tienen|alguna) )\betiqueta\b/;
+/** Mandar o enviar solo encarga algo si dice qué. */
+const VERBO_DE_ENVIO = /\b(manda|mandar|envia|enviar)(me|le|les|lo|la|los|las)?\b/;
+const COSA_QUE_SE_ENVIA = /difusion|mensaje|resumen/;
+// No hay temas de consulta sobre plantillas: nombrarlas va siempre por las acciones.
+const NOMBRE_DE_ENCARGO = /plantilla|\b(una difusion|un (flujo|seguimiento))\b|\bseguimiento (a|para|con)\b/;
+const esEncargo = (f: string) => VERBO_DE_ENCARGO.test(f) || ETIQUETA_COMO_VERBO.test(f) || (VERBO_DE_ENVIO.test(f) && COSA_QUE_SE_ENVIA.test(f)) || NOMBRE_DE_ENCARGO.test(f) || ORDEN_DE_PASAR.test(f) || ORDEN_DE_ESCRIBIR.test(f) || ORDEN_DE_RECORDAR.test(f);
 const NO_LO_HACE = /\b(borra|elimina|envia|manda|cobra|paga|exporta|descarga|grafica|configura|cambia|publica|(?<!se )llama|sube|imprime|factura)r?(le|les|me|lo|la|los|las)?\b|contrasena/;
 /** Corta donde empieza otra pregunta. */
 const OTRA_PREGUNTA = /[?;]+|\.\s+|\by\s+(?:adem[aá]s|tambi[eé]n)\s+|\by\s+(?=(?:c[oó]mo|cu[aá]nt[oa]s?|qu[eé]|qui[eé]n(?:es)?)(?!\p{L}))/iu;
-/** «y» antes de artículo o posesivo: solo separa si los dos lados nombran un tema. */
-const Y_OTRA_COSA = /\s+y\s+(?=(?:el|la|los|las|mis|un)\s)/iu;
+/** Una coma, o «y» antes de artículo o posesivo: solo separan si los dos lados nombran un tema. */
+const Y_OTRA_COSA = /(\s*,\s*|\s+y\s+(?=(?:el|la|los|las|mis|un)\s))/iu;
 
 /** El tema que la frase nombra (sin contar el estado de un chat). */
 function temaNombrado(f: string): Tipo | null {
@@ -89,14 +102,15 @@ const ESTADOS_DE_CHAT: [RegExp, string][] = [
 const ESTADOS_DE_CONTACTO: [RegExp, string][] = [
   [/\bnuevos?\b/, 'NEW'],
   [/\binteresados\b/, 'INTERESTED'],
-  [/\bclientes\b/, 'CUSTOMER'],
   [/\bperdidos\b/, 'LOST'],
+  [/\bclientes\b/, 'CUSTOMER'],
 ];
 /** Palabras que pueden ir después de «de» y no son un asesor. */
 const NO_ES_PERSONA =
-  /^(whatsapp|instagram|messenger|telegram|tiktok|webchat|redzy|ia|hoy|ayer|enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre|el|la|los|las|este|esta|mi|mis|tu|su|quien|todos|todas|clientes?|contactos?|conversaciones|chats?|ventas?|seguimientos?|equipo|precio|respuesta)$/;
-/** Lo que va tras «de»: un nombre con mayúscula, o una palabra en minúscula si ahí termina el nombre. */
-const TRAS_DE = /(?<!\p{L})(?:de la asesora|del asesor|asignad[oa]s? a|de)\s+(\p{Lu}\p{Ll}+(?:\s+\p{Lu}\p{Ll}+)?|\p{Ll}+(?=\s*$|\s*[?!.,;]|\s+(?:sin|de|por|con|en|hoy|ayer|esta|este)(?!\p{L})))/gu;
+  /^(whatsapp|instagram|messenger|telegram|tiktok|webchat|redzy|ia|hoy|ayer|enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre|el|la|los|las|este|esta|mi|mis|tu|su|quien|todos|todas|clientes?|contactos?|conversaciones|chats?|ventas?|seguimientos?|equipo|precio|respuesta|resultados|rendimiento|trabajo|soporte|primera)$/;
+/** Lo que va tras «de»: nombre (y apellido) con mayúscula, o en minúscula si ahí termina o sigue un filtro. */
+const TRAS_DE =
+  /(?<!\p{L})(?:de la asesora|del asesor|asignad[oa]s? a|de)\s+(\p{Lu}\p{Ll}+(?:\s+\p{Lu}\p{Ll}+)?|\p{Ll}+(?:\s+(?!(?:sin|de|por|con|en|hoy|ayer|esta|este|y)(?!\p{L}))\p{Ll}+)?(?=\s*$|\s*[?!.,;]|\s+(?:sin|de|por|con|en|hoy|ayer|esta|este)(?!\p{L})))/gu;
 
 const DICE_ETIQUETA = /(?:de\s+)?(?:la\s+)?etiqueta\s+|etiquetad[oa]s?\s+(?:como|con)\s+/iu;
 /** Donde termina el nombre de una etiqueta que no está en la lista y vino sin comillas. */
@@ -162,7 +176,9 @@ function filtrosDe(system: string, tipo: Tipo, frase: string): Filtros {
   const canal = /\b(whatsapp|instagram|messenger|telegram|tiktok|webchat)\b/.exec(f)?.[1];
   if (canal) filtros.channel = canal.toUpperCase();
   const persona = [...texto.matchAll(TRAS_DE)].map((m) => m[1]).find((p) => !NO_ES_PERSONA.test(sinTildes(p.split(/\s+/)[0])));
-  if (persona && !filtros.search) filtros.advisorName = persona;
+  // En minúscula solo se cree donde el tema admite un asesor.
+  const creible = persona && (/^\p{Lu}/u.test(persona) || FILTROS_DE[tipo].includes('advisorName'));
+  if (creible && !filtros.search) filtros.advisorName = persona;
   return filtros;
 }
 
@@ -173,16 +189,21 @@ function anteriorDe(system: string): (Filtros & { type: Tipo }) | null {
 
 const tieneEstado = (f: string) => ESTADOS_DE_CHAT.some(([r]) => r.test(f));
 
+const nombraTema = (frase: string) => temaNombrado(sinTildes(frase)) !== null || tieneEstado(sinTildes(frase));
+
 /** Las preguntas que trae el mensaje, en orden. */
 function separar(frase: string): string[] {
-  const nombraTema = (s: string) => temaNombrado(sinTildes(s)) !== null || tieneEstado(sinTildes(s));
-  return frase.split(OTRA_PREGUNTA).flatMap((trozo) =>
-    trozo.split(Y_OTRA_COSA).reduce<string[]>((partes, parte) => {
-      const antes = partes.at(-1);
-      if (antes === undefined || (nombraTema(antes) && nombraTema(parte))) return [...partes, parte];
-      return [...partes.slice(0, -1), `${antes} y ${parte}`];
-    }, []),
-  );
+  return frase.split(OTRA_PREGUNTA).flatMap((trozo) => {
+    // Los separadores quedan en las posiciones impares, para volver a unir lo que no eran dos preguntas.
+    const [primera, ...resto] = trozo.split(Y_OTRA_COSA);
+    const partes = [primera];
+    for (let i = 0; i < resto.length; i += 2) {
+      const antes = partes[partes.length - 1];
+      if (nombraTema(antes) && nombraTema(resto[i + 1])) partes.push(resto[i + 1]);
+      else partes[partes.length - 1] = antes + resto[i] + resto[i + 1];
+    }
+    return partes;
+  });
 }
 
 /** Una sola pregunta: la consulta que pide, «no lo hago», o `null` si no es una pregunta que entienda. */
@@ -213,8 +234,9 @@ function leerPregunta(system: string, frase: string): { query: Filtros } | { uns
 export function proponerComoRedzy(system: string, frase: string): { message: string; needsClarification: boolean; actions: Record<string, unknown>[]; query: Filtros | null; unsupported: boolean; extra: boolean } {
   const nada = { query: null, unsupported: false, extra: false };
   const acciones = proponerAcciones(system, frase);
-  const f = sinTildes(frase).replace(MULETILLAS, '');
-  if (!PIDE_ORDEN.test(f) && (!acciones.actions.length || PREGUNTA.test(f))) {
+  const { nombre: etiqueta, resto } = sacarEtiqueta(system, frase);
+  // Una tarea de antes solo se convierte en pregunta si la frase nombra algo que consultar.
+  if (!esEncargo(sinTildes(frase)) && (!acciones.actions.length || etiqueta || nombraTema(resto))) {
     const preguntas = separar(frase).map((s) => leerPregunta(system, s)).filter((p) => p !== null);
     if (preguntas.length) {
       const [primera] = preguntas;

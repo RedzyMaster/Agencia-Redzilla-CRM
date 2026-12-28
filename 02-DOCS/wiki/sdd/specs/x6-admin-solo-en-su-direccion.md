@@ -85,7 +85,7 @@ Siempre, encendido o apagado: en `admin.<dominio>` la API no da permisos de CORS
 
 ## How it proves it
 
-- Vitest: reconocer la dirección (producción usa `Host`; fuera de producción vale `X-Forwarded-Host`, que es como llega desde `next dev`); la puerta por dirección sobre una app Express real (interruptor apagado y encendido, mayúsculas, barra final, ruta parecida); el CORS por dirección; el guardia (sesión y dirección cruzadas, apagado y encendido); el tiempo real; `docker-compose.prod.yml` entrega el interruptor a la web.
+- Vitest: reconocer la dirección (producción usa `Host`; fuera de producción vale `X-Forwarded-Host`, que es como llega desde `next dev`); el rodeo por la web en producción (`Host` interno y `X-Forwarded-Host` del administrador) no abre nada de clientes ni del administrador; la puerta por dirección sobre una app Express real (interruptor apagado y encendido, mayúsculas, barra final, ruta parecida); el CORS por dirección; el guardia (sesión y dirección cruzadas, apagado y encendido); el tiempo real; `docker-compose.prod.yml` entrega el interruptor a la web.
 - Playwright a 375 y 1366 px con la API y la web con el interruptor encendido (`E2E_ADMIN_ENFORCED=true`): la tabla de arriba, la cookie solo en `admin.localhost`, el ingreso completo desde el celular, y la página «no existe». Capturas en `frontend/e2e/capturas/admin-direccion/`.
 - Con el interruptor apagado: las pruebas del administrador que ya existían siguen pasando.
 - `next build` + `next start` con la variable en `true` y en `false`, sin recompilar entre una y otra.
@@ -93,6 +93,7 @@ Siempre, encendido o apagado: en `admin.<dominio>` la API no da permisos de CORS
 ## Behaviour
 
 - **Dirección del administrador:** el nombre (sin puerto, en minúsculas) empieza por `admin.`. La API lo lee de `Host`; fuera de producción acepta antes `X-Forwarded-Host`. La web lo lee de `Host`, como hoy.
+- **Abrir y cerrar no se deciden igual.** Para *abrir* lo del administrador (su ingreso, sus rutas, su sesión) la petición tiene que haber llegado por su dirección según la regla de arriba. Para *cerrar* lo de clientes basta con que `Host` **o** `X-Forwarded-Host` nombren al administrador: en producción una petición puede dar un rodeo por la web (Traefik solo manda a la API lo que empieza exactamente por `/api`; `/API/...` va a la web, que la reenvía con otro `Host` y deja el original en `X-Forwarded-Host`).
 - **Puerta por dirección (API, antes de cualquier ruta):** con el interruptor encendido responde 404 `{ statusCode: 404, message: "No existe", error: "Not Found" }` según la tabla. Los prefijos se comparan como lo hace Express (sin distinguir mayúsculas, por segmento).
 - **Sesión y dirección (guardia):** con el interruptor encendido, un token `aud: admin` fuera de la dirección del administrador responde 403 «La sesión del administrador solo vale en su dirección»; un token de cliente en ella, 403 «Esta dirección es solo del administrador de la plataforma».
 - **Tiempo real:** la misma regla al conectar. La web, en la dirección del administrador, conecta el socket a esa misma dirección (`admin.` delante del nombre de `NEXT_PUBLIC_SOCKET_URL`).

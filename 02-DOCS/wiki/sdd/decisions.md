@@ -764,3 +764,10 @@ Contexto   — El revisor de T001 comparó 419 zonas: `inicioDelDia` falla solo 
 Opciones   — (a) aceptarlo por ser una zona; (b) corregirlo.
 Decisión   — (b), con prueba para Norfolk y un barrido de todas las zonas en la comprobación del ayudante.
 Why        — El contrato dice correcto en cambios de hora y las cuentas se venden fuera de Colombia. Aparte y sin tocar: `rangoDelPeriodo` calcula el periodo anterior restando 24 horas (ya era así).
+
+## 2026-12-28 — Una sola tabla para qué cuenta en las cifras de un periodo  (feature: redzy-preguntar, task: T004)
+
+Contexto   — El criterio A1 recibió objeciones distintas en dos rondas de revisión seguidas (mensajes que no salieron, historial importado, archivados, llamadas, por chat o por persona), y el registro de revisiones lo avisó. La segunda ronda mostró dos casos más: con el historial recién importado, o con los chats de hoy ya archivados, Redzy diría «hoy no ha escrito nadie». La causa: la spec nunca dijo qué chats cuentan, y quien orquesta fue decidiéndolo caso por caso dentro del ciclo de arreglos.
+Opciones   — (a) otra corrección suelta: devolver un dato más para el cero; (b) fijar de una vez, en la spec, una tabla con cada caso; (c) aparcar la tarea y preguntar ya.
+Decisión   — (b). Dos cosas nuevas frente a lo decidido antes: lo que quien pregunta archivó sí cuenta cuando se pregunta por un periodo, y el historial importado se dice aparte con su cifra. Criterios A48, A49 y A50. Si la última ronda de revisión de T004 trae otra objeción de significado, se pasa a (c).
+Why        — (a) repetía el patrón que generó el aviso. Archivar es ordenar la bandeja: quien pregunta «las conversaciones de hoy» quiere saber qué pasó hoy. Lo pendiente sin periodo no cambia, porque ahí la cifra debe coincidir con la Bandeja.

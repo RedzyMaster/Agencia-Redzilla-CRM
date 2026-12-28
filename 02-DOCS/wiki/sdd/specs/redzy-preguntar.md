@@ -98,6 +98,24 @@ Preguntar no pide «Sí, hazlo».
 - Cada persona ve solo lo que ya puede ver en la plataforma: el asesor, sus chats, contactos, seguimientos y cifras.
 - Las cifras son las mismas que muestran Informes, la Bandeja, Contactos y Seguimientos; en los periodos que Informes no tiene (ayer, semana, mes, fechas) se calculan igual, solo cambia el rango.
 - Cada cifra lleva el nombre que ya tiene en su pantalla, y un mismo nombre nunca se usa para dos cuentas distintas. «Te escribieron» cuenta a las personas que escribieron en el periodo, aunque su chat venga de antes; la cifra de Informes cuenta los chats que empezaron en el periodo y se muestra con el nombre de esa pantalla. «Siguen sin respuesta» usa la misma regla de «Sin responder» de la Bandeja. «Les escribió el negocio» cuenta a quienes el negocio les escribió en el periodo sin que ellas hayan escrito en él; las difusiones no cuentan. La respuesta del periodo muestra «Te escribieron», «Siguen sin respuesta» y «Ya respondidas», que es la resta de las dos; «Sin responder», a secas, queda para la cifra de la Bandeja.
+- **Qué cuenta en las cifras de un periodo.** Esta tabla es la única referencia para «Te escribieron», «Siguen sin respuesta», «Les escribió el negocio» y la lista que va debajo:
+
+  | Caso | ¿Cuenta? |
+  | --- | --- |
+  | Mensaje escrito por el cliente en el periodo | Sí. Se cuentan personas distintas, no chats ni mensajes. |
+  | Nota interna | No. |
+  | Llamada, entrante o saliente | No: llamar no es escribir. |
+  | Chat ya resuelto | Sí. |
+  | Chat que quien pregunta archivó | Sí: archivar es ordenar la bandeja, no que no haya pasado. |
+  | Chat eliminado, o de un contacto bloqueado | No: ya no se puede ver. |
+  | Chat de otro asesor, cuando pregunta un asesor | No, y nunca se mira. |
+  | Historial importado al conectar un canal | No cuenta como «te escribieron» ni como «les escribió el negocio». Sí impide decir que esa persona «no ha escrito». |
+  | Mensaje del negocio que no salió (fallido o pendiente), o de una difusión | No cuenta como «les escribió el negocio». |
+  | «Siguen sin respuesta» | Los chats de la fila 1 que además esperan respuesta ahora. Va por chat, para coincidir con la lista. |
+  | «Ya respondidas» | «Te escribieron» menos «Siguen sin respuesta». |
+
+  «No ha escrito nadie» solo se dice cuando en el periodo no hay ningún mensaje de cliente que quien pregunta pueda ver, tampoco importado. Si lo único que hay es historial importado, Redzy lo dice aparte y con su cifra.
+  Lo pendiente sin periodo (sin responder, sin leer, vencidas) no usa esta tabla: sigue igual que la Bandeja, que no muestra lo archivado.
 - Los días y semanas se cuentan en la zona horaria de la cuenta, como ya lo hace Informes. «Los últimos N días» se cuentan igual que en Informes. Los seguimientos «de hoy» son los mismos que muestra la pantalla de Seguimientos.
 - La actividad del equipo (quién cambió qué) solo la ven dueño y administrador, y trae lo mismo que la pantalla de auditoría, ni más ni menos.
 - Las cifras las calcula la plataforma; la IA solo entiende la pregunta y nunca inventa un número.
@@ -186,6 +204,9 @@ Para el aspecto, capturas de la pantalla real en celular y computador puestas ju
 - **A45** — Given el aparato con «reducir movimiento», When abre el chat y espera una respuesta, Then Redzy no flota y los puntos de «Trabajando…» no se mueven.
 - **A46** — Given los cuatro momentos (al abrir, mientras busca, al responder y al terminar una tarea), When se mira a Redzy, Then su imagen es saluda, trabaja, atiende y celebra, en ese orden.
 - **A47** — Given una cuenta con un color de marca claro, When abre el chat, Then el sello «IA» y todo texto sobre ese color cumplen el contraste AA.
+- **A48** — Given tres personas que escribieron hoy y cuyos chats quien pregunta ya respondió y archivó, When pregunta por las conversaciones de hoy, Then lee que hoy le escribieron tres personas, y no que no ha escrito nadie.
+- **A49** — Given un canal recién conectado cuyo historial importado trae mensajes de hoy de dos personas, y ningún mensaje nuevo, When pregunta por las conversaciones de hoy, Then no lee que no ha escrito nadie: lee que no hay mensajes nuevos y que hay dos personas en el historial importado.
+- **A50** — Given una persona que solo llamó hoy y otra a la que hoy solo se le intentó escribir y el mensaje falló, When pregunta por las conversaciones de hoy, Then ninguna de las dos cuenta en «Te escribieron» ni en «Les escribió el negocio».
 
 ## Clarifications
 
@@ -204,6 +225,8 @@ Repaso del 2026-12-28, después de la aprobación. No hizo falta preguntar nada:
 Cruce de artefactos del 2026-12-28 (`analysis/redzy-preguntar.md`): se agregaron A42 a A47 para conductas que ya estaban en «Behaviour» o en «What it must respect» y no tenían criterio (no enviar mientras busca, reintentar, dos preguntas, reducir movimiento, imagen según el momento, contraste con marca clara); A34 lleva el tope de 400 ms de la regla 14; A37 incluye la sesión vencida; se fijaron los nombres de las cifras del periodo y una sola redacción para «les escribió el negocio».
 
 Construcción, 2026-12-28: la revisión independiente de la tarea que cuenta la actividad mostró que tres frases podían salir falsas (mensajes que no salieron, historial importado, chats archivados). Se corrigió y se agregaron cuatro suposiciones sobre qué cuenta cada cifra.
+
+Revisión del criterio A1, 2026-12-28: el registro de revisiones avisó de objeciones distintas al mismo criterio en dos rondas seguidas. En lugar de otra corrección suelta, se escribió una tabla única de qué cuenta en las cifras de un periodo y se agregaron A48, A49 y A50.
 
 Qué se hizo con cada punto de la lista de abajo: las suposiciones se validaron (siguen en pie: la persona responsable aprobó la spec con ellas, y tres se comprobaron en el código); las dos decisiones diferidas se dejaron como están; no había preguntas abiertas.
 
@@ -233,5 +256,6 @@ Qué se hizo con cada punto de la lista de abajo: las suposiciones se validaron 
 - **suposición tomada** — una llamada no cuenta como «te escribieron». *Base:* la frase dice escribir. *Riesgo:* si se quiere contar todo contacto del cliente, cambia la frase.
 - **suposición tomada** — al asesor no se le muestra la nota «a N les escribió el negocio…». *Base:* solo ve sus chats; no puede saberse si la persona le escribió a otro asesor, y la frase podría ser falsa.
 - **suposición tomada** — un mensaje que no salió (fallido o pendiente) y el historial importado no cuentan como «les escribió el negocio». *Base:* la persona no recibió nada nuevo del negocio en el periodo.
+- **suposición tomada** — qué cuenta en las cifras de un periodo queda fijado en una sola tabla («What it must respect»). Reúne los supuestos de arriba sobre llamadas, «siguen sin respuesta», la nota del asesor y los mensajes que no salieron, y agrega dos cosas nuevas: lo que quien pregunta archivó sí cuenta, y el historial importado se dice aparte en vez de «no ha escrito nadie». *Base:* dos rondas de revisión independiente encontraron, una por una, frases que salían falsas porque la spec no decía qué chats cuentan. *Riesgo:* con periodo, la cifra de Redzy puede ser mayor que lo que se ve en la Bandeja, que no muestra lo archivado.
 - **decisión diferida** — resumir lo que dice un chat; va en una entrega posterior.
 - **decisión diferida** — movimiento 3D y voz de Redzy; van en la entrega 2, con su propia spec.

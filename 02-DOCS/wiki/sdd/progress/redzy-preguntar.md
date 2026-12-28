@@ -22,7 +22,8 @@ slug: redzy-preguntar
 - **review-after · T004 · nivel 1** — «Siguen sin respuesta» se cuenta por chat, no por persona. *Evidencia:* `decisions.md`, 2026-12-28.
 - **review-after · T004 · nivel 1** — Una llamada no cuenta como «te escribieron».
 - **review-after · T004/T011 · nivel 1** — Al asesor no se le muestra la nota «a N les escribió el negocio…».
-- **abierta · T004/T008/T011 · nivel 1** — Un periodo en el que solo hay mensajes del cliente importados (historial recién conectado) da `wrote: 0`, y quien arma la respuesta diría «{Periodo} no ha escrito nadie», que sería falso. `activityInWindow` no expone ese dato. *Opciones:* (a) que el método devuelva también cuántas personas escribieron solo en historial importado y la frase lo diga; (b) contar lo importado en `wrote`; (c) aceptarlo y anotarlo. *Recomendación:* (a). *Estado:* sin decidir; se decide con el resultado de la segunda revisión de T004. Levantada por el ayudante de T004 al aplicar las decisiones.
+- **review-after · T004/T008/T011 · nivel 1** — Qué cuenta en las cifras de un periodo quedó en una tabla única en la spec. Cambia tres cosas que la persona lee: lo que archivó sí cuenta; el historial importado se dice aparte en vez de «no ha escrito nadie»; y, ya anotadas, «siguen sin respuesta» por chat, las llamadas no cuentan y la nota del negocio no se le muestra al asesor. *Consecuencia que debe saber:* con periodo, la cifra de Redzy puede ser mayor que lo que ve en la Bandeja. *Evidencia:* `decisions.md` y `analysis` del registro (aviso de objeciones distintas a A1 en dos rondas).
+- **condición · T004** — Le queda una ronda de revisión (3 de 3). Si esa ronda vuelve con otra objeción sobre qué significan las cifras, T004 se aparca como `blocking` y se le pregunta a la persona responsable; no se abre una cuarta.
 
 ## Bitácora
 
@@ -117,3 +118,17 @@ slug: redzy-preguntar
 - no leído por quien orquesta: la resta final de `businessOnly`; la cubren los casos nuevos de prueba, escritos por el mismo ayudante.
 - sin medir: el rendimiento; ahora hay una consulta más y es la más grande. Le toca a T006.
 - review: ronda 2 de 3, en curso, sobre el arreglo. L8 (por chat) cerrado como intencional: el contrato se cambió por escrito. L10 (asesor) aparcado en la cola.
+
+## T001 — 2026-12-28
+- status: complete
+- commits: c382f332 (base 27ba2109) y el arreglo 4056f0f6.
+- red: `period.spec.ts` con el esbozo, 25 de 29 fallan por la afirmación. En el arreglo de cambio de hora, 9 fallan; en el de Norfolk, 4.
+- green: `vitest` analytics + common/time + redzy, 266 en hora local; `period.spec.ts` + common/time, 49 con `TZ=UTC` y 49 con `TZ=Asia/Tokyo`; `tsc -p tsconfig.build.json`, 0. Corridas de quien orquesta.
+- files: `backend/src/modules/analytics/period.ts`, `period.spec.ts`, `backend/src/common/time/dia-en-zona.ts`, `dia-en-zona.spec.ts`.
+- firma final: tipo `Periodo` exportado y `rangoFlexible(p: Periodo, timezone: string, now?: Date): { from: Date; to: Date } | { outOfRange: true }`. Un día que no existe en la zona da un rango vacío.
+- risk: nivel 1, un revisor con contexto nuevo.
+- review: ronda 1, changes-needed (1 should-fix, 1 nit); ronda 2 sobre el arreglo, pass, 0 hallazgos. L13 corregido, L14 intencional (lo valida el esquema de T007).
+- evidencia por quién: guion propio de Norfolk antes y después (quien orquesta); barrido de 418 zonas y 610.280 casos con 0 fallos (ayudante); comparación independiente de 419 zonas y 708.550 instantes con 0 fallos, antes 752 en Norfolk (revisor).
+- controls: pruebas ✅ · compilación ✅ · seguridad: no aplica (fechas, sin entradas ni permisos) · trazabilidad ✅ (A9, A10, A11, A12, A24).
+- límite conocido, del revisor y no comprobado por quien orquesta: entre 1990 y 2029, 24 días en 7 zonas (Iqaluit, Casey, Davis, Vostok, Chita, Colombo, Magadan) donde el reloj retrocedió 2 o 3 horas cruzando la medianoche dan el inicio del día corrido; ninguno en 2026 ni 2027. `startOfDayInZone` solo corrige una hora. El comentario del código que dice «exacta» afirma de más.
+- sin tocar, ya existía: `rangoDelPeriodo('today')` compara con ayer restando 24 horas.

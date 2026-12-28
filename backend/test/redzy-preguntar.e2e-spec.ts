@@ -10,6 +10,9 @@
  *
  * Límites de ritmo (por minuto y por dirección, sumando a todos los usuarios): `pedir` 20 y `consultar` 60. Este archivo
  * hace 18 `pedir`: quien agregue uno más debe contar.
+ *
+ * Se corre el archivo entero: algunas pruebas usan lo que dejan las anteriores, así que una sola con `-t` puede fallar.
+ * El alcance del asesor en «Ventas» y «Tiempo de respuesta» del informe lo cubre `redzy-datos.e2e-spec.ts`; aquí no hay datos de eso.
  */
 import { randomUUID } from 'node:crypto';
 import { vi } from 'vitest';
@@ -333,7 +336,9 @@ describe('Redzy preguntar · de punta a punta por HTTP (T014)', () => {
   const sinClientes = (system: string) => {
     const texto = system.toLowerCase();
     const prohibidos = [PRIVADO, ...nombresDeClientes.flatMap((n) => n.split(' ')), ...telefonos.map((t) => t.slice(2))];
-    expect(prohibidos.filter((p) => texto.includes(p.toLowerCase()))).toEqual([]);
+    // Un teléfono también se escapa escrito con espacios, guiones o paréntesis.
+    const sinSeparadores = texto.replace(/[ ()+.-]/g, '');
+    expect(prohibidos.filter((p) => texto.includes(p.toLowerCase()) || sinSeparadores.includes(p.toLowerCase()))).toEqual([]);
   };
   const lineaAnterior = (system: string) => /^Consulta anterior: (.*)$/m.exec(system)?.[1];
 
@@ -552,6 +557,21 @@ describe('Redzy preguntar · de punta a punta por HTTP (T014)', () => {
       expect(r.sentence).toBe('Hoy te escribió 1 persona y 1 sigue sin respuesta.');
       expect(r.note).toBeUndefined();
       expect(r.list?.items.map((i) => i.title)).toEqual(['Ubaldina Cienfuegos']);
+    });
+
+    it('tampoco en lo pendiente, el informe ni los cambios del equipo se cuela nada de la primera', async () => {
+      expect((await consultar(otra, { type: 'CONVERSATIONS', state: 'UNANSWERED' })).list?.items.map((i) => i.title)).toEqual(['Ubaldina Cienfuegos']);
+      const informe = await consultar(otra, { type: 'REPORT' });
+      expect([cifra(informe, 'Chats atendidos'), cifra(informe, 'Contactos nuevos')]).toEqual([1, 1]);
+      // Un cambio anotado en la primera cuenta: la segunda no lo ve y la primera sí (si no, no probaría nada).
+      const fila = await prisma.auditLog.create({ data: { accountId: cuentaA, actorId: duena.userId, actorKind: 'USER', action: 'tag.created', entity: 'Tag', entityId: 'redzy-t14-cambio' } });
+      try {
+        expect((await consultar(duena, { type: 'TEAM_ACTIVITY' })).list?.items.length).toBeGreaterThan(0);
+        const deOtra = await consultar(otra, { type: 'TEAM_ACTIVITY' });
+        expect([deOtra.sentence, deOtra.list]).toEqual(['Hoy no hubo cambios.', undefined]);
+      } finally {
+        await prisma.auditLog.delete({ where: { id: fila.id } });
+      }
     });
 
     it('no encuentra los contactos de la primera, por nombre ni por teléfono', async () => {

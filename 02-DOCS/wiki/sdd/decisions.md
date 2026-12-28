@@ -638,3 +638,46 @@ Contexto   — Redzy no responde preguntas como «las conversaciones de hoy» y 
 Opciones   — (a) Todo de una vez; (b) cuatro entregas: preguntar, el día a día, campañas y automatizaciones, configuración. Para responder: (c) la plataforma calcula las cifras y la IA solo entiende la pregunta; (d) entregar los datos a la IA para que conteste libre.
 Decisión   — (b), aprobada en el chat. (c) queda propuesta en el borrador de la spec, pendiente de aprobación.
 Why        — La primera entrega solo lee datos y arregla lo que hoy falla. (d) podría inventar cifras, gasta más y manda datos de clientes a la IA.
+
+## 2026-12-27 — Redzy: chat moderno, modelo 3D y voz  (feature: redzy-preguntar)
+
+Contexto   — La persona responsable pide que Redzy se vea moderno, se mueva en 3D y hable: lo define como el diferencial del producto. Hoy Redzy son 9 imágenes quietas, no existe un modelo 3D de él y solo escucha (dictado), no habla.
+Opciones   — Orden: (a) chat moderno dentro de la entrega 1 y una entrega 2 nueva para movimiento y voz; (b) todo en la entrega 1; (c) primero la presencia y después las respuestas. Movimiento: (d) clips generados desde sus fotos; (e) modelo 3D real; (f) animar las fotos de hoy. Voz: (g) natural propia; (h) la gratis del aparato; (i) las dos.
+Decisión   — (a), (e) e (i), elegidas por la persona responsable en el chat. Quedan cinco entregas: 1) preguntar, en un chat moderno; 2) Redzy con movimiento 3D y voz; 3) el día a día; 4) campañas y automatizaciones; 5) configuración.
+Why        — (a) deja probar pronto algo que ya contesta y ya se ve moderno. (e) es lo más vistoso, y depende de que exista el modelo 3D de Redzy, que no se hace programando: alguien debe fabricarlo. (i) le da voz a toda cuenta: natural donde esté activa, la del aparato donde no.
+
+## 2026-12-27 — El chat de Redzy sigue el estilo del ingreso  (feature: redzy-preguntar)
+
+Contexto   — La persona responsable vio el primer boceto del chat (claro y sobrio) y pidió más diseño: «Redzy» como si fuera un logo y todo más atractivo.
+Opciones   — (a) Dejar el panel claro y solo engrosar el nombre; (b) darle a Redzy un escenario oscuro con el estilo de la pantalla de ingreso: fondo oscuro con puntos, su nombre como logo con el sello «IA», su imagen grande con globo de saludo.
+Decisión   — (b), en el boceto `specs/redzy-preguntar-boceto.html`, pendiente de su aprobación.
+Why        — El ingreso es la pantalla que más le gusta y ya define la marca; el escenario oscuro es además donde vivirá el Redzy 3D de la entrega 2. Se usa la letra que la plataforma ya carga, sin logo nuevo dibujado.
+
+## 2026-12-28 — Boceto del chat de Redzy aprobado  (feature: redzy-preguntar)
+
+Contexto   — La persona responsable vio la segunda versión del boceto: escenario oscuro con el estilo del ingreso, «Redzy» como logo con el sello «IA», Redzy grande con globo de saludo.
+Opciones   — (a) aprobarlo como referencia visual de la entrega 1; (b) pedir más cambios.
+Decisión   — (a), aprobado por la persona responsable el 2026-12-28: «sí, esta sí me gusta». `specs/redzy-preguntar-boceto.html` queda como la referencia contra la que se compara la pantalla real.
+Why        — Es la pantalla contra la que se revisará el aspecto al construir. Aprueba el boceto, no la spec: la spec se aprueba aparte.
+
+## 2026-12-28 — Redzy: qué cuenta como «conversaciones», pendientes y listas largas  (feature: redzy-preguntar)
+
+Contexto   — Una revisión de la spec con ojos nuevos encontró 8 puntos. Tres pedían decidir algo: Informes cuenta como conversaciones los chats que empezaron en el periodo, no a todos los que escribieron; «sin periodo se entiende hoy» no servía para lo pendiente; y «ver todos» no tenía destino cuando la pantalla no tiene ese filtro (la Bandeja no filtra por periodo).
+Opciones   — Conversaciones: (a) usar solo la cifra de Informes; (b) contar a quienes escribieron en el periodo y mostrar la de Informes aparte, con su nombre. Pendientes: (c) solo lo de hoy; (d) todo lo que está así ahora. Listas de más de 10: (e) ir siempre a la pantalla, agregándole filtros; (f) «Ver todos» solo si la pantalla ya muestra esa misma lista, y si no «Ver más» dentro del chat.
+Decisión   — (b), (d) y (f), como suposiciones marcadas en la spec, pendientes de la aprobación de la persona responsable. Además: a la IA solo le llega lo que la persona escribe, nunca datos de clientes de la cuenta; el escenario de Redzy es oscuro en los dos temas; la tanda con la IA real es de 60 frases y pasa con 9 de cada 10.
+Why        — (b) responde lo que la persona pregunta («quién me escribió hoy») sin que dos números distintos lleven el mismo nombre. (d) hace que la cifra coincida con la Bandeja. (f) no toca otras pantallas, que está fuera de esta entrega.
+
+## 2026-12-28 — Spec de Redzy entrega 1 aprobada  (feature: redzy-preguntar)
+
+Contexto   — La spec pasó una revisión con ojos nuevos (8 hallazgos, corregidos) y la persona responsable leyó el resumen con las seis decisiones tomadas.
+Opciones   — (a) aprobarla; (b) pedir cambios.
+Decisión   — (a), aprobada por la persona responsable el 2026-12-28: «Sí, lo apruebo». Después el repaso de vacíos (`clarify`) no necesitó preguntas: agregó siete suposiciones marcadas y dejó 41 criterios numerados.
+Why        — Es la puerta para el diseño técnico. Las suposiciones agregadas después de la aprobación se le muestran antes de programar.
+
+## 2026-12-28 — Redzy pregunta: cómo se construye  (feature: redzy-preguntar)
+
+Contexto   — Diseño técnico de la entrega 1 en `plans/redzy-preguntar.md`.
+Opciones   — Responder: (a) la IA entiende la frase y la plataforma calcula y redacta; (b) la IA recibe los resultados y redacta libre. El hilo: (c) guardado en memoria del navegador, atado a persona y cuenta; (d) en el estado del panel, como hoy; (e) en el servidor. Atajos y sugeridas: (f) por un camino sin IA; (g) como cualquier frase, con IA. Datos: (h) sin tocar la base; (i) con un índice nuevo por fecha de mensaje. Entrega: (j) un solo PR al final; (k) varios PR.
+Decisión   — (a), (c), (f), (h) y (j).
+Why        — (a) no manda datos de clientes a la IA, no inventa cifras y gasta un solo uso por pregunta. (c) conserva la charla al abrir un chat y la borra al cambiar de persona o de cuenta; hoy lo escrito se queda al cambiar de cuenta. (f) responde al instante y no gasta el tope de la cuenta. (h) evita una migración, que es ruta siempre humana; si el rendimiento no alcanza, se detiene y se pregunta. (j) porque partirlo daría PR que no se notan al probar.
+Pendiente  — Llave de IA real para la tanda de 60 frases. Aparte de esta entrega: Seguimientos cuenta «hoy» con la hora del servidor; y en computador el botón de Redzy entra apagado.

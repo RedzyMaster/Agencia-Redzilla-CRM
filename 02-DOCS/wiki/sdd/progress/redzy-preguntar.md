@@ -317,3 +317,15 @@ Recogidas de los informes; van aquí para que no dependan de la memoria de quien
 - T012: ddcd0e5c (1.654 pruebas de redzy, ai y tasks; `tsc` 0; `oxlint` 0; `nest build` 0). Ronda 1 encargada. Decisiones del ayudante, a confirmar con la revisión: un resumen pedido junto a una tarea se avisa aparte; la consulta anterior que no valida no se escribe en las indicaciones; más de 12 meses sale como aclaración; el mensaje de una respuesta, de «no lo hago» y de «sin permiso» lo escribe la plataforma, nunca la IA.
 - pendiente conocido: `frontend/e2e/redzy.spec.ts` «el resumen del día solo informa» fallará hasta T017 y T020, porque el panel actual solo muestra la frase.
 - prueba de quien orquesta, aplicación compilada en el puerto 4200 contra `redzy_e2e_pantalla`, con la IA de prueba: «dígame las conversaciones de hoy», «el informe de hoy», «¿y en 7 días?» (pasando la consulta anterior), «qué hizo el equipo hoy», «¿Cómo va el día?», «Borra todos mis contactos» (no lo hace), «Etiqueta como Interesados…» (propone la tarea) y, como asesor, «qué hizo el equipo hoy» (su rol no lo permite). Todas 200 con lo esperado.
+
+## T011 — 2026-12-28
+- status: complete
+- commits: 2e42dd12 (tarea), b5cdd28f y 9611e9cb (arreglos tras las revisiones).
+- red: tarea, 96 de 226 por la afirmación; arreglos, 10 y 18 pruebas rojas antes de tocar el código.
+- green: `vitest run src/modules/redzy src/modules/tasks`, 758 pruebas, con la zona de la máquina y con `TZ=UTC`; `tsc` 0; `oxlint` 0.
+- files: `redzy-consultas.service.ts` y spec, `redzy-respuestas.ts` y spec, `redzy.schemas.ts` y spec, `tasks.service.ts` y `tasks.service.pagina.spec.ts`.
+- firma final: `ejecutar(q: ConsultaResuelta, cursor?): Promise<RespuestaRedzy>`. `TasksService.list` gana `skip` y `take` opcionales; sin ellos no cambia.
+- risk: nivel 1, un revisor con contexto nuevo.
+- review: ronda 1 changes-needed (2 should-fix, 4 detalles, 2 preguntas: una destapó que quien orquesta había contradicho la spec aprobada sobre «qué hizo el equipo»); ronda 2 changes-needed (2 should-fix: quién aprobó y más de 200 seguimientos); ronda 3 pass, 1 detalle (páginas por posición, escrito como límite en el plan).
+- controls: pruebas ✅ · compilación ✅ · seguridad ✅ (el revisor armó consultas y cursores a mano y ningún rol obtuvo datos ajenos) · trazabilidad ✅ (A1–A5, A8, A12–A14, A16, A18–A21, A23, A29, A30, A48–A51).
+- sin comprobar: las cifras contra cada pantalla (T014 y T015).

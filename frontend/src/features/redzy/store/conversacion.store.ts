@@ -83,10 +83,10 @@ export function duenoActual(): DuenoDelHilo | null {
   return user && activeAccountId ? `${user.id}:${activeAccountId}` : null;
 }
 
-/** Pone el turno donde ya está su `id` (reintento) o al final. De las propuestas solo sigue viva la de más abajo. */
+/** Pone el turno donde ya está su `id` (reintento) o al final. De las propuestas pendientes solo sigue viva la de más abajo. */
 function poner(turnos: Turno[], nuevo: TurnoRedzy): Turno[] {
   const lista = turnos.some((t) => t.id === nuevo.id) ? turnos.map((t) => (t.id === nuevo.id ? nuevo : t)) : [...turnos, nuevo];
-  const ultima = lista.findLast((t) => t.de === "redzy" && t.tipo === "propuesta");
+  const ultima = lista.findLast((t) => t.de === "redzy" && t.tipo === "propuesta" && t.viva);
   return lista.map((t) => (t.de === "redzy" && t.tipo === "propuesta" && t !== ultima ? { ...t, viva: false } : t));
 }
 
@@ -140,8 +140,8 @@ export const useConversacionRedzy = create<ConversacionRedzy>()((set, get) => {
     if (get().enVuelo !== enVuelo || !esDeAhora()) return;
     set((s) => {
       const turnos = poner(s.turnos, { id: enVuelo.id, de: "redzy", viva: true, aviso, ...contenido });
-      // Reintentar uno de arriba no cambia de qué se venía hablando.
-      const alFinal = turnos.at(-1)?.id === enVuelo.id;
+      // Reintentar uno de arriba no cambia de qué se venía hablando: cuenta si después no se preguntó nada más.
+      const alFinal = !turnos.slice(turnos.findIndex((t) => t.id === enVuelo.id)).some((t) => t.de === "persona");
       return { enVuelo: null, contexto: alFinal && contenido.tipo === "respuesta" ? contenido.respuesta.query : s.contexto, turnos };
     });
   }

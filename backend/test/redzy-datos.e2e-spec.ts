@@ -4,7 +4,8 @@
  * tiempo de la consulta de 366 días.
  *
  * Los datos propios viven en una ventana de 2001, donde no hay nada más: así las cifras son exactas. Cada caso tiene su
- * canal, para preguntar solo por él. Al terminar se borra solo lo creado aquí, por sus ids.
+ * canal, para preguntar solo por él. Todo lo creado lleva una marca: se borra al terminar y, si una corrida se cortó,
+ * también antes de la siguiente.
  */
 import { Test } from '@nestjs/testing';
 import { StandardSchemaValidationPipe, type INestApplication } from '@nestjs/common';
@@ -27,7 +28,14 @@ const DESDE = new Date('2001-03-10T05:00:00.000Z');
 const HASTA = new Date('2001-03-11T05:00:00.000Z');
 const VENTANA = { from: DESDE, to: HASTA };
 const hora = (h: number) => new Date(DESDE.getTime() + h * HORA);
-const SUFIJO = `t6-${Date.now().toString(36)}`;
+/** Las marcas de esta prueba: la de los datos normales y la del volumen. Solo se borra lo que las lleva. */
+const PREFIJO = 'redzy-t6-';
+const PREFIJO_VOLUMEN = 'vol-redzy-t6-';
+const SUFIJO = `${PREFIJO}${Date.now().toString(36)}`;
+const marcado = (nombre: string) => `${SUFIJO}:${nombre}`;
+const hace = (dias: number) => new Date(Date.now() - dias * DIA);
+const LOTE = 2_000;
+const lotes = <T>(filas: T[]) => Array.from({ length: Math.ceil(filas.length / LOTE) }, (_, i) => filas.slice(i * LOTE, (i + 1) * LOTE));
 
 interface Sesion { token: string; scope: TenantScope }
 interface Mensaje {
@@ -37,6 +45,7 @@ interface Mensaje {
   status?: 'RECEIVED' | 'SENT' | 'FAILED' | 'PENDING';
   imported?: boolean;
   clientId?: string;
+  ia?: boolean;
 }
 interface DatosDeChat {
   persona?: string;
@@ -46,6 +55,8 @@ interface DatosDeChat {
   esperaDesde?: Date;
   eliminado?: boolean;
   creado?: Date;
+  /** Minutos que tardó la primera respuesta desde que se abrió el chat. */
+  respondidoEnMin?: number;
   mensajes: Mensaje[];
 }
 
@@ -62,7 +73,7 @@ describe('Redzy preguntar · datos con base real (T006)', () => {
   let asesor2: Sesion;
   let otraEmpresa: Sesion;
 
-  const ids = { canales: [] as string[], personas: [] as string[], chats: [] as string[], mensajes: [] as string[], estados: [] as string[], ventas: [] as string[], etiquetas: [] as string[], auditoria: [] as string[] };
+  const auditorias: string[] = [];
   /** Lo creado, para calcular lo esperado sin escribir números a mano. */
   const personasCreadas: { id: string; creada: Date; duenoId: string | null }[] = [];
   const chatsCreados: { id: string; creado: Date; asesorId: string | null }[] = [];
@@ -96,9 +107,8 @@ describe('Redzy preguntar · datos con base real (T006)', () => {
 
   const crearPersona = async (nombre: string, { creada = hora(1), duenoId = null as string | null, bloqueada = false } = {}) => {
     const p = await prisma.person.create({
-      data: { accountId: duena.scope.accountId, name: `${SUFIJO} ${nombre}`, createdAt: creada, ownerId: duenoId, blockedAt: bloqueada ? hora(2) : null },
+      data: { accountId: duena.scope.accountId, name: marcado(nombre), createdAt: creada, ownerId: duenoId, blockedAt: bloqueada ? hora(2) : null },
     });
-    ids.personas.push(p.id);
     personasCreadas.push({ id: p.id, creada, duenoId });
     persona[nombre] = p.id;
     return p.id;
@@ -108,14 +118,13 @@ describe('Redzy preguntar · datos con base real (T006)', () => {
   const crearChat = async (nombre: string, enCanal: string, d: DatosDeChat) => {
     if (!canal[enCanal]) {
       const c = await prisma.channelConnection.create({
-        data: { accountId: duena.scope.accountId, type: 'WHATSAPP', name: `${SUFIJO} ${enCanal}`, externalId: `${SUFIJO}-${enCanal}` },
+        data: { accountId: duena.scope.accountId, type: 'WHATSAPP', name: marcado(enCanal), externalId: marcado(enCanal) },
       });
-      ids.canales.push(c.id);
       canal[enCanal] = c.id;
     }
     const asesorId = d.asesor === undefined ? asesor.scope.userId : d.asesor;
-    const personId = d.persona ? persona[d.persona] : await crearPersona(nombre, { duenoId: asesorId });
     const creado = d.creado ?? hora(1);
+    const personId = d.persona ? persona[d.persona] : await crearPersona(nombre, { duenoId: asesorId, creada: creado });
     const delCliente = d.mensajes.filter((m) => (m.dir ?? 'INBOUND') === 'INBOUND' && !m.imported);
     const ultimo = (ms: Mensaje[]) => (ms.length ? new Date(Math.max(...ms.map((m) => m.at.getTime()))) : null);
     const c = await prisma.conversation.create({
@@ -129,42 +138,98 @@ describe('Redzy preguntar · datos con base real (T006)', () => {
         awaitingSince: d.esperaDesde ?? null,
         hiddenAt: d.eliminado ? hora(3) : null,
         createdAt: creado,
+        firstResponseAt: d.respondidoEnMin ? new Date(creado.getTime() + d.respondidoEnMin * 60_000) : null,
         lastMessageAt: ultimo(d.mensajes) ?? creado,
         lastInboundAt: ultimo(delCliente),
       },
     });
-    ids.chats.push(c.id);
     chatsCreados.push({ id: c.id, creado, asesorId });
     chat[nombre] = c.id;
     for (const m of d.mensajes) {
       const entrante = (m.dir ?? 'INBOUND') === 'INBOUND';
-      const fila = await prisma.message.create({
+      await prisma.message.create({
         data: {
           accountId: duena.scope.accountId,
           conversationId: c.id,
           direction: entrante ? 'INBOUND' : 'OUTBOUND',
-          senderType: entrante ? 'CONTACT' : 'USER',
+          senderType: entrante ? 'CONTACT' : m.ia ? 'AI' : 'USER',
           type: m.type ?? 'TEXT',
-          body: `${SUFIJO} ${nombre}`,
+          body: marcado(nombre),
           status: m.status ?? (entrante ? 'RECEIVED' : 'SENT'),
           imported: m.imported ?? false,
           clientId: m.clientId,
           createdAt: m.at,
         },
       });
-      ids.mensajes.push(fila.id);
     }
   };
 
   const archivar = async (s: Sesion, nombre: string) => {
-    const e = await prisma.conversationUserState.create({
+    await prisma.conversationUserState.create({
       data: { accountId: s.scope.accountId, userId: s.scope.userId, conversationId: chat[nombre], archivedAt: hora(20) },
     });
-    ids.estados.push(e.id);
   };
 
   const escribe = (at: Date): Mensaje => ({ at });
   const negocio = (at: Date, extra: Partial<Mensaje> = {}): Mensaje => ({ at, dir: 'OUTBOUND', ...extra });
+
+  /** Ids de todo lo que lleva la marca. Chats, mensajes y estados se reconocen por colgar de un canal o persona marcados. */
+  const loMarcado = async (marca: string) => {
+    const soloIds = (filas: { id: string }[]) => filas.map((f) => f.id);
+    const personas = soloIds(await prisma.person.findMany({ where: { name: { startsWith: marca } }, select: { id: true } }));
+    const canales = soloIds(await prisma.channelConnection.findMany({ where: { externalId: { startsWith: marca } }, select: { id: true } }));
+    const etiquetas = soloIds(await prisma.tag.findMany({ where: { name: { startsWith: marca } }, select: { id: true } }));
+    const chats = soloIds(await prisma.conversation.findMany({ where: { channelId: { in: canales } }, select: { id: true } }));
+    return { personas, canales, etiquetas, chats };
+  };
+
+  const borrarLoMarcado = async (marca: string) => {
+    const { personas, canales, etiquetas, chats } = await loMarcado(marca);
+    await prisma.auditLog.deleteMany({ where: { sourceName: { startsWith: marca } } });
+    await prisma.redzyAction.deleteMany({ where: { title: { startsWith: marca } } });
+    await prisma.opportunity.deleteMany({ where: { title: { startsWith: marca } } });
+    for (const lote of lotes(chats)) {
+      await prisma.conversationUserState.deleteMany({ where: { conversationId: { in: lote } } });
+      await prisma.message.deleteMany({ where: { conversationId: { in: lote } } });
+      await prisma.conversation.deleteMany({ where: { id: { in: lote } } });
+    }
+    await prisma.personTag.deleteMany({ where: { tagId: { in: etiquetas } } });
+    await prisma.tag.deleteMany({ where: { id: { in: etiquetas } } });
+    for (const lote of lotes(personas)) await prisma.person.deleteMany({ where: { id: { in: lote } } });
+    await prisma.channelConnection.deleteMany({ where: { id: { in: canales } } });
+  };
+
+  /** Lo que queda con la marca; los mensajes se buscan además por su texto, por si alguno quedó suelto. */
+  const restos = async (marca: string) => {
+    const r = await loMarcado(marca);
+    return {
+      personas: r.personas.length,
+      canales: r.canales.length,
+      etiquetas: r.etiquetas.length,
+      chats: r.chats.length,
+      mensajes: await prisma.message.count({ where: { OR: [{ body: { startsWith: marca } }, { id: { startsWith: marca } }] } }),
+      ventas: await prisma.opportunity.count({ where: { title: { startsWith: marca } } }),
+      auditoria: await prisma.auditLog.count({ where: { sourceName: { startsWith: marca } } }),
+      tareas: await prisma.redzyAction.count({ where: { title: { startsWith: marca } } }),
+    };
+  };
+  const SIN_RESTOS = { personas: 0, canales: 0, etiquetas: 0, chats: 0, mensajes: 0, ventas: 0, auditoria: 0, tareas: 0 };
+
+  /** Las cifras de 2001 son exactas solo si ahí no hay nada de nadie más. */
+  const exigirVentanaVacia = async () => {
+    const hasta = { lte: HASTA };
+    const select = { id: true };
+    const ocupada = Object.entries({
+      personas: await prisma.person.findMany({ where: { createdAt: hasta }, select, take: 5 }),
+      chats: await prisma.conversation.findMany({ where: { createdAt: hasta }, select, take: 5 }),
+      mensajes: await prisma.message.findMany({ where: { createdAt: hasta }, select, take: 5 }),
+      ventas: await prisma.opportunity.findMany({ where: { closedAt: hasta }, select, take: 5 }),
+      auditoria: await prisma.auditLog.findMany({ where: { createdAt: hasta }, select, take: 5 }),
+    }).filter(([, filas]) => filas.length);
+    if (!ocupada.length) return;
+    const detalle = ocupada.map(([tabla, filas]) => `${tabla}: ${filas.map((f) => f.id).join(', ')}`).join(' · ');
+    throw new Error(`La ventana de 2001 de redzy-datos no está vacía y estas filas no son de esta prueba (no llevan la marca «${PREFIJO}»), así que no se borran. Primeras filas → ${detalle}`);
+  };
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
@@ -182,6 +247,11 @@ describe('Redzy preguntar · datos con base real (T006)', () => {
     asesor = await sesion('asesor1@redzilla.co');
     asesor2 = await sesion('asesor2@redzilla.co');
     otraEmpresa = await sesion('dueno@sonrisa.co');
+
+    // Restos de una corrida cortada.
+    await borrarLoMarcado(PREFIJO);
+    await borrarLoMarcado(PREFIJO_VOLUMEN);
+    await exigirVentanaVacia();
 
     // Bordes de la ventana.
     await crearPersona('desde', { creada: DESDE, duenoId: asesor.scope.userId });
@@ -232,9 +302,31 @@ describe('Redzy preguntar · datos con base real (T006)', () => {
     await crearChat('arch-negocio', 'negocio-aparte', { persona: 'archivada-y-negocio', mensajes: [negocio(hora(3))] });
     await archivar(duena, 'arch-cliente');
 
+    // «Esos mismos chats»: en uno escribió y ya le respondieron; el otro espera desde antes del periodo.
+    await crearPersona('mismos', { duenoId: asesor.scope.userId });
+    await crearChat('mismos-respondido', 'mismos', { persona: 'mismos', mensajes: [escribe(hora(2)), negocio(hora(3))] });
+    await crearChat('mismos-espera', 'mismos', { persona: 'mismos', creado: new Date(DESDE.getTime() - 3 * DIA), esperaDesde: new Date(DESDE.getTime() - 3 * DIA), mensajes: [escribe(new Date(DESDE.getTime() - 3 * DIA))] });
+
+    // Orden: los respondidos tienen los mensajes más recientes.
+    await crearChat('espera-mas', 'orden', { esperaDesde: hora(1), mensajes: [escribe(hora(1))] });
+    await crearChat('espera-menos', 'orden', { esperaDesde: hora(3), mensajes: [escribe(hora(3))] });
+    await crearChat('respondido-antes', 'orden', { mensajes: [escribe(hora(4)), negocio(hora(10))] });
+    await crearChat('respondido-despues', 'orden', { mensajes: [escribe(hora(5)), negocio(hora(12))] });
+
+    // Escribió «ayer» y también «hoy».
+    await crearChat('ayer-y-hoy', 'ayer', { mensajes: [escribe(new Date(DESDE.getTime() - 12 * HORA)), escribe(hora(5))] });
+
+    // Envío desde la Bandeja: lleva un `clientId` corriente.
+    await crearChat('bandeja', 'bandeja', { mensajes: [negocio(hora(2), { clientId: 'abc-123' })] });
+
+    // Primera respuesta: tres chats del periodo y uno del periodo anterior.
+    await crearChat('respuesta-10', 'respuesta', { respondidoEnMin: 10, mensajes: [] });
+    await crearChat('respuesta-20', 'respuesta', { respondidoEnMin: 20, mensajes: [] });
+    await crearChat('respuesta-90', 'respuesta', { respondidoEnMin: 90, asesor: asesor2.scope.userId, mensajes: [] });
+    await crearChat('respuesta-anterior', 'respuesta', { respondidoEnMin: 300, creado: new Date(DESDE.getTime() - 12 * HORA), mensajes: [] });
+
     // Tres condiciones a la vez (A13): etiqueta, asesor y sin responder.
-    const etiqueta = await prisma.tag.create({ data: { accountId: duena.scope.accountId, name: `${SUFIJO} vip` } });
-    ids.etiquetas.push(etiqueta.id);
+    const etiqueta = await prisma.tag.create({ data: { accountId: duena.scope.accountId, name: marcado('vip') } });
     canal.etiqueta = etiqueta.id;
     await crearChat('tres-si', 'filtros', { esperaDesde: hora(2), mensajes: [escribe(hora(2))] });
     await crearChat('tres-respondido', 'filtros', { mensajes: [escribe(hora(3))] });
@@ -257,10 +349,9 @@ describe('Redzy preguntar · datos con base real (T006)', () => {
       ['hasta', 2000, HASTA, asesor.scope.userId],
       ['ajeno', 4000, hora(1), asesor2.scope.userId],
     ] as const) {
-      const v = await prisma.opportunity.create({
-        data: { accountId: duena.scope.accountId, pipelineId: etapa.pipelineId, stageId: etapa.id, personId: persona[de], ownerId: duenoId, title: `${SUFIJO} venta`, value, createdAt: hora(1), closedAt },
+      await prisma.opportunity.create({
+        data: { accountId: duena.scope.accountId, pipelineId: etapa.pipelineId, stageId: etapa.id, personId: persona[de], ownerId: duenoId, title: marcado(de), value, createdAt: hora(1), closedAt },
       });
-      ids.ventas.push(v.id);
     }
 
     // Auditoría dentro de la ventana, en sus dos bordes, antes de ella y lo que la pantalla no muestra.
@@ -274,23 +365,17 @@ describe('Redzy preguntar · datos con base real (T006)', () => {
       [hora(5), ACCIONES_DEL_EQUIPO[0], 'USER'],
     ] as const) {
       const a = await prisma.auditLog.create({
-        data: { accountId: duena.scope.accountId, actorId: duena.scope.userId, actorKind, action, entity: 'Person', entityId: persona.desde, createdAt },
+        data: { accountId: duena.scope.accountId, actorId: duena.scope.userId, actorKind, action, entity: 'Person', entityId: persona.desde, sourceName: marcado('auditoria'), createdAt },
       });
-      ids.auditoria.push(a.id);
+      auditorias.push(a.id);
     }
   }, 120_000);
 
   afterAll(async () => {
-    await prisma.auditLog.deleteMany({ where: { id: { in: ids.auditoria } } });
-    await prisma.opportunity.deleteMany({ where: { id: { in: ids.ventas } } });
-    await prisma.conversationUserState.deleteMany({ where: { id: { in: ids.estados } } });
-    await prisma.message.deleteMany({ where: { id: { in: ids.mensajes } } });
-    await prisma.conversation.deleteMany({ where: { id: { in: ids.chats } } });
-    await prisma.personTag.deleteMany({ where: { tagId: { in: ids.etiquetas } } });
-    await prisma.tag.deleteMany({ where: { id: { in: ids.etiquetas } } });
-    await prisma.person.deleteMany({ where: { id: { in: ids.personas } } });
-    await prisma.channelConnection.deleteMany({ where: { id: { in: ids.canales } } });
+    await borrarLoMarcado(PREFIJO);
+    const quedan = await restos(PREFIJO);
     await app.close();
+    expect(quedan).toEqual(SIN_RESTOS);
   }, 60_000);
 
   describe('Qué cuenta en las cifras de un periodo', () => {
@@ -383,25 +468,46 @@ describe('Redzy preguntar · datos con base real (T006)', () => {
       expect(await actividad(duena, 'difusion')).toEqual(cifras(0, 0, 0, 0));
     });
 
+    it('un envío desde la Bandeja, con su `clientId`, sí es «les escribió el negocio»', async () => {
+      expect(await actividad(duena, 'bandeja')).toEqual(cifras(0, 0, 1, 0));
+    });
+
+    it('«siguen sin respuesta» mira esos mismos chats: esperar en otro chat sin mensajes en el periodo no cuenta', async () => {
+      expect(await actividad(duena, 'mismos')).toEqual(cifras(1, 0, 0, 0));
+      expect(await listaDelPeriodo(duena, 'mismos')).toEqual(losChats('mismos-respondido'));
+    });
+
+    it('quien escribió ayer y hoy cuenta y sale en la lista de los dos días (A11)', async () => {
+      const ayer = { from: new Date(DESDE.getTime() - DIA), to: DESDE };
+      for (const ventana of [ayer, VENTANA]) {
+        expect(await como(duena, () => inbox.activityInWindow({ ...ventana, channelId: canal.ayer }))).toEqual(cifras(1, 0, 0, 0));
+        const r = await lista(duena, { inbound: ventana, channelId: canal.ayer });
+        expect(r.items.map((i) => i.id)).toEqual([chat['ayer-y-hoy']]);
+      }
+      // En toda la cuenta, «ayer» solo trae a esa persona: lo de hoy no se cuela.
+      expect(await como(duena, () => inbox.activityInWindow(ayer))).toEqual(cifras(1, 0, 0, 0));
+    });
+
     it('quien escribió en un chat archivado no sale como «solo negocio», tampoco filtrando por el otro canal', async () => {
       expect(await actividad(duena, 'negocio-aparte')).toEqual(cifras(0, 0, 0, 0));
       expect(await actividad(duena, ['archivado-aparte', 'negocio-aparte'])).toEqual(cifras(1, 0, 0, 0));
     });
 
     it('«siguen sin respuesta» son las personas de «sin responder» de la Bandeja entre quienes escribieron; «ya respondidas», la resta', async () => {
-      // Sin filtro de canal: la ventana solo tiene datos propios, y un filtro admite como mucho 20 ids.
+      // Sin filtro de canal: la ventana solo tiene datos propios.
       const r = await como(duena, () => inbox.activityInWindow(VENTANA));
       const esperando = await lista(duena, { view: 'unanswered', inbound: VENTANA });
       expect(r.unanswered).toBe(new Set(esperando.items.map((i) => i.personId)).size);
-      // Escribieron: desde, dos, resuelto, 3 archivados, mío, ajeno, repartida, importado y nuevo, archivada, 4 de filtros y 3 de vistas.
-      // Esperan: desde, dos, mío, ajeno, tres de filtros y el entregado.
-      expect(r).toEqual(cifras(18, 8, 1, 3));
-      expect(r.wrote - r.unanswered).toBe(10);
+      // Escribieron: desde, dos, resuelto, 3 archivados, mío, ajeno, repartida, importado y nuevo, archivada, mismos,
+      // 4 de orden, ayer y hoy, 4 de filtros y 3 de vistas.
+      // Esperan: desde, dos, mío, ajeno, 2 de orden, 3 de filtros y el entregado.
+      expect(r).toEqual(cifras(24, 10, 2, 3));
+      expect(r.wrote - r.unanswered).toBe(14);
     });
 
-    it('la lista del periodo pone primero al que más lleva esperando', async () => {
-      const r = await lista(duena, { inbound: VENTANA, channelId: canal.alcance, order: 'waiting' });
-      expect(r.items.map((i) => i.id)).toEqual([chat.mio, chat.ajeno]);
+    it('la lista del periodo pone primero los que esperan, el que más lleva antes, y después los respondidos (A1)', async () => {
+      const r = await lista(duena, { inbound: VENTANA, channelId: canal.orden, order: 'waiting' });
+      expect(r.items.map((i) => i.id)).toEqual(['espera-mas', 'espera-menos', 'respondido-despues', 'respondido-antes'].map((n) => chat[n]));
     });
 
     it('etiqueta, asesor y sin responder a la vez: solo lo que cumple las tres (A13)', async () => {
@@ -410,18 +516,6 @@ describe('Redzy preguntar · datos con base real (T006)', () => {
       expect(r.items.map((i) => i.id)).toEqual([chat['tres-si']]);
       expect(r.total).toBe(1);
       expect(await actividad(duena, 'filtros', filtros)).toEqual(cifras(2, 1, 0, 0));
-    });
-
-    // Hoy el filtro recorta a 20 ids sin avisar; quien resuelve la consulta se niega antes de llegar a este caso.
-    it('con más de 20 canales en el filtro solo se usan los primeros 20', async () => {
-      const todos = Object.keys(canal).filter((c) => c !== 'etiqueta');
-      expect(todos.length).toBeGreaterThan(20);
-      const primeros = todos.slice(0, 20);
-      const conTodos = await actividad(duena, todos);
-      expect(conTodos).toEqual(await actividad(duena, primeros));
-      expect(conTodos.wrote).toBeLessThan((await como(duena, () => inbox.activityInWindow(VENTANA))).wrote);
-      const total = async (nombres: string[]) => (await lista(duena, { inbound: VENTANA, channelId: nombres.map((n) => canal[n]).join(',') })).total;
-      expect(await total(todos)).toBe(await total(primeros));
     });
   });
 
@@ -485,18 +579,11 @@ describe('Redzy preguntar · datos con base real (T006)', () => {
       expect(solo.map((m) => [m.userId, m.conversations, m.wonValue])).toEqual([[asesor.scope.userId, esperado(asesor.scope.userId), 1000]]);
     });
 
-    it.each(['duena', 'asesor'] as const)('%s: con el rango de 7 días, overview y team dan lo mismo que la pantalla de Informes (A8)', async (quien) => {
-      const s = { duena, asesor }[quien];
-      const pantalla = (await http(s, '/analytics/overview?period=7d').expect(200)).body;
-      const rango = { from: new Date(pantalla.period.from), to: new Date(pantalla.period.to) };
-      const conRango = await como(s, () => analytics.overview(rango));
-      expect(conRango.kpis).toEqual(pantalla.kpis);
-      expect(conRango.funnel).toEqual(pantalla.funnel);
-      expect(conRango.ai?.resolvedWithoutHuman).toBe(pantalla.ai?.resolvedWithoutHuman);
-      expect(conRango.ai?.handedOff).toBe(pantalla.ai?.handedOff);
-      expect(conRango.redzy).toEqual(pantalla.redzy);
-      const equipo = (await http(s, '/analytics/team?period=7d').expect(200)).body;
-      expect(await como(s, () => analytics.team(rango))).toEqual(equipo);
+    it('la primera respuesta es el promedio de los chats del rango, y «anterior» el del tramo previo', async () => {
+      // Propios: 10, 20 y 90 minutos (el de 90, de otro asesor); 300 en el tramo anterior.
+      expect((await como(duena, () => analytics.overview(VENTANA))).kpis.firstResponseMinutes).toEqual({ value: 40, previous: 300 });
+      expect((await como(asesor, () => analytics.overview(VENTANA))).kpis.firstResponseMinutes).toEqual({ value: 15, previous: 300 });
+      expect((await como(asesor, () => analytics.team(VENTANA)))[0]?.firstResponseMinutes).toBe(15);
     });
 
     it('un chat de la semana anterior que escribe en el periodo cuenta en «escribieron» y no en los chats nuevos (A3)', async () => {
@@ -506,9 +593,47 @@ describe('Redzy preguntar · datos con base real (T006)', () => {
       expect(kpis.conversations.value).toBe(chatsCreados.filter((c) => enVentana(c.creado)).length);
     });
 
-    it('«ayer» y «hoy» no se mezclan: la ventana del día anterior no trae lo de este (A11)', async () => {
-      const antes = { from: new Date(DESDE.getTime() - DIA), to: DESDE };
-      expect(await como(duena, () => inbox.activityInWindow(antes))).toEqual(cifras(0, 0, 0, 0));
+  });
+
+  describe('Informes de 7 días (A8)', () => {
+    // Datos propios fechados desde hoy: las cifras no dependen de cuándo se sembró la base.
+    beforeAll(async () => {
+      await crearChat('hoy-suyo', 'hoy-informes', { creado: hace(2), respondidoEnMin: 12, mensajes: [escribe(hace(2))] });
+      await crearChat('hoy-ia', 'hoy-informes', { creado: hace(2), asesor: null, status: 'RESOLVED', mensajes: [escribe(hace(2)), negocio(hace(2), { ia: true })] });
+      await crearChat('hoy-entregado', 'hoy-informes', { creado: hace(2), aiState: 'HANDED_OFF', mensajes: [escribe(hace(2))] });
+      const etapa = await prisma.stage.findFirstOrThrow({ where: { accountId: duena.scope.accountId, kind: 'WON', pipeline: { isDefault: true } } });
+      await prisma.opportunity.create({
+        data: { accountId: duena.scope.accountId, pipelineId: etapa.pipelineId, stageId: etapa.id, personId: persona['hoy-suyo'], ownerId: asesor.scope.userId, title: marcado('hoy-venta'), value: 700, createdAt: hace(2), closedAt: hace(1) },
+      });
+      await prisma.redzyAction.create({
+        data: { accountId: duena.scope.accountId, type: 'TAG_CONTACTS', title: marcado('hoy-tarea'), affected: 1, approvedById: duena.scope.userId, status: 'DONE', createdAt: hace(1) },
+      });
+    });
+
+    afterAll(async () => {
+      await borrarLoMarcado(marcado('hoy-'));
+    });
+
+    it.each(['duena', 'asesor'] as const)('%s: con el rango de 7 días, overview y team dan lo mismo que la pantalla de Informes', async (quien) => {
+      const s = { duena, asesor }[quien];
+      const pantalla = (await http(s, '/analytics/overview?period=7d').expect(200)).body;
+      const rango = { from: new Date(pantalla.period.from), to: new Date(pantalla.period.to) };
+      const conRango = await como(s, () => analytics.overview(rango));
+      // Ninguna comparación es de ceros.
+      const { newContacts, conversations, firstResponseMinutes, wonValue } = conRango.kpis;
+      for (const cifra of [newContacts.value, conversations.value, firstResponseMinutes.value, wonValue.count, wonValue.value]) expect(cifra).toBeGreaterThan(0);
+      expect(conRango.funnel.reduce((n, e) => n + e.count, 0)).toBeGreaterThan(0);
+      if (quien === 'duena') {
+        for (const cifra of [conRango.ai?.resolvedWithoutHuman, conRango.ai?.handedOff, conRango.redzy?.tasksDone]) expect(cifra).toBeGreaterThan(0);
+      }
+      expect(conRango.kpis).toEqual(pantalla.kpis);
+      expect(conRango.funnel).toEqual(pantalla.funnel);
+      expect(conRango.ai?.resolvedWithoutHuman).toBe(pantalla.ai?.resolvedWithoutHuman);
+      expect(conRango.ai?.handedOff).toBe(pantalla.ai?.handedOff);
+      expect(conRango.redzy).toEqual(pantalla.redzy);
+      const equipo = await como(s, () => analytics.team(rango));
+      expect(equipo.find((m) => m.userId === asesor.scope.userId)?.conversations).toBeGreaterThan(0);
+      expect(equipo).toEqual((await http(s, '/analytics/team?period=7d').expect(200)).body);
     });
   });
 
@@ -530,12 +655,21 @@ describe('Redzy preguntar · datos con base real (T006)', () => {
       ['una categoría', { ...VENTANA, type: 'etiquetas' }, [1]],
     ] as const)('countForAccount coincide con la lista: %s', async (_caso, filtros, esperadas) => {
       const enLista = await lineas(filtros);
-      expect(enLista.sort()).toEqual(esperadas.map((i) => ids.auditoria[i]).sort());
+      expect(enLista.sort()).toEqual(esperadas.map((i) => auditorias[i]).sort());
       expect(await como(duena, () => audit.countForAccount(duena.scope.accountId, filtros))).toBe(enLista.length);
     });
   });
 
   describe('Tiempo', () => {
+    beforeAll(async () => {
+      await crearChat('hoy-espera', 'hoy-tiempo', { creado: hace(2), esperaDesde: hace(2), mensajes: [escribe(hace(2))] });
+      await crearChat('hoy-respondido', 'hoy-tiempo', { creado: hace(3), mensajes: [escribe(hace(3)), negocio(hace(3))] });
+    });
+
+    afterAll(async () => {
+      await borrarLoMarcado(marcado('hoy-'));
+    });
+
     it('la actividad de 366 días tarda menos de 2 s', async () => {
       const to = new Date();
       const from = new Date(to.getTime() - 366 * DIA);
@@ -545,7 +679,8 @@ describe('Redzy preguntar · datos con base real (T006)', () => {
       const r = await como(duena, () => inbox.activityInWindow({ from, to }));
       const ms = performance.now() - inicio;
       console.log(`[tiempo] activityInWindow 366 días: ${ms.toFixed(1)} ms · cuenta: ${chats} chats, ${mensajes} mensajes · ${JSON.stringify(r)}`);
-      expect(r.wrote).toBeGreaterThan(0);
+      expect(r.wrote).toBeGreaterThanOrEqual(2);
+      expect(await como(duena, () => inbox.activityInWindow({ from, to, channelId: canal['hoy-tiempo'] }))).toEqual(cifras(2, 1, 0, 0));
       expect(ms).toBeLessThan(2000);
     });
   });
@@ -555,11 +690,9 @@ describe('Redzy preguntar · datos con base real (T006)', () => {
     const PERSONAS = 5_000;
     const CHATS = 6_000;
     const MENSAJES = 200_000;
-    const LOTE = 2_000;
-    const MARCA = `vol-${SUFIJO}-`;
+    const MARCA = `${PREFIJO_VOLUMEN}${Date.now().toString(36)}-`;
     const id = (tipo: string, i: number) => `${MARCA}${tipo}${i}`;
     const idsDe = (tipo: string, n: number) => Array.from({ length: n }, (_, i) => id(tipo, i));
-    const lotes = <T>(filas: T[]) => Array.from({ length: Math.ceil(filas.length / LOTE) }, (_, i) => filas.slice(i * LOTE, (i + 1) * LOTE));
     const tabla: { medida: string; ms: number; resultado: string }[] = [];
     let responsables: string[] = [];
 
@@ -575,6 +708,8 @@ describe('Redzy preguntar · datos con base real (T006)', () => {
     beforeAll(async () => {
       const accountId = duena.scope.accountId;
       const ahora = Date.now();
+      await borrarLoMarcado(PREFIJO_VOLUMEN);
+      expect(await restos(PREFIJO_VOLUMEN)).toEqual(SIN_RESTOS);
       // La demo tiene dos asesores: la gerente hace de tercer responsable.
       responsables = [asesor.scope.userId, asesor2.scope.userId, gerente.scope.userId];
 
@@ -642,24 +777,11 @@ describe('Redzy preguntar · datos con base real (T006)', () => {
     }, 900_000);
 
     afterAll(async () => {
-      for (const lote of lotes(idsDe('m', MENSAJES))) await prisma.message.deleteMany({ where: { id: { in: lote } } });
-      for (const lote of lotes(idsDe('c', CHATS))) await prisma.conversation.deleteMany({ where: { id: { in: lote } } });
-      await prisma.personTag.deleteMany({ where: { tagId: { in: idsDe('t', 5) } } });
-      for (const lote of lotes(idsDe('p', PERSONAS))) await prisma.person.deleteMany({ where: { id: { in: lote } } });
-      await prisma.tag.deleteMany({ where: { id: { in: idsDe('t', 5) } } });
-      await prisma.channelConnection.deleteMany({ where: { id: { in: idsDe('n', 3) } } });
+      await borrarLoMarcado(PREFIJO_VOLUMEN);
       await estadisticas();
-      const deLaMarca = { id: { startsWith: MARCA } };
-      const restos = {
-        mensajes: await prisma.message.count({ where: deLaMarca }),
-        chats: await prisma.conversation.count({ where: deLaMarca }),
-        personas: await prisma.person.count({ where: deLaMarca }),
-        etiquetasPuestas: await prisma.personTag.count({ where: { tagId: { startsWith: MARCA } } }),
-        etiquetas: await prisma.tag.count({ where: deLaMarca }),
-        canales: await prisma.channelConnection.count({ where: deLaMarca }),
-      };
-      console.log(`[volumen] restos después de borrar: ${JSON.stringify(restos)}`);
-      expect(Object.values(restos)).toEqual([0, 0, 0, 0, 0, 0]);
+      const quedan = await restos(PREFIJO_VOLUMEN);
+      console.log(`[volumen] restos después de borrar: ${JSON.stringify(quedan)}`);
+      expect(quedan).toEqual(SIN_RESTOS);
     }, 900_000);
 
     /** Tres veces; se queda con la peor. */

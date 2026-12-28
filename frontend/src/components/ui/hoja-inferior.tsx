@@ -2,7 +2,7 @@
 
 import { Dialog as DialogPrimitive } from "radix-ui";
 import { X } from "lucide-react";
-import { useRef, useState, type PointerEvent, type ReactNode } from "react";
+import { useRef, useState, type PointerEvent, type ReactNode, type Ref } from "react";
 import { cn } from "@/lib/utils";
 
 /** Cuántos píxeles hay que arrastrar hacia abajo para que la hoja se cierre al soltar. */
@@ -22,6 +22,9 @@ export function HojaInferior({
   children,
   footer,
   className,
+  encabezado,
+  refContenido,
+  sinRelleno = false,
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
@@ -30,6 +33,16 @@ export function HojaInferior({
   children: ReactNode;
   footer?: ReactNode;
   className?: string;
+  /**
+   * Reemplaza la cabecera estándar (rayita, título y «X»). `title` y `description` siguen ahí, solo para lectores de pantalla.
+   * Quien lo pasa responde por poner un botón de cerrar (nombre «Cerrar», 44 px, alcanzable por teclado) que llame a `onOpenChange(false)`.
+   * Con cabecera propia no hay gesto de deslizar para cerrar.
+   */
+  encabezado?: ReactNode;
+  /** Contenedor que desplaza el contenido, para llevarlo al final. Solo existe con la hoja abierta. */
+  refContenido?: Ref<HTMLDivElement>;
+  /** El contenido llega hasta los bordes, sin relleno interior. */
+  sinRelleno?: boolean;
 }) {
   const [bajada, setBajada] = useState(0);
   const inicio = useRef<number | null>(null);
@@ -59,21 +72,33 @@ export function HojaInferior({
           className={cn(
             "fixed inset-x-0 bottom-0 z-50 mx-auto flex max-h-[90dvh] w-full max-w-xl flex-col rounded-t-2xl border border-b-0 border-border bg-surface shadow-pop outline-none",
             "data-[state=closed]:animate-sheet-down data-[state=open]:animate-sheet-up",
+            // Para que una cabecera a color no se salga de las esquinas redondeadas.
+            encabezado ? "overflow-hidden" : undefined,
             className,
           )}
         >
-          <div className="flex shrink-0 items-start gap-2 px-4 pt-2">
-            {/* Zona para deslizar: la rayita y el título. La «X» queda aparte para que tocarla no arrastre. */}
-            <div className="min-w-0 flex-1 cursor-grab touch-none select-none" onPointerDown={empezar} onPointerMove={arrastrar} onPointerUp={soltar} onPointerCancel={soltar}>
-              <div className="mx-auto mb-2 h-1.5 w-10 rounded-full bg-border" aria-hidden />
-              <DialogPrimitive.Title className="font-display flex min-h-9 items-center text-lg font-bold">{title}</DialogPrimitive.Title>
-              {description ? <DialogPrimitive.Description className="text-sm text-muted">{description}</DialogPrimitive.Description> : null}
+          {encabezado ? (
+            <div className="shrink-0">
+              <DialogPrimitive.Title className="sr-only">{title}</DialogPrimitive.Title>
+              {description ? <DialogPrimitive.Description className="sr-only">{description}</DialogPrimitive.Description> : null}
+              {encabezado}
             </div>
-            <DialogPrimitive.Close className="mt-3 grid size-11 shrink-0 place-items-center rounded-full text-muted hover:bg-surface-2 hover:text-foreground" aria-label="Cerrar">
-              <X className="size-5" />
-            </DialogPrimitive.Close>
+          ) : (
+            <div className="flex shrink-0 items-start gap-2 px-4 pt-2">
+              {/* Zona para deslizar: la rayita y el título. La «X» queda aparte para que tocarla no arrastre. */}
+              <div className="min-w-0 flex-1 cursor-grab touch-none select-none" onPointerDown={empezar} onPointerMove={arrastrar} onPointerUp={soltar} onPointerCancel={soltar}>
+                <div className="mx-auto mb-2 h-1.5 w-10 rounded-full bg-border" aria-hidden />
+                <DialogPrimitive.Title className="font-display flex min-h-9 items-center text-lg font-bold">{title}</DialogPrimitive.Title>
+                {description ? <DialogPrimitive.Description className="text-sm text-muted">{description}</DialogPrimitive.Description> : null}
+              </div>
+              <DialogPrimitive.Close className="mt-3 grid size-11 shrink-0 place-items-center rounded-full text-muted hover:bg-surface-2 hover:text-foreground" aria-label="Cerrar">
+                <X className="size-5" />
+              </DialogPrimitive.Close>
+            </div>
+          )}
+          <div ref={refContenido} className={cn("scroll-thin min-h-0 flex-1 overscroll-contain overflow-y-auto", !sinRelleno && "px-4 py-3")}>
+            {children}
           </div>
-          <div className="scroll-thin min-h-0 flex-1 overscroll-contain overflow-y-auto px-4 py-3">{children}</div>
           {footer ? <div className="shrink-0 border-t border-border bg-surface px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">{footer}</div> : <div className="pb-[env(safe-area-inset-bottom)]" />}
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>

@@ -4,11 +4,20 @@
  */
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { expect, test, type APIRequestContext } from "@playwright/test";
+import { expect, test as base, type APIRequestContext } from "@playwright/test";
 import { decidirRuta, destinoSeguro, esHostAdmin, origenClientes } from "../src/lib/modo-admin";
 import { sesionDe } from "./fixtures";
-import { codigoDeLaAplicacion, ingresarOperador, reiniciarSegundoFactor } from "./segundo-factor";
+import { codigoDeLaAplicacion, ingresarOperador, porLaDireccionDelAdmin, reiniciarSegundoFactor } from "./segundo-factor";
 import { USUARIOS } from "./usuarios";
+
+/** X6 · `admin`: peticiones que llegan por la dirección del administrador, que es por donde entra un operador. */
+const test = base.extend<{ admin: APIRequestContext }>({
+  admin: async ({}, usar) => {
+    const api = await porLaDireccionDelAdmin();
+    await usar(api);
+    await api.dispose();
+  },
+});
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
@@ -119,41 +128,47 @@ test.describe("pantalla de ingreso del administrador", () => {
 });
 
 test.describe("las tres barreras de la API", () => {
-  test("sin sesión: una ruta de operador responde 401", async ({ request }) => {
-    expect((await request.get("/api/admin/accounts")).status()).toBe(401);
-    expect((await request.get("/api/admin-auth/me")).status()).toBe(401);
+  test("sin sesión: una ruta de operador responde 401", async ({ admin }) => {
+    expect((await admin.get("/api/admin/accounts")).status()).toBe(401);
+    expect((await admin.get("/api/admin-auth/me")).status()).toBe(401);
   });
 
-  test("un cliente no entra por el ingreso de administrador ni usa rutas de operador", async ({ request }) => {
-    const intento = await entrar(request, "/api/admin-auth", USUARIOS.gerente);
+  test("un cliente no entra por el ingreso de administrador ni usa rutas de operador", async ({ admin }) => {
+    const intento = await entrar(admin, "/api/admin-auth", USUARIOS.gerente);
     expect(intento.status()).toBe(401);
     const { accessToken } = JSON.parse(sesionDe("gerente")) as { accessToken: string };
-    expect((await request.get("/api/admin/accounts", { headers: { authorization: `Bearer ${accessToken}` } })).status()).toBe(403);
-    expect((await request.get("/api/admin-auth/me", { headers: { authorization: `Bearer ${accessToken}` } })).status()).toBe(403);
+    expect((await admin.get("/api/admin/accounts", { headers: { authorization: `Bearer ${accessToken}` } })).status()).toBe(403);
+    expect((await admin.get("/api/admin-auth/me", { headers: { authorization: `Bearer ${accessToken}` } })).status()).toBe(403);
   });
 
-  test("el operador no abre la app de clientes con su sesión de administrador, ni la renueva allí", async ({ request }) => {
-    const { accessToken } = await ingresarOperador(request);
+  test("el operador no abre la app de clientes con su sesión de administrador, ni la renueva allí", async ({ admin, request }) => {
+    const { accessToken } = await ingresarOperador(admin);
     const auth = { authorization: `Bearer ${accessToken}` };
-    expect((await request.get("/api/admin/accounts", { headers: auth })).status()).toBe(200);
-    expect((await request.get("/api/admin-auth/me", { headers: auth })).status()).toBe(200);
-    // La app de clientes (/auth/me) no admite el token de administrador.
+    expect((await admin.get("/api/admin/accounts", { headers: auth })).status()).toBe(200);
+    expect((await admin.get("/api/admin-auth/me", { headers: auth })).status()).toBe(200);
+    // La app de clientes (/auth/me) no admite el token de administrador, ni en su propia dirección ni en la del administrador
+    // (X6 · con el interruptor encendido, allí esa ruta ni existe).
     expect((await request.get("/api/auth/me", { headers: auth })).status()).toBe(403);
+    expect((await admin.get("/api/auth/me", { headers: auth })).status()).toBe(EXIGIDA ? 404 : 403);
     // Su llave (cookie redzy_art, solo en /api/admin-auth) no sirve para renovar la sesión de clientes.
+    expect((await admin.post("/api/auth/refresh")).status()).toBe(EXIGIDA ? 404 : 401);
     expect((await request.post("/api/auth/refresh")).status()).toBe(401);
-    expect((await request.post("/api/admin-auth/refresh")).status()).toBe(200);
+    expect((await admin.post("/api/admin-auth/refresh")).status()).toBe(200);
   });
 
-  test("el operador con sesión de CLIENTE no abre rutas de operador cuando la audiencia se exige", async ({ request }) => {
+  test("el operador con sesión de CLIENTE no abre rutas de operador cuando la audiencia se exige", async ({ admin, request }) => {
     test.skip(!EXIGIDA, "Necesita la API con ADMIN_AUDIENCE_ENFORCED=true");
     const { accessToken } = JSON.parse(sesionDe("operador")) as { accessToken: string };
-    expect((await request.get("/api/admin/accounts", { headers: { authorization: `Bearer ${accessToken}` } })).status()).toBe(403);
+    const auth = { authorization: `Bearer ${accessToken}` };
+    // En la dirección del administrador su sesión de cliente no vale; en la de clientes esas rutas ni existen (X6).
+    expect((await admin.get("/api/admin/accounts", { headers: auth })).status()).toBe(403);
+    expect((await request.get("/api/admin/accounts", { headers: auth })).status()).toBe(404);
   });
 
-  test("cerrar la sesión de administrador invalida su llave", async ({ request }) => {
-    await ingresarOperador(request);
-    expect((await request.post("/api/admin-auth/logout")).status()).toBe(204);
-    expect((await request.post("/api/admin-auth/refresh")).status()).toBe(401);
+  test("cerrar la sesión de administrador invalida su llave", async ({ admin }) => {
+    await ingresarOperador(admin);
+    expect((await admin.post("/api/admin-auth/logout")).status()).toBe(204);
+    expect((await admin.post("/api/admin-auth/refresh")).status()).toBe(401);
   });
 });
 

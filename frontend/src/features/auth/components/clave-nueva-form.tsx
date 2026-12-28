@@ -27,7 +27,8 @@ export function ClaveNuevaForm() {
     try {
       const res = await authService.resetPassword(llave ?? "", clave);
       useSession.getState().setSession(res.accessToken, res.user);
-      router.replace(destinoDeEntrada(res.user) ?? "/admin/empresas");
+      // Quien no tiene a dónde entrar va a la pantalla neutra: las del administrador no existen en la dirección de clientes (X6).
+      router.replace(destinoDeEntrada(res.user) ?? "/sin-cuenta");
     } catch (err) {
       setError(mensajeDeError(err));
       setCargando(false);

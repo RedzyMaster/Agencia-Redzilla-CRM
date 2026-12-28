@@ -53,7 +53,7 @@ describe('etiquetaDelPeriodo', () => {
   });
 });
 
-describe('el periodo se nombra como se pidió, aunque los datos se corten en hoy', () => {
+describe('se nombra el periodo que se usó; solo uno entero en el futuro se nombra como se pidió', () => {
   const pedido = (from: string, to: string) => conv({ type: 'CONVERSATIONS', period: { kind: 'RANGE', from, to } }, { actividad: actividad({ wrote: 0, unanswered: 0 }) });
 
   it('rango entero en el futuro', () => {
@@ -63,7 +63,7 @@ describe('el periodo se nombra como se pidió, aunque los datos se corten en hoy
   });
 
   it('rango que termina en el futuro, y fechas al revés', () => {
-    expect(pedido('2026-12-10', '2026-12-25').sentence).toBe('Del 10 al 25 de diciembre no ha escrito nadie.');
+    expect(pedido('2026-12-10', '2026-12-25').sentence).toBe('Del 10 al 15 de diciembre no ha escrito nadie.');
     expect(pedido('2026-12-25', '2026-12-20').sentence).toBe('Del 20 al 25 de diciembre no ha escrito nadie.');
   });
 
@@ -797,7 +797,7 @@ describe('periodo cerrado (termina antes de hoy): las frases del cero y del hist
     [{ kind: 'THIS_MONTH' }, 'Este mes'],
     [{ kind: 'LAST_N_DAYS', days: 7 }, 'En los últimos 7 días'],
     [{ kind: 'RANGE', from: '2026-12-01', to: '2026-12-15' }, 'Del 1 al 15 de diciembre'],
-    [{ kind: 'RANGE', from: '2026-12-10', to: '2026-12-25' }, 'Del 10 al 25 de diciembre'],
+    [{ kind: 'RANGE', from: '2026-12-10', to: '2026-12-25' }, 'Del 10 al 15 de diciembre'],
     [{ kind: 'RANGE', from: '2026-12-15', to: '2026-12-01' }, 'Del 1 al 15 de diciembre'],
   ] as const)('abierto: %o', (period, inicio) => {
     expect(tres(period)).toEqual(abiertas(inicio));
@@ -832,7 +832,59 @@ describe('periodo cerrado en un mes y un día de una sola cifra', () => {
   it('lo que termina más adelante sigue abierto', () => {
     const marzo = { ahora: new Date('2026-03-05T17:00:00Z') };
     const frase = (to: string) => conv({ type: 'CONVERSATIONS', period: { kind: 'RANGE', from: '2026-03-01', to } }, { actividad: actividad({ wrote: 0, unanswered: 0 }) }, marzo).sentence;
-    expect(frase('2026-03-20')).toBe('Del 1 al 20 de marzo no ha escrito nadie.');
+    expect(frase('2026-03-20')).toBe('Del 1 al 5 de marzo no ha escrito nadie.');
     expect(frase('2026-03-04')).toBe('Del 1 al 4 de marzo no escribió nadie.');
+  });
+});
+
+describe('un rango que termina en el futuro se nombra hasta hoy', () => {
+  const rango = (from: string, to: string) => ({ kind: 'RANGE' as const, from, to });
+  const pedir = (from: string, to: string, extra: Partial<Contexto> = {}) => conv({ type: 'CONVERSATIONS', period: rango(from, to) }, {}, extra);
+  const nombre = (r: { sentence: string; periodLabel?: string }) => [r.sentence.split(' te ')[0], r.periodLabel];
+
+  it('frase y etiqueta llegan hasta hoy', () => {
+    const r = pedir('2026-12-10', '2026-12-25');
+    expect(r.sentence).toBe('Del 10 al 15 de diciembre te escribieron 8 personas y 3 siguen sin respuesta.');
+    expect(r.periodLabel).toBe('del jueves 10 al martes 15 de diciembre');
+    expect(nombre(pedir('2026-12-25', '2026-12-10'))).toEqual(['Del 10 al 15 de diciembre', 'del jueves 10 al martes 15 de diciembre']);
+  });
+
+  it('también el informe sin datos', () => {
+    const r = respuestaDeInforme(ctx({ type: 'REPORT', period: rango('2026-12-10', '2026-12-25') }), { currency: 'COP', kpis: sinKpis, funnel: [] });
+    expect(r.sentence).toBe('No hay datos en el informe del 10 al 15 de diciembre.');
+    expect(r.periodLabel).toBe('del jueves 10 al martes 15 de diciembre');
+  });
+
+  it('si empieza hoy, es un solo día', () => {
+    expect(nombre(pedir('2026-12-15', '2026-12-25'))).toEqual(['El 15 de diciembre', 'el martes 15 de diciembre']);
+  });
+
+  it('«hoy» es el de la zona de la cuenta: en Auckland ya es 16', () => {
+    const auckland = { timezone: 'Pacific/Auckland' };
+    expect(nombre(pedir('2026-12-10', '2026-12-25', auckland))).toEqual(['Del 10 al 16 de diciembre', 'del jueves 10 al miércoles 16 de diciembre']);
+    expect(nombre(pedir('2026-12-16', '2026-12-25', auckland))).toEqual(['El 16 de diciembre', 'el miércoles 16 de diciembre']);
+  });
+
+  it('entero en el futuro, como se pidió', () => {
+    expect(nombre(pedir('2026-12-16', '2026-12-25'))).toEqual(['Del 16 al 25 de diciembre', 'del miércoles 16 al viernes 25 de diciembre']);
+  });
+
+  it('la etiqueta sale del rango recibido; sin «ahora», tal cual', () => {
+    const datos = { from: new Date('2026-12-10T05:00:00Z'), to: new Date('2026-12-15T20:00:00Z') };
+    expect(etiquetaDelPeriodo(rango('2026-12-10', '2026-12-25'), datos, 'America/Bogota')).toBe('del jueves 10 al martes 15 de diciembre');
+    expect(etiquetaDelPeriodo(rango('2026-12-10', '2026-12-25'), datos, 'America/Bogota', AHORA)).toBe('del jueves 10 al martes 15 de diciembre');
+  });
+
+  it('más de 366 días (no debería llegar aquí) se nombra como se pidió, sin etiqueta', () => {
+    const r = pedir('2024-01-01', '2026-12-10');
+    expect(nombre(r)).toEqual(['Del 1 de enero de 2024 al 10 de diciembre de 2026', undefined]);
+  });
+});
+
+describe('las fechas pedidas en el futuro no se corren con la zona', () => {
+  it('en Kiritimati, 14 horas por delante de UTC', () => {
+    const r = conv({ type: 'CONVERSATIONS', period: { kind: 'RANGE', from: '2026-12-20', to: '2026-12-25' } }, { actividad: actividad({ wrote: 0, unanswered: 0 }) }, { timezone: 'Pacific/Kiritimati' });
+    expect(r.sentence).toBe('Del 20 al 25 de diciembre no ha escrito nadie.');
+    expect(r.periodLabel).toBe('del domingo 20 al viernes 25 de diciembre');
   });
 });

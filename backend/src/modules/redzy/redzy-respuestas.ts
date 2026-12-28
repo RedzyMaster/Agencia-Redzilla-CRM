@@ -127,16 +127,27 @@ function partes(instante: Date, timeZone: string) {
 
 type Dia = ReturnType<typeof partes>;
 
+/** El día de `ahora` en la zona de la cuenta, como `YYYY-MM-DD`, para compararlo con las fechas pedidas. */
+function diaDeHoy(ahora: Date, timezone: string): string {
+  const f = formato(timezone, { year: 'numeric', month: '2-digit', day: '2-digit' });
+  const { year, month, day } = Object.fromEntries(f.formatToParts(ahora).map((x) => [x.type, x.value]));
+  return `${year}-${month}-${day}`;
+}
+
 /**
- * El primer y el último día de un periodo, y el año que hay que decir al final: el suyo si cae entero en un año que no es
- * el de `ahora`. Si cruza de año, `cruza`: cada extremo lleva el suyo. Entre dos fechas valen las que se pidieron, no el
- * rango de los datos (que se corta en hoy); en los demás periodos, los días que toca el rango (su final no se incluye).
+ * El primer y el último día del periodo que se usó (los que toca el rango, cuyo final no se incluye), y el año que hay que
+ * decir al final: el suyo si cae entero en un año que no es el de `ahora`. Si cruza de año, `cruza`: cada extremo lleva
+ * el suyo. Solo entre dos fechas enteras en el futuro, donde no se usó nada, valen las que se pidieron.
  */
 function extremos(p: Periodo, rango: { from: Date; to: Date } | undefined, timezone: string, ahora?: Date) {
-  const [a, b]: Dia[] =
-    p.kind === 'RANGE'
-      ? [p.from, p.to].sort().map((fecha) => partes(new Date(`${fecha}T12:00:00Z`), 'UTC'))
-      : [partes(rango!.from, timezone), partes(new Date(Math.max(rango!.from.getTime(), rango!.to.getTime() - 1)), timezone)];
+  let pedidas: string[] | undefined;
+  if (p.kind === 'RANGE') {
+    const fechas = [p.from, p.to].sort();
+    if (!rango || (ahora && fechas[0] > diaDeHoy(ahora, timezone))) pedidas = fechas;
+  }
+  const [a, b]: Dia[] = pedidas
+    ? pedidas.map((fecha) => partes(new Date(`${fecha}T12:00:00Z`), 'UTC'))
+    : [partes(rango!.from, timezone), partes(new Date(Math.max(rango!.from.getTime(), rango!.to.getTime() - 1)), timezone)];
   const cruza = a.anio !== b.anio;
   const anio = !cruza && ahora && a.anio !== partes(ahora, timezone).anio ? ` de ${a.anio}` : '';
   return { a, b, cruza, anio };
@@ -183,7 +194,7 @@ function fraseDelPeriodo(c: Contexto, p: Periodo): string {
     case 'LAST_N_DAYS':
       return p.days === 1 ? 'En el último día' : `En los últimos ${p.days} días`;
     case 'RANGE': {
-      const { a, b, cruza, anio } = extremos(p, undefined, c.timezone, c.ahora);
+      const { a, b, cruza, anio } = extremos(p, rangoDe(c, p), c.timezone, c.ahora);
       if (!cruza && a.mes === b.mes) return a.dia === b.dia ? `El ${a.dia} de ${a.mes}${anio}` : `Del ${a.dia} al ${b.dia} de ${b.mes}${anio}`;
       const conAnio = (d: Dia) => (cruza ? ` de ${d.anio}` : '');
       return `Del ${a.dia} de ${a.mes}${conAnio(a)} al ${b.dia} de ${b.mes}${conAnio(b)}${anio}`;
@@ -243,10 +254,8 @@ const enLosChats = (c: Contexto) => `${c.nombres?.asesor ? ` en los chats de ${c
 function estaCerrado(c: Contexto): boolean {
   const p = c.query.period ?? HOY;
   if (p.kind !== 'RANGE') return p.kind === 'YESTERDAY' || p.kind === 'LAST_WEEK' || p.kind === 'LAST_MONTH';
-  const partesDeHoy = formato(c.timezone, { year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(c.ahora);
-  const { year, month, day } = Object.fromEntries(partesDeHoy.map((x) => [x.type, x.value]));
   const ultimo = p.from > p.to ? p.from : p.to;
-  return ultimo < `${year}-${month}-${day}`;
+  return ultimo < diaDeHoy(c.ahora, c.timezone);
 }
 
 /** La frase de quiénes escribieron: la comparten las conversaciones del periodo y el resumen del día. */

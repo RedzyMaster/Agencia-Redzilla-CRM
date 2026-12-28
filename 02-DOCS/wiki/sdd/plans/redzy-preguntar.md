@@ -155,11 +155,11 @@ RedzyService.pedir({ text, context?: ConsultaResuelta }) -> PlanRedzy
   - si la IA devuelve la acción DAY_SUMMARY, se trata como la consulta DAY_SUMMARY.
 
 RedzyConsultasService.resolver(propuesta: ConsultaPropuesta) -> ConsultaResuelta | Aclaracion | Negada | FueraDeRango
-  - asesor por nombre: miembros activos, comparación sin tildes ni mayúsculas; coincide el nombre completo o su comienzo en palabras enteras («maría», «maría fernanda» para María Fernanda Ríos; «mar» no).
+  - asesor por nombre: miembros activos, comparación sin tildes ni mayúsculas; coincide el nombre completo o su comienzo en palabras enteras («maría», «maría fernanda» para María Fernanda Ríos; «mar» no). Con dos palabras o más, si alguien se llama exactamente así, solo cuentan los exactos («Camilo Ruiz» no trae a «Camilo Ruiz Pérez»); con una sola palabra no hay esa preferencia.
       0 coincidencias -> Aclaracion sin opciones («No encontré a «X» en tu equipo.»)
       2 o más          -> Aclaracion «¿A cuál «X» te refieres?» con una opción por persona (label = nombre completo, query lista para ejecutar); si dos rótulos coinciden, cada uno lleva además el correo («Camilo Ruiz · correo»)
       quien pregunta es ADVISOR: nunca hay aclaración. Si alguna coincidencia es él, se resuelve a sí mismo; si hay coincidencias y ninguna es él -> Negada; si no hay -> la aclaración sin opciones.
-  - etiqueta por nombre: gana la escrita igual; si no hay, la única que coincide sin tildes ni mayúsculas; si quedan varias -> Aclaracion «¿Cuál etiqueta «X»?» con una opción por etiqueta; si no existe -> Aclaracion («No existe la etiqueta «X».»). Con varias personas y varias etiquetas a la vez, las opciones combinan las dos (ninguna pierde un filtro).
+  - etiqueta por nombre: gana la escrita igual; si no hay, la única que coincide sin tildes ni mayúsculas; si quedan varias -> Aclaracion «¿Cuál etiqueta «X»?» con una opción por etiqueta; si no existe -> Aclaracion («No existe la etiqueta «X».»). Con varias personas y varias etiquetas a la vez, la pregunta es «¿A cuál te refieres?» y las opciones combinan las dos (ninguna pierde un filtro).
   - canal: el tipo se convierte en los ids de los canales de ese tipo; ninguno -> Aclaracion («No tienes canales de {tipo}.»); más de 20 -> Aclaracion sin opciones («Tienes más de 20 canales de {tipo}. Todavía no puedo filtrar por ese tipo de canal.»), porque la Bandeja usa como mucho 20 ids por filtro y recorta el resto sin avisar.
   - orden: primero el asesor y su permiso, después el periodo (un asesor que pide lo de otro con un periodo muy largo lee que su rol no lo permite).
   - rol: según la tabla del §0 -> Negada («Tu rol no permite ver esto.»), sin cifras.

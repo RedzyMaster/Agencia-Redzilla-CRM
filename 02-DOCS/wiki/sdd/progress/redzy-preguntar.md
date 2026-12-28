@@ -210,3 +210,17 @@ Recogidas de los informes; van aquí para que no dependan de la memoria de quien
 - Para T020, de T016: con `encabezado`, quien lo pasa pone su botón «Cerrar» (44 px) que llama a `onOpenChange(false)`; `refContenido` está vacía en el primer efecto al abrir (usar referencia de función o un componente hijo); la pantalla completa en celular va por `className`.
 - Para T020, de T018: `acciones` es el hueco para «Cerrar» y «Nueva» (sobre fondo oscuro, 44 px, foco visible); se monta el escenario O la cabecera, no los dos; las imágenes van con `alt=""` (si alguna prueba busca `alt="Redzy"`, ajustarla); el anuncio a lectores de pantalla lo hace el hilo con una región viva permanente, no la pieza.
 - Para T023, de T018: el ayudante `contraste()` de `e2e/coexistencia.spec.ts` no entiende `color(srgb-linear …)`; hay que adaptarlo o pintar el color en un lienzo antes de medir.
+
+## T010 — 2026-12-28
+- status: complete
+- commits: d7e79196 (tarea), 005b821c (arreglo de la ronda 1), bf847024 (arreglo de la ronda 2).
+- red: tarea, 98 de 99 por la afirmación; arreglos, 2, 9 y 5 pruebas rojas antes de tocar el servicio.
+- green: `vitest run src/modules/redzy/redzy-consultas.service.spec.ts`, 129 pruebas; `tsc -p tsconfig.build.json`, 0; `oxlint`, 0. Corridas de quien orquesta y repetidas por el revisor.
+- files: `backend/src/modules/redzy/redzy-consultas.service.ts` y su spec.
+- firma final: `RedzyConsultasService(users, tags, channels, tenancy).resolver(propuesta: ConsultaPropuesta): Promise<ConsultaResuelta | { clarify; options } | { denied } | { outOfRange }>`.
+- risk: nivel 1, un revisor con contexto nuevo.
+- review: ronda 1 changes-needed (L45–L51: 1 should-fix, 4 detalles, 2 preguntas); ronda 2 changes-needed (L63–L65: 1 should-fix que era una regresión de la regla de nombres que dio quien orquesta, 2 detalles); ronda 3 pass, con 1 detalle del contrato del plan, ya corregido.
+- evidencia del revisor en la ronda 3: barrido de 23.610 consultas válidas (5 roles, 6 equipos) y 6.228 opciones, 0 casos malos: todo cumple la tabla de roles, pasa `consultaResueltaSchema`, no pierde filtros y no repite rótulos; 22 alteraciones, 21 detectadas (la otra no cambia el resultado).
+- controls: pruebas ✅ · compilación ✅ · seguridad ✅ (permisos por rol barridos; el servicio no consulta la base: los cuatro servicios que usa filtran por la cuenta en curso) · trazabilidad ✅ (A6, A13, A15, A17, A22, A24).
+- sin comprobar: la inyección en Nest (T013) y cualquier cosa contra base de datos.
+- decisiones tomadas al construir, ya en el §3 del plan: el asesor se resuelve a sí mismo sin aclaración; nombres compuestos por comienzo en palabras enteras; el exacto de dos palabras gana; etiquetas que solo difieren en mayúsculas o tildes; correo en rótulos repetidos; más de 20 canales de un tipo.

@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import type { ChannelType } from '../../generated/prisma/client.js';
 import { rangoFlexible, type Periodo } from '../analytics/period.js';
 import type { ConsultaResuelta, RespuestaRedzy } from './redzy.schemas.js';
@@ -50,6 +51,7 @@ export interface DatosDeEquipo {
 }
 
 export interface DatosDeContactos {
+  /** `IdentityService.list` solo lo da en la primera página (después, `null`): quien llama conserva el de la primera. */
   total: number;
   contactos: { id: string; name?: string | null; firstName?: string | null; lastName?: string | null }[];
   cursor?: string;
@@ -123,21 +125,26 @@ function partes(instante: Date, timeZone: string) {
   return { semana: p.weekday, dia: p.day, mes: p.month, anio: p.year };
 }
 
+type Dia = ReturnType<typeof partes>;
+
 /**
- * El primer y el último día que toca un rango (el final no se incluye), y el año que hay que decir al final: el del rango
- * si cae entero en un año que no es el de `ahora`. Si cruza de año, `cruza`: cada extremo lleva el suyo.
+ * El primer y el último día de un periodo, y el año que hay que decir al final: el suyo si cae entero en un año que no es
+ * el de `ahora`. Si cruza de año, `cruza`: cada extremo lleva el suyo. Entre dos fechas valen las que se pidieron, no el
+ * rango de los datos (que se corta en hoy); en los demás periodos, los días que toca el rango (su final no se incluye).
  */
-function extremos(rango: { from: Date; to: Date }, timezone: string, ahora?: Date) {
-  const a = partes(rango.from, timezone);
-  const b = partes(new Date(Math.max(rango.from.getTime(), rango.to.getTime() - 1)), timezone);
+function extremos(p: Periodo, rango: { from: Date; to: Date } | undefined, timezone: string, ahora?: Date) {
+  const [a, b]: Dia[] =
+    p.kind === 'RANGE'
+      ? [p.from, p.to].sort().map((fecha) => partes(new Date(`${fecha}T12:00:00Z`), 'UTC'))
+      : [partes(rango!.from, timezone), partes(new Date(Math.max(rango!.from.getTime(), rango!.to.getTime() - 1)), timezone)];
   const cruza = a.anio !== b.anio;
   const anio = !cruza && ahora && a.anio !== partes(ahora, timezone).anio ? ` de ${a.anio}` : '';
   return { a, b, cruza, anio };
 }
 
 export function etiquetaDelPeriodo(p: Periodo, rango: { from: Date; to: Date }, timezone: string, ahora?: Date): string {
-  const { a, b, cruza, anio } = extremos(rango, timezone, ahora);
-  const dia = (d: typeof a) => `${d.semana} ${d.dia} de ${d.mes}${cruza ? ` de ${d.anio}` : ''}`;
+  const { a, b, cruza, anio } = extremos(p, rango, timezone, ahora);
+  const dia = (d: Dia) => `${d.semana} ${d.dia} de ${d.mes}${cruza ? ` de ${d.anio}` : ''}`;
   if (p.kind === 'TODAY') return `hoy, ${dia(a)}${anio}`;
   if (p.kind === 'YESTERDAY') return `ayer, ${dia(a)}${anio}`;
   if (dia(a) === dia(b)) return `el ${dia(a)}${anio}`;
@@ -176,14 +183,18 @@ function fraseDelPeriodo(c: Contexto, p: Periodo): string {
     case 'LAST_N_DAYS':
       return p.days === 1 ? 'En el último día' : `En los últimos ${p.days} días`;
     case 'RANGE': {
-      const rango = rangoDe(c, p);
-      if (!rango) return 'En esas fechas';
-      const { a, b, cruza, anio } = extremos(rango, c.timezone, c.ahora);
+      const { a, b, cruza, anio } = extremos(p, undefined, c.timezone, c.ahora);
       if (!cruza && a.mes === b.mes) return a.dia === b.dia ? `El ${a.dia} de ${a.mes}${anio}` : `Del ${a.dia} al ${b.dia} de ${b.mes}${anio}`;
-      const conAnio = (d: typeof a) => (cruza ? ` de ${d.anio}` : '');
+      const conAnio = (d: Dia) => (cruza ? ` de ${d.anio}` : '');
       return `Del ${a.dia} de ${a.mes}${conAnio(a)} al ${b.dia} de ${b.mes}${conAnio(b)}${anio}`;
     }
   }
+}
+
+/** El mismo periodo dicho detrás de algo: «de hoy», «del mes pasado», «de los últimos 7 días». */
+function delPeriodo(inicio: string): string {
+  const texto = inicio.toLowerCase().replace(/^en /, '');
+  return texto.startsWith('del ') ? texto : texto.startsWith('el ') ? `d${texto}` : `de ${texto}`;
 }
 
 /** El periodo de la consulta (hoy si no dice): cómo empieza la frase y su etiqueta. */
@@ -202,18 +213,14 @@ function enlaceAlInforme(c: Contexto): Pick<RespuestaRedzy, 'link'> {
 
 // --- Atajos ---
 
-/** Para comparar consultas: en las que llevan periodo, no decirlo es decir hoy. */
-function firma(q: ConsultaResuelta): string {
-  const sinPeriodo = q.type === 'FOLLOWUPS' || q.type === 'CONTACTS' || q.type === 'DAY_SUMMARY' || !!q.state;
-  const completa = sinPeriodo ? q : { ...q, period: q.period ?? HOY };
-  return JSON.stringify(Object.entries(completa).filter(([, v]) => v !== undefined).sort(([a], [b]) => a.localeCompare(b)));
-}
+/** Para comparar consultas: no decir el periodo es decir hoy. */
+const conPeriodo = (q: ConsultaResuelta): ConsultaResuelta => ({ ...q, period: q.period ?? HOY });
 
 /** Los tres primeros que no repitan lo que ya se preguntó. */
-const atajos = (c: Contexto, candidatos: Atajo[]): Atajo[] => candidatos.filter((a) => firma(a.query) !== firma(c.query)).slice(0, 3);
+const atajos = (c: Contexto, candidatos: Atajo[]): Atajo[] => candidatos.filter((a) => !isDeepStrictEqual(conPeriodo(a.query), conPeriodo(c.query))).slice(0, 3);
 
 const atajosDePeriodo = (c: Contexto): Atajo[] => [
-  ...((c.query.period ?? HOY).kind === 'TODAY' ? [] : [{ label: 'Hoy', query: { ...c.query, period: HOY } }]),
+  { label: 'Hoy', query: { ...c.query, period: HOY } },
   { label: '¿Y ayer?', query: { ...c.query, period: { kind: 'YESTERDAY' } } },
   { label: 'Esta semana', query: { ...c.query, period: { kind: 'THIS_WEEK' } } },
 ];
@@ -226,22 +233,37 @@ function canalYEtiqueta(c: Contexto): string {
   return `${canal ? ` por ${NOMBRE_DE_CANAL[canal]}` : ''}${etiqueta ? ` con la etiqueta «${etiqueta}»` : ''}`;
 }
 
-/** Todos los filtros para lo que cuenta chats o historial, donde el responsable va como «de Camilo». */
+/** Los filtros de lo que cuenta chats: el responsable va como «de Camilo». */
 const filtros = (c: Contexto) => `${c.nombres?.asesor ? ` de ${c.nombres.asesor}` : ''}${canalYEtiqueta(c)}`;
+
+/** Los de lo que cuenta mensajes o historial: «de Camilo» a secas diría que es esa persona quien escribe. */
+const enLosChats = (c: Contexto) => `${c.nombres?.asesor ? ` en los chats de ${c.nombres.asesor}` : ''}${canalYEtiqueta(c)}`;
+
+/** Cerrado: el periodo de la consulta terminó antes de hoy, contado en la zona de la cuenta. */
+function estaCerrado(c: Contexto): boolean {
+  const p = c.query.period ?? HOY;
+  if (p.kind !== 'RANGE') return p.kind === 'YESTERDAY' || p.kind === 'LAST_WEEK' || p.kind === 'LAST_MONTH';
+  const partesDeHoy = formato(c.timezone, { year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(c.ahora);
+  const { year, month, day } = Object.fromEntries(partesDeHoy.map((x) => [x.type, x.value]));
+  const ultimo = p.from > p.to ? p.from : p.to;
+  return ultimo < `${year}-${month}-${day}`;
+}
 
 /** La frase de quiénes escribieron: la comparten las conversaciones del periodo y el resumen del día. */
 function fraseDeActividad(c: Contexto, inicio: string, { wrote, unanswered, importedOnly }: Actividad): string {
   const asesor = c.nombres?.asesor;
   const resto = canalYEtiqueta(c);
+  const cerrado = estaCerrado(c);
   if (wrote) {
     const aQuien = asesor ? `a ${asesor} le` : 'te';
     return `${inicio} ${aQuien} ${wrote === 1 ? 'escribió' : 'escribieron'} ${cuantos(wrote, 'persona', 'personas')}${resto} y ${unanswered} ${unanswered === 1 ? 'sigue' : 'siguen'} sin respuesta.`;
   }
-  if (importedOnly) return `${inicio} no hay mensajes nuevos${filtros(c)}. En el historial importado hay ${cuantos(importedOnly, 'persona que escribió', 'personas que escribieron')}${resto}.`;
-  return asesor ? `${inicio} no le ha escrito nadie a ${asesor}${resto}.` : `${inicio} no ha escrito nadie${resto}.`;
+  if (importedOnly) return `${inicio} no ${cerrado ? 'hubo' : 'hay'} mensajes nuevos${enLosChats(c)}. En ${asesor ? 'su' : 'el'} historial importado hay ${cuantos(importedOnly, 'persona que escribió', 'personas que escribieron')}${resto}.`;
+  const escribio = cerrado ? 'escribió' : 'ha escrito';
+  return asesor ? `${inicio} no le ${escribio} nadie a ${asesor}${resto}.` : `${inicio} no ${escribio} nadie${resto}.`;
 }
 
-const notaDelHistorial = (c: Contexto, { wrote, importedOnly }: Actividad) => (wrote && importedOnly ? `En el historial importado hay ${importedOnly} más${filtros(c)}.` : '');
+const notaDelHistorial = (c: Contexto, { wrote, importedOnly }: Actividad) => (wrote && importedOnly ? `En el historial importado hay ${importedOnly} más${enLosChats(c)}.` : '');
 
 /** Solo para quien ve toda la cuenta: un asesor no sabe si a esa persona le escribieron en el chat de otro. */
 function notaDelNegocio(c: Contexto, { businessOnly }: Actividad): string {
@@ -297,7 +319,7 @@ function respuestaDeEstado(c: Contexto, d: DatosDeConversaciones, state: NonNull
   // Con periodo no lleva cifra: la de la Bandeja es otra, y las de un periodo son de personas.
   const { inicio, periodLabel } = periodoDe(c);
   const cuando = inicio[0].toLowerCase() + inicio.slice(1);
-  const sentence = d.total ? `Hay ${chats} en los que escribieron ${cuando}.` : `${ninguno} en los que hayan escrito ${cuando}.`;
+  const sentence = d.total ? `Hay ${chats} en ${d.total === 1 ? 'el' : 'los'} que escribieron ${cuando}.` : `${ninguno} en los que hayan escrito ${cuando}.`;
   return { query, sentence, periodLabel, figures: [], ...listaDeChats(c, d), chips };
 }
 
@@ -334,12 +356,12 @@ const tiempo = (minutos: number | null) => (minutos === null ? '—' : `${minuto
 export function respuestaDeInforme(c: Contexto, d: DatosDeInforme): RespuestaRedzy {
   const { inicio, periodLabel } = periodoDe(c);
   const { conversations, newContacts, firstResponseMinutes, wonValue } = d.kpis;
-  const hayDatos = conversations.value || newContacts.value || wonValue.count || firstResponseMinutes.value !== null;
+  const hayDatos = conversations.value || newContacts.value || wonValue.count || firstResponseMinutes.value !== null || d.funnel.some((e) => e.count);
   const items: Lista['items'] = d.funnel.map((e) => ({ key: e.stageId, kind: 'stage', title: e.name, detail: `${cuantos(e.count, 'oportunidad', 'oportunidades')} · ${dinero(e.value, d.currency)}` }));
   const ultimos = (days: number): Atajo => ({ label: `Últimos ${days} días`, query: { ...c.query, period: { kind: 'LAST_N_DAYS', days } } });
   return {
     query: c.query,
-    sentence: hayDatos ? `${inicio} así va el informe.` : `${inicio} no hay datos en el informe.`,
+    sentence: `${hayDatos ? 'Este es el informe' : 'No hay datos en el informe'} ${delPeriodo(inicio)}.`,
     periodLabel,
     figures: [cifra('Chats atendidos', conversations.value), cifra('Contactos nuevos', newContacts.value), cifra('Tiempo de respuesta', tiempo(firstResponseMinutes.value)), cifraDeVentas(wonValue, d.currency)],
     ...(items.length ? { list: { title: 'Embudo', items, total: items.length } } : {}),
@@ -360,7 +382,8 @@ export function respuestaDeEquipo(c: Contexto, d: DatosDeEquipo): RespuestaRedzy
   const sujeto = c.esAsesor ? '' : ` ${c.nombres?.asesor ?? 'el equipo'}`;
   const tuvo = c.esAsesor ? 'tuviste' : 'tuvo';
   let sentence = total ? `${inicio}${sujeto} ${tuvo} ${cuantos(total, 'conversación', 'conversaciones')}.` : `${inicio}${sujeto} no ${tuvo} conversaciones.`;
-  if (!d.miembros.length) sentence = 'No hay asesores en tu equipo.';
+  // Las cifras del equipo solo traen asesores y gerentes: la persona filtrada puede no estar.
+  if (!d.miembros.length) sentence = c.nombres?.asesor ? `${c.nombres.asesor} no aparece en las cifras del equipo.` : 'No hay asesores en tu equipo.';
   const { items, more } = pagina(d.miembros, d.desde);
   const filas: Lista['items'] = items.map((m) => ({
     key: m.userId,
@@ -387,7 +410,7 @@ export function respuestaDeActividadDeIA(c: Contexto, d: DatosDeActividadDeIA): 
   const sentence =
     resueltos || pasados || tareas
       ? `${inicio} la IA resolvió ${cuantos(resueltos, 'chat', 'chats')} y pasó ${pasados} a un asesor, y Redzy hizo ${cuantos(tareas, 'tarea', 'tareas')}.`
-      : `${inicio} no hay actividad de la IA ni de Redzy.`;
+      : `${inicio} no hubo actividad de la IA ni de Redzy.`;
   return {
     query: c.query,
     sentence,

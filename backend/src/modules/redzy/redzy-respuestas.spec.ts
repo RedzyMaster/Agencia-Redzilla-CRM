@@ -53,6 +53,26 @@ describe('etiquetaDelPeriodo', () => {
   });
 });
 
+describe('el periodo se nombra como se pidió, aunque los datos se corten en hoy', () => {
+  const pedido = (from: string, to: string) => conv({ type: 'CONVERSATIONS', period: { kind: 'RANGE', from, to } }, { actividad: actividad({ wrote: 0, unanswered: 0 }) });
+
+  it('rango entero en el futuro', () => {
+    const r = pedido('2026-12-20', '2026-12-25');
+    expect(r.sentence).toBe('Del 20 al 25 de diciembre no ha escrito nadie.');
+    expect(r.periodLabel).toBe('del domingo 20 al viernes 25 de diciembre');
+  });
+
+  it('rango que termina en el futuro, y fechas al revés', () => {
+    expect(pedido('2026-12-10', '2026-12-25').sentence).toBe('Del 10 al 25 de diciembre no ha escrito nadie.');
+    expect(pedido('2026-12-25', '2026-12-20').sentence).toBe('Del 20 al 25 de diciembre no ha escrito nadie.');
+  });
+
+  it('las fechas pedidas no se corren con la zona', () => {
+    const r = conv({ type: 'CONVERSATIONS', period: { kind: 'RANGE', from: '2026-12-01', to: '2026-12-02' } }, {}, { timezone: 'Pacific/Kiritimati' });
+    expect(r.periodLabel).toBe('del martes 1 al miércoles 2 de diciembre');
+  });
+});
+
 describe('el año se escribe cuando el rango no cae entero en el año en curso', () => {
   const rango = (from: string, to: string) => ({ from: new Date(from), to: new Date(to) });
   const marzo = { kind: 'RANGE' as const, from: '2025-03-01', to: '2025-03-10' };
@@ -219,11 +239,11 @@ describe('el filtro se nombra (A51)', () => {
 
   it('con responsable, el historial y la nota del negocio dicen «de …»', () => {
     const r = conv(hoy, { actividad: actividad({ businessOnly: 2, importedOnly: 1 }) }, camilo);
-    expect(r.note).toBe('Aparte, de los chats de Camilo, a 2 les escribió el negocio y no han escrito en este periodo. En el historial importado hay 1 más de Camilo.');
+    expect(r.note).toBe('Aparte, de los chats de Camilo, a 2 les escribió el negocio y no han escrito en este periodo. En el historial importado hay 1 más en los chats de Camilo.');
     expect(conv(hoy, { actividad: actividad({ businessOnly: 1 }) }, { nombres: { asesor: 'Camilo', canal: 'INSTAGRAM' } }).note).toBe('Aparte, de los chats de Camilo, a 1 le escribió el negocio por Instagram y no ha escrito en este periodo.');
     const solo = actividad({ wrote: 0, unanswered: 0, importedOnly: 2 });
-    expect(conv(hoy, { actividad: solo }, camilo).sentence).toBe('Hoy no hay mensajes nuevos de Camilo. En el historial importado hay 2 personas que escribieron.');
-    expect(conv(hoy, { actividad: solo }, { nombres: { asesor: 'Camilo', canal: 'INSTAGRAM' } }).sentence).toBe('Hoy no hay mensajes nuevos de Camilo por Instagram. En el historial importado hay 2 personas que escribieron por Instagram.');
+    expect(conv(hoy, { actividad: solo }, camilo).sentence).toBe('Hoy no hay mensajes nuevos en los chats de Camilo. En su historial importado hay 2 personas que escribieron.');
+    expect(conv(hoy, { actividad: solo }, { nombres: { asesor: 'Camilo', canal: 'INSTAGRAM' } }).sentence).toBe('Hoy no hay mensajes nuevos en los chats de Camilo por Instagram. En su historial importado hay 2 personas que escribieron por Instagram.');
   });
 
   it('con responsable, los chats pendientes son «de …»', () => {
@@ -291,6 +311,21 @@ describe('pendientes: cada estado, con y sin responsable, en singular, plural y 
   });
 });
 
+describe('estado dentro de un periodo: el singular concuerda', () => {
+  it.each([
+    ['UNANSWERED', 'sin responder', ''],
+    ['UNREAD', 'sin leer', ''],
+    ['OVERDUE', 'vencido', ''],
+    ['UNASSIGNED', 'sin asignar', ''],
+    ['HANDOFF', '', 'que requiere asesor'],
+  ] as const)('%s', (state, antes, despues) => {
+    const q: ConsultaResuelta = { type: 'CONVERSATIONS', state, period: { kind: 'TODAY' } };
+    const chats = (de: string) => ['Hay 1 chat', antes, de, despues].filter(Boolean).join(' ');
+    expect(conv(q, { total: 1 }).sentence).toBe(`${chats('')} en el que escribieron hoy.`);
+    expect(conv(q, { total: 1 }, { nombres: { asesor: 'Camilo' } }).sentence).toBe(`${chats('de Camilo')} en el que escribieron hoy.`);
+  });
+});
+
 describe('estado dentro de un periodo (A13)', () => {
   const q: ConsultaResuelta = { type: 'CONVERSATIONS', state: 'UNANSWERED', period: { kind: 'THIS_WEEK' }, assigneeId: 'u1' };
 
@@ -316,7 +351,7 @@ describe('informe (A8, A12)', () => {
 
   it('las cifras con los nombres de Informes, el embudo completo y el enlace', () => {
     const r = liso(respuestaDeInforme(ctx(q), { currency: 'COP', kpis: kpis(), funnel }));
-    expect(r.sentence).toBe('En los últimos 7 días así va el informe.');
+    expect(r.sentence).toBe('Este es el informe de los últimos 7 días.');
     expect(r.figures).toEqual([
       { label: 'Chats atendidos', value: 21 },
       { label: 'Contactos nuevos', value: 6 },
@@ -342,11 +377,38 @@ describe('informe (A8, A12)', () => {
 
   it('sin datos, una venta, y los millones completos', () => {
     const r = liso(respuestaDeInforme(ctx({ type: 'REPORT' }), { currency: 'COP', kpis: sinKpis, funnel: [] }));
-    expect(r.sentence).toBe('Hoy no hay datos en el informe.');
+    expect(r.sentence).toBe('No hay datos en el informe de hoy.');
     expect(r.figures.map((f) => f.value)).toEqual([0, 0, '—', '$ 0 · 0 ventas']);
     expect(r.list).toBeUndefined();
     const millones = liso(respuestaDeInforme(ctx({ type: 'REPORT' }), { currency: 'COP', kpis: kpis({ wonValue: { value: 1_200_000, count: 1 } }), funnel: [] }));
     expect(millones.figures[3].value).toBe('$ 1.200.000 · 1 venta');
+  });
+});
+
+describe('el informe se nombra con su periodo detrás, sin tiempo verbal', () => {
+  const frase = (period: ConsultaResuelta['period'], k = kpis()) => respuestaDeInforme(ctx({ type: 'REPORT', period }), { currency: 'COP', kpis: k, funnel: [] }).sentence;
+
+  it.each([
+    [{ kind: 'TODAY' }, 'de hoy'],
+    [{ kind: 'YESTERDAY' }, 'de ayer'],
+    [{ kind: 'THIS_WEEK' }, 'de esta semana'],
+    [{ kind: 'LAST_WEEK' }, 'de la semana pasada'],
+    [{ kind: 'THIS_MONTH' }, 'de este mes'],
+    [{ kind: 'LAST_MONTH' }, 'del mes pasado'],
+    [{ kind: 'LAST_N_DAYS', days: 7 }, 'de los últimos 7 días'],
+    [{ kind: 'LAST_N_DAYS', days: 1 }, 'del último día'],
+    [{ kind: 'RANGE', from: '2026-12-01', to: '2026-12-10' }, 'del 1 al 10 de diciembre'],
+    [{ kind: 'RANGE', from: '2026-12-01', to: '2026-12-01' }, 'del 1 de diciembre'],
+    [{ kind: 'RANGE', from: '2026-11-30', to: '2026-12-10' }, 'del 30 de noviembre al 10 de diciembre'],
+  ] as const)('%o', (period, cual) => {
+    expect(frase(period)).toBe(`Este es el informe ${cual}.`);
+    expect(frase(period, sinKpis)).toBe(`No hay datos en el informe ${cual}.`);
+  });
+
+  it('con oportunidades en el embudo sí hay datos, aunque las cifras estén en cero', () => {
+    const conEmbudo = (count: number) => respuestaDeInforme(ctx({ type: 'REPORT' }), { currency: 'COP', kpis: sinKpis, funnel: [{ stageId: 's', name: 'Nuevo', count, value: count ? 500_000 : 0 }] }).sentence;
+    expect(conEmbudo(3)).toBe('Este es el informe de hoy.');
+    expect(conEmbudo(0)).toBe('No hay datos en el informe de hoy.');
   });
 });
 
@@ -374,6 +436,12 @@ describe('equipo (A18, A30)', () => {
     const vacio = respuestaDeEquipo(ctx(q), { miembros: [] });
     expect(vacio.sentence).toBe('No hay asesores en tu equipo.');
     expect(vacio.list).toBeUndefined();
+  });
+
+  it('si la persona filtrada no está en las cifras del equipo, lo dice por su nombre', () => {
+    const r = respuestaDeEquipo(ctx(q, { nombres: { asesor: 'Laura' } }), { miembros: [] });
+    expect(r.sentence).toBe('Laura no aparece en las cifras del equipo.');
+    expect(r.list).toBeUndefined();
   });
 
   it('de 10 en 10, con el total de todo el equipo', () => {
@@ -507,7 +575,7 @@ describe('actividad de la IA y de Redzy (A16)', () => {
 
   it('singular y cero', () => {
     expect(respuestaDeActividadDeIA(ctx(q), { ai: { resolvedWithoutHuman: 1, handedOff: 0 }, redzy: { tasksDone: 1 } }).sentence).toBe('En los últimos 7 días la IA resolvió 1 chat y pasó 0 a un asesor, y Redzy hizo 1 tarea.');
-    expect(respuestaDeActividadDeIA(ctx(q), { ai: null, redzy: null }).sentence).toBe('En los últimos 7 días no hay actividad de la IA ni de Redzy.');
+    expect(respuestaDeActividadDeIA(ctx(q), { ai: null, redzy: null }).sentence).toBe('En los últimos 7 días no hubo actividad de la IA ni de Redzy.');
   });
 });
 
@@ -590,5 +658,181 @@ describe('atajos: hasta 3, sin repetir la consulta actual y sin ofrecer lo que e
     expect(seguimientos.chips.map((c) => c.label)).toEqual(['Vencidos', 'Próximos']);
     const delDia = respuestaDelDia(ctx({ type: 'DAY_SUMMARY' }), { actividad: actividad(), seguimientos: { overdue: 0, today: 0 }, kpis: kpis(), currency: 'COP' });
     expect(delDia.chips.map((c) => c.query)).toEqual([{ type: 'CONVERSATIONS', state: 'UNANSWERED' }, { type: 'FOLLOWUPS' }, { type: 'REPORT', period: { kind: 'THIS_WEEK' } }]);
+  });
+});
+
+describe('cortes y condiciones en sus bordes', () => {
+  const ia = (resueltos: number, pasados: number, tareas: number) =>
+    respuestaDeActividadDeIA(ctx({ type: 'AI_ACTIVITY' }), { ai: { resolvedWithoutHuman: resueltos, handedOff: pasados }, redzy: { tasksDone: tareas } }).sentence;
+
+  it('cualquiera de las tres cifras de la IA basta para decir que hubo actividad', () => {
+    for (const frase of [ia(1, 0, 0), ia(0, 1, 0), ia(0, 0, 1)]) expect(frase).toMatch(/^Hoy la IA resolvió/);
+  });
+
+  it.each([
+    ['chats', { conversations: { value: 1 } }],
+    ['contactos', { newContacts: { value: 1 } }],
+    ['ventas', { wonValue: { value: 0, count: 1 } }],
+    ['tiempo de respuesta, aunque sea cero', { firstResponseMinutes: { value: 0 } }],
+  ])('el informe tiene datos con solo %s', (_nombre, k) => {
+    expect(respuestaDeInforme(ctx({ type: 'REPORT' }), { currency: 'COP', kpis: { ...sinKpis, ...k }, funnel: [] }).sentence).toBe('Este es el informe de hoy.');
+  });
+
+  it('con 10 justos no hay más: ni en chats, ni en equipo, ni en seguimientos', () => {
+    expect(conv({ type: 'CONVERSATIONS', state: 'UNREAD' }, { total: 10 }).list?.more).toBeUndefined();
+    const miembros = Array.from({ length: 10 }, (_, i) => ({ userId: String(i), name: 'A', conversations: 1, firstResponseMinutes: null, wonCount: 0 }));
+    expect(respuestaDeEquipo(ctx({ type: 'TEAM' }), { miembros }).list?.more).toBeUndefined();
+    const tareas = Array.from({ length: 10 }, (_, i) => ({ id: String(i), title: 'T', dueAt: AHORA, person: null }));
+    expect(respuestaDeSeguimientos(ctx({ type: 'FOLLOWUPS' }), { conteos: { overdue: 10, today: 0, upcoming: 0 }, tareas }).list?.more).toBeUndefined();
+  });
+
+  it('los seguimientos siguen desde donde se pidió', () => {
+    const tareas = Array.from({ length: 11 }, (_, i) => ({ id: String(i), title: 'T', dueAt: new Date(AHORA.getTime() + i * 60_000), person: null }));
+    const r = respuestaDeSeguimientos(ctx({ type: 'FOLLOWUPS' }), { conteos: { overdue: 11, today: 0, upcoming: 0 }, tareas, desde: 10 });
+    expect(r.list?.items.map((i) => i.key)).toEqual(['10']);
+  });
+
+  it('los atajos son 3 como mucho', () => {
+    expect(conv({ type: 'CONVERSATIONS', period: { kind: 'LAST_WEEK' } }).chips.map((c) => c.label)).toEqual(['Hoy', '¿Y ayer?', 'Esta semana']);
+  });
+
+  it('el equipo de hoy también enlaza al informe', () => {
+    expect(respuestaDeEquipo(ctx({ type: 'TEAM' }), { miembros: [] }).link).toEqual({ label: 'Ver el informe completo', href: '/informes' });
+  });
+
+  it('las vencidas van en alerta, y en cero no', () => {
+    const cifraDe = (total: number) => conv({ type: 'CONVERSATIONS', state: 'OVERDUE' }, { total }).figures[0];
+    expect(cifraDe(2)).toEqual({ label: 'Vencidas', value: 2, tone: 'alert' });
+    expect(cifraDe(0)).toEqual({ label: 'Vencidas', value: 0 });
+  });
+
+  it('cuánto espera, en cada borde', () => {
+    const minutos = [0, 1, 59, 60, 61, 24 * 60 - 1, 24 * 60, 48 * 60];
+    const r = conv(hoy, { total: minutos.length, chats: minutos.map((m) => chat(String(m), 'Ana', m)) });
+    expect(r.list?.items.map((i) => i.detail)).toEqual(
+      ['menos de 1 min', '1 min', '59 min', '1 h', '1 h 1 min', '23 h 59 min', '1 día', '2 días'].map((t) => `espera hace ${t}`),
+    );
+  });
+
+  it('una moneda distinta del peso conserva sus decimales', () => {
+    const r = liso(respuestaDeInforme(ctx({ type: 'REPORT' }), { currency: 'USD', kpis: kpis({ wonValue: { value: 1234.56, count: 1 } }), funnel: [] }));
+    expect(r.figures[3].value).toBe('US$ 1.234,56 · 1 venta');
+  });
+
+  it('una zona horaria que no existe se lee como Bogotá', () => {
+    const extra = { timezone: 'No/Existe' };
+    expect(conv(hoy, {}, extra).periodLabel).toBe('hoy, martes 15 de diciembre');
+    const tareas = [{ id: '1', title: 'T', dueAt: '2026-12-10T15:00:00Z', person: null }];
+    const r = liso(respuestaDeSeguimientos(ctx({ type: 'FOLLOWUPS' }, extra), { conteos: { overdue: 1, today: 0, upcoming: 0 }, tareas }));
+    expect(r.list?.items[0].detail).toBe('10 de diciembre, 10:00 a. m.');
+  });
+
+  it('el enlace a la Bandeja codifica los ids', () => {
+    const r = conv({ type: 'CONVERSATIONS', state: 'UNANSWERED', assigneeId: 'a b&c' }, { total: 11 });
+    expect((r.list?.more as { href: string } | undefined)?.href).toBe('/bandeja?vista=sin-responder&responsable=a%20b%26c');
+  });
+});
+
+describe('huecos que destaparon las alteraciones', () => {
+  it('el día en que termina un periodo cerrado no cuenta', () => {
+    expect(etiquetaDelPeriodo({ kind: 'LAST_WEEK' }, { from: new Date('2026-12-07T05:00:00Z'), to: new Date('2026-12-14T05:00:00Z') }, 'America/Bogota')).toBe('del lunes 7 al domingo 13 de diciembre');
+  });
+
+  it('mismo mes en años distintos: cada extremo con su mes y su año', () => {
+    const r = conv({ type: 'CONVERSATIONS', period: { kind: 'RANGE', from: '2025-12-20', to: '2026-12-10' } });
+    expect(r.sentence).toBe('Del 20 de diciembre de 2025 al 10 de diciembre de 2026 te escribieron 8 personas y 3 siguen sin respuesta.');
+    expect(r.periodLabel).toBe('del sábado 20 de diciembre de 2025 al jueves 10 de diciembre de 2026');
+  });
+
+  it('un informe sin periodo ya es el de hoy: no se ofrece otra vez', () => {
+    const r = respuestaDeInforme(ctx({ type: 'REPORT' }), { currency: 'COP', kpis: kpis(), funnel: [] });
+    expect(r.chips.map((c) => c.label)).toEqual(['Últimos 7 días', 'Últimos 30 días']);
+  });
+
+  it('con solo historial no se repite en una nota', () => {
+    expect(conv(hoy, { actividad: actividad({ wrote: 0, unanswered: 0, importedOnly: 2 }) }).note).toBeUndefined();
+  });
+
+  it('«Sin leer» no va en alerta', () => {
+    expect(conv({ type: 'CONVERSATIONS', state: 'UNREAD' }, { total: 2 }).figures).toEqual([{ label: 'Sin leer', value: 2 }]);
+  });
+
+  it('el peso va sin decimales, y un tiempo de respuesta de cero no es «sin dato»', () => {
+    const r = liso(respuestaDeInforme(ctx({ type: 'REPORT' }), { currency: 'COP', kpis: kpis({ firstResponseMinutes: { value: 0 }, wonValue: { value: 350_000.5, count: 1 } }), funnel: [] }));
+    expect(r.figures.slice(2).map((f) => f.value)).toEqual(['0 min', '$ 350.001 · 1 venta']);
+  });
+});
+
+describe('un atajo no repite la consulta, vengan las claves en el orden que vengan', () => {
+  it('también las del periodo', () => {
+    const query = { period: { days: 7, kind: 'LAST_N_DAYS' }, type: 'REPORT' } as ConsultaResuelta;
+    const r = respuestaDeInforme(ctx(query), { currency: 'COP', kpis: kpis(), funnel: [] });
+    expect(r.chips.map((c) => c.label)).toEqual(['Hoy', 'Últimos 30 días']);
+  });
+});
+
+describe('periodo cerrado (termina antes de hoy): las frases del cero y del historial van en pasado', () => {
+  const nada = actividad({ wrote: 0, unanswered: 0 });
+  const historial = actividad({ wrote: 0, unanswered: 0, importedOnly: 2 });
+  const tres = (period: ConsultaResuelta['period'], extra: Partial<Contexto> = {}) => {
+    const q: ConsultaResuelta = { type: 'CONVERSATIONS', period };
+    return [conv(q, { actividad: nada }, extra).sentence, conv(q, { actividad: nada }, { ...extra, nombres: { asesor: 'Camilo' } }).sentence, conv(q, { actividad: historial }, extra).sentence];
+  };
+  const cerradas = (inicio: string) => [`${inicio} no escribió nadie.`, `${inicio} no le escribió nadie a Camilo.`, `${inicio} no hubo mensajes nuevos. En el historial importado hay 2 personas que escribieron.`];
+  const abiertas = (inicio: string) => [`${inicio} no ha escrito nadie.`, `${inicio} no le ha escrito nadie a Camilo.`, `${inicio} no hay mensajes nuevos. En el historial importado hay 2 personas que escribieron.`];
+
+  it.each([
+    [{ kind: 'YESTERDAY' }, 'Ayer'],
+    [{ kind: 'LAST_WEEK' }, 'La semana pasada'],
+    [{ kind: 'LAST_MONTH' }, 'El mes pasado'],
+    [{ kind: 'RANGE', from: '2026-12-01', to: '2026-12-10' }, 'Del 1 al 10 de diciembre'],
+    [{ kind: 'RANGE', from: '2026-12-14', to: '2026-12-14' }, 'El 14 de diciembre'],
+  ] as const)('cerrado: %o', (period, inicio) => {
+    expect(tres(period)).toEqual(cerradas(inicio));
+  });
+
+  it.each([
+    [{ kind: 'TODAY' }, 'Hoy'],
+    [{ kind: 'THIS_WEEK' }, 'Esta semana'],
+    [{ kind: 'THIS_MONTH' }, 'Este mes'],
+    [{ kind: 'LAST_N_DAYS', days: 7 }, 'En los últimos 7 días'],
+    [{ kind: 'RANGE', from: '2026-12-01', to: '2026-12-15' }, 'Del 1 al 15 de diciembre'],
+    [{ kind: 'RANGE', from: '2026-12-10', to: '2026-12-25' }, 'Del 10 al 25 de diciembre'],
+    [{ kind: 'RANGE', from: '2026-12-15', to: '2026-12-01' }, 'Del 1 al 15 de diciembre'],
+  ] as const)('abierto: %o', (period, inicio) => {
+    expect(tres(period)).toEqual(abiertas(inicio));
+  });
+
+  it('«hoy» es el de la zona de la cuenta, no el de la máquina ni el de UTC', () => {
+    const hasta = (to: string) => ({ kind: 'RANGE' as const, from: '2026-12-01', to });
+    // En Auckland ya es 16: lo que acabó el 15 fue ayer.
+    const auckland = { timezone: 'Pacific/Auckland' };
+    expect(tres(hasta('2026-12-15'), auckland)).toEqual(cerradas('Del 1 al 15 de diciembre'));
+    expect(tres(hasta('2026-12-16'), auckland)).toEqual(abiertas('Del 1 al 16 de diciembre'));
+    // En UTC ya es 16, pero en Bogotá todavía es 15.
+    const deNoche = { ahora: new Date('2026-12-16T03:00:00Z') };
+    expect(tres(hasta('2026-12-15'), deNoche)).toEqual(abiertas('Del 1 al 15 de diciembre'));
+    expect(tres(hasta('2026-12-14'), deNoche)).toEqual(cerradas('Del 1 al 14 de diciembre'));
+  });
+
+  it('con canal, etiqueta y responsable', () => {
+    const q: ConsultaResuelta = { type: 'CONVERSATIONS', period: { kind: 'YESTERDAY' } };
+    const nombres = { asesor: 'Camilo', canal: 'INSTAGRAM' as const, etiqueta: 'VIP' };
+    expect(conv(q, { actividad: nada }, { nombres }).sentence).toBe('Ayer no le escribió nadie a Camilo por Instagram con la etiqueta «VIP».');
+    expect(conv(q, { actividad: historial }, { nombres }).sentence).toBe('Ayer no hubo mensajes nuevos en los chats de Camilo por Instagram con la etiqueta «VIP». En su historial importado hay 2 personas que escribieron por Instagram con la etiqueta «VIP».');
+    expect(conv(q, { actividad: nada }, { nombres: { canal: 'INSTAGRAM' } }).sentence).toBe('Ayer no escribió nadie por Instagram.');
+  });
+
+  it('con mensajes, la frase no cambia', () => {
+    expect(conv({ type: 'CONVERSATIONS', period: { kind: 'YESTERDAY' } }).sentence).toBe('Ayer te escribieron 8 personas y 3 siguen sin respuesta.');
+  });
+});
+
+describe('periodo cerrado en un mes y un día de una sola cifra', () => {
+  it('lo que termina más adelante sigue abierto', () => {
+    const marzo = { ahora: new Date('2026-03-05T17:00:00Z') };
+    const frase = (to: string) => conv({ type: 'CONVERSATIONS', period: { kind: 'RANGE', from: '2026-03-01', to } }, { actividad: actividad({ wrote: 0, unanswered: 0 }) }, marzo).sentence;
+    expect(frase('2026-03-20')).toBe('Del 1 al 20 de marzo no ha escrito nadie.');
+    expect(frase('2026-03-04')).toBe('Del 1 al 4 de marzo no escribió nadie.');
   });
 });

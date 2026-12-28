@@ -236,3 +236,16 @@ Recogidas de los informes; van aquí para que no dependan de la memoria de quien
 - controls: pruebas: no aplica (ver arriba) · compilación ✅ · seguridad: no aplica (piezas visuales sin datos) · trazabilidad ✅ (A31, A41, A45, A47).
 - **sin comprobar:** nadie lo ha visto en un navegador, ni con lector de pantalla, ni en un navegador sin color relativo. Queda para T020 (montaje), T023 (tema, marca, movimiento) y T025 (capturas junto al boceto).
 - lección: el primer `.module.css` del proyecto no funciona con la regla de turbopack de `next.config.ts`; aquí los estilos propios van en `globals.css` con prefijo, como `login-flota`.
+
+## T016 — 2026-12-28
+- status: complete
+- commits: 2eca6e7d (tarea), fbeab69b (arreglo: el gesto de deslizar se conserva con cabecera propia). El detalle de la imagen (L52) se corrigió en los archivos de T018, commit 477ee914.
+- sin prueba en rojo: no hay pruebas unitarias de pantalla; su comprobación de terminado es lint, compilación y el recorrido en celular, que vigila que nada existente se rompa.
+- green, todo corrido por quien orquesta: `tsc --noEmit` 0; `eslint` de toda la pantalla, 0 errores y 5 avisos en archivos que la rama no toca; `next build` termina en 0; `playwright test e2e/recorrido-celular.spec.ts --project=movil-375`, 17 de 17.
+- files: `frontend/src/components/ui/hoja-inferior.tsx`.
+- propiedades nuevas: `encabezado?: ReactNode`, `refContenido?: Ref<HTMLDivElement>`, `sinRelleno?: boolean`.
+- risk: nivel 1, un revisor con contexto nuevo.
+- review: ronda 1 pass (L29 pregunta, L30 y L31 detalles; los tres corregidos); ronda 2 pass (L52 corregido; L53, la prueba del gesto, asignada a T020 en sus Interfaces). El revisor comparó el HTML de los usos actuales antes y después en 12 combinaciones: 0 diferencias.
+- controls: pruebas ✅ (recorrido en celular) · compilación ✅ · seguridad: no aplica (pieza visual sin datos) · trazabilidad ✅ (A40: prepara la pieza; el criterio se demuestra en T020).
+- entorno, para que no se repita: las dos primeras corridas dieron 15 y 16 de 17. Los fallos venían de la base `redzy_e2e_responder`, cuyos chats de demostración ya tenían seis días: la ventana de 24 horas de WhatsApp estaba cerrada (no hay caja de escribir) y la etiqueta de fecha larga tapaba un botón del chat. Esa pantalla no está entre los 7 archivos de pantalla que toca la rama. Con una base recién sembrada, `redzy_e2e_pantalla`, pasan las 17. Las pruebas de pantalla usan esa base y Redis en la base lógica 12; las de servidor siguen en `redzy_e2e_responder` y la 11.
+- **sin comprobar:** las tres propiedades nuevas no se han usado en un navegador: ninguna pantalla las pasa todavía (T020).

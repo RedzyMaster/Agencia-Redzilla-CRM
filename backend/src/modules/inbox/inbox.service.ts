@@ -633,13 +633,17 @@ export class InboxService {
   }
 
   /**
-   * Lista con total y páginas por salto, con lo mismo que se ve en la Bandeja: con solo `view`, `total` es el número de
-   * `counts()` para esa vista. Con `inbound` y sin `view` cuentan también los chats resueltos.
+   * Lista con total y páginas por salto. Sin `inbound` es lo que se ve en la Bandeja: con solo `view`, `total` es el número
+   * de `counts()` para esa vista. Con `inbound` se pregunta por un periodo: cuentan también lo archivado y, sin `view`,
+   * los chats resueltos.
    */
   async listFiltered(params: ListFilteredParams) {
     const scope = TenantContext.current();
-    const archivedIds = await this.archivedIds(scope);
-    const base: Prisma.ConversationWhereInput = { AND: [this.visibleWhere(scope), archivedIds.length ? { id: { notIn: archivedIds } } : {}] };
+    // Archivar es ordenar la bandeja, no que no haya pasado: en un periodo no se resta nada.
+    const archivedIds = params.inbound ? [] : await this.archivedIds(scope);
+    const base: Prisma.ConversationWhereInput = params.inbound
+      ? this.visibleWhere(scope)
+      : { AND: [this.visibleWhere(scope), archivedIds.length ? { id: { notIn: archivedIds } } : {}] };
     const view = params.view ?? (params.inbound ? undefined : 'all');
     const and: Prisma.ConversationWhereInput[] = [base];
     if (view) and.push(await this.resolveView(view, scope));
@@ -668,16 +672,16 @@ export class InboxService {
   }
 
   /**
-   * Personas distintas (no chats) con actividad en `[from, to)`:
+   * Personas distintas (no chats) con actividad en `[from, to)`, sobre lo que quien pregunta puede ver, incluido lo que
+   * archivó (spec, «Qué cuenta en las cifras de un periodo»):
    * `wrote` escribieron (cuentan los chats resueltos); `unanswered`, de esas, con ese mismo chat esperando respuesta;
-   * `businessOnly`, a las que les salió un mensaje del negocio (sin difusiones ni historial importado) y no escribieron.
-   * Las dos primeras miran lo mismo que `list()`; «no escribieron» mira además lo archivado y lo importado.
+   * `businessOnly`, a las que les salió un mensaje del negocio (sin difusiones ni historial importado) y no escribieron;
+   * `importedOnly`, las que de ese periodo solo tienen mensajes suyos en el historial importado.
    */
-  async activityInWindow(params: ActivityInWindowParams): Promise<{ wrote: number; unanswered: number; businessOnly: number }> {
+  async activityInWindow(params: ActivityInWindowParams): Promise<{ wrote: number; unanswered: number; businessOnly: number; importedOnly: number }> {
     const scope = TenantContext.current();
     const { from, to } = params;
-    const archivedIds = await this.archivedIds(scope);
-    const visibles: Prisma.ConversationWhereInput = { AND: [this.visibleWhere(scope), archivedIds.length ? { id: { notIn: archivedIds } } : {}] };
+    const puedeVer = this.visibleWhere(scope);
     const filtros = this.filtrosPorIds({ channelId: params.channelId, assigneeId: params.assigneeId, tagId: params.tagId });
     const delCliente = this.clienteEnLaVentana(scope.accountId, params);
     // Las difusiones llevan `clientId` «bc:…»; un mensaje sin `clientId` sí cuenta.
@@ -703,19 +707,24 @@ export class InboxService {
       return filas.map((f) => f.personId);
     };
 
-    const [escribieron, sinRespuesta, delNegocioIds, escribieronEnCualquiera] = await Promise.all([
-      personas(visibles, ...delCliente, ...filtros),
+    const conImportados = this.clienteEnLaVentana(scope.accountId, params, { conImportados: true });
+
+    const [escribieron, sinRespuesta, delNegocioIds, conHistorial, enCualquierChat] = await Promise.all([
+      personas(puedeVer, ...delCliente, ...filtros),
       // Por chat (el mismo que escribió es el que espera), para que coincida con la lista.
-      personas(visibles, ...delCliente, this.viewWhere('unanswered', scope), ...filtros),
-      personas(visibles, ...delNegocio, ...filtros),
-      // Solo para descartar de «solo negocio»: sin filtros, con lo archivado y lo importado. El alcance del asesor se mantiene.
-      personas(this.visibleWhere(scope), ...this.clienteEnLaVentana(scope.accountId, params, { conImportados: true })),
+      personas(puedeVer, ...delCliente, this.viewWhere('unanswered', scope), ...filtros),
+      personas(puedeVer, ...delNegocio, ...filtros),
+      personas(puedeVer, ...conImportados, ...filtros),
+      // Solo para descartar de «solo negocio»: sin filtros. El alcance del asesor se mantiene. Sin filtros es la anterior.
+      filtros.length ? personas(puedeVer, ...conImportados) : null,
     ]);
-    const escribio = new Set(escribieronEnCualquiera);
+    const nuevos = new Set(escribieron);
+    const escribio = new Set(enCualquierChat ?? conHistorial);
     return {
       wrote: escribieron.length,
       unanswered: sinRespuesta.length,
       businessOnly: delNegocioIds.filter((id) => !escribio.has(id)).length,
+      importedOnly: conHistorial.filter((id) => !nuevos.has(id)).length,
     };
   }
 

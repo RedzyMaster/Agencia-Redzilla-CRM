@@ -161,7 +161,7 @@ describe('listFiltered: ventana de mensajes del cliente', () => {
     }
   });
 
-  it('sin vista cuentan también los chats ya resueltos, con la visibilidad de siempre', async () => {
+  it('sin vista cuentan también los chats ya resueltos, sin bloqueados ni ocultos', async () => {
     const { pedir, count } = setup({ archivedIds: ['a1'] });
     await pedir({ inbound: { from: DESDE, to: HASTA } });
     const c = condiciones(count.mock.calls[0][0].where);
@@ -169,7 +169,30 @@ describe('listFiltered: ventana de mensajes del cliente', () => {
     expect(c).toContainEqual({ accountId: 'acc-1' });
     expect(c).toContainEqual({ person: { blockedAt: null } });
     expect(c).toContainEqual({ hiddenAt: null });
-    expect(c).toContainEqual({ id: { notIn: ['a1'] } });
+  });
+
+  it.each([undefined, 'unanswered', 'all'] as const)('con ventana y vista %s, un chat archivado por la persona sí sale', async (view) => {
+    const { pedir, count, findMany } = setup({ archivedIds: ['a1'] });
+    await pedir({ view, inbound: { from: DESDE, to: HASTA } });
+    for (const [args] of [count.mock.calls[0], findMany.mock.calls[0]]) {
+      expect(condiciones(args.where).some((x) => 'id' in x)).toBe(false);
+    }
+  });
+
+  it('sin ventana, el chat archivado sigue sin salir', async () => {
+    const { pedir, count, findMany } = setup({ archivedIds: ['a1'] });
+    await pedir({ view: 'unanswered' });
+    for (const [args] of [count.mock.calls[0], findMany.mock.calls[0]]) {
+      expect(condiciones(args.where)).toContainEqual({ id: { notIn: ['a1'] } });
+    }
+  });
+
+  it('como asesor, la lista de un periodo también es solo la suya', async () => {
+    const { pedir, count, findMany } = setup({ archivedIds: ['a1'] });
+    await pedir({ inbound: { from: DESDE, to: HASTA } }, 'ADVISOR');
+    for (const [args] of [count.mock.calls[0], findMany.mock.calls[0]]) {
+      expect(condiciones(args.where)).toContainEqual({ accountId: 'acc-1', assigneeId: 'u1' });
+    }
   });
 
   it('con vista y ventana se cumplen las dos', async () => {

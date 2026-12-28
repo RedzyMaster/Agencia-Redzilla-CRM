@@ -9,16 +9,16 @@ const SIN_PERMISO = { denied: 'Tu rol no permite ver esto.' };
 const MUY_LARGO = { outOfRange: 'Puedo mirar hasta 12 meses. Dime un periodo más corto.' };
 const HOY = { kind: 'TODAY' } as const;
 
-const miembro = (userId: string, name: string, isActive = true) => ({ userId, name, role: 'ADVISOR', isActive });
+const miembro = (userId: string, name: string, isActive = true) => ({ userId, name, email: `${userId}@redzy.test`, role: 'ADVISOR', isActive });
 /** `yo` es quien pregunta. */
 const EQUIPO = [miembro('yo', 'Laura Gómez'), miembro('u2', 'Camilo Ruiz'), miembro('u3', 'Camilo Díaz'), miembro('u4', 'José  Peña'), miembro('u5', 'Pedro Baja', false)];
 
 const CANALES = [{ id: 'w1', type: 'WHATSAPP', name: 'Ventas' }, { id: 'w2', type: 'WHATSAPP', name: 'Soporte' }, { id: 'i1', type: 'INSTAGRAM', name: 'Marca' }];
 const whatsapps = (cuantos: number) => Array.from({ length: cuantos }, (_, i) => ({ id: `w${i}`, type: 'WHATSAPP', name: `Línea ${i}` }));
 
-function setup(o: { role?: Rol; equipo?: ReturnType<typeof miembro>[]; canales?: typeof CANALES } = {}) {
+function setup(o: { role?: Rol; equipo?: ReturnType<typeof miembro>[]; canales?: typeof CANALES; etiquetas?: { id: string; name: string }[] } = {}) {
   const users = { listMembers: vi.fn(async () => ({ members: o.equipo ?? EQUIPO, invitations: [] })) };
-  const tags = { list: vi.fn(async () => [{ id: 't1', name: 'Interesados' }, { id: 't2', name: 'Pregunta  Precio' }]) };
+  const tags = { list: vi.fn(async () => o.etiquetas ?? [{ id: 't1', name: 'Interesados' }, { id: 't2', name: 'Pregunta  Precio' }]) };
   const channels = { list: vi.fn(async () => o.canales ?? CANALES) };
   const tenancy = { zonaHorariaActual: vi.fn(async () => 'America/Bogota') };
   const service = new RedzyConsultasService(users as never, tags as never, channels as never, tenancy as never);
@@ -120,6 +120,34 @@ describe('resolver', () => {
     });
   });
 
+  describe('nombres compuestos', () => {
+    const MARIAS = [miembro('u6', 'María Fernanda Ríos'), miembro('u7', 'María José Lara')];
+
+    it.each(['María Fernanda', 'maria fernanda rios', ' MARÍA   FERNANDA '])('«%s» encuentra a María Fernanda Ríos', async (advisorName) => {
+      const { resolver } = setup({ equipo: MARIAS });
+      expect(await resolver({ type: 'TEAM', advisorName })).toStrictEqual({ type: 'TEAM', period: HOY, assigneeId: 'u6' });
+    });
+
+    it('«maría» sigue encontrando a las dos', async () => {
+      const { resolver } = setup({ equipo: MARIAS });
+      const r = await resolver({ type: 'TEAM', advisorName: 'maría' });
+      expect((r as { options: { label: string }[] }).options.map((x) => x.label)).toStrictEqual(['María Fernanda Ríos', 'María José Lara']);
+    });
+
+    it.each(['mar', 'maría f', 'fernanda ríos'])('«%s» no es el comienzo en palabras enteras', async (advisorName) => {
+      const { resolver } = setup({ equipo: MARIAS });
+      expect(await resolver({ type: 'TEAM', advisorName })).toStrictEqual({ clarify: `No encontré a «${advisorName}» en tu equipo.`, options: [] });
+    });
+  });
+
+  describe('dos miembros con el mismo nombre completo', () => {
+    it('las opciones que chocan llevan el correo; las demás, solo el nombre', async () => {
+      const { resolver } = setup({ equipo: [miembro('u2', 'Camilo Ruiz'), miembro('u3', 'Camilo Díaz'), miembro('u8', 'Camilo Ruiz')] });
+      const r = await resolver({ type: 'TEAM', advisorName: 'Camilo' });
+      expect((r as { options: { label: string }[] }).options.map((x) => x.label)).toStrictEqual(['Camilo Ruiz · u2@redzy.test', 'Camilo Díaz', 'Camilo Ruiz · u8@redzy.test']);
+    });
+  });
+
   describe('lo que un asesor pide con un nombre', () => {
     const DOS_CAMILOS = [miembro('u2', 'Camilo Ruiz'), miembro('yo', 'Camilo Díaz')];
 
@@ -143,6 +171,49 @@ describe('resolver', () => {
     it('si no hay coincidencias, lee que no lo encontró', async () => {
       const { resolver } = setup({ role: 'ADVISOR', equipo: DOS_CAMILOS });
       expect(await resolver({ type: 'CONVERSATIONS', advisorName: 'Marta' })).toStrictEqual({ clarify: 'No encontré a «Marta» en tu equipo.', options: [] });
+    });
+  });
+
+  describe('etiquetas que solo difieren en mayúsculas o tildes', () => {
+    const VIPS = [{ id: 't1', name: 'VIP' }, { id: 't2', name: 'vip' }];
+
+    it.each([
+      ['vip', VIPS, 't2'],
+      ['VIP', VIPS, 't1'],
+      ['  vip ', VIPS, 't2'],
+      ['Interes', [{ id: 't1', name: 'Interés' }, { id: 't2', name: 'Interes' }], 't2'],
+    ])('«%s» escrita igual gana', async (tagName, etiquetas, tagId) => {
+      const { resolver } = setup({ etiquetas });
+      expect(await resolver({ type: 'CONTACTS', tagName })).toStrictEqual({ type: 'CONTACTS', tagId });
+    });
+
+    it('sin una escrita igual, pregunta cuál con una opción por etiqueta', async () => {
+      const { resolver } = setup({ etiquetas: VIPS });
+      const r = await resolver({ type: 'CONTACTS', status: 'NEW', tagName: 'Vip' });
+      expect(r).toStrictEqual({
+        clarify: '¿Cuál etiqueta «Vip»?',
+        options: [
+          { label: 'VIP', query: { type: 'CONTACTS', status: 'NEW', tagId: 't1' } },
+          { label: 'vip', query: { type: 'CONTACTS', status: 'NEW', tagId: 't2' } },
+        ],
+      });
+      for (const o of (r as { options: { query: ConsultaResuelta }[] }).options) valida(o.query);
+    });
+
+    it('si además hay dos asesores, ninguna opción pierde un filtro', async () => {
+      const { resolver } = setup({ etiquetas: VIPS });
+      const r = await resolver({ type: 'CONVERSATIONS', advisorName: 'Camilo', tagName: 'Vip' });
+      const base = { type: 'CONVERSATIONS', period: HOY };
+      expect(r).toStrictEqual({
+        clarify: '¿Cuál etiqueta «Vip»?',
+        options: [
+          { label: 'Camilo Ruiz · VIP', query: { ...base, assigneeId: 'u2', tagId: 't1' } },
+          { label: 'Camilo Ruiz · vip', query: { ...base, assigneeId: 'u2', tagId: 't2' } },
+          { label: 'Camilo Díaz · VIP', query: { ...base, assigneeId: 'u3', tagId: 't1' } },
+          { label: 'Camilo Díaz · vip', query: { ...base, assigneeId: 'u3', tagId: 't2' } },
+        ],
+      });
+      for (const o of (r as { options: { query: ConsultaResuelta }[] }).options) valida(o.query);
     });
   });
 
@@ -175,10 +246,14 @@ describe('resolver', () => {
     });
 
     it.each([
-      ['TELEGRAM', 'Telegram'],
+      ['WHATSAPP', 'WhatsApp'],
       ['WEBCHAT', 'chat web'],
+      ['INSTAGRAM', 'Instagram'],
+      ['MESSENGER', 'Messenger'],
+      ['TELEGRAM', 'Telegram'],
+      ['TIKTOK', 'TikTok'],
     ] as const)('sin canales de %s lo dice', async (channel, nombre) => {
-      const { resolver } = setup();
+      const { resolver } = setup({ canales: [] });
       expect(await resolver({ type: 'CONVERSATIONS', channel })).toStrictEqual({ clarify: `No tienes canales de ${nombre}.`, options: [] });
     });
   });
@@ -191,7 +266,7 @@ describe('resolver', () => {
       valida(r);
     });
 
-    it('con 21 pide cuál, sin recortar', async () => {
+    it('con 21 dice que no puede filtrar por ese tipo, sin recortar', async () => {
       const { resolver } = setup({ canales: whatsapps(21) });
       expect(await resolver({ type: 'CONVERSATIONS', channel: 'WHATSAPP' })).toStrictEqual({ clarify: 'Tienes más de 20 canales de WhatsApp. Todavía no puedo filtrar por ese tipo de canal.', options: [] });
     });
@@ -232,6 +307,11 @@ describe('resolver', () => {
       const r = await resolver({ type: 'REPORT', period });
       expect(r).toStrictEqual({ type: 'REPORT', period });
       valida(r);
+    });
+
+    it('el permiso sobre otro asesor va antes que el periodo', async () => {
+      const { resolver } = setup({ role: 'ADVISOR' });
+      expect(await resolver({ type: 'TEAM', advisorName: 'Camilo Ruiz', period: { kind: 'LAST_N_DAYS', days: 400 } })).toStrictEqual(SIN_PERMISO);
     });
 
     it('el rol va antes que el periodo: a quien no puede no se le habla del máximo', async () => {

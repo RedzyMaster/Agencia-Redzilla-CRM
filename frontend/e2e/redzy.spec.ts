@@ -10,10 +10,15 @@ const enCelular = (page: Page) => ancho(page) < 768;
 const panel = (page: Page) => page.getByRole("dialog", { name: "Redzy" });
 const botonDeRedzy = (page: Page) => (enCelular(page) ? page.getByTestId("redzy-en-barra") : page.getByRole("button", { name: "Redzy, tu asistente" }));
 
+/** Los turnos del hilo, según quién habló. */
+const turnos = (page: Page, de: "persona" | "redzy") => panel(page).locator(`[data-testid="redzy-turno"][data-de="${de}"]`);
+
 async function abrirRedzy(page: Page, ruta = "/inicio") {
   await abrir(page, ruta);
   await botonDeRedzy(page).click();
   await expect(panel(page)).toBeVisible();
+  // El panel es un chat: sin su pestaña «Conversación» nada de lo que sigue tiene sentido.
+  await expect(panel(page).getByRole("tab", { name: "Conversación" })).toBeVisible();
 }
 
 async function pedir(page: Page, frase: string) {
@@ -30,7 +35,10 @@ test.describe("Redzy · el botón y el panel", () => {
   test("se abre desde cualquier pantalla y se cierra", async ({ app }) => {
     for (const ruta of ["/inicio", "/contactos", "/pipeline"]) {
       await abrirRedzy(app, ruta);
-      await expect(panel(app).getByText("¡Hola! Soy Redzy.")).toBeVisible();
+      // El saludo lleva el primer nombre de quien entró.
+      const nombre = (JSON.parse(sesionDe("gerente")) as { user: { name: string } }).user.name.split(" ")[0];
+      await expect(panel(app).getByText(`¡Hola, ${nombre}!`)).toBeVisible();
+      await expect(panel(app).getByText("Pregúntame por tu cuenta o pídeme una tarea.")).toBeVisible();
       await app.keyboard.press("Escape");
       await expect(panel(app)).toBeHidden();
     }
@@ -58,8 +66,13 @@ test.describe("Redzy · el botón y el panel", () => {
     // Lo que se escribe queda a la vista (el botón de enviar visible aunque el teclado estuviera abierto: va en el pie fijo).
     const enviar = (await panel(app).getByRole("button", { name: "Enviar a Redzy" }).boundingBox())!;
     expect(enviar.y + enviar.height).toBeLessThanOrEqual(app.viewportSize()!.height);
-    for (const ejemplo of await panel(app).getByRole("button", { name: /^(Resúmeme|Etiqueta|Prepara)/ }).all()) {
-      const c = (await ejemplo.boundingBox())!;
+    // Lo que se ofrece para empezar: las preguntas sugeridas y el ejemplo de tarea.
+    const sugeridas = panel(app).getByTestId("redzy-sugerida");
+    const tareaDeEjemplo = panel(app).getByRole("button", { name: /Etiqueta como interesados/ });
+    await expect(sugeridas.first()).toBeVisible();
+    await expect(tareaDeEjemplo).toBeVisible();
+    for (const opcion of [...(await sugeridas.all()), tareaDeEjemplo]) {
+      const c = (await opcion.boundingBox())!;
       expect(c.height).toBeGreaterThanOrEqual(44);
       expect(c.x + c.width).toBeLessThanOrEqual(ancho(app));
     }
@@ -106,10 +119,17 @@ test.describe("Redzy · pedir y aprobar", () => {
   test("el resumen del día solo informa: no pide «sí»", async ({ app }) => {
     await abrirRedzy(app);
     await pedir(app, "Resúmeme el día");
-    await expect(panel(app).getByTestId("redzy-item")).toContainText("Resumen del día");
-    await expect(panel(app).getByText(/seguimientos vencidos/)).toBeVisible();
+    // El resumen es una respuesta con sus seis cifras, no una tarjeta por aprobar.
+    const respuesta = panel(app).getByTestId("redzy-respuesta");
+    await expect(respuesta).toBeVisible();
+    const cifras = respuesta.getByTestId("redzy-cifra");
+    await expect(cifras).toHaveCount(6);
+    await expect(cifras).toContainText(["Te escribieron", "Siguen sin respuesta", "Seguimientos vencidos", "Seguimientos de hoy", "Contactos nuevos", "Ventas"]);
+    await expect(panel(app).getByTestId("redzy-item")).toHaveCount(0);
     await expect(panel(app).getByRole("button", { name: "Sí, hazlo" })).toHaveCount(0);
-    await expect(panel(app).getByRole("button", { name: "Cancelar" })).toBeVisible();
+    // No propone nada, así que no hay qué cancelar; la caja queda lista para seguir.
+    await expect(panel(app).getByRole("button", { name: "Cancelar" })).toHaveCount(0);
+    await expect(panel(app).getByRole("textbox", { name: "Tarea para Redzy" })).toBeEnabled();
   });
 
   test("etiquetar: muestra a cuántos afecta y ejemplos, y solo ejecuta tras «Sí, hazlo»", async ({ app }) => {
@@ -119,24 +139,38 @@ test.describe("Redzy · pedir y aprobar", () => {
     await expect(tarjeta).toContainText("Etiquetar con «Interesado»");
     await expect(tarjeta).not.toContainText("No encontré");
     await expect(tarjeta).toContainText(/Afecta a \d+ contactos?/);
+    // La propuesta va dentro del hilo, y mientras espera el «sí» Redzy atiende.
+    await expect(panel(app).getByTestId("redzy-hilo").getByTestId("redzy-item")).toHaveCount(1);
+    const escenario = panel(app).getByTestId("redzy-escenario");
+    await expect(escenario).toHaveAttribute("data-pose", "atiende");
     await panel(app).getByRole("button", { name: "Sí, hazlo" }).click();
-    await expect(panel(app).getByText(/Listo: etiqueté a \d+ contactos/)).toBeVisible();
-    await expect(panel(app).getByRole("button", { name: "Pedirle otra cosa" })).toBeVisible();
+    await expect(turnos(app, "redzy").getByText(/Listo: etiqueté a \d+ contactos/)).toBeVisible();
+    // Terminada la tarea, Redzy celebra: cambia la pose, la imagen y el estado.
+    await expect(escenario).toHaveAttribute("data-pose", "celebra");
+    await expect(escenario.locator("img")).toHaveAttribute("src", /celebra/);
+    await expect(escenario).toContainText("¡Listo!");
+    // Ya no queda nada por aprobar y la caja está lista para pedir otra cosa.
+    await expect(panel(app).getByRole("button", { name: "Sí, hazlo" })).toHaveCount(0);
+    await expect(panel(app).getByTestId("redzy-item")).toHaveCount(0);
+    await expect(panel(app).getByRole("textbox", { name: "Tarea para Redzy" })).toBeEnabled();
   });
 
-  test("«Cancelar» no hace nada y vuelve a empezar", async ({ app }) => {
+  test("«Cancelar» descarta la propuesta y la conversación queda", async ({ app }) => {
     await abrirRedzy(app);
     await pedir(app, "Etiqueta como interesados a los que preguntaron por precio");
     await expect(panel(app).getByTestId("redzy-item")).toBeVisible();
     await panel(app).getByRole("button", { name: "Cancelar" }).click();
-    await expect(panel(app).getByText("¡Hola! Soy Redzy.")).toBeVisible();
+    await expect(turnos(app, "persona")).toContainText("Etiqueta como interesados a los que preguntaron por precio");
+    await expect(panel(app).getByTestId("redzy-item-cerrado")).toContainText("Etiquetar con «Interesado»");
+    await expect(panel(app).getByRole("button", { name: "Sí, hazlo" })).toHaveCount(0);
+    await expect(panel(app).getByRole("button", { name: "Cancelar" })).toHaveCount(0);
     await expect(panel(app).getByTestId("redzy-item")).toHaveCount(0);
   });
 
   test("si no entiende, pregunta y no propone nada", async ({ app }) => {
     await abrirRedzy(app);
     await pedir(app, "blablá");
-    await expect(panel(app).getByText(/No te entendí bien/)).toBeVisible();
+    await expect(turnos(app, "redzy").getByText(/No te entendí bien/)).toBeVisible();
     await expect(panel(app).getByTestId("redzy-item")).toHaveCount(0);
     await expect(panel(app).getByRole("button", { name: "Sí, hazlo" })).toHaveCount(0);
   });
@@ -144,7 +178,7 @@ test.describe("Redzy · pedir y aprobar", () => {
   test("si pregunta, se le puede responder y no pierde lo que se pidió antes", async ({ app }) => {
     await abrirRedzy(app);
     await pedir(app, "Programa un mensaje");
-    await expect(panel(app).getByText(/¿Para quién es el mensaje\?/)).toBeVisible();
+    await expect(turnos(app, "redzy").getByText(/¿Para quién es el mensaje\?/)).toBeVisible();
     await pedir(app, "para María Fernanda: «Hola, ¿sigues interesada?»");
     await expect(panel(app).getByTestId("redzy-item").first()).toContainText("Programar un mensaje para María Fernanda");
     await expect(panel(app).getByRole("button", { name: "Sí, hazlo" })).toBeVisible();
@@ -155,7 +189,7 @@ test.describe("Redzy · pedir y aprobar", () => {
   test("una respuesta demasiado larga no se recorta: avisa, no envía y deja lo escrito", async ({ app }) => {
     await abrirRedzy(app);
     await pedir(app, "Programa un mensaje");
-    await expect(panel(app).getByText(/¿Para quién es el mensaje\?/)).toBeVisible();
+    await expect(turnos(app, "redzy").getByText(/¿Para quién es el mensaje\?/)).toBeVisible();
     const larga = "a".repeat(590);
     await pedir(app, larga);
     await expect(panel(app).getByText(/queda muy largo/)).toBeVisible();
@@ -164,7 +198,7 @@ test.describe("Redzy · pedir y aprobar", () => {
 
   test("si la segunda acción falla, al reintentar no se repite la que ya se hizo", async ({ app }) => {
     const item = (titulo: string, marca: string) => ({ type: "CREATE_FOLLOWUP", title: titulo, count: null, examples: [], warnings: [], approved: { type: "CREATE_FOLLOWUP", title: marca }, href: null, blocked: null });
-    await app.route("**/api/redzy/pedir", (r) => r.fulfill({ json: { message: "Haré dos cosas.", needsClarification: false, items: [item("Primera tarea", "una"), item("Segunda tarea", "dos")] } }));
+    await app.route("**/api/redzy/pedir", (r) => r.fulfill({ json: { kind: "plan", message: "Haré dos cosas.", needsClarification: false, items: [item("Primera tarea", "una"), item("Segunda tarea", "dos")] } }));
     const enviadas: string[] = [];
     await app.route("**/api/redzy/ejecutar", (r) => {
       const marca = (r.request().postDataJSON() as { action: { title: string } }).action.title;
@@ -175,16 +209,18 @@ test.describe("Redzy · pedir y aprobar", () => {
     await abrirRedzy(app);
     await pedir(app, "Haz las dos tareas");
     await panel(app).getByRole("button", { name: "Sí, hazlo" }).click();
-    await expect(panel(app).getByText("Falló la segunda.")).toBeVisible();
+    await expect(turnos(app, "redzy").getByText("Falló la segunda.")).toBeVisible();
     // Lo hecho se dice y ya no está entre lo pendiente.
-    await expect(panel(app).getByText("Listo: una.")).toBeVisible();
+    await expect(turnos(app, "redzy").getByText("Listo: una.")).toBeVisible();
     await expect(panel(app).getByTestId("redzy-item")).toHaveCount(1);
     await expect(panel(app).getByTestId("redzy-item")).toContainText("Segunda tarea");
     await panel(app).getByRole("button", { name: "Sí, hazlo" }).click();
-    await expect(panel(app).getByRole("button", { name: "Pedirle otra cosa" })).toBeVisible();
+    // Se espera a que termine antes de mirar lo que se envió.
+    await expect(turnos(app, "redzy").getByText("Listo: dos.")).toBeVisible();
+    await expect(panel(app).getByRole("button", { name: "Sí, hazlo" })).toHaveCount(0);
+    await expect(panel(app).getByTestId("redzy-item")).toHaveCount(0);
     expect(enviadas).toEqual(["una", "dos", "dos"]);
-    await expect(panel(app).getByText("Listo: una.")).toBeVisible();
-    await expect(panel(app).getByText("Listo: dos.")).toBeVisible();
+    await expect(turnos(app, "redzy").getByText("Listo: una.")).toBeVisible();
   });
 
   test("preparar una difusión abre el asistente con el nombre ya puesto y no envía nada", async ({ app }) => {
@@ -206,14 +242,14 @@ test.describe("Redzy · programar un mensaje y sugerir plantilla", () => {
     await expect(tarjeta).toContainText("Hola, ¿sigues interesada?");
     await expect(tarjeta).toContainText("Sale:");
     await panel(app).getByRole("button", { name: "Sí, hazlo" }).click();
-    await expect(panel(app).getByText("Listo: dejé el mensaje programado.")).toBeVisible();
+    await expect(turnos(app, "redzy").getByText("Listo: dejé el mensaje programado.")).toBeVisible();
     expect(await desplazamientoHorizontal(app)).toBeLessThanOrEqual(0);
   });
 
   test("sin decir para quién, Redzy pregunta y no programa nada", async ({ app }) => {
     await abrirRedzy(app);
     await pedir(app, "Programa un mensaje");
-    await expect(panel(app).getByText(/¿Para quién es el mensaje\?/)).toBeVisible();
+    await expect(turnos(app, "redzy").getByText(/¿Para quién es el mensaje\?/)).toBeVisible();
     await expect(panel(app).getByRole("button", { name: "Sí, hazlo" })).toHaveCount(0);
   });
 

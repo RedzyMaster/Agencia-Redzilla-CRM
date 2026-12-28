@@ -329,3 +329,169 @@ Recogidas de los informes; van aquí para que no dependan de la memoria de quien
 - review: ronda 1 changes-needed (2 should-fix, 4 detalles, 2 preguntas: una destapó que quien orquesta había contradicho la spec aprobada sobre «qué hizo el equipo»); ronda 2 changes-needed (2 should-fix: quién aprobó y más de 200 seguimientos); ronda 3 pass, 1 detalle (páginas por posición, escrito como límite en el plan).
 - controls: pruebas ✅ · compilación ✅ · seguridad ✅ (el revisor armó consultas y cursores a mano y ningún rol obtuvo datos ajenos) · trazabilidad ✅ (A1–A5, A8, A12–A14, A16, A18–A21, A23, A29, A30, A48–A51).
 - sin comprobar: las cifras contra cada pantalla (T014 y T015).
+
+## T017 — tabla de afirmaciones
+- status: pruebas escritas, rojo **sin observar** (nadie ha corrido Playwright todavía). La cierra T021, que las pone en verde.
+- 136 afirmaciones `expect` antiguas (líneas de la versión anterior a T017): 111 iguales, 23 adaptadas, 2 de baja con su motivo. Las filas «igual» se comprobaron con un guion: el texto de cada una sigue en la prueba nueva.
+- green: `tsc --noEmit` 0; `eslint e2e/redzy.spec.ts e2e/redzy-deshacer.spec.ts` 0.
+- rojo esperado: toda prueba que abre el panel con `abrirRedzy` falla en la pestaña «Conversación»; las de solo API, la del observador, las dos de la barra del celular y las que abren el panel sin esa ayuda (lista de «Lo que hizo Redzy») deben seguir pasando.
+- pasos que cambian y no son `expect`: «Ver lo que hice» se reemplaza por tocar la pestaña «Lo que hizo Redzy»; «Pedirle algo» por «Conversación»; la respuesta simulada de `/redzy/pedir` lleva ahora `kind: "plan"`, como la del servidor.
+- títulos que cambian: «‹Cancelar› no hace nada y vuelve a empezar» pasa a «‹Cancelar› descarta la propuesta y la conversación queda»; «no tapa el botón principal» a «no tapa la caja de escribir»; «se vuelve a ‹Pedirle algo›» a «se vuelve a ‹Conversación›».
+- comprobaciones nuevas: pestaña «Conversación» al abrir; segunda frase del saludo; la propuesta dentro de `redzy-hilo`; Redzy `atiende` antes del «sí» y al terminar `celebra` (`data-pose`, imagen y «¡Listo!»), A46.
+
+Lo que T020 y T021 deben respetar para que estas pruebas pasen:
+- turnos `redzy-turno` con `data-de="persona|redzy"`, dentro de `redzy-hilo`. Preguntas, errores y «Listo: …» van dentro de un turno de Redzy, cada uno una sola vez; la región viva de anuncios va **fuera** de los turnos.
+- `redzy-item` solo en la propuesta viva; al completarla no queda ninguno; al cancelarla queda `redzy-item-cerrado` con su título y sin «Sí, hazlo» ni «Cancelar».
+- `redzy-cifra` va dentro de `redzy-respuesta` e incluye el nombre de la cifra; el resumen del día trae las seis en el orden del §0; una respuesta no lleva «Cancelar».
+- `redzy-sugerida` en las preguntas sugeridas; el ejemplo de tarea es un botón cuyo nombre contiene «Etiqueta como interesados».
+- un solo `redzy-escenario` montado, con `data-pose`, una imagen cuyo `src` nombra la pose y, tras una tarea, el estado «¡Listo!».
+- la caja sigue siendo «Tarea para Redzy» y el botón «Enviar a Redzy» (el boceto los rotula distinto: manda el §0); al entrar se sigue viendo «Para dictar, usa el micrófono de tu teclado.» cuando no hay dictado.
+- sin respuesta anterior, `pedir` manda exactamente `{ text }` (sin `context: null`).
+- responderle a Redzy sigue uniendo lo pedido con la respuesta, con el aviso «queda muy largo» y lo escrito en la caja. Ese aviso hoy dice «Toca «Cancelar»», que ya no existe cuando solo hubo una pregunta: hay que cambiarle el texto (la prueba solo busca «queda muy largo»).
+- el aviso «Deshacer» queda encima de la caja, sin taparla; ir a «Lo que hizo Redzy» y volver no borra el hilo.
+
+### `redzy.spec.ts` (82)
+
+| Línea de antes | Prueba | Afirmación antigua | Cómo queda | En qué se convierte o por qué |
+| --- | --- | --- | --- | --- |
+| 16 | (ayuda `abrirRedzy`) | `` await expect(panel(page)).toBeVisible(); `` | igual | sin cambios |
+| 33 | «se abre desde cualquier pantalla y se cierra» | `` await expect(panel(app).getByText("¡Hola! Soy Redzy.")).toBeVisible(); `` | adaptada | «¡Hola, {primer nombre}!» y «Pregúntame por tu cuenta o pídeme una tarea.» (saludo nuevo, §0) |
+| 35 | «se abre desde cualquier pantalla y se cierra» | `` await expect(panel(app)).toBeHidden(); `` | igual | sin cambios |
+| 43 | «el panel cabe: sin desplazarse de lado y con todo lo táctil de al menos 44 px» | `` expect(await desplazamientoHorizontal(app)).toBe(0); `` | igual | sin cambios |
+| 47 | «el panel cabe: sin desplazarse de lado y con todo lo táctil de al menos 44 px» | `` expect(caja.x).toBeLessThanOrEqual(1); `` | igual | sin cambios |
+| 48 | «el panel cabe: sin desplazarse de lado y con todo lo táctil de al menos 44 px» | `` expect(caja.width).toBeGreaterThanOrEqual(ancho(app) - 2); `` | igual | sin cambios |
+| 49 | «el panel cabe: sin desplazarse de lado y con todo lo táctil de al menos 44 px» | `` expect(caja.height).toBeGreaterThanOrEqual(app.viewportSize()!.height - 2); `` | igual | sin cambios |
+| 51 | «el panel cabe: sin desplazarse de lado y con todo lo táctil de al menos 44 px» | `` expect(caja.width).toBeLessThanOrEqual(430); `` | igual | sin cambios |
+| 55 | «el panel cabe: sin desplazarse de lado y con todo lo táctil de al menos 44 px» | `` expect(c.width).toBeGreaterThanOrEqual(44); `` | igual | sin cambios |
+| 56 | «el panel cabe: sin desplazarse de lado y con todo lo táctil de al menos 44 px» | `` expect(c.height).toBeGreaterThanOrEqual(44); `` | igual | sin cambios |
+| 60 | «el panel cabe: sin desplazarse de lado y con todo lo táctil de al menos 44 px» | `` expect(enviar.y + enviar.height).toBeLessThanOrEqual(app.viewportSize()!.height); `` | igual | sin cambios |
+| 63 | «el panel cabe: sin desplazarse de lado y con todo lo táctil de al menos 44 px» | `` expect(c.height).toBeGreaterThanOrEqual(44); `` | adaptada | mide las preguntas sugeridas (`redzy-sugerida`) y el ejemplo de tarea, que reemplazan a los ejemplos; ahora exige que haya al menos uno de cada |
+| 64 | «el panel cabe: sin desplazarse de lado y con todo lo táctil de al menos 44 px» | `` expect(c.x + c.width).toBeLessThanOrEqual(ancho(app)); `` | adaptada | igual que la línea 63, sobre las mismas opciones nuevas |
+| 73 | «dictar: el micrófono se ofrece solo si el navegador lo sabe hacer, y no rompe nada si no» | `` expect(c.width).toBeGreaterThanOrEqual(44); `` | igual | sin cambios |
+| 74 | «dictar: el micrófono se ofrece solo si el navegador lo sabe hacer, y no rompe nada si no» | `` expect(c.height).toBeGreaterThanOrEqual(44); `` | igual | sin cambios |
+| 76 | «dictar: el micrófono se ofrece solo si el navegador lo sabe hacer, y no rompe nada si no» | `` await expect(panel(app).getByText("Para dictar, usa el micrófono de tu teclado.")).toBeVisible(); `` | igual | sin cambios |
+| 101 | «con voz simulada, lo dictado llega a la caja» | `` await expect(panel(app).getByRole("textbox", { name: "Tarea para Redzy" })).toHaveValue("Resúmeme el día"); `` | igual | sin cambios |
+| 109 | «el resumen del día solo informa: no pide ‹sí›» | `` await expect(panel(app).getByTestId("redzy-item")).toContainText("Resumen del día"); `` | adaptada | el resumen es una respuesta (`redzy-respuesta`) con 6 `redzy-cifra`; el título «Resumen del día» ya no existe (§0: el resumen pasa a ser una respuesta) |
+| 110 | «el resumen del día solo informa: no pide ‹sí›» | `` await expect(panel(app).getByText(/seguimientos vencidos/)).toBeVisible(); `` | adaptada | cifra «Seguimientos vencidos», dentro de las seis comprobadas en orden con sus nombres |
+| 111 | «el resumen del día solo informa: no pide ‹sí›» | `` await expect(panel(app).getByRole("button", { name: "Sí, hazlo" })).toHaveCount(0); `` | igual | sin cambios |
+| 112 | «el resumen del día solo informa: no pide ‹sí›» | `` await expect(panel(app).getByRole("button", { name: "Cancelar" })).toBeVisible(); `` | baja | una respuesta no propone nada: no hay «Cancelar» (§3: solo la propuesta viva lo tiene). Se comprueba que no está y que la caja queda lista |
+| 119 | «etiquetar: muestra a cuántos afecta y ejemplos, y solo ejecuta tras ‹Sí, hazlo›» | `` await expect(tarjeta).toContainText("Etiquetar con «Interesado»"); `` | igual | sin cambios |
+| 120 | «etiquetar: muestra a cuántos afecta y ejemplos, y solo ejecuta tras ‹Sí, hazlo›» | `` await expect(tarjeta).not.toContainText("No encontré"); `` | igual | sin cambios |
+| 121 | «etiquetar: muestra a cuántos afecta y ejemplos, y solo ejecuta tras ‹Sí, hazlo›» | `` await expect(tarjeta).toContainText(/Afecta a \d+ contactos?/); `` | igual | sin cambios |
+| 123 | «etiquetar: muestra a cuántos afecta y ejemplos, y solo ejecuta tras ‹Sí, hazlo›» | `` await expect(panel(app).getByText(/Listo: etiqueté a \d+ contactos/)).toBeVisible(); `` | adaptada | lo mismo, leído en un turno de Redzy del hilo (`redzy-turno[data-de=redzy]`) |
+| 124 | «etiquetar: muestra a cuántos afecta y ejemplos, y solo ejecuta tras ‹Sí, hazlo›» | `` await expect(panel(app).getByRole("button", { name: "Pedirle otra cosa" })).toBeVisible(); `` | adaptada | «Pedirle otra cosa» desaparece (§0): sin «Sí, hazlo», sin `redzy-item` y con la caja habilitada |
+| 130 | «‹Cancelar› no hace nada y vuelve a empezar» | `` await expect(panel(app).getByTestId("redzy-item")).toBeVisible(); `` | igual | sin cambios |
+| 132 | «‹Cancelar› no hace nada y vuelve a empezar» | `` await expect(panel(app).getByText("¡Hola! Soy Redzy.")).toBeVisible(); `` | baja | «Cancelar» ya no vuelve al saludo (§0: descarta solo la propuesta y el hilo queda). Se comprueba lo contrario: sigue el turno de la persona, la propuesta queda como `redzy-item-cerrado` y no hay botones |
+| 133 | «‹Cancelar› no hace nada y vuelve a empezar» | `` await expect(panel(app).getByTestId("redzy-item")).toHaveCount(0); `` | igual | sin cambios |
+| 139 | «si no entiende, pregunta y no propone nada» | `` await expect(panel(app).getByText(/No te entendí bien/)).toBeVisible(); `` | adaptada | lo mismo, leído en un turno de Redzy del hilo (`redzy-turno[data-de=redzy]`) |
+| 140 | «si no entiende, pregunta y no propone nada» | `` await expect(panel(app).getByTestId("redzy-item")).toHaveCount(0); `` | igual | sin cambios |
+| 141 | «si no entiende, pregunta y no propone nada» | `` await expect(panel(app).getByRole("button", { name: "Sí, hazlo" })).toHaveCount(0); `` | igual | sin cambios |
+| 147 | «si pregunta, se le puede responder y no pierde lo que se pidió antes» | `` await expect(panel(app).getByText(/¿Para quién es el mensaje\?/)).toBeVisible(); `` | adaptada | lo mismo, leído en un turno de Redzy del hilo (`redzy-turno[data-de=redzy]`) |
+| 149 | «si pregunta, se le puede responder y no pierde lo que se pidió antes» | `` await expect(panel(app).getByTestId("redzy-item").first()).toContainText("Programar un mensaje para María Fernanda"); `` | igual | sin cambios |
+| 150 | «si pregunta, se le puede responder y no pierde lo que se pidió antes» | `` await expect(panel(app).getByRole("button", { name: "Sí, hazlo" })).toBeVisible(); `` | igual | sin cambios |
+| 151 | «si pregunta, se le puede responder y no pierde lo que se pidió antes» | `` await expect(panel(app).getByRole("button", { name: "Cancelar" })).toBeVisible(); `` | igual | sin cambios |
+| 152 | «si pregunta, se le puede responder y no pierde lo que se pidió antes» | `` await expect(panel(app).getByRole("textbox", { name: "Tarea para Redzy" })).toHaveValue(""); `` | igual | sin cambios |
+| 158 | «una respuesta demasiado larga no se recorta: avisa, no envía y deja lo escrito» | `` await expect(panel(app).getByText(/¿Para quién es el mensaje\?/)).toBeVisible(); `` | adaptada | lo mismo, leído en un turno de Redzy del hilo (`redzy-turno[data-de=redzy]`) |
+| 161 | «una respuesta demasiado larga no se recorta: avisa, no envía y deja lo escrito» | `` await expect(panel(app).getByText(/queda muy largo/)).toBeVisible(); `` | igual | sin cambios |
+| 162 | «una respuesta demasiado larga no se recorta: avisa, no envía y deja lo escrito» | `` await expect(panel(app).getByRole("textbox", { name: "Tarea para Redzy" })).toHaveValue(larga); `` | igual | sin cambios |
+| 178 | «si la segunda acción falla, al reintentar no se repite la que ya se hizo» | `` await expect(panel(app).getByText("Falló la segunda.")).toBeVisible(); `` | adaptada | lo mismo, leído en un turno de Redzy del hilo (`redzy-turno[data-de=redzy]`) |
+| 180 | «si la segunda acción falla, al reintentar no se repite la que ya se hizo» | `` await expect(panel(app).getByText("Listo: una.")).toBeVisible(); `` | adaptada | lo mismo, leído en un turno de Redzy del hilo (`redzy-turno[data-de=redzy]`) |
+| 181 | «si la segunda acción falla, al reintentar no se repite la que ya se hizo» | `` await expect(panel(app).getByTestId("redzy-item")).toHaveCount(1); `` | igual | sin cambios |
+| 182 | «si la segunda acción falla, al reintentar no se repite la que ya se hizo» | `` await expect(panel(app).getByTestId("redzy-item")).toContainText("Segunda tarea"); `` | igual | sin cambios |
+| 184 | «si la segunda acción falla, al reintentar no se repite la que ya se hizo» | `` await expect(panel(app).getByRole("button", { name: "Pedirle otra cosa" })).toBeVisible(); `` | adaptada | «Pedirle otra cosa» desaparece: espera «Listo: dos.» y comprueba que no queda «Sí, hazlo» ni `redzy-item` |
+| 185 | «si la segunda acción falla, al reintentar no se repite la que ya se hizo» | `` expect(enviadas).toEqual(["una", "dos", "dos"]); `` | igual | sin cambios |
+| 186 | «si la segunda acción falla, al reintentar no se repite la que ya se hizo» | `` await expect(panel(app).getByText("Listo: una.")).toBeVisible(); `` | adaptada | lo mismo, leído en un turno de Redzy del hilo (`redzy-turno[data-de=redzy]`) |
+| 187 | «si la segunda acción falla, al reintentar no se repite la que ya se hizo» | `` await expect(panel(app).getByText("Listo: dos.")).toBeVisible(); `` | adaptada | lo mismo, en un turno de Redzy; ahora va antes de mirar lo enviado, para esperar a que termine |
+| 193 | «preparar una difusión abre el asistente con el nombre ya puesto y no envía nada» | `` await expect(panel(app).getByText(/tú eliges la plantilla/)).toBeVisible(); `` | igual | sin cambios |
+| 195 | «preparar una difusión abre el asistente con el nombre ya puesto y no envía nada» | `` await expect(app).toHaveURL(/\/difusiones\/nueva\?nombre=/); `` | igual | sin cambios |
+| 196 | «preparar una difusión abre el asistente con el nombre ya puesto y no envía nada» | `` await expect(panel(app)).toBeHidden(); `` | igual | sin cambios |
+| 205 | «programa un mensaje para un chat con la ventana abierta, muestra el texto y la hora, y solo sale tras el ‹sí›» | `` await expect(tarjeta).toContainText("Programar un mensaje para María Fernanda"); `` | igual | sin cambios |
+| 206 | «programa un mensaje para un chat con la ventana abierta, muestra el texto y la hora, y solo sale tras el ‹sí›» | `` await expect(tarjeta).toContainText("Hola, ¿sigues interesada?"); `` | igual | sin cambios |
+| 207 | «programa un mensaje para un chat con la ventana abierta, muestra el texto y la hora, y solo sale tras el ‹sí›» | `` await expect(tarjeta).toContainText("Sale:"); `` | igual | sin cambios |
+| 209 | «programa un mensaje para un chat con la ventana abierta, muestra el texto y la hora, y solo sale tras el ‹sí›» | `` await expect(panel(app).getByText("Listo: dejé el mensaje programado.")).toBeVisible(); `` | adaptada | lo mismo, leído en un turno de Redzy del hilo (`redzy-turno[data-de=redzy]`) |
+| 210 | «programa un mensaje para un chat con la ventana abierta, muestra el texto y la hora, y solo sale tras el ‹sí›» | `` expect(await desplazamientoHorizontal(app)).toBeLessThanOrEqual(0); `` | igual | sin cambios |
+| 216 | «sin decir para quién, Redzy pregunta y no programa nada» | `` await expect(panel(app).getByText(/¿Para quién es el mensaje\?/)).toBeVisible(); `` | adaptada | lo mismo, leído en un turno de Redzy del hilo (`redzy-turno[data-de=redzy]`) |
+| 217 | «sin decir para quién, Redzy pregunta y no programa nada» | `` await expect(panel(app).getByRole("button", { name: "Sí, hazlo" })).toHaveCount(0); `` | igual | sin cambios |
+| 224 | «sugerir plantilla muestra su texto y no pide ‹sí› porque no envía nada» | `` await expect(tarjeta).toContainText("Plantilla sugerida"); `` | igual | sin cambios |
+| 225 | «sugerir plantilla muestra su texto y no pide ‹sí› porque no envía nada» | `` await expect(tarjeta).toContainText("ya estamos disponibles"); `` | igual | sin cambios |
+| 226 | «sugerir plantilla muestra su texto y no pide ‹sí› porque no envía nada» | `` await expect(panel(app).getByRole("button", { name: "Sí, hazlo" })).toHaveCount(0); `` | igual | sin cambios |
+| 234 | «otra cuenta no puede programar en un chat de esta» | `` expect(ajena.status()).toBe(404); `` | igual | sin cambios |
+| 244 | «lo que el asesor no puede hacer a mano, Redzy tampoco: etiquetar en masa queda bloqueado» | `` await expect(panel(app).getByText("Tu rol no puede hacer esto")).toBeVisible(); `` | igual | sin cambios |
+| 245 | «lo que el asesor no puede hacer a mano, Redzy tampoco: etiquetar en masa queda bloqueado» | `` await expect(panel(app).getByRole("button", { name: "Sí, hazlo" })).toHaveCount(0); `` | igual | sin cambios |
+| 249 | «lo que el asesor no puede hacer a mano, Redzy tampoco: etiquetar en masa queda bloqueado» | `` expect((await envio).postDataJSON()).toEqual({ text: "Resúmeme el día" }); `` | igual | sin cambios |
+| 257 | «no ve a Redzy (ni el botón de arriba ni el de la barra del celular)» | `` await expect(app.getByRole("button", { name: "Redzy, tu asistente" })).toHaveCount(0); `` | igual | sin cambios |
+| 258 | «no ve a Redzy (ni el botón de arriba ni el de la barra del celular)» | `` if (enCelular(app)) await expect(app.getByRole("navigation", { name: "Navegación principal" }).getByRole("link", { name: "Resumen" })).toBeVisible(); `` | igual | sin cambios |
+| 265 | «otra cuenta no entra: sin sesión no pasa y con la sesión de otra empresa no toca nada de esta» | `` expect(sin.status()).toBe(401); `` | igual | sin cambios |
+| 272 | «otra cuenta no entra: sin sesión no pasa y con la sesión de otra empresa no toca nada de esta» | `` expect(mover.status()).toBe(404); `` | igual | sin cambios |
+| 275 | «otra cuenta no entra: sin sesión no pasa y con la sesión de otra empresa no toca nada de esta» | `` expect(etiquetar.status()).toBe(200); `` | igual | sin cambios |
+| 276 | «otra cuenta no entra: sin sesión no pasa y con la sesión de otra empresa no toca nada de esta» | `` expect(((await etiquetar.json()) as { changed: number }).changed).toBe(0); `` | igual | sin cambios |
+| 285 | «ocupa el puesto de Resumen; Resumen se abre desde ‹Más› y ‹Ayuda› sigue donde estaba» | `` await expect(barra.getByTestId("redzy-en-barra")).toBeVisible(); `` | igual | sin cambios |
+| 286 | «ocupa el puesto de Resumen; Resumen se abre desde ‹Más› y ‹Ayuda› sigue donde estaba» | `` await expect(barra.getByRole("link", { name: "Resumen" })).toHaveCount(0); `` | igual | sin cambios |
+| 288 | «ocupa el puesto de Resumen; Resumen se abre desde ‹Más› y ‹Ayuda› sigue donde estaba» | `` expect(nombres).toEqual(["Más", "Redzy", "Contactos", "Ayuda"]); `` | igual | sin cambios |
+| 290 | «ocupa el puesto de Resumen; Resumen se abre desde ‹Más› y ‹Ayuda› sigue donde estaba» | `` expect(celda.height).toBeGreaterThanOrEqual(44); `` | igual | sin cambios |
+| 292 | «ocupa el puesto de Resumen; Resumen se abre desde ‹Más› y ‹Ayuda› sigue donde estaba» | `` await expect(app.getByRole("menu").getByRole("menuitem", { name: /Resumen/ })).toBeVisible(); `` | igual | sin cambios |
+| 300 | «dentro de un chat (sin barra de abajo) Redzy se abre con su botón redondo de la cabecera» | `` await expect(boton).toBeVisible(); `` | igual | sin cambios |
+| 302 | «dentro de un chat (sin barra de abajo) Redzy se abre con su botón redondo de la cabecera» | `` expect(c.width).toBeGreaterThanOrEqual(44); `` | igual | sin cambios |
+| 303 | «dentro de un chat (sin barra de abajo) Redzy se abre con su botón redondo de la cabecera» | `` expect(c.height).toBeGreaterThanOrEqual(44); `` | igual | sin cambios |
+| 304 | «dentro de un chat (sin barra de abajo) Redzy se abre con su botón redondo de la cabecera» | `` expect(c.x + c.width).toBeLessThanOrEqual(ancho(app)); `` | igual | sin cambios |
+| 306 | «dentro de un chat (sin barra de abajo) Redzy se abre con su botón redondo de la cabecera» | `` await expect(panel(app)).toBeVisible(); `` | igual | sin cambios |
+| 308 | «dentro de un chat (sin barra de abajo) Redzy se abre con su botón redondo de la cabecera» | `` expect(await desplazamientoHorizontal(app)).toBe(0); `` | igual | sin cambios |
+
+### `redzy-deshacer.spec.ts` (54)
+
+| Línea de antes | Prueba | Afirmación antigua | Cómo queda | En qué se convierte o por qué |
+| --- | --- | --- | --- | --- |
+| 18 | (ayuda `abrirRedzy`) | `` await expect(panel(page)).toBeVisible(); `` | igual | sin cambios |
+| 31 | (ayuda `hacerSeguimiento`) | `` expect(res.status()).toBe(200); `` | igual | sin cambios |
+| 43 | «sale abajo con ‹Deshacer›, cabe, no tapa el botón principal y deshace con un toque» | `` await expect(aviso).toBeVisible(); `` | igual | sin cambios |
+| 44 | «sale abajo con ‹Deshacer›, cabe, no tapa el botón principal y deshace con un toque» | `` await expect(aviso).toContainText("Creó el seguimiento"); `` | igual | sin cambios |
+| 46 | «sale abajo con ‹Deshacer›, cabe, no tapa el botón principal y deshace con un toque» | `` expect(await desplazamientoHorizontal(app)).toBeLessThanOrEqual(0); `` | igual | sin cambios |
+| 48 | «sale abajo con ‹Deshacer›, cabe, no tapa el botón principal y deshace con un toque» | `` expect(caja.x).toBeGreaterThanOrEqual(0); `` | igual | sin cambios |
+| 49 | «sale abajo con ‹Deshacer›, cabe, no tapa el botón principal y deshace con un toque» | `` expect(caja.x + caja.width).toBeLessThanOrEqual(ancho(app)); `` | igual | sin cambios |
+| 50 | «sale abajo con ‹Deshacer›, cabe, no tapa el botón principal y deshace con un toque» | `` expect(caja.y + caja.height).toBeLessThanOrEqual(alto(app)); `` | igual | sin cambios |
+| 52 | «sale abajo con ‹Deshacer›, cabe, no tapa el botón principal y deshace con un toque» | `` expect(caja.y).toBeGreaterThan(alto(app) / 2 - 150); `` | igual | sin cambios |
+| 55 | «sale abajo con ‹Deshacer›, cabe, no tapa el botón principal y deshace con un toque» | `` expect(tam.height).toBeGreaterThanOrEqual(44); `` | igual | sin cambios |
+| 56 | «sale abajo con ‹Deshacer›, cabe, no tapa el botón principal y deshace con un toque» | `` expect(tam.width).toBeGreaterThanOrEqual(44); `` | igual | sin cambios |
+| 59 | «sale abajo con ‹Deshacer›, cabe, no tapa el botón principal y deshace con un toque» | `` expect(principal.y + principal.height).toBeLessThanOrEqual(alto(app)); `` | adaptada | el control principal de abajo ahora es «Enviar a Redzy»: queda dentro de la pantalla («Pedirle otra cosa» desaparece, §0) |
+| 60 | «sale abajo con ‹Deshacer›, cabe, no tapa el botón principal y deshace con un toque» | `` expect(caja.y + caja.height).toBeLessThanOrEqual(principal.y + 1); `` | adaptada | el aviso termina antes de la caja «Tarea para Redzy» (no la tapa) |
+| 63 | «sale abajo con ‹Deshacer›, cabe, no tapa el botón principal y deshace con un toque» | `` await expect(app.getByText("Listo: lo deshice.")).toBeVisible(); `` | igual | sin cambios |
+| 64 | «sale abajo con ‹Deshacer›, cabe, no tapa el botón principal y deshace con un toque» | `` await expect(aviso).toBeHidden(); `` | igual | sin cambios |
+| 67 | «sale abajo con ‹Deshacer›, cabe, no tapa el botón principal y deshace con un toque» | `` await expect(panel(app).locator('[data-testid="redzy-accion"][data-estado="UNDONE"]').first()).toContainText("Creó el seguimiento"); `` | igual | sin cambios |
+| 77 | «a los pocos segundos el aviso se va, pero la acción sigue en la lista con su botón» | `` await expect(aviso).toBeVisible(); `` | igual | sin cambios |
+| 79 | «a los pocos segundos el aviso se va, pero la acción sigue en la lista con su botón» | `` await expect(aviso).toBeHidden(); `` | igual | sin cambios |
+| 82 | «a los pocos segundos el aviso se va, pero la acción sigue en la lista con su botón» | `` await expect(fila).toContainText("Creó el seguimiento"); `` | igual | sin cambios |
+| 83 | «a los pocos segundos el aviso se va, pero la acción sigue en la lista con su botón» | `` await expect(fila.getByRole("button", { name: "Deshacer" })).toBeVisible(); `` | igual | sin cambios |
+| 91 | «pasados los 10 s no reaparece al volver de pestaña, aunque no se haya deshecho nada» | `` await expect(panel(app).getByTestId("redzy-aviso-deshacer")).toBeVisible(); `` | igual | sin cambios |
+| 95 | «pasados los 10 s no reaparece al volver de pestaña, aunque no se haya deshecho nada» | `` await expect(panel(app).getByRole("button", { name: "Pedirle otra cosa" })).toBeVisible(); `` | adaptada | de vuelta en «Conversación», el turno de la persona con lo que pidió sigue ahí («Pedirle otra cosa» desaparece) |
+| 96 | «pasados los 10 s no reaparece al volver de pestaña, aunque no se haya deshecho nada» | `` await expect(panel(app).getByTestId("redzy-aviso-deshacer")).toHaveCount(0); `` | igual | sin cambios |
+| 103 | «lo que no se puede recoger se avisa antes del ‹sí›: un mensaje programado que sale si llega la hora» | `` await expect(tarjeta).toContainText("ya no se puede recoger"); `` | igual | sin cambios |
+| 104 | «lo que no se puede recoger se avisa antes del ‹sí›: un mensaje programado que sale si llega la hora» | `` expect(await desplazamientoHorizontal(app)).toBeLessThanOrEqual(0); `` | igual | sin cambios |
+| 114 | «si se deshace desde la lista y se vuelve a ‹Pedirle algo›, el aviso no ofrece de nuevo lo ya deshecho ni reinicia su cuenta» | `` await expect(panel(app).getByTestId("redzy-aviso-deshacer")).toBeVisible(); `` | igual | sin cambios |
+| 118 | «si se deshace desde la lista y se vuelve a ‹Pedirle algo›, el aviso no ofrece de nuevo lo ya deshecho ni reinicia su cuenta» | `` await expect(fila).toHaveAttribute("data-estado", "UNDONE"); `` | igual | sin cambios |
+| 120 | «si se deshace desde la lista y se vuelve a ‹Pedirle algo›, el aviso no ofrece de nuevo lo ya deshecho ni reinicia su cuenta» | `` await expect(panel(app).getByRole("button", { name: "Pedirle otra cosa" })).toBeVisible(); `` | adaptada | igual que la línea 95 |
+| 121 | «si se deshace desde la lista y se vuelve a ‹Pedirle algo›, el aviso no ofrece de nuevo lo ya deshecho ni reinicia su cuenta» | `` await expect(panel(app).getByTestId("redzy-aviso-deshacer")).toHaveCount(0); `` | igual | sin cambios |
+| 131 | «lista lo hecho con quién lo aprobó y se deshace desde ahí, sin salirse de lado» | `` await expect(fila).toBeVisible(); `` | igual | sin cambios |
+| 132 | «lista lo hecho con quién lo aprobó y se deshace desde ahí, sin salirse de lado» | `` await expect(fila).toContainText("Aprobó"); `` | igual | sin cambios |
+| 133 | «lista lo hecho con quién lo aprobó y se deshace desde ahí, sin salirse de lado» | `` await expect(fila).toContainText(/Afectó a 1 seguimiento/); `` | igual | sin cambios |
+| 134 | «lista lo hecho con quién lo aprobó y se deshace desde ahí, sin salirse de lado» | `` expect(await desplazamientoHorizontal(app)).toBeLessThanOrEqual(0); `` | igual | sin cambios |
+| 137 | «lista lo hecho con quién lo aprobó y se deshace desde ahí, sin salirse de lado» | `` expect(cajaFila.x + cajaFila.width).toBeLessThanOrEqual(ancho(app)); `` | igual | sin cambios |
+| 138 | «lista lo hecho con quién lo aprobó y se deshace desde ahí, sin salirse de lado» | `` expect(await fila.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true); `` | igual | sin cambios |
+| 142 | «lista lo hecho con quién lo aprobó y se deshace desde ahí, sin salirse de lado» | `` expect(tam.height).toBeGreaterThanOrEqual(44); `` | igual | sin cambios |
+| 144 | «lista lo hecho con quién lo aprobó y se deshace desde ahí, sin salirse de lado» | `` await expect(fila).toHaveAttribute("data-estado", "UNDONE"); `` | igual | sin cambios |
+| 145 | «lista lo hecho con quién lo aprobó y se deshace desde ahí, sin salirse de lado» | `` await expect(fila).toContainText("Deshecha por"); `` | igual | sin cambios |
+| 146 | «lista lo hecho con quién lo aprobó y se deshace desde ahí, sin salirse de lado» | `` await expect(fila.getByRole("button", { name: "Deshacer" })).toHaveCount(0); `` | igual | sin cambios |
+| 153 | «la pestaña y todo lo táctil miden al menos 44 px y la lista vacía o llena cabe» | `` expect(c.height).toBeGreaterThanOrEqual(44); `` | adaptada | la pestaña «Pedirle algo» se mide ahora como «Conversación» (§0) |
+| 154 | «la pestaña y todo lo táctil miden al menos 44 px y la lista vacía o llena cabe» | `` expect(c.x + c.width).toBeLessThanOrEqual(ancho(app)); `` | adaptada | igual que la línea 153 |
+| 157 | «la pestaña y todo lo táctil miden al menos 44 px y la lista vacía o llena cabe» | `` expect(await desplazamientoHorizontal(app)).toBeLessThanOrEqual(0); `` | igual | sin cambios |
+| 159 | «la pestaña y todo lo táctil miden al menos 44 px y la lista vacía o llena cabe» | `` await expect(panel(app).getByRole("textbox", { name: "Tarea para Redzy" })).toBeVisible(); `` | igual | sin cambios |
+| 172 | «el asesor no ve ni deshace lo del gerente; el dueño sí; otra empresa no entra» | `` expect(delAsesor.items.some((i) => i.id === actionId)).toBe(false); `` | igual | sin cambios |
+| 173 | «el asesor no ve ni deshace lo del gerente; el dueño sí; otra empresa no entra» | `` expect((await app.request.post(url, { headers: cabeceras("asesor"), data: {} })).status()).toBe(404); `` | igual | sin cambios |
+| 174 | «el asesor no ve ni deshace lo del gerente; el dueño sí; otra empresa no entra» | `` expect((await app.request.post(url, { headers: cabeceras("otraEmpresa"), data: {} })).status()).toBe(404); `` | igual | sin cambios |
+| 176 | «el asesor no ve ni deshace lo del gerente; el dueño sí; otra empresa no entra» | `` expect(deOtra.items.some((i) => i.id === actionId)).toBe(false); `` | igual | sin cambios |
+| 177 | «el asesor no ve ni deshace lo del gerente; el dueño sí; otra empresa no entra» | `` expect((await app.request.get("/api/redzy/acciones", { headers: cabeceras("observador") })).status()).toBe(403); `` | igual | sin cambios |
+| 178 | «el asesor no ve ni deshace lo del gerente; el dueño sí; otra empresa no entra» | `` expect((await app.request.get("/api/redzy/acciones")).status()).toBe(401); `` | igual | sin cambios |
+| 182 | «el asesor no ve ni deshace lo del gerente; el dueño sí; otra empresa no entra» | `` expect(dueno.status()).toBe(200); `` | igual | sin cambios |
+| 183 | «el asesor no ve ni deshace lo del gerente; el dueño sí; otra empresa no entra» | `` expect(await dueno.json()).toMatchObject({ ok: true, undone: 1 }); `` | igual | sin cambios |
+| 184 | «el asesor no ve ni deshace lo del gerente; el dueño sí; otra empresa no entra» | `` expect((await app.request.post(url, { headers: cabeceras("propietario"), data: {} })).status()).toBe(409); `` | igual | sin cambios |
+| 196 | «el asesor ve y deshace lo suyo desde el panel» | `` await expect(fila.getByRole("button", { name: "Deshacer" })).toBeVisible(); `` | igual | sin cambios |
+| 198 | «el asesor ve y deshace lo suyo desde el panel» | `` await expect(fila).toHaveAttribute("data-estado", "UNDONE"); `` | igual | sin cambios |

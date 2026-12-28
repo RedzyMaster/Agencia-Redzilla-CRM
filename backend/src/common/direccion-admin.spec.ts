@@ -1,14 +1,16 @@
-import { Controller, Get, Post, type INestApplication } from '@nestjs/common';
+import { Controller, Delete, Get, Patch, Post, Put, type INestApplication } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { afterEach, describe, expect, it } from 'vitest';
-import { applyPuertaPorDireccion, corsPorDireccion, esHostAdmin, hostDeLaPeticion, llegoPorElAdmin } from './direccion-admin.js';
+import { applyPuertaPorDireccion, corsPorDireccion, esHostAdmin, hostDeLaPeticion, llegoPorElAdmin, pudoLlegarPorElAdmin } from './direccion-admin.js';
 
 const CLIENTES = 'redzy.ejemplo.test';
 const ADMIN = `admin.${CLIENTES}`;
 const APP_URL = `https://${CLIENTES}`;
+/** Así llega a la API, en producción, una petición que dio un rodeo por la web: otro `Host` y el original reenviado. */
+const INTERNO = 'redzilla-backend:4000';
 
 describe('reconocer la dirección del administrador (X6)', () => {
   it('solo un nombre que empieza por «admin.» es el administrador, con o sin puerto y sin importar mayúsculas', () => {
@@ -32,6 +34,16 @@ describe('reconocer la dirección del administrador (X6)', () => {
     expect(hostDeLaPeticion({ host: 'localhost:4338', 'x-forwarded-host': 'admin.localhost:3338, otro.test' }, 'development')).toBe('admin.localhost:3338');
     expect(hostDeLaPeticion({}, 'development')).toBe('');
   });
+
+  it('para cerrar lo de clientes basta con que «Host» o «X-Forwarded-Host» nombren al administrador, en cualquier entorno', () => {
+    expect(pudoLlegarPorElAdmin({ host: ADMIN })).toBe(true);
+    // El rodeo por la web en producción: la API ve su nombre interno y el original llega reenviado.
+    expect(pudoLlegarPorElAdmin({ host: INTERNO, 'x-forwarded-host': ADMIN })).toBe(true);
+    expect(llegoPorElAdmin({ host: INTERNO, 'x-forwarded-host': ADMIN }, 'production')).toBe(false);
+    expect(pudoLlegarPorElAdmin({ host: CLIENTES, 'x-forwarded-host': `${CLIENTES}, ${ADMIN}` })).toBe(true);
+    expect(pudoLlegarPorElAdmin({ host: CLIENTES, 'x-forwarded-host': [CLIENTES, ADMIN] })).toBe(true);
+    for (const no of [{ host: CLIENTES }, { host: INTERNO, 'x-forwarded-host': CLIENTES }, { host: 'administrador.redzy.app', 'x-forwarded-host': 'app.admin.redzy.app' }, {}]) expect(pudoLlegarPorElAdmin(no), JSON.stringify(no)).toBe(false);
+  });
 });
 
 @Controller('admin-auth')
@@ -47,6 +59,18 @@ class Operador {
   cuentas() {
     return { donde: 'admin' };
   }
+  @Put('accounts/:id')
+  cambiar() {
+    return { donde: 'admin' };
+  }
+  @Patch('accounts/:id')
+  retocar() {
+    return { donde: 'admin' };
+  }
+  @Delete('accounts/:id')
+  borrar() {
+    return { donde: 'admin' };
+  }
 }
 @Controller('administrar')
 class Parecida {
@@ -59,6 +83,18 @@ class Parecida {
 class IngresoClientes {
   @Post('login')
   login() {
+    return { donde: 'auth' };
+  }
+  @Put('perfil')
+  cambiar() {
+    return { donde: 'auth' };
+  }
+  @Patch('perfil')
+  retocar() {
+    return { donde: 'auth' };
+  }
+  @Delete('perfil')
+  borrar() {
     return { donde: 'auth' };
   }
 }
@@ -121,12 +157,12 @@ async function levantar(o: { exigida: boolean; nodeEnv?: string }): Promise<INes
   const nodeEnv = o.nodeEnv ?? 'production';
   applyPuertaPorDireccion(app, { exigida: o.exigida, nodeEnv });
   app.setGlobalPrefix('api');
-  app.enableCors(corsPorDireccion({ origin: APP_URL, credentials: true }, () => nodeEnv));
+  app.enableCors(corsPorDireccion({ origin: APP_URL, credentials: true }));
   await app.init();
   return app as unknown as INestApplication<App>;
 }
 
-type Metodo = 'get' | 'post';
+type Metodo = 'get' | 'post' | 'put' | 'patch' | 'delete';
 const SOLO_ADMIN: [Metodo, string][] = [['post', '/api/admin-auth/login'], ['get', '/api/admin/accounts']];
 const SOLO_CLIENTES: [Metodo, string][] = [
   ['post', '/api/auth/login'],
@@ -206,10 +242,31 @@ describe('puerta por dirección (X6)', () => {
     expect(abre(await estado('post', '/api/AUTH/login/', CLIENTES))).toBe(true);
   });
 
+  it('la puerta vale para todos los métodos, no solo para leer y crear', async () => {
+    app = await levantar({ exigida: true });
+    for (const m of ['put', 'patch', 'delete'] as const) {
+      expect(await estado(m, '/api/admin/accounts/a1', CLIENTES), `${m} admin en clientes`).toBe(404);
+      expect(await estado(m, '/api/admin/accounts/a1', ADMIN), `${m} admin en admin`).toBe(200);
+      expect(await estado(m, '/api/auth/perfil', ADMIN), `${m} auth en admin`).toBe(404);
+      expect(await estado(m, '/api/auth/perfil', CLIENTES), `${m} auth en clientes`).toBe(200);
+    }
+  });
+
   it('en producción X-Forwarded-Host no abre la puerta del administrador en la dirección de clientes', async () => {
     app = await levantar({ exigida: true, nodeEnv: 'production' });
-    expect(await estado('post', '/api/admin-auth/login', CLIENTES, { 'x-forwarded-host': ADMIN })).toBe(404);
-    expect(abre(await estado('post', '/api/auth/login', CLIENTES, { 'x-forwarded-host': ADMIN }))).toBe(true);
+    for (const [m, ruta] of SOLO_ADMIN) expect(await estado(m, ruta, CLIENTES, { 'x-forwarded-host': ADMIN }), ruta).toBe(404);
+  });
+
+  it('el rodeo por la web en producción (Host interno y la dirección del administrador reenviada) no abre nada: ni lo de clientes ni lo del administrador', async () => {
+    // admin.<dominio>/API/… no va directo a la API: Traefik lo manda a la web, que lo reenvía con su nombre interno.
+    app = await levantar({ exigida: true, nodeEnv: 'production' });
+    const rodeo = { 'x-forwarded-host': ADMIN };
+    for (const [m, ruta] of [...SOLO_CLIENTES, ...SOLO_ADMIN]) expect(await estado(m, ruta, INTERNO, rodeo), ruta).toBe(404);
+    for (const [m, ruta] of EN_LAS_DOS) expect(await estado(m, ruta, INTERNO, rodeo), ruta).toBe(200);
+    // El mismo rodeo en la dirección de clientes: lo de clientes sigue abierto y lo del administrador, cerrado.
+    const deClientes = { 'x-forwarded-host': CLIENTES };
+    for (const [m, ruta] of SOLO_CLIENTES) expect(abre(await estado(m, ruta, INTERNO, deClientes)), ruta).toBe(true);
+    for (const [m, ruta] of SOLO_ADMIN) expect(await estado(m, ruta, INTERNO, deClientes), ruta).toBe(404);
   });
 
   it('fuera de producción la dirección llega reenviada por la web (X-Forwarded-Host)', async () => {
@@ -239,8 +296,18 @@ describe('puerta por dirección (X6)', () => {
       expect(res.headers['access-control-allow-credentials']).toBe('true');
     });
 
+    it('en producción tampoco los da si la dirección del administrador llega reenviada (el rodeo por la web)', async () => {
+      app = await levantar({ exigida: true, nodeEnv: 'production' });
+      for (const [host, reenviado] of [[INTERNO, ADMIN], [CLIENTES, ADMIN]]) {
+        const res = await pedir('get', '/api/health', host!, { Origin: APP_URL, 'x-forwarded-host': reenviado! });
+        expect(res.headers['access-control-allow-origin'], `${host} ← ${reenviado}`).toBeUndefined();
+      }
+      const deClientes = await pedir('get', '/api/health', CLIENTES, { Origin: APP_URL, 'x-forwarded-host': CLIENTES });
+      expect(deClientes.headers['access-control-allow-origin']).toBe(APP_URL);
+    });
+
     it('la decisión no depende del interruptor', () => {
-      const decidir = (host: string, enClientes: { origin: string | boolean; credentials?: boolean }) => new Promise((ok) => corsPorDireccion(enClientes, () => 'production')({ headers: { host } }, (_e, o) => ok(o)));
+      const decidir = (host: string, enClientes: { origin: string | boolean; credentials?: boolean }) => new Promise((ok) => corsPorDireccion(enClientes)({ headers: { host } }, (_e, o) => ok(o)));
       const deLaApi = { origin: APP_URL, credentials: true };
       const delTiempoReal = { origin: true, credentials: true };
       return Promise.all([

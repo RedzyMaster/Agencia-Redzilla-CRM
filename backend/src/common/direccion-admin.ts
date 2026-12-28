@@ -26,8 +26,21 @@ export function hostDeLaPeticion(cabeceras: Cabeceras, nodeEnv: string | undefin
   return reenviado || primero(cabeceras.host);
 }
 
+/** ¿Llegó por la dirección del administrador? Es lo que *abre* lo suyo: su ingreso, sus rutas y su sesión. */
 export function llegoPorElAdmin(cabeceras: Cabeceras, nodeEnv: string | undefined): boolean {
   return esHostAdmin(hostDeLaPeticion(cabeceras, nodeEnv));
+}
+
+const todos = (valor: string | string[] | undefined): string[] => (Array.isArray(valor) ? valor : [valor ?? '']).flatMap((v) => v.split(','));
+
+/**
+ * ¿Pudo llegar por la dirección del administrador? Es lo que *cierra* lo de clientes, y para cerrar basta con que `Host` o
+ * `X-Forwarded-Host` la nombren, en cualquier entorno. En producción una petición puede dar un rodeo: Traefik solo manda a la API lo
+ * que empieza exactamente por `/api`; `/API/…` va a la web, que la reenvía con su nombre interno en `Host` y deja el original en
+ * `X-Forwarded-Host`. Para abrir no sirve (eso lo decide `llegoPorElAdmin`): falsificar la cabecera solo le cierra puertas a quien lo hace.
+ */
+export function pudoLlegarPorElAdmin(cabeceras: Cabeceras): boolean {
+  return [...todos(cabeceras.host), ...todos(cabeceras['x-forwarded-host'])].some(esHostAdmin);
 }
 
 /** Lo que solo existe en la dirección del administrador: su ingreso y sus rutas de operador. */
@@ -50,12 +63,12 @@ function noExiste(res: ServerResponse): void {
  */
 export function applyPuertaPorDireccion(app: { use(rutas: string[], paso: Paso): unknown }, o: { exigida: boolean; nodeEnv: string | undefined }): void {
   if (!o.exigida) return;
-  const soloSi = (enElAdmin: boolean): Paso => (req, res, next) => {
-    if (llegoPorElAdmin(req.headers, o.nodeEnv) === enElAdmin) next();
+  const pasaSi = (permitida: (cabeceras: Cabeceras) => boolean): Paso => (req, res, next) => {
+    if (permitida(req.headers)) next();
     else noExiste(res);
   };
-  app.use(SOLO_EN_EL_ADMIN, soloSi(true));
-  app.use(NUNCA_EN_EL_ADMIN, soloSi(false));
+  app.use(SOLO_EN_EL_ADMIN, pasaSi((cabeceras) => llegoPorElAdmin(cabeceras, o.nodeEnv)));
+  app.use(NUNCA_EN_EL_ADMIN, pasaSi((cabeceras) => !pudoLlegarPorElAdmin(cabeceras)));
 }
 
 interface OpcionesDeCors {
@@ -65,11 +78,11 @@ interface OpcionesDeCors {
 
 /**
  * La dirección del administrador se usa solo desde su propia página: la API no le da permisos de CORS a ninguna otra, así la app de
- * clientes no puede leer nada de ella. No depende del interruptor. En la dirección de clientes se da lo que diga `enClientes`
- * (la API, su único origen; el tiempo real, lo de siempre).
+ * clientes no puede leer nada de ella. No depende del interruptor, y como es cerrar, basta con que la petición haya podido llegar por
+ * esa dirección. En la de clientes se da lo que diga `enClientes` (la API, su único origen; el tiempo real, lo de siempre).
  */
-export function corsPorDireccion(enClientes: OpcionesDeCors, nodeEnv: () => string | undefined) {
+export function corsPorDireccion(enClientes: OpcionesDeCors) {
   return (req: { headers: Cabeceras }, responder: (error: Error | null, opciones: OpcionesDeCors) => void): void => {
-    responder(null, llegoPorElAdmin(req.headers, nodeEnv()) ? { origin: false } : enClientes);
+    responder(null, pudoLlegarPorElAdmin(req.headers) ? { origin: false } : enClientes);
   };
 }

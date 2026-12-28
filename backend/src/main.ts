@@ -23,7 +23,7 @@ async function bootstrap() {
   app.use(cookieParser());
   app.useGlobalPipes(new StandardSchemaValidationPipe());
   // X6 · La dirección de clientes acepta su único origen; la del administrador, ninguno (se usa solo desde su propia página).
-  app.enableCors(corsPorDireccion({ origin: config.APP_URL, credentials: true }, () => config.NODE_ENV));
+  app.enableCors(corsPorDireccion({ origin: config.APP_URL, credentials: true }));
   app.enableShutdownHooks();
 
   // La documentación de la API no se publica en producción: sería un mapa gratuito de rutas para cualquiera.

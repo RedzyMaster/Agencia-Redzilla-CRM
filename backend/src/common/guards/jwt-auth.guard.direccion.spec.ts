@@ -13,6 +13,8 @@ const CLIENTES = 'redzy.ejemplo.test';
 const ADMIN = `admin.${CLIENTES}`;
 const SOLO_EN_SU_DIRECCION = 'La sesión del administrador solo vale en su dirección';
 const SOLO_DEL_ADMIN = 'Esta dirección es solo del administrador de la plataforma';
+/** Así llega a la API, en producción, una petición que dio un rodeo por la web: otro `Host` y el original reenviado. */
+const INTERNO = 'redzilla-backend:4000';
 
 type Marcas = Partial<Record<string, unknown>>;
 
@@ -58,22 +60,48 @@ describe('JwtAuthGuard · cada sesión en su dirección (X6)', () => {
     });
   }
 
-  it('la sesión de clientes no vale en la dirección del administrador, tampoco la de un operador ni un token sin audiencia', async () => {
-    for (const aud of ['cliente', null] as const) {
-      for (const esOperador of [true, false]) {
-        const dentro = await intentar({ aud, host: ADMIN, esOperador, marcas: { [ROLES]: ['OWNER'] } });
-        expect(dentro).toBeInstanceOf(ForbiddenException);
-        expect((dentro as ForbiddenException).message).toBe(SOLO_DEL_ADMIN);
-        expect(buscarUsuario).not.toHaveBeenCalled();
+  // Cualquier ruta: las de una cuenta, las de la persona, las del operador y las que no llevan ninguna marca.
+  for (const [nombre, marcas] of [...RUTAS, ['sin ninguna marca', {}] as [string, Marcas], ['de una cuenta con rol', { [ROLES]: ['OWNER'] }] as [string, Marcas]]) {
+    it(`la sesión de clientes no vale en la dirección del administrador: ruta ${nombre}`, async () => {
+      for (const aud of ['cliente', null] as const) {
+        for (const esOperador of [true, false]) {
+          const dentro = await intentar({ aud, host: ADMIN, esOperador, marcas });
+          expect(dentro).toBeInstanceOf(ForbiddenException);
+          expect((dentro as ForbiddenException).message).toBe(SOLO_DEL_ADMIN);
+          expect(buscarUsuario).not.toHaveBeenCalled();
+        }
       }
-    }
+    });
+  }
+
+  it('la sesión de clientes sigue valiendo en la dirección de clientes', async () => {
     expect(await intentar({ aud: 'cliente', host: CLIENTES, esOperador: false, marcas: { [ROLES]: ['OWNER'] } })).toBe(true);
     expect(await intentar({ aud: 'cliente', host: CLIENTES, esOperador: false, marcas: { [PERSONA_PROPIA]: true } })).toBe(true);
+    expect(await intentar({ aud: null, host: CLIENTES, esOperador: false, marcas: { [ROLES]: ['OWNER'] } })).toBe(true);
   });
 
-  it('en producción X-Forwarded-Host no convierte la dirección de clientes en la del administrador', async () => {
-    expect(await intentar({ aud: 'admin', host: CLIENTES, reenviado: ADMIN, marcas: { [PLATFORM_ADMIN]: true } })).toBeInstanceOf(ForbiddenException);
-    expect(await intentar({ aud: 'cliente', host: CLIENTES, reenviado: ADMIN, esOperador: false, marcas: { [ROLES]: ['OWNER'] } })).toBe(true);
+  it('en producción X-Forwarded-Host no abre nada del administrador en la dirección de clientes', async () => {
+    for (const [, marcas] of RUTAS) {
+      const fuera = await intentar({ aud: 'admin', host: CLIENTES, reenviado: ADMIN, marcas });
+      expect(fuera).toBeInstanceOf(ForbiddenException);
+      expect((fuera as ForbiddenException).message).toBe(SOLO_EN_SU_DIRECCION);
+    }
+  });
+
+  it('el rodeo por la web (Host interno y la dirección del administrador reenviada) no deja pasar ninguna de las dos sesiones', async () => {
+    // En producción, admin.<dominio>/API/… no va directo a la API: pasa por la web, que cambia el Host y reenvía el original.
+    for (const [, marcas] of [...RUTAS, ['', {}] as [string, Marcas]]) {
+      const cliente = await intentar({ aud: 'cliente', host: INTERNO, reenviado: ADMIN, esOperador: false, marcas });
+      expect(cliente).toBeInstanceOf(ForbiddenException);
+      expect((cliente as ForbiddenException).message).toBe(SOLO_DEL_ADMIN);
+      const admin = await intentar({ aud: 'admin', host: INTERNO, reenviado: ADMIN, marcas });
+      expect(admin).toBeInstanceOf(ForbiddenException);
+      expect((admin as ForbiddenException).message).toBe(SOLO_EN_SU_DIRECCION);
+    }
+    // Basta con que uno de los dos nombres sea el del administrador para cerrar lo de clientes.
+    expect(await intentar({ aud: 'cliente', host: CLIENTES, reenviado: ADMIN, esOperador: false, marcas: { [ROLES]: ['OWNER'] } })).toBeInstanceOf(ForbiddenException);
+    // El mismo rodeo en la dirección de clientes no cambia nada para un cliente.
+    expect(await intentar({ aud: 'cliente', host: INTERNO, reenviado: CLIENTES, esOperador: false, marcas: { [ROLES]: ['OWNER'] } })).toBe(true);
   });
 
   it('fuera de producción la dirección llega reenviada por la web', async () => {

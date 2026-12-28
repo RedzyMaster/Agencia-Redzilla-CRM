@@ -12,7 +12,7 @@ import {
 import type { Server, Socket } from 'socket.io';
 import { env } from '../../config/env.js';
 import { Public } from '../../common/decorators/auth.decorators.js';
-import { corsPorDireccion, llegoPorElAdmin } from '../../common/direccion-admin.js';
+import { corsPorDireccion, llegoPorElAdmin, pudoLlegarPorElAdmin } from '../../common/direccion-admin.js';
 import { estaBloqueada } from '../../modules/tenancy/cuenta-bloqueada.js';
 import { operadorEntroConMotivo } from '../../modules/audit/entrada-de-operador.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -33,7 +33,7 @@ export const REVISION_DE_ENTRADA_MS = 5 * 60 * 1000;
 // (token + membresía) y cada manejador exige que `client.data` ya tenga usuario y cuenta.
 @Public()
 // X6 · En la dirección del administrador el tiempo real tampoco da permisos de CORS; en la de clientes, lo de siempre.
-@WebSocketGateway({ path: '/socket.io', cors: corsPorDireccion({ origin: true, credentials: true }, () => env().NODE_ENV) })
+@WebSocketGateway({ path: '/socket.io', cors: corsPorDireccion({ origin: true, credentials: true }) })
 export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection {
   private readonly logger = new Logger(RealtimeGateway.name);
   private readonly presence = new ConversationPresence();
@@ -61,8 +61,12 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection {
       const accountId = client.handshake.auth?.accountId as string | undefined;
       if (!token) throw new Error('sin token');
       const { sub, aud } = await this.jwt.verifyAsync<{ sub: string; aud?: string }>(token, { secret: env().JWT_ACCESS_SECRET });
-      // X6 · Cada sesión en su dirección, igual que en las rutas (JwtAuthGuard).
-      if (env().ADMIN_AUDIENCE_ENFORCED && (aud === 'admin') !== llegoPorElAdmin(client.handshake.headers ?? {}, env().NODE_ENV)) throw new Error('sesión fuera de su dirección');
+      // X6 · Cada sesión en su dirección, igual que en las rutas (JwtAuthGuard): antes de consultar a la persona y de unirse a ninguna sala.
+      if (env().ADMIN_AUDIENCE_ENFORCED) {
+        const cabeceras = client.handshake.headers ?? {};
+        const fuera = aud === 'admin' ? !llegoPorElAdmin(cabeceras, env().NODE_ENV) : pudoLlegarPorElAdmin(cabeceras);
+        if (fuera) throw new Error('sesión fuera de su dirección');
+      }
       const fila = await this.prisma.user.findUnique({ where: { id: sub }, select: { id: true, isPlatformAdmin: true, totpActivadoAt: true } });
       if (!fila) throw new Error('usuario no existe');
       // X7 · Mismas reglas que el guard: la sesión del administrador exige el segundo factor, y con las audiencias exigidas

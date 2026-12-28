@@ -19,10 +19,67 @@ export interface VistaPreviaItem {
   blocked: string | null;
 }
 
+/** El periodo dicho con palabras; las fechas las calcula el servidor. */
+export type PeriodoRedzy =
+  | { kind: "TODAY" | "YESTERDAY" | "THIS_WEEK" | "LAST_WEEK" | "THIS_MONTH" | "LAST_MONTH" }
+  | { kind: "LAST_N_DAYS"; days: number }
+  | { kind: "RANGE"; from: string; to: string };
+
+/** Una pregunta ya resuelta, con ids de la cuenta. La arma el servidor; vuelve tal cual como `context` o `query`. */
+export interface ConsultaResuelta {
+  type: "CONVERSATIONS" | "REPORT" | "TEAM" | "CONTACTS" | "FOLLOWUPS" | "AI_ACTIVITY" | "TEAM_ACTIVITY" | "DAY_SUMMARY";
+  period?: PeriodoRedzy;
+  state?: "UNANSWERED" | "UNREAD" | "OVERDUE" | "UNASSIGNED" | "HANDOFF";
+  assigneeId?: string;
+  tagId?: string;
+  channelIds?: string[];
+  status?: "NEW" | "INTERESTED" | "CUSTOMER" | "LOST";
+  search?: string;
+  bucket?: "OVERDUE" | "TODAY" | "UPCOMING";
+}
+
+/** Un atajo o una opción de aclaración: su texto y la consulta lista. */
+export interface AtajoRedzy {
+  label: string;
+  query: ConsultaResuelta;
+}
+
+export interface FilaRedzy {
+  key: string;
+  kind: "chat" | "contact" | "followup" | "member" | "change" | "stage";
+  title: string;
+  detail?: string;
+  href?: string;
+}
+
+export interface RespuestaRedzy {
+  query: ConsultaResuelta;
+  sentence: string;
+  note?: string;
+  periodLabel?: string;
+  /** De 0 a 6. */
+  figures: { label: string; value: number | string; tone?: "alert" }[];
+  list?: {
+    title: string;
+    items: FilaRedzy[];
+    total: number | null;
+    /** `link`: la pantalla que muestra la misma lista. `page`: «Ver más» dentro del chat. */
+    more?: { kind: "link"; label: string; href: string } | { kind: "page"; cursor: string };
+  };
+  link?: { label: string; href: string };
+  /** De 0 a 3. */
+  chips: AtajoRedzy[];
+}
+
 export interface PlanRedzy {
+  kind: "plan" | "answer" | "clarify" | "unsupported" | "denied";
   message: string;
   needsClarification: boolean;
   items: VistaPreviaItem[];
+  answer?: RespuestaRedzy;
+  options?: AtajoRedzy[];
+  examples?: string[];
+  notice?: string;
 }
 
 export interface ResultadoRedzy {
@@ -66,7 +123,10 @@ export interface ResultadoDeshacer {
 }
 
 export const redzyService = {
-  pedir: (text: string) => api.post<PlanRedzy>("/redzy/pedir", { text }),
+  // Lo que va `undefined` no viaja: sin contexto el cuerpo es exactamente `{ text }`.
+  pedir: (text: string, context?: ConsultaResuelta) => api.post<PlanRedzy>("/redzy/pedir", { text, context }),
+  /** Atajos, opciones de una aclaración y «Ver más»: sin IA. */
+  consultar: (query: ConsultaResuelta, cursor?: string) => api.post<{ answer: RespuestaRedzy }>("/redzy/consultar", { query, cursor }),
   ejecutar: (action: AccionAprobada) => api.post<ResultadoRedzy>("/redzy/ejecutar", { action }),
   acciones: () => api.get<{ items: AccionDeRedzy[] }>("/redzy/acciones"),
   deshacer: (id: string) => api.post<ResultadoDeshacer>(`/redzy/acciones/${id}/deshacer`),

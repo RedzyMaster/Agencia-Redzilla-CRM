@@ -5,7 +5,7 @@
 import { execFileSync } from "node:child_process";
 import { createHmac } from "node:crypto";
 import { resolve } from "node:path";
-import { expect, type APIRequestContext } from "@playwright/test";
+import { expect, request, type APIRequestContext } from "@playwright/test";
 import { USUARIOS } from "./usuarios";
 
 const CLAVE = process.env.E2E_PASSWORD ?? "Redzy2026!";
@@ -27,7 +27,16 @@ export function codigoDeLaAplicacion(secreto: string, ahora = Date.now()): strin
   return String((mac.readUInt32BE(desde) & 0x7fffffff) % 1_000_000).padStart(6, "0");
 }
 
-/** Ingreso completo del operador por la API: deja la cookie en `api` y devuelve la sesión. */
+/**
+ * X6 · Peticiones que llegan por la dirección del administrador (admin.localhost). Van a la web con ese nombre, como las manda el
+ * navegador; así valen igual con el interruptor apagado o encendido (encendido, su ingreso solo existe ahí).
+ */
+export function porLaDireccionDelAdmin(): Promise<APIRequestContext> {
+  const base = process.env.E2E_BASE_URL ?? "http://localhost:3000";
+  return request.newContext({ baseURL: base, extraHTTPHeaders: { host: `admin.localhost:${new URL(base).port}` } });
+}
+
+/** Ingreso completo del operador por la API: deja la cookie en `api` y devuelve la sesión. `api` llega por la dirección del administrador. */
 export async function ingresarOperador(api: APIRequestContext, correo: string = USUARIOS.operador) {
   reiniciarSegundoFactor(correo);
   const inicio = await api.post("/api/admin-auth/login", { data: { email: correo, password: CLAVE } });

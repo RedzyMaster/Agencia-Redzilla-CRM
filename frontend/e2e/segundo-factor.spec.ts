@@ -3,7 +3,7 @@
  * Celular 375 px y computador 1366 px (los anchos salen de los proyectos de la configuración).
  */
 import { expect, test, type Page } from "@playwright/test";
-import { codigoDeLaAplicacion, ingresarOperador, reiniciarSegundoFactor } from "./segundo-factor";
+import { codigoDeLaAplicacion, ingresarOperador, porLaDireccionDelAdmin, reiniciarSegundoFactor } from "./segundo-factor";
 import { USUARIOS } from "./usuarios";
 
 test.use({ storageState: { cookies: [], origins: [] } });
@@ -88,8 +88,10 @@ test("la primera vez se activa con una guía y guarda los códigos; después pid
   await expect(page).toHaveURL(/\/admin\/empresas/, { timeout: 20_000 });
 });
 
-test("sin el teléfono entra con un código de recuperación", async ({ page, request }) => {
-  const { codigosDeRecuperacion } = await ingresarOperador(request);
+test("sin el teléfono entra con un código de recuperación", async ({ page }) => {
+  const admin = await porLaDireccionDelAdmin();
+  const { codigosDeRecuperacion } = await ingresarOperador(admin);
+  await admin.dispose();
   await escribirContraseña(page);
   await page.getByRole("button", { name: /usar un código de recuperación/ }).click();
   const campo = page.getByLabel("Código de recuperación");

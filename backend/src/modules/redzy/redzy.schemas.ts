@@ -9,13 +9,16 @@ const PERIODOS_SIN_DATOS = ['TODAY', 'YESTERDAY', 'THIS_WEEK', 'LAST_WEEK', 'THI
 const ESTADOS_DE_CHAT = ['UNANSWERED', 'UNREAD', 'OVERDUE', 'UNASSIGNED', 'HANDOFF'] as const;
 const TRAMOS_DE_SEGUIMIENTO = ['OVERDUE', 'TODAY', 'UPCOMING'] as const;
 
+/** Los días que caben en `LAST_N_DAYS`: muy por encima del tope de 12 meses, que avisa quien resuelve. */
+const MAX_DIAS = 3660;
+
 /**
  * El periodo dicho con palabras (el tipo es de `analytics`). Acepta periodos largos a propósito: quien decide que son
  * demasiados es quien resuelve la consulta, para poder avisar el máximo.
  */
 export const periodoSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.enum(PERIODOS_SIN_DATOS) }),
-  z.strictObject({ kind: z.literal('LAST_N_DAYS'), days: z.number().int().min(1).max(3660) }),
+  z.strictObject({ kind: z.literal('LAST_N_DAYS'), days: z.number().int().min(1).max(MAX_DIAS) }),
   z.strictObject({ kind: z.literal('RANGE'), from: z.iso.date(), to: z.iso.date() }),
 ]) satisfies z.ZodType<Periodo>;
 
@@ -163,13 +166,24 @@ export function aPropuestaEstricta(plana: PropuestaParaIA): Propuesta | null {
   const { query, actions, ...resto } = plana;
   const validar = (propuesta: unknown) => propuestaSchema.safeParse(propuesta).data ?? null;
   if (resto.needsClarification || resto.unsupported) return validar({ ...resto, actions: [] });
-  const consulta =
-    query &&
-    sinNulos(
-      { ...query, search: query.search?.trim() ? query.search : null, period: query.period && sinNulos(query.period, periodoParaIA.shape) },
-      propuestaParaIASchema.shape.query.unwrap().unwrap().shape,
-    );
+  const consulta = query && consultaDicha(query);
   return validar(consulta ? { ...resto, actions: [], query: consulta } : { ...resto, actions });
+}
+
+/**
+ * La consulta plana sin sus `null`, con dos arreglos a respuestas naturales que la forma estricta rechazaría: los días de
+ * más se recortan (así se llega a avisar el tope), y el «hoy» del resumen y de los seguimientos, que no tienen periodo,
+ * sobra; en seguimientos es su grupo de hoy, salvo que ya se dijera un grupo.
+ */
+function consultaDicha(query: NonNullable<PropuestaParaIA['query']>) {
+  const period = query.period && sinNulos(query.period, periodoParaIA.shape);
+  if (typeof period?.days === 'number') period.days = Math.min(period.days, MAX_DIAS);
+  const dicha = sinNulos({ ...query, search: query.search?.trim() ? query.search : null, period }, propuestaParaIASchema.shape.query.unwrap().unwrap().shape);
+  if ((dicha.type === 'DAY_SUMMARY' || dicha.type === 'FOLLOWUPS') && periodoSchema.safeParse(dicha.period).data?.kind === 'TODAY') {
+    delete dicha.period;
+    if (dicha.type === 'FOLLOWUPS') dicha.bucket ??= 'TODAY';
+  }
+  return dicha;
 }
 
 /** Lo que el servidor ya resolvió (con ids de la cuenta) y que la persona aprobó con «Sí, hazlo». Lista cerrada. */

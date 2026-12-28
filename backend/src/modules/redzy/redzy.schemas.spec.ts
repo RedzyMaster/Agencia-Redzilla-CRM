@@ -417,17 +417,50 @@ describe('aPropuestaEstricta', () => {
 
   it.each([
     ['un campo que ese tipo no admite', { type: 'REPORT' }, { type: 'REPORT', channel: 'WHATSAPP' }],
-    ['un periodo donde no va', { type: 'FOLLOWUPS' }, { type: 'FOLLOWUPS', period: hoyPlano }],
+    ['un periodo donde no va', { type: 'FOLLOWUPS' }, { type: 'FOLLOWUPS', period: { ...hoyPlano, kind: 'YESTERDAY' } }],
     ['RANGE sin fechas', { type: 'REPORT', period: rango }, { type: 'REPORT', period: { kind: 'RANGE', ...SIN_DATOS } }],
     ['RANGE sin fecha final', { type: 'REPORT', period: rango }, { type: 'REPORT', period: { ...rango, to: null } }],
     ['una fecha imposible', { type: 'REPORT', period: rango }, { type: 'REPORT', period: { ...rango, to: '2027-02-31' } }],
     ['LAST_N_DAYS sin days', { type: 'REPORT', period: { ...SIN_DATOS, kind: 'LAST_N_DAYS', days: 3 } }, { type: 'REPORT', period: { kind: 'LAST_N_DAYS', ...SIN_DATOS } }],
-    ['days fuera de rango', { type: 'REPORT', period: { ...SIN_DATOS, kind: 'LAST_N_DAYS', days: 3660 } }, { type: 'REPORT', period: { ...SIN_DATOS, kind: 'LAST_N_DAYS', days: 4000 } }],
+    ['days fuera de rango', { type: 'REPORT', period: { ...SIN_DATOS, kind: 'LAST_N_DAYS', days: 1 } }, { type: 'REPORT', period: { ...SIN_DATOS, kind: 'LAST_N_DAYS', days: 0 } }],
     ['TODAY con days', { type: 'REPORT', period: hoyPlano }, { type: 'REPORT', period: { ...hoyPlano, days: 3 } }],
     ['un nombre vacío', { type: 'TEAM', advisorName: 'Ana' }, { type: 'TEAM', advisorName: '' }],
   ])('devuelve null sin lanzar con %s', (_caso, valida, query) => {
     // Control: la misma consulta sin lo que sobra sí convierte.
     expect(aPropuestaEstricta(plana(valida) as never)).not.toBeNull();
     expect(aPropuestaEstricta(propuestaParaIASchema.parse(plana(query)) as never)).toBeNull();
+  });
+});
+
+describe('aPropuestaEstricta · respuestas naturales que la forma estricta rechazaría', () => {
+  const hoy = { kind: 'TODAY', ...SIN_DATOS };
+  const convierte = (query: Record<string, unknown>) => aPropuestaEstricta(propuestaParaIASchema.parse(plana(query)) as never);
+
+  it('el resumen del día con el periodo de hoy es el resumen del día', () => {
+    expect(convierte({ type: 'DAY_SUMMARY', period: hoy })).toStrictEqual(estricta({ type: 'DAY_SUMMARY' }));
+  });
+
+  it.each([
+    [null, 'TODAY'],
+    ['TODAY', 'TODAY'],
+    ['OVERDUE', 'OVERDUE'],
+    ['UPCOMING', 'UPCOMING'],
+  ])('en seguimientos el periodo de hoy es el grupo de hoy; si ya dijo un grupo, manda ese (%s)', (bucket, esperado) => {
+    expect(convierte({ type: 'FOLLOWUPS', period: hoy, bucket })).toStrictEqual(estricta({ type: 'FOLLOWUPS', bucket: esperado }));
+  });
+
+  it.each(['DAY_SUMMARY', 'FOLLOWUPS'])('%s con otro periodo, o con un «hoy» mal formado, sigue sin valer', (type) => {
+    for (const period of [{ ...hoy, kind: 'YESTERDAY' }, { ...hoy, kind: 'THIS_WEEK' }, { ...hoy, kind: 'LAST_N_DAYS', days: 5000 }, { ...hoy, days: 3 }, { ...hoy, minValue: 1 }]) {
+      expect(convierte({ type, period }), JSON.stringify(period)).toBeNull();
+    }
+  });
+
+  it('donde el periodo sí se admite, «hoy» se queda', () => {
+    expect(convierte({ type: 'REPORT', period: hoy })).toStrictEqual(estricta({ type: 'REPORT', period: { kind: 'TODAY' } }));
+  });
+
+  it.each([3660, 3661, 5000, 1e9])('LAST_N_DAYS con %d días queda en el máximo que admite la forma, para que se avise el tope', (days) => {
+    const period = { ...SIN_DATOS, kind: 'LAST_N_DAYS', days };
+    expect(convierte({ type: 'REPORT', period })).toStrictEqual(estricta({ type: 'REPORT', period: { kind: 'LAST_N_DAYS', days: 3660 } }));
   });
 });

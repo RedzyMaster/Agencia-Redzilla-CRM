@@ -15,10 +15,10 @@ import { MARGEN_DE_VENTANA_MS, RemindersService } from '../reminders/reminders.s
 import { TagsService } from '../tags/tags.service.js';
 import { TasksService } from '../tasks/tasks.service.js';
 import { UsersService } from '../users/users.service.js';
-import { RedzyConsultasService } from './redzy-consultas.service.js';
+import { RedzyConsultasService, type ResultadoDeResolver } from './redzy-consultas.service.js';
 import { construirSistema } from './redzy.prompts.js';
 import { MAX_PARA_DESHACER, RedzyRegistroService, type DatosParaDeshacer } from './redzy-registro.service.js';
-import { aPropuestaEstricta, consultaPropuestaSchema, consultaResueltaSchema, propuestaParaIASchema, rolPermiteConsulta, ROLES_POR_ACCION, type AccionAprobada, type ConsultaPropuesta, type ConsultaResuelta, type EjecutarInput, type PedirInput, type PlanRedzy, type Propuesta, type PropuestaAccion, type VistaPreviaItem } from './redzy.schemas.js';
+import { aPropuestaEstricta, consultaPropuestaSchema, consultaResueltaSchema, propuestaParaIASchema, rolPermiteConsulta, ROLES_POR_ACCION, type AccionAprobada, type ConsultaPropuesta, type ConsultaResuelta, type EjecutarInput, type PedirInput, type PlanRedzy, type Propuesta, type PropuestaAccion, type PropuestaParaIA, type VistaPreviaItem } from './redzy.schemas.js';
 
 const norm = (s: string) => s.normalize('NFD').replace(/\p{Diacritic}/gu, '').trim().toLowerCase();
 const nombreDe = (p: { name?: string | null; firstName?: string | null; lastName?: string | null }) => p.name || [p.firstName, p.lastName].filter(Boolean).join(' ') || 'Sin nombre';
@@ -26,6 +26,12 @@ const MAX_EJEMPLOS = 2;
 const RESPUESTA_INVALIDA = 'Redzy no entendió la respuesta de la IA. Intenta decirlo de otra forma.';
 const NO_LO_HACE = 'Eso todavía no lo hago.';
 const OTRA_PREGUNTA = 'La otra pregunta mándamela aparte.';
+const NO_ENTENDI = 'No entendí bien. ¿Me lo dices de otra forma?';
+/** Con estos «nombres» la IA pide lo de quien pregunta. */
+const QUIEN_PREGUNTA = ['yo', 'mi'];
+
+/** Del texto de la IA solo se muestra una pregunta sin cifras: lo demás podría afirmar algo que nadie consultó ni hizo. */
+const preguntaDeLaIA = ({ needsClarification, message }: Propuesta) => (needsClarification && /¿|\?$/.test(message) && !/\p{N}/u.test(message) ? message : NO_ENTENDI);
 
 /** Lo que Redzy sí hace, para cuando le piden otra cosa: cada rol ve solo lo que puede pedir. */
 const PREGUNTAS = ['¿Cómo va el día?', 'Las conversaciones sin responder', 'El informe de esta semana'];
@@ -71,13 +77,15 @@ export class RedzyService {
     const [etiquetas, embudos, plantillas] = await Promise.all([this.tags.list(), this.pipeline.pipelines(), this.templates.list()]);
     const etapas = embudos.flatMap((p) => p.stages.map((s) => ({ ...s, pipelineId: p.id })));
     const anterior = await this.consultaAnterior(input.context, etiquetas);
+    let plana: PropuestaParaIA;
     let propuesta: Propuesta | null;
     try {
       const r = await this.gateway.run(
         { accountId: scope.accountId, task: 'SUMMARIZE' },
         { system: construirSistema({ ahora: new Date(), etiquetas: etiquetas.map((t) => t.name), etapas: [...new Set(etapas.map((s) => s.name))], plantillas: [...new Set(plantillas.filter((p) => p.status === 'APPROVED').map((p) => p.name))], anterior }), messages: [{ role: 'user', content: input.text }], schema: propuestaParaIASchema, maxTokens: 700 },
       );
-      propuesta = aPropuestaEstricta(r.data ?? propuestaParaIASchema.parse(JSON.parse(r.text)));
+      plana = r.data ?? propuestaParaIASchema.parse(JSON.parse(r.text));
+      propuesta = aPropuestaEstricta(plana);
     } catch (err) {
       if (err instanceof AiDailyCapExceededError) throw new ServiceUnavailableException('No se pudo atender la tarea: Redzy agotó su tope de hoy. Conecta tu propia IA o vuelve mañana.');
       if (err instanceof AiBudgetExceededError) throw new ServiceUnavailableException('No se pudo atender la tarea: se alcanzó el tope mensual de gasto en IA.');
@@ -88,28 +96,43 @@ export class RedzyService {
     if (!propuesta) throw new BadRequestException(RESPUESTA_INVALIDA);
     const aviso = propuesta.extra ? { notice: OTRA_PREGUNTA } : {};
     if (propuesta.unsupported) return { kind: 'unsupported', message: NO_LO_HACE, needsClarification: false, items: [], examples: EJEMPLOS[scope.role], ...aviso };
-    const pregunta: PlanRedzy = { kind: 'clarify', message: propuesta.message || 'No entendí bien. ¿Me lo dices de otra forma?', needsClarification: true, items: [], ...aviso };
+    const pregunta: PlanRedzy = { kind: 'clarify', message: preguntaDeLaIA(propuesta), needsClarification: true, items: [], ...aviso };
     if (propuesta.needsClarification) return pregunta;
 
-    // El resumen del día es una consulta aunque la IA lo mande como acción. Si viene con tareas, ellas no se pierden.
-    const tareas = propuesta.actions.filter((a) => a.type !== 'DAY_SUMMARY');
-    const pideResumen = tareas.length < propuesta.actions.length;
-    const consulta: ConsultaPropuesta | null = propuesta.query ?? (pideResumen && !tareas.length ? { type: 'DAY_SUMMARY' } : null);
-    if (consulta) return { ...(await this.contestar(consulta)), ...aviso };
+    // Manda la consulta, y el resumen del día lo es aunque venga como acción. Se mira la respuesta plana porque al
+    // convertirla las acciones que acompañan a una consulta se descartan, y de lo que queda fuera hay que avisar.
+    const tareas = plana.actions.filter((a) => a.type !== 'DAY_SUMMARY');
+    const pideResumen = tareas.length < plana.actions.length;
+    const consulta: ConsultaPropuesta | null = propuesta.query ?? (pideResumen ? { type: 'DAY_SUMMARY' } : null);
+    if (consulta) {
+      const quedaFuera = tareas.length > 0 || (pideResumen && consulta.type !== 'DAY_SUMMARY');
+      return { ...(await this.contestar(consulta)), ...(quedaFuera ? { notice: OTRA_PREGUNTA } : aviso) };
+    }
     if (!tareas.length) return pregunta;
     const items: VistaPreviaItem[] = [];
     for (const a of tareas) items.push(await this.resolver(a, etiquetas, etapas, plantillas));
-    return { kind: 'plan', message: propuesta.message, needsClarification: false, items, ...(pideResumen ? { notice: OTRA_PREGUNTA } : aviso) };
+    return { kind: 'plan', message: propuesta.message, needsClarification: false, items, ...aviso };
   }
 
   /** `resolver` y `ejecutar` aplican el rol; la frase y las cifras salen de la plataforma, nunca del texto de la IA. */
   private async contestar(propuesta: ConsultaPropuesta): Promise<PlanRedzy> {
-    const r = await this.consultas.resolver(propuesta);
+    const r = await this.resolverConsulta(propuesta);
     if ('denied' in r) return { kind: 'denied', message: r.denied, needsClarification: false, items: [] };
     if ('outOfRange' in r) return { kind: 'clarify', message: r.outOfRange, needsClarification: true, items: [] };
     if ('clarify' in r) return { kind: 'clarify', message: r.clarify, needsClarification: true, items: [], ...(r.options.length ? { options: r.options } : {}) };
     const answer = await this.consultas.ejecutar(r);
     return { kind: 'answer', message: answer.sentence, needsClarification: false, items: [], answer };
+  }
+
+  /** `resolver`, salvo que la consulta sea de quien pregunta: «yo» no se busca entre los nombres del equipo. */
+  private async resolverConsulta(dicha: ConsultaPropuesta): Promise<ResultadoDeResolver> {
+    if (!('advisorName' in dicha) || !QUIEN_PREGUNTA.includes(norm(dicha.advisorName ?? ''))) return this.consultas.resolver(dicha);
+    // Todo lo demás lo resuelve igual; el id propio se pone después, también en las opciones de una aclaración.
+    const r = await this.consultas.resolver({ ...dicha, advisorName: undefined });
+    const { userId } = TenantContext.current();
+    const conmigo = (q: ConsultaResuelta) => ({ ...q, assigneeId: userId });
+    if ('type' in r) return conmigo(r);
+    return 'clarify' in r ? { ...r, options: r.options.map((o) => ({ ...o, query: conmigo(o.query) })) } : r;
   }
 
   /**

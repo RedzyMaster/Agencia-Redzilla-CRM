@@ -495,3 +495,14 @@ Lo que T020 y T021 deben respetar para que estas pruebas pasen:
 | 184 | «el asesor no ve ni deshace lo del gerente; el dueño sí; otra empresa no entra» | `` expect((await app.request.post(url, { headers: cabeceras("propietario"), data: {} })).status()).toBe(409); `` | igual | sin cambios |
 | 196 | «el asesor ve y deshace lo suyo desde el panel» | `` await expect(fila.getByRole("button", { name: "Deshacer" })).toBeVisible(); `` | igual | sin cambios |
 | 198 | «el asesor ve y deshace lo suyo desde el panel» | `` await expect(fila).toHaveAttribute("data-estado", "UNDONE"); `` | igual | sin cambios |
+
+## T019 — 2026-12-28
+- status: complete
+- commits: 6719f51d (tarea), b8db7bb9 (arreglo de la ronda 1) y el arreglo de los dos detalles de la ronda 2.
+- sin prueba automática en el repositorio: el proyecto no tiene pruebas unitarias de pantalla. Se comprobó con guiones fuera del repositorio, que corren el almacén, el servicio, la sesión y el cliente HTTP reales con un servidor falso: 20 casos del ayudante, 19 del revisor y 6 de quien orquesta, todos en verde; los 6 últimos en rojo antes de cada arreglo.
+- green: `tsc --noEmit` y `eslint src/features/redzy`, 0. La compilación de pantalla se corre con las pruebas de T020.
+- files: `frontend/src/features/redzy/api/redzy.service.ts`, `frontend/src/features/redzy/store/conversacion.store.ts`.
+- risk: nivel 1, un revisor con contexto nuevo.
+- review: ronda 1 changes-needed (1 should-fix: errores en inglés; 1 pregunta: reintentar un turno antiguo); ronda 2 pass con 2 detalles, ambos corregidos sin revisor aparte.
+- controls: pruebas (guiones, ver arriba) ✅ · compilación: tipos ✅ · seguridad ✅ (no guarda nada en el navegador; descarta lo de otra cuenta, persona o hilo limpiado) · trazabilidad ✅ (A33, A35, A36, A42, A43).
+- para T022: el almacén no escucha la sesión; debe llamar a `limpiar()` al cambiar de cuenta o cerrar sesión.

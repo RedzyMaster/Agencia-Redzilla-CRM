@@ -24,6 +24,9 @@ slug: redzy-preguntar
 - **review-after · T004/T011 · nivel 1** — Al asesor no se le muestra la nota «a N les escribió el negocio…».
 - **review-after · T004/T008/T011 · nivel 1** — Qué cuenta en las cifras de un periodo quedó en una tabla única en la spec. Cambia tres cosas que la persona lee: lo que archivó sí cuenta; el historial importado se dice aparte en vez de «no ha escrito nadie»; y, ya anotadas, «siguen sin respuesta» por chat, las llamadas no cuentan y la nota del negocio no se le muestra al asesor. *Consecuencia que debe saber:* con periodo, la cifra de Redzy puede ser mayor que lo que ve en la Bandeja. *Evidencia:* `decisions.md` y `analysis` del registro (aviso de objeciones distintas a A1 en dos rondas).
 - **condición · T004** — Le queda una ronda de revisión (3 de 3). Si esa ronda vuelve con otra objeción sobre qué significan las cifras, T004 se aparca como `blocking` y se le pregunta a la persona responsable; no se abre una cuarta.
+- **nota · T004 · 2026-12-28** — La ronda 3 volvió con `pass`: 0 defectos, 1 detalle y 2 precisiones de redacción de la tabla, ya incorporadas en la spec (L26, L27). No hubo otra objeción de significado sobre el código, así que T004 no se aparca.
+- **pregunta · T008 · nivel 1 · hay que responderla antes de abrir el PR** — ¿Se muestra la cifra «Ya respondidas»? La spec aprobada dice que sí (es «Te escribieron» menos «Siguen sin respuesta»). Encontrado al construir y comprobado en el código: un chat solo queda «esperando» si lo atiende una persona o si los tiempos de respuesta de la cuenta están encendidos (por defecto lo están). La resta daría por respondidos chats que atiende la IA aunque la IA no haya contestado, y chats sin asesor de una cuenta con esos tiempos apagados. *Opciones:* (a) quitarla y dejar dos cifras; (b) dejarla como está; (c) calcularla de verdad (mirar si hubo respuesta después del último mensaje del cliente), que es trabajo nuevo en la Bandeja. *Recomendación:* (a). *Mientras tanto:* se construye como dice la spec, de forma que quitarla sea una línea. *Evidencia:* `inbox.service.ts` (recepción, `humanHandling`), `routing.service.ts` (`startSla`), `prisma/schema/tenancy.prisma` (`slaEnabled` por defecto en verdadero).
+- **review-after · T008/T011 · nivel 1** — Con canal, responsable o etiqueta en la pregunta, la frase lo nombra («Hoy no ha escrito nadie por Instagram.»), criterio A51. *Evidencia:* pregunta L27 de la revisión de T004.
 
 ## Bitácora
 
@@ -153,3 +156,30 @@ slug: redzy-preguntar
 - T004: tercera y última ronda de arreglo encargada al ayudante (`aef055261659633e8`). Hay cambios **sin confirmar y sin verificar** en `backend/src/modules/inbox/inbox.service.ts`, `inbox.service.actividad.spec.ts` e `inbox.service.lista-filtrada.spec.ts`. Al retomar: leer su informe, correr `vitest run src/modules/inbox` y `tsc`, leer las condiciones, confirmar, abrir la ronda 3 y revisar solo ese diff. L20 y L21 siguen abiertos.
 - Sin empezar: T006, T008–T026. T016 y T018 (pantalla) no dependen de las revisiones y pueden ser lo siguiente.
 - La bitácora de trabajo (`02-DOCS/raw/worklog/`) no tiene aún el avance de la construcción; está aquí.
+
+## T004 — 2026-12-28
+- status: complete
+- commits: cdcfe27a (tarea), 9bbee60e (arreglo de la ronda 1), b083d288 (arreglo de la ronda 2, con el contrato reescrito como tabla en la spec).
+- red: en el último arreglo, 29 pruebas fallan por la afirmación (A48 `wrote: 0` contra 3; falta la cuarta cifra; consultas 4 contra 5; lista con archivado).
+- green: `vitest run src/modules/inbox`, 82 archivos y 987 pruebas; `tsc -p tsconfig.build.json`, 0. Corridas de quien orquesta, y repetidas por el revisor.
+- files: `backend/src/modules/inbox/inbox.service.ts`, `inbox.service.actividad.spec.ts`, `inbox.service.lista-filtrada.spec.ts`.
+- firma final: `activityInWindow({ from, to, channelId?, assigneeId?, tagId? }): Promise<{ wrote; unanswered; businessOnly; importedOnly }>`, en personas distintas. `listFiltered` no cambia de firma; con `inbound` no resta lo archivado.
+- risk: nivel 1, un revisor con contexto nuevo.
+- review: ronda 1 changes-needed (L6–L12); ronda 2 changes-needed (L20, L21); ronda 3 pass (0 bloqueantes, 0 should-fix, 1 detalle, 2 preguntas sobre la redacción de la tabla). Cierres: L20, L21, L26 y L27 corregidos; L28 (condición repetida) se deja: las pruebas fijan las dos ramas y la tarea ya gastó sus tres rondas.
+- evidencia del revisor en la ronda 3: 15 casos propios, uno por fila de la tabla, todos conformes; 18 alteraciones del código, las 18 detectadas por alguna prueba, incluido quitar el alcance del asesor en cada una de las seis consultas.
+- controls: pruebas ✅ · compilación ✅ · seguridad ✅ (alcance por cuenta y por asesor en todas las consultas, probado por alteración) · trazabilidad ✅ (A1, A2, A3, A10, A11, A48, A49, A50).
+- sin comprobar: las consultas contra PostgreSQL real y el tope de 2 s con 366 días (T006); las frases en pantalla (T008, T011, T015).
+- límites conocidos, anotados en el plan §0: cuándo un chat cuenta como «esperando», y el mensaje viejo que llega tarde.
+
+## T007 — 2026-12-28
+- status: complete
+- commits: 53bd0628 (tarea), 529a43dc (arreglo de la ronda 1), 190406f5 (arreglo de la ronda 2).
+- red: ronda 1, 12 pruebas por la afirmación (señal perdida, campo de más, búsqueda vacía, medidor); ronda 2, 1 prueba (`expected [ "objeto abierto", "objeto abierto" ] to deeply equal []`).
+- green: `vitest run src/modules/redzy src/modules/ai`, 25 archivos y 486 pruebas; `tsc -p tsconfig.build.json`, 0. Corridas de quien orquesta. El revisor corrió además `src/modules/public-api`: 41 archivos y 728 en total.
+- files: `backend/src/modules/redzy/redzy.schemas.ts`, `redzy.schemas.spec.ts`, `redzy.service.ts`, `redzy.service.spec.ts`, `redzy.prompts.ts`, `backend/src/modules/ai/providers/mock-redzy.ts`.
+- esquema que se envía a la IA, medido por quien orquesta: 9 opcionales y 13 uniones (topes propios 20 y 14; documentados 24 y 16); los 11 objetos cerrados en el formato de Anthropic y los 3 del texto que reciben los compatibles con OpenAI; ninguna palabra clave no admitida.
+- risk: nivel 1, un revisor con contexto nuevo.
+- review: ronda 1 changes-needed (L15–L19); ronda 2 changes-needed (L24, L25); ronda 3 pass, 0 hallazgos. Los siete cerrados como corregidos. El revisor retiró su propia recomendación de `.meta()` tras ejecutarla contra el formato de Anthropic.
+- controls: pruebas ✅ · compilación ✅ · seguridad: la tarea es validación de entrada; cubierta por sus pruebas y por alteración (5 de 5 detectadas en la ronda 3) ✅ · trazabilidad ✅.
+- sin comprobar: ningún proveedor de IA real ha recibido este esquema (T024: una llamada por Anthropic y otra por un compatible).
+- ya existía y no se tocó: un campo de más dentro de una *acción* se borra al leer (las acciones pasan por la vista previa que la persona confirma), y una pregunta de vuelta que venga con una acción mal formada se pierde dentro del proveedor.

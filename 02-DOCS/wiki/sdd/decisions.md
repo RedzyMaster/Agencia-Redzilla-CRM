@@ -778,3 +778,17 @@ Contexto   — El revisor de T007 mostró que el esquema plano borraba en silenc
 Opciones   — (a) objetos estrictos en el plano; (b) objetos que dejan pasar el campo, y que lo rechace la conversión a la forma estricta; (c) dejarlo como estaba.
 Decisión   — (b), después de comprobar que no cambia lo que recibe Anthropic: `zodOutputFormat` genera `additionalProperties: false` para los tres tipos de objeto de zod, que es lo que exige su documentación.
 Why        — Con (b) nada se pierde en silencio (la validación estricta lo ve y lo rechaza), no se cae la llamada, y se conserva la pregunta o el «eso no lo hago» de la IA. Se agrega a la prueba del esquema la comprobación de las reglas de forma de la documentación, no solo los conteos.
+
+## 2026-12-28 — Para la IA el objeto va cerrado; al leer, el campo de más se conserva  (feature: redzy-preguntar, task: T007)
+
+Contexto   — Con `z.looseObject` (decisión anterior de hoy) el texto que reciben los proveedores compatibles con OpenAI decía que `query` y `period` admiten campos de más, y después la validación estricta los rechazaba (hallazgo L24).
+Opciones   — (a) `z.strictObject`; (b) `.meta({ additionalProperties: false })`, propuesto por el revisor; (c) registrar el dato en el mismo objeto con `z.globalRegistry.add`; (d) dejarlo abierto y pedirlo en las indicaciones.
+Decisión   — (c).
+Why        — (a) convierte un campo inventado en un error de forma del proveedor, y la pasarela deja a ese proveedor fuera 3 minutos para la cuenta (`ai-gateway.service.ts`, `CIRCUIT_OPEN_MS`), además de perder la pregunta de vuelta. (b) rompe el formato de Anthropic: `.meta()` clona el esquema y el ayudante del SDK lanza «JSON schema must have a type defined…»; ejecutado dos veces por quien orquesta y luego por el revisor. (c) deja `false` en los dos formatos sin cambiar el de Anthropic y conserva el campo al leer; lo fijan dos pruebas, una por formato. (d) deja al modelo con una guía que contradice la validación.
+
+## 2026-12-28 — La frase del cero nombra el filtro, y «Ya respondidas» queda en consulta  (feature: redzy-preguntar, task: T004/T008)
+
+Contexto   — La tercera revisión de las cifras pasó y dejó dos precisiones de la tabla: la unidad de «Siguen sin respuesta» y el cero con filtros. Aparte, al construir se vio que «Ya respondidas», que la spec aprobada define como una resta, puede incluir chats que nadie contestó.
+Opciones   — Para la cifra: quitarla, dejarla, o calcularla de verdad.
+Decisión   — La tabla dice «personas» y la frase con filtro lo nombra (A51). La cifra no se toca: es texto aprobado por la persona responsable, así que va como pregunta en la cola de decisiones, con la recomendación de quitarla.
+Why        — Las dos precisiones no cambian el código ni lo aprobado. Quitar una cifra de la spec aprobada sí lo cambia, y no le toca decidirlo a quien construye.

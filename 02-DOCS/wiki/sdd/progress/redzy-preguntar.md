@@ -76,3 +76,9 @@ slug: redzy-preguntar
 - motivo: el esquema ampliado que se envía a Anthropic queda con 27 campos opcionales (antes 9) y 1 con unión; el tope documentado es 24 y 16. Medido por quien orquesta con `zodOutputFormat(propuestaSchema)` sobre HEAD y sobre el árbol de trabajo. No probado contra la API real.
 - alcance del riesgo: solo el camino de Anthropic (`output_config.format`); groq, gemini y openrouter reciben el esquema en las instrucciones.
 - arreglo pedido: `propuestaParaIASchema` (plano) + `aPropuestaEstricta` + prueba que mide los dos conteos. El plan (§0, §3, §7) y `decisions.md` ya lo recogen. T009 y T012 usarán el esquema plano.
+
+## T007 — 2026-12-28 (segunda nota, aún no confirmada)
+- esquema plano hecho: `propuestaParaIASchema` y `aPropuestaEstricta(plana): Propuesta | null`. Medido por el ayudante y, aparte, por quien orquesta con otro contador sobre `zodOutputFormat(...)`: 9 opcionales y 12 con unión (topes de la documentación: 24 y 16; topes propios: 20 y 14). El estricto sigue en 27 y 1.
+- `vitest run src/modules/redzy`: 2 archivos, 172 pruebas; `tsc -p tsconfig.build.json`: 0.
+- hueco de orden encontrado antes de confirmar: `redzy.service.ts` seguía enviando `propuestaSchema` al gateway. Confirmar solo los esquemas habría dejado la rama enviando 27 opcionales a Anthropic hasta T012. Se adelanta a esta tarea que `pedir` envíe el plano y que la IA de prueba lo devuelva; no se responden consultas todavía. T009 y T012 ya no tienen que hacer ese cambio.
+- sin comprobar: la API real. Queda atado a T024, que debe pasar por el proveedor de Anthropic.

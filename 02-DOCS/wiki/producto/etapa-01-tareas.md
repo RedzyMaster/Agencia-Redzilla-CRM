@@ -1,33 +1,24 @@
 # Tareas · Etapa 01 · Plan Básico de Redzy
 
-Actualizado el 14 de diciembre de 2026. Versión visual, por persona: [etapa-01/tareas.html](etapa-01/tareas.html). Qué se construye y por qué: [PRD](etapa-01-prd.md).
+Actualizado el 28 de diciembre de 2026. Versión visual, por persona: [etapa-01/tareas.html](etapa-01/tareas.html). Qué se construye y por qué: [PRD](etapa-01-prd.md).
 
 > Este archivo se genera desde `etapa-01/datos.mjs`. Para cambiarlo, editar ese archivo y correr `node 02-DOCS/wiki/producto/etapa-01/generar.mjs`.
 
-Son 24 tareas y 7 arreglos. Cada una es un PR hacia `desarrollo` y se da por hecha solo cuando cumple su criterio, probada en computador y en celular.
+Son 9 tareas y 0 arreglos. Cada una es un PR hacia `desarrollo` y se da por hecha solo cuando cumple su criterio, probada en computador y en celular.
 
 ## Orden
 
 | Tanda | Qué deja funcionando | Tareas |
 | --- | --- | --- |
-| 1. Poder cobrar | Registro, prueba, pago, bloqueo, conexión guiada y bienvenida. | A1, A2, A6, A3, A4, B1, U3, C1, C2 |
-| 2. El diferencial | Ingreso con Google y Facebook, asistente Redzy, auditoría, tour, capacitación, soporte dedicado, límites y coexistencia. | A8, A9, D1, D2, G2, G3, A7, U8, A5, C5, B2, C4, U5, U7, U9, U10 |
-| 3. Completar el plan | Preguntas con botones, lecciones, informes y revisión completa en celular. | G1, E2, F1 |
-| 4. Cierre | Lo que puede esperar sin frenar la venta. | E4, B3, U12 |
+| 6. Cierre para abrir al público | Bold y los pagos de punta a punta, y la prueba final antes de abrir al público. | S3, S10 |
+| 5. Para salir a vender | El entorno aparte del administrador (aspecto, soporte acotado, subdominio y segundo factor), y las pantallas y avisos programados del cobro por calendario. | X4, X5, X6, X7, P2, P3, P5 |
 
-- A3 necesita A1 y A2; A4 y A6 necesitan A3.
-- C2 necesita B1 para marcar «conecta tu WhatsApp».
-- D2 va junto con D1; G2 necesita D2.
-- C5 necesita B1 para el tutorial y A7 para cargar los videos.
 
 ## Quién lleva qué
 
 | Persona | Frente | Tareas | Arreglos | Total |
 | --- | --- | --- | --- | --- |
-| Edwin | Cuentas e ingreso (correo, Google y Facebook), todo lo de Meta y la conexión de WhatsApp, control de cuentas y asistente Redzy | 8 | 1 | 9 |
-| Juan Pablo | Cobro, bloqueo, límites, IA de cada cuenta y de la plataforma, informes y capacitación | 5 | 0 | 5 |
-| Diego | Coexistencia, automatización, integraciones, auditoría y administrador en celular | 6 | 2 | 8 |
-| Fabián | Bienvenida, tour, asistencia y soporte dedicado, primeros pasos y celular | 5 | 4 | 9 |
+| Edwin | Entorno aparte del administrador, pantallas y avisos del cobro por calendario, y la salida a vender | 9 | 0 | 9 |
 
 ## Estándar de celular que cumple cada tarea
 
@@ -44,517 +35,169 @@ Son 24 tareas y 7 arreglos. Cada una es un PR hacia `desarrollo` y se da por hec
 
 ## Edwin
 
-**Frente:** Cuentas e ingreso (correo, Google y Facebook), todo lo de Meta y la conexión de WhatsApp, control de cuentas y asistente Redzy
+**Frente:** Entorno aparte del administrador, pantallas y avisos del cobro por calendario, y la salida a vender
 
-**Módulos que toca:** M1 Registro y cuenta · M2 Prueba, suscripción y pago · M5 Conexión de WhatsApp · M9 Redzy, el asistente · M15 Administrador
+**Módulos que toca:** M2 Prueba, suscripción y pago · M15 Administrador
 
-### Edwin · Tanda 1: Poder cobrar
+### Edwin · Tanda 6: Cierre para abrir al público
 
-#### A1 · Registro público
+#### S3 · Bold y pagos de punta a punta
 
-**Tarea** · Plataforma · Módulo M1 · Sin dependencias
-
-**Qué se construye**
-
-- Botón «Crear cuenta» en la página de ingreso.
-- Formulario con nombre del negocio, correo y contraseña.
-- Correo de verificación con enlace; sin verificar no se entra.
-- «¿Olvidaste tu contraseña?» funcionando de punta a punta.
-- Al verificar se crea la cuenta con su dueño y entra directo a la bienvenida.
-
-**Se da por hecha cuando:** Una persona crea su cuenta desde la página de ingreso, verifica el correo y puede recuperar la contraseña, sin ayuda del equipo.
-
-**En celular:** Formulario en una columna; el campo de correo abre el teclado de correo; «Crear cuenta» queda visible sobre el teclado.
-
-**Ojo:** Toca autenticación: necesita aprobación humana antes de fusionar (regla 5 de la constitución).
-
-#### A2 · Prueba de 5 días
-
-**Tarea** · Plataforma · Módulo M2 · Depende de A1
+**Tarea** · Plataforma · Módulo M2 · Sin dependencias
 
 **Qué se construye**
 
-- Toda cuenta nueva nace «en prueba» con 5 días (hoy la demo es de 3).
-- Contador «Te quedan N días» en el encabezado de todas las pantallas.
-- Avisos el día 4 y el día 5, dentro de la app y al celular.
-- Al llegar a cero la cuenta pasa a «vencida» y dispara el bloqueo (A4).
+- Mirar en el código el webhook de Bold (backend/src/modules/billing: bold-signature, bold-event) y decirme la URL exacta que debo registrar en Bold (https://<dominio>/api/webhooks/bold) y cómo se valida la firma.
+- Revisar con pruebas que un pago con monto distinto al esperado (MISMATCH) queda anotado y no activa la cuenta, y que un pago repetido no cobra dos veces; si falta alguna prueba, agregarla.
+- Escribirme una guía sencilla para registrar el webhook y las llaves en el servidor y para hacer un pago real de prueba del monto proporcional.
+- Acompañarme en ese pago real: ver que la cuenta queda activa hasta la fecha correcta (el día 6 a las 00:00 de Colombia), que sale el comprobante y que el equipo lo ve en «Empresas».
+- Anotar en deploy/README.md la sección «Bold en producción» sin secretos.
 
-**Se da por hecha cuando:** Toda cuenta nueva arranca con 5 días y muestra cuánto le queda.
+**Se da por hecha cuando:** El webhook está registrado y probado, un pago real activa la cuenta hasta la fecha correcta, un monto distinto queda anotado sin activar, y la guía está escrita sin secretos.
 
-**En celular:** El contador es una pastilla en el encabezado del celular y lleva al pago con un toque.
+**En celular:** Probar el pago real desde un celular: el botón de pagar queda visible y se vuelve a Redzy.
 
-#### A6 · Control de cuentas y pagos
+**Ojo:** Antes de ejecutar, la ventana te hace estas preguntas: ¿Ya tienes las llaves reales de Bold y el comercio aprobado para cobrar? ¿Ya le preguntaste a Bold si la cuenta permite cobro recurrente con tarjeta guardada? (No bloquea la salida; decide si más adelante se automatiza.) Toca plata: necesita aprobación humana antes de fusionar cualquier cambio. No pongas llaves en el repositorio ni en el chat.
 
-**Tarea** · Administrador · Módulo M15 · Depende de A3
+#### S10 · Prueba final antes de abrir al público
 
-**Qué se construye**
-
-- En «Empresas», estado de cada cuenta: en prueba, activa, vencida o bloqueada.
-- Días que le quedan y fecha de renovación.
-- Historial de pagos de Bold por cuenta.
-- Botones para extender la prueba, activar y suspender, pidiendo el motivo.
-- Precio y límites de cada plan editables desde aquí; el tope diario de IA se edita en «IA de la plataforma».
-
-**Se da por hecha cuando:** El equipo ve de cada cuenta el estado, los días que le quedan y sus pagos, y puede extender la prueba, activar y suspender.
-
-**En celular:** Cada empresa es una tarjeta con su estado y sus tres botones; ninguna tabla ancha.
-
-#### B1 · Conexión guiada de WhatsApp
-
-**Tarea** · Plataforma · Módulo M5 · Sin dependencias
+**Tarea** · Plataforma · Módulo M15 · Depende de S3, P5, X6
 
 **Qué se construye**
 
-- Botón «Conectar WhatsApp» que abre el asistente oficial de Meta.
-- El cliente inicia sesión, elige o crea su cuenta de WhatsApp y su número.
-- Redzy guarda la conexión sin que el cliente vea identificadores ni tokens.
-- Tutorial y WhatsApp de asistencia a la vista durante todo el proceso.
-- Al terminar: estado «Conectado» con el número y el nombre.
+- Recorrer con una cuenta nueva real, paso a paso y con capturas: registro propio, bienvenida, tour, conectar un WhatsApp real y ver la bandeja, Redzy, y el fin de la prueba con su bloqueo.
+- Pagar con el monto proporcional y ver que la pantalla explica el cálculo y la cuenta queda activa hasta la fecha correcta.
+- Verificar la gracia del 1 al 5 y el corte del día 6 con fechas simuladas si no se puede esperar, y que llegan los avisos por WhatsApp desde el número de soporte al del dueño.
+- Verificar que un cliente no entra al administrador (por su dirección y por la de clientes) y que el administrador entra por su ingreso propio y no ve la bandeja.
+- Todo el recorrido del cliente, del registro al pago, en un celular real (375 px) sin pantallas cortadas.
+- Entregarme un informe con lo que pasó, lo que falló y la lista de comprobación final de salida marcada.
 
-**Se da por hecha cuando:** El cliente conecta su número con el asistente de Meta sin pegar ningún dato.
+**Se da por hecha cuando:** Una cuenta nueva completa todo el recorrido sin errores, el cobro y los avisos funcionan en sus fechas, los dos entornos están separados, y el informe final queda en mi mano con la lista de salida marcada.
 
-**En celular:** Si Meta lo permite, todo el flujo en celular; si no, aviso claro de que ese paso va en computador y opción de enviarse el enlace.
+**En celular:** El recorrido completo del cliente se hace en un celular real sin pantallas cortadas.
 
-**Ojo:** Toca tokens y verificación de webhooks: necesita aprobación humana antes de fusionar (reglas 5, 9 y 10).
+**Ojo:** Antes de ejecutar, la ventana te hace estas preguntas: ¿Tienes un número de WhatsApp de prueba y un celular real para la prueba final? ¿En qué dirección está el entorno de pruebas finales (producción o uno igual)? No uses cuentas ni números de clientes reales. Nunca envíes avisos reales a personas que no sean mi número de prueba. Si algo falla, anótalo y arma la lista: no lo arregles aquí sin preguntarme.
 
-#### U3 · Formulario técnico de canal a «Avanzado»
+### Edwin · Tanda 5: Para salir a vender
 
-**Arreglo** · Plataforma · Módulo M5 · Depende de B1
+#### X4 · Entorno visual aparte del administrador
 
-**Qué se construye**
-
-- El formulario que pide ID y token deja de ser el camino principal.
-- Queda como opción «Avanzado», detrás de la conexión guiada.
-
-**Se da por hecha cuando:** El formulario técnico queda como opción avanzada.
-
-**En celular:** «Avanzado» es una sección plegable al final de la pantalla.
-
-### Edwin · Tanda 2: El diferencial
-
-#### A8 · Ingresar con Google
-
-**Tarea** · Plataforma · Módulo M1 · Depende de A1
+**✔ Terminada** · **Tarea** · Plataforma · Módulo M15 · Sin dependencias
 
 **Qué se construye**
 
-- El botón «Continuar con Google» de la página de ingreso, que hoy no hace nada, queda conectado.
-- Sirve para crear la cuenta y para entrar después.
-- Si ese correo ya tiene cuenta en Redzy, entra a esa cuenta; no crea otra.
-- La cuenta creada con Google queda verificada sin correo de confirmación.
-- Quien entró con Google puede ponerse una contraseña después, si quiere.
+- Mover las cinco pantallas (Empresas, Consumo IA, IA de la plataforma, Soporte, Auditoría) de frontend/src/app/(app)/admin/* a un grupo de rutas propio con su layout y menú (AdminShell), sin bandeja ni menú de cliente.
+- Quitar el bloque del administrador del menú del cliente, del menú móvil «Perfil» y de la paleta de comandos (sidebar.tsx ~301, mobile-nav.tsx ~49, command-palette.tsx ~20-32, navigation.ts PLATFORM_NAV).
+- Guarda de pantalla: quien no sea operador es sacado de ahí (hoy solo se esconden los enlaces).
+- Su propio aspecto, para que no se confunda con la app de clientes.
 
-**Se da por hecha cuando:** Una persona crea su cuenta o entra con su cuenta de Google en dos toques, sin escribir contraseña.
+**Se da por hecha cuando:** El administrador se ve y se navega como una plataforma aparte, sin nada de la app de clientes; un cliente que escribe una dirección de administrador es sacado; el menú del cliente ya no muestra nada del administrador.
 
-**En celular:** En celular abre el selector de cuentas de Google del teléfono y vuelve a Redzy ya dentro.
+**En celular:** Todo el entorno del administrador se usa completo en 375 px con su propio menú móvil.
 
-**Ojo:** Toca autenticación: necesita aprobación humana antes de fusionar (regla 5 de la constitución).
+**Ojo:** Cambia muchas pantallas: no cambies lo que hacen, solo dónde viven y cómo se enmarcan. Coordina con X5 y X6: tocan archivos cercanos; parte de origin/desarrollo.
 
-#### A9 · Ingresar con Facebook
+#### X5 · «Entrar» como soporte acotado
 
-**Tarea** · Plataforma · Módulo M1 · Depende de A1
-
-**Qué se construye**
-
-- El botón «Continuar con Facebook» de la página de ingreso, que hoy no hace nada, queda conectado.
-- Sirve para crear la cuenta y para entrar después.
-- Si ese correo ya tiene cuenta en Redzy, entra a esa cuenta; no crea otra.
-- Si Facebook no entrega un correo, Redzy lo pide antes de crear la cuenta.
-- Usa la misma aplicación de Meta que la conexión de WhatsApp, para que el cliente dé permiso una sola vez.
-
-**Se da por hecha cuando:** Una persona crea su cuenta o entra con su cuenta de Facebook, sin escribir contraseña.
-
-**En celular:** En celular abre la app de Facebook o su página de permiso y vuelve a Redzy ya dentro.
-
-**Ojo:** Toca autenticación: necesita aprobación humana antes de fusionar.
-
-#### D1 · Asistente Redzy, versión 1
-
-**Tarea** · Plataforma · Módulo M9 · Sin dependencias
+**✔ Terminada** · **Tarea** · Plataforma · Módulo M15 · Sin dependencias
 
 **Qué se construye**
 
-- Botón de Redzy, la mascota, fijo en toda la app.
-- Panel donde se escribe o se dicta la tarea en una frase.
-- Redzy la convierte en acciones que la plataforma ya tiene: etiquetar, mover de etapa, programar un mensaje o un seguimiento, dejar una difusión en borrador, armar un flujo, resumir el día, sugerir plantilla.
-- Vista previa: a cuántos afecta y un ejemplo del resultado.
-- Botones «Sí, hazlo» y «Cancelar».
-- Actúa con los permisos de quien se lo pide; lo que esa persona no puede hacer, Redzy tampoco.
+- Hoy «Entrar» deja al operador como dueño (OWNER) de la cuenta del cliente (backend account.guard.ts ~61-69; frontend entrar-a-cuenta.tsx ~43-46) y puede escribir en datos del cliente.
+- Pasa a ser una sesión de soporte acotada: el motivo obligatorio sigue como hoy; un aviso permanente y visible «estás en la cuenta de otro» con botón para salir; solo lectura por defecto; la escritura pide un permiso explícito y queda auditada (el motivo ya se audita en modules/audit/entrada-de-operador.ts).
+- El permiso caduca como hoy (VIGENCIA_DE_ENTRADA_MS).
+- El tiempo real (realtime.gateway.ts ~74) respeta lo mismo.
 
-**Se da por hecha cuando:** Desde cualquier pantalla se le pide a Redzy una tarea por texto o por voz; muestra lo que hará y la ejecuta tras el «sí», usando solo funciones que ya existen.
+**Se da por hecha cuando:** Un operador que entra a una cuenta ve siempre el aviso, no puede escribir sin permiso explícito, y cada entrada y cada escritura queda auditada y caduca.
 
-**En celular:** Redzy tiene su puesto en la barra inferior y Resumen se abre desde «Más»; su panel sube desde abajo a pantalla completa y acepta dictado por voz.
+**En celular:** El aviso y el botón de salir se ven y se usan en 375 px sin tapar la barra de escribir.
 
-#### D2 · Registro y deshacer
+**Ojo:** Toca permisos y auditoría: necesita aprobación humana antes de fusionar. Probablemente crea migración (permiso de escritura): necesita mi aprobación.
 
-**Tarea** · Plataforma · Módulo M9 · Depende de D1
+#### X6 · Subdominio y despliegue del administrador
 
-**Qué se construye**
-
-- Cada acción de Redzy se guarda con fecha, qué hizo, a cuántos afectó y quién la aprobó.
-- Lista «Lo que hizo Redzy» dentro de su panel.
-- Botón «Deshacer» en etiquetas, etapas, programaciones y borradores.
-- Lo que no se puede deshacer (un mensaje ya enviado) lo avisa antes de ejecutar.
-
-**Se da por hecha cuando:** Cada acción de Redzy queda anotada con quién la aprobó y las reversibles tienen botón de deshacer.
-
-**En celular:** «Deshacer» aparece como aviso inferior unos segundos tras cada acción y queda también en la lista.
-
-## Juan Pablo
-
-**Frente:** Cobro, bloqueo, límites, IA de cada cuenta y de la plataforma, informes y capacitación
-
-**Módulos que toca:** M2 Prueba, suscripción y pago · M3 Cuenta bloqueada · M11 Informes · M13 Ayuda y soporte
-
-### Juan Pablo · Tanda 1: Poder cobrar
-
-#### A3 · Cobro con Bold
-
-**Tarea** · Plataforma · Módulo M2 · Depende de A1, A2
+**Tarea** · Plataforma · Módulo M15 · Depende de X4
 
 **Qué se construye**
 
-- Pantalla «Suscripción» con el precio real: 80.000 pesos al mes.
-- Botón «Pagar» que abre el pago de Bold.
-- El pago se confirma solo, verificando la firma del aviso de Bold.
-- Cobro recurrente mensual.
-- Comprobante visible en la app y recibo por correo.
-- Si un cobro falla: aviso al cliente y reintento.
+- El subdominio propio en el despliegue (Dokploy / Traefik), con CORS y cookies solo para esa dirección (hoy un solo origen, backend main.ts ~20).
+- El entorno del administrador se sirve únicamente desde ahí; la app de clientes ya no lo sirve.
+- Variables y pasos documentados en deploy/README.md, con la forma de volver atrás.
 
-**Se da por hecha cuando:** El pago de 80.000 pesos se confirma solo, activa la cuenta por un mes y se renueva con el cobro recurrente de Bold.
+**Se da por hecha cuando:** En el despliegue, admin.<dominio> sirve solo el entorno del administrador con su propia cookie; la dirección de clientes ya no lo muestra; la guía de despliegue lo explica paso a paso.
 
-**En celular:** Todo el pago se completa en el celular; al volver de Bold la app muestra «Pago recibido».
+**En celular:** Se ingresa al subdominio desde el celular y todo funciona.
 
-**Ojo:** Toca pagos y verificación de avisos externos: necesita aprobación humana antes de fusionar (reglas 5 y 9).
+**Ojo:** Toca el despliegue: no despliegues tú; deja los pasos escritos y las pruebas en local. No toques variables reales del servidor; los ingresos y llaves los hago yo.
 
-#### A4 · Bloqueo automático
+#### X7 · Segundo factor para operadores
 
-**Tarea** · Plataforma · Módulo M3 · Depende de A3
+**✔ Terminada** · **Tarea** · Plataforma · Módulo M15 · Sin dependencias
 
 **Qué se construye**
 
-- Al vencer sin pago la cuenta pasa a «bloqueada» sin intervención del equipo.
-- Pantalla única con Redzy: pagar, desconectar el WhatsApp o escribir a asistencia.
-- La IA, los flujos y las difusiones se detienen.
-- Al pagar se reactiva sola y todo queda como estaba.
+- Al ingresar como operador, además de la contraseña, se pide un código de una aplicación de códigos.
+- Activación guiada la primera vez, con un QR y códigos de recuperación.
+- Recuperación segura si se pierde el teléfono (otro operador o la persona responsable).
+- Todo queda auditado: activación, ingreso con código, recuperación.
 
-**Se da por hecha cuando:** Al vencer sin pago la cuenta solo deja pagar y desconectar el WhatsApp; la IA y los envíos se detienen; al pagar vuelve todo.
+**Se da por hecha cuando:** Un operador no entra sin su código; la primera vez lo activa con una guía; si pierde el teléfono hay una forma segura de recuperar; todo queda auditado y con pruebas.
 
-**En celular:** La pantalla de bloqueo cabe en una vista sin desplazarse, con «Pagar» como botón principal.
+**En celular:** La activación y el ingreso con código se usan completos en 375 px.
 
-### Juan Pablo · Tanda 2: El diferencial
+**Ojo:** Toca autenticación: necesita aprobación humana antes de fusionar. Crea migración: necesita mi aprobación. No guardes secretos en texto plano; usa lo que ya cifra el proyecto.
 
-#### A5 · Límites del plan
+#### P2 · Pasar las cuentas existentes al calendario
 
-**Tarea** · Plataforma · Módulo M2 · Depende de A3, A6
-
-**Qué se construye**
-
-- Topes por plan: números, personas y contactos activos, además del tope diario de IA, que ya se aplica.
-- Barras de uso en «Suscripción».
-- Aviso al llegar al 80 %.
-- Al llegar al tope: mensaje claro de qué se alcanzó y cómo seguir.
-
-**Se da por hecha cuando:** El sistema impide pasar de los topes del plan y avisa al llegar al 80 %.
-
-**En celular:** Barras de uso apiladas, legibles a 375 px.
-
-#### C5 · Capacitación y tutorial de conexión
-
-**Tarea** · Plataforma · Módulo M13 · Depende de B1, A7
+**✔ Terminada** · **Tarea** · Plataforma · Módulo M2 · Sin dependencias
 
 **Qué se construye**
 
-- Sección «Aprende» dentro de Ayuda, con videos cortos por tema.
-- Tutorial paso a paso dentro de la pantalla «Conectar WhatsApp».
-- Los videos se cargan desde el administrador (A7), sin programar.
-- Cada video se puede marcar como visto.
+- Un comando que primero solo muestra (sin cambiar nada) una tabla con cada cuenta: nombre, fecha de corte actual y fecha de corte nueva por calendario.
+- Regla de seguridad: a nadie se le acorta el plazo por el cambio; la fecha nueva es la mayor entre la actual y la del calendario. Las cuentas en prueba conservan sus 5 días.
+- Sólo después de que yo apruebe la tabla, un segundo paso la aplica, anotando en el registro de auditoría el cambio de cada cuenta.
+- Dejar escrito cómo volver atrás (guardar las fechas anteriores antes de cambiar).
+- Revisar con cuidado las cuentas Demo y las del equipo (cuentas internas que no cuentan como clientes).
 
-**Se da por hecha cuando:** Hay una sección de videos de capacitación por tema, y la pantalla de conectar WhatsApp muestra su tutorial sin salir de ella.
+**Se da por hecha cuando:** Ninguna cuenta existente queda bloqueada ni con menos plazo por el cambio; cada una tiene su fecha por calendario; existe la tabla previa, el registro de cambios y la forma de revertir.
 
-**En celular:** Los videos ocupan todo el ancho y se reproducen sin salir de la app.
+**En celular:** No hay pantalla en esta tarea.
 
-### Juan Pablo · Tanda 3: Completar el plan
+**Ojo:** Toca datos reales y necesita migración: necesita mi aprobación antes de aplicarla. Nunca la corras contra la base redzy de la persona ni en producción: solo en tu base de pruebas; la aplicación real la hago yo. Revisa las cuentas existentes antes de desplegar.
 
-#### G1 · Informes básicos
+#### P3 · Pantallas de pago y cuenta bloqueada explicadas
 
-**Tarea** · Plataforma · Módulo M11 · Depende de D2
-
-**Qué se construye**
-
-- Un solo tablero: chats atendidos, ventas, dónde se pierde la venta y quién atiende bien.
-- Bloque «Lo que hicieron la IA y Redzy»: chats resueltos sin humano y tareas hechas por Redzy.
-- Costos en pesos o en porcentaje del plan.
-- Selector de periodo: hoy, 7 días, 30 días.
-
-**Se da por hecha cuando:** Un solo tablero muestra lo básico y relevante, incluido lo que hicieron la IA y Redzy, con costos en pesos o porcentaje.
-
-**En celular:** Tarjetas en una columna y gráficas que caben en el ancho; ninguna tabla ancha.
-
-## Diego
-
-**Frente:** Coexistencia, automatización, integraciones, auditoría y administrador en celular
-
-**Módulos que toca:** M5 Conexión de WhatsApp · M8 Plantillas, difusiones, flujos y secuencias · M12 Auditoría · M14 Ajustes y crecimiento · M15 Administrador
-
-### Diego · Tanda 2: El diferencial
-
-#### G2 · Auditoría de la cuenta
-
-**Tarea** · Plataforma · Módulo M12 · Depende de D2
+**✔ Terminada** · **Tarea** · Plataforma · Módulo M2 · Sin dependencias
 
 **Qué se construye**
 
-- Pantalla «Auditoría» en Ajustes, visible para el dueño de la cuenta.
-- Lista de quién hizo qué y cuándo: una persona, la IA o Redzy.
-- Filtros por persona, fecha y tipo de acción.
-- Usa el registro que ya se guarda por dentro y le suma las acciones de la IA y de Redzy.
+- La pantalla de pago muestra cuánto, por qué y hasta cuándo, en palabras sencillas. Ejemplo: «Pagas 7 días de diciembre ($18.067) más enero completo ($80.000) = $98.067. Tu plan queda activo hasta el 5 de febrero». Con el desglose a la vista antes de ir a Bold.
+- Del 1 al 5 de cada mes aparece un aviso fijo en la app: «Ya empezó tu mes. Paga antes del 5 para no perder el servicio», con los días que quedan.
+- La pantalla de cuenta bloqueada dice que se cortó por falta de pago, cuánto debe pagar ahora y recuerda que puede desconectar sus canales.
+- Los textos salen de lo que devuelve calcularCobro (backend/src/modules/tenancy/cobro-calendario.ts); no se calcula nada en la pantalla.
 
-**Se da por hecha cuando:** El dueño ve quién hizo qué y cuándo, sea una persona, la IA o Redzy, y lo filtra por persona, fecha y tipo de acción.
+**Se da por hecha cuando:** El cliente entiende cuánto paga y por qué antes de pagar; durante la gracia ve un aviso con los días que le quedan; bloqueado ve qué pagar para volver.
 
-**En celular:** Lista de tarjetas con los filtros en una hoja inferior; carga más al bajar.
+**En celular:** Todo se ve completo a 375 px: desglose, aviso de gracia y botón de pagar siempre visible con el teclado abierto.
 
-#### G3 · Auditoría del administrador
+**Ojo:** Usa los textos en español sencillo de la app; nada de «prorrateo» a la vista del cliente: se dice «los días que faltan del mes». No cambies el diseño del ingreso.
 
-**Tarea** · Administrador · Módulo M15 · Depende de A6
+#### P5 · Avisos de cobro por plantillas de WhatsApp
 
-**Qué se construye**
-
-- Registro de lo que el equipo de Redzy hace sobre cada cuenta: crear, extender prueba, suspender, cambiar llaves, entrar a verla.
-- Consulta por cuenta y por persona del equipo.
-- Entrar a ver una cuenta pide el motivo y queda anotado.
-
-**Se da por hecha cuando:** Queda registro de lo que el equipo de Redzy hace sobre cada cuenta y se consulta desde el panel.
-
-**En celular:** Consulta en tarjetas, igual que la auditoría de la cuenta.
-
-#### U8 · Administrador en celular
-
-**Arreglo** · Administrador · Módulo M15 · Sin dependencias
+**Tarea** · Plataforma · Módulo M2 · Sin dependencias
 
 **Qué se construye**
 
-- «Empresas», «Consumo IA» e «IA de la plataforma» entran al menú móvil del administrador.
-- Cada empresa se ve como tarjeta, no como fila de tabla.
-
-**Se da por hecha cuando:** «Empresas», «Consumo IA» e «IA de la plataforma» aparecen en el menú móvil y cada empresa se ve como tarjeta.
-
-**En celular:** Toda la tarea es de celular.
-
-#### B2 · Coexistencia real
-
-**Tarea** · Plataforma · Módulo M5 · Depende de B1
-
-**Qué se construye**
-
-- Conexión que conserva la app WhatsApp Business del teléfono.
-- Los mensajes enviados desde el teléfono aparecen en la bandeja, marcados «desde el teléfono».
-- Esos mensajes pausan la IA en ese chat.
-
-**Se da por hecha cuando:** Un mensaje enviado desde la app del teléfono aparece en la bandeja y pausa la IA en ese chat.
-
-**En celular:** La marca «desde el teléfono» se distingue bien en la burbuja del celular.
-
-**Ojo:** Permitido por la regla 12 de la constitución (v1.2.0): solo la coexistencia oficial de Meta.
-
-### Diego · Tanda 3: Completar el plan
-
-#### E2 · Preguntas con botones
-
-**Tarea** · Plataforma · Módulo M8 · Sin dependencias
-
-**Qué se construye**
-
-- Paso «Preguntar» en los flujos, con botones de respuesta.
-- Espera la respuesta con un tiempo límite.
-- Guarda la respuesta en un campo del contacto.
-- El flujo sigue por un camino distinto según la respuesta.
-
-**Se da por hecha cuando:** Un flujo pregunta, espera la respuesta y la guarda en el contacto.
-
-**En celular:** El paso se configura en la vista de lista de flujos.
-
-### Diego · Tanda 4: Cierre
-
-#### E4 · Botón de WhatsApp para la web
-
-**Tarea** · Plataforma · Módulo M14 · Depende de B1
-
-**Qué se construye**
-
-- Generador del botón con el número de la cuenta y un mensaje inicial.
-- Código para copiar y pegar en el sitio.
-- Código QR para descargar o imprimir.
-
-**Se da por hecha cuando:** El cliente copia un código para su sitio y descarga un QR.
-
-**En celular:** El código se copia con un toque y el QR se guarda en las fotos.
-
-#### B3 · Comprobar recepción
-
-**Tarea** · Plataforma · Módulo M5 · Depende de B1
-
-**Qué se construye**
-
-- Botón «Probar mi número»: Redzy pide escribir «hola» al número y confirma que llegó.
-- Enlace de chat para compartir.
-- Código QR del número.
-
-**Se da por hecha cuando:** El cliente confirma con un mensaje de prueba que su número recibe, y obtiene enlace y QR para compartir.
-
-**En celular:** Desde el celular el enlace abre WhatsApp con un toque.
-
-#### U12 · Nombres sin repetir en automatizaciones
-
-**Arreglo** · Plataforma · Módulo M8 · Sin dependencias
-
-**Qué se construye**
-
-- Al crear desde plantilla, la automatización recibe un nombre distinto o lo pide.
-
-**Se da por hecha cuando:** Las automatizaciones creadas desde plantilla no repiten nombre.
-
-**En celular:** El nombre se pide en una hoja inferior.
-
-## Fabián
-
-**Frente:** Bienvenida, tour, asistencia y soporte dedicado, primeros pasos y celular
-
-**Módulos que toca:** M4 Bienvenida, tour y primeros pasos · M6 Bandeja de chats · M9 Redzy, el asistente · M15 Administrador · M16 Celular
-
-### Fabián · Tanda 1: Poder cobrar
-
-#### C1 · Ventana de bienvenida
-
-**Tarea** · Plataforma · Módulo M4 · Depende de A1
-
-**Qué se construye**
-
-- En el primer ingreso Redzy saluda por el nombre.
-- Tres opciones: «Hacer el tour», «Agendar llamada gratis» y «Explorar por mi cuenta».
-- Se muestra antes que el aviso de instalar la app.
-- Crea la sección «Ayuda», en computador y celular; el botón «Ayuda» de las barras lleva a ella.
-- La bienvenida se puede reabrir desde Ayuda.
-
-**Se da por hecha cuando:** En el primer ingreso Redzy da la bienvenida y ofrece el tour, la llamada gratis o explorar; sale antes que el aviso de instalar la app.
-
-**En celular:** Hoja a pantalla completa con Redzy arriba y tres botones grandes, uno debajo del otro.
-
-#### C2 · Primeros pasos
-
-**✔ Terminada** · **Tarea** · Plataforma · Módulo M4 · Depende de B1
-
-**Qué se construye**
-
-- Lista en el Resumen: conectar WhatsApp, revisar la IA, invitar al equipo, enviar el primer mensaje y conocer a Redzy.
-- Cada paso se marca solo al cumplirse.
-- Barra de avance.
-- La lista desaparece al completarse.
-
-**Se da por hecha cuando:** La lista del inicio se marca sola al cumplir cada paso y desaparece al completarse.
-
-**En celular:** Un paso por fila con su botón; el avance se ve sin desplazarse.
-
-### Fabián · Tanda 2: El diferencial
-
-#### A7 · Soporte dedicado
-
-**Tarea** · Administrador · Módulo M15 · Depende de A3
-
-**Qué se construye**
-
-- Al confirmarse el primer pago aparece el pendiente «Crear grupo de soporte» de esa cuenta.
-- Campo para pegar el enlace del grupo y marcarlo como creado.
-- El cliente ve ese enlace en su Ayuda.
-- Ajuste del número de WhatsApp de asistencia.
-- Lista de videos de capacitación: título, tema y enlace.
-
-**Se da por hecha cuando:** Al primer pago el panel avisa que hay que crear el grupo de WhatsApp de esa cuenta y guarda su enlace; desde aquí también se cambian el número de asistencia y los videos.
-
-**En celular:** El pendiente llega como aviso al celular del equipo y se resuelve pegando el enlace.
-
-#### C4 · Tour de bienvenida con Redzy
-
-**Tarea** · Plataforma · Módulo M4 · Depende de C1
-
-**Qué se construye**
-
-- Recorrido de 5 a 7 pasos: Bandeja, Contactos, Embudo, Redzy y Ayuda.
-- Redzy señala cada zona con una frase corta.
-- «Saltar» siempre visible.
-- «Repetir tour» en Ayuda.
-- Recuerda si la persona ya lo hizo.
-
-**Se da por hecha cuando:** Redzy recorre las pantallas principales en pocos pasos; el tour es opcional, se puede saltar y repetir desde la ayuda.
-
-**En celular:** Los pasos señalan la barra inferior (el Embudo, dentro de «Más») y caben a 375 px; se avanza con un toque o deslizando.
-
-#### U5 · Aviso de instalar la app
-
-**✔ Terminada** · **Arreglo** · Plataforma · Módulo M4 · Depende de C1
-
-**Qué se construye**
-
-- El aviso pasa de ventana que tapa todo a una franja.
-- No aparece en el primer ingreso.
-
-**Se da por hecha cuando:** El aviso de instalar se muestra como franja y no en el primer ingreso.
-
-**En celular:** Toda la tarea es de celular.
-
-#### U7 · Un solo nombre para la IA
-
-**Arreglo** · Plataforma · Módulo M6 · Sin dependencias
-
-**Qué se construye**
-
-- Bot, IA, Agente y Redzy pasan a llamarse Redzy en bandeja, menú y pantalla de IA.
-- «IA incluida» y «Mi propia IA» solo se usan al elegir el motor.
-- Se respeta el nombre que cada cuenta puso a su agente.
-
-**Se da por hecha cuando:** La IA se llama Redzy en todo el producto, salvo cuando la cuenta le puso un nombre propio a su agente.
-
-**En celular:** Los rótulos nuevos caben en las pastillas del celular.
-
-#### U9 · Barra inferior del celular
-
-**Arreglo** · Plataforma · Módulo M9 · Depende de D1
-
-**Qué se construye**
-
-- «Perfil» pasa a llamarse «Más».
-- La barra queda: Bandeja, Contactos, Redzy, Ayuda y «Más».
-- Resumen se abre desde «Más».
-
-**Se da por hecha cuando:** La barra del celular muestra Bandeja, Contactos, Redzy, Ayuda y «Más», y Resumen se abre desde «Más».
-
-**En celular:** Toda la tarea es de celular.
-
-#### U10 · Inicio de la cuenta vacía
-
-**✔ Terminada** · **Arreglo** · Plataforma · Módulo M4 · Depende de C2
-
-**Qué se construye**
-
-- Mientras la cuenta esté incompleta, los primeros pasos van arriba del Resumen.
-
-**Se da por hecha cuando:** El inicio de una cuenta vacía muestra los primeros pasos.
-
-**En celular:** Los primeros pasos ocupan la primera vista del celular.
-
-### Fabián · Tanda 3: Completar el plan
-
-#### F1 · Revisión completa en celular
-
-**✔ Terminada** · **Tarea** · Plataforma · Módulo M16 · Sin dependencias
-
-**Qué se construye**
-
-- Recorrer en un celular real y a 375 px: registro, bienvenida, tour, conexión, bandeja, Redzy, pago, bloqueo y ayuda.
-- Lista de hallazgos con captura.
-- Corregir cortes, montajes y botones tapados.
-- Prueba automática del recorrido en tamaño de celular.
-
-**Se da por hecha cuando:** El recorrido del cliente, del registro al pago, se completa en un celular sin pantallas cortadas.
-
-**En celular:** Toda la tarea es de celular.
+- Un proceso programado todos los días a las 8:00 (hora de Colombia), que usa el programador que ya existe (@Cron), mira cada cuenta y envía el aviso que toque con AvisosSoporteService (backend/src/modules/avisos-soporte). Una cuenta se mira solo una vez por aviso y período.
+- Prueba: al día 3, el último día y el día del bloqueo.
+- Cada mes: el 25 («se acerca el corte»), el 1 («ya puedes pagar, tienes hasta el 5»), el 4 («te quedan 2 días»), el 5 («último día de gracia») y el 6 si no pagó («tu cuenta se cortó, paga para reactivarla»). Los avisos de cobro no se envían a quien ya pagó el mes.
+- Pago: confirmación al pagar (se engancha al evento PAGO_CONFIRMADO que ya existe) y aviso si Bold rechaza (PAGO_FALLIDO).
+- Los textos de las 10 plantillas se entregan listos para que yo los mande a aprobar a Meta (categoría Utilidad), con sus variables ({{1}} nombre, {{2}} cuenta, {{3}} enlace de pago, monto y fecha) y ejemplos. La aprobación de Meta tarda días y no depende del código: ten los textos escritos desde el primer día.
+- Mientras una plantilla no esté aprobada, el aviso queda en espera y no falla la tarea.
+- El equipo ve el historial de avisos de cada cuenta en «Empresas».
+
+**Se da por hecha cuando:** Cada cuenta recibe en su día el aviso que le toca, una sola vez, por el número de soporte y al WhatsApp del dueño; quien ya pagó no recibe avisos de cobro; las 10 plantillas están redactadas para Meta; el historial se ve en Empresas; hay pruebas de cada fecha con un reloj simulado.
+
+**En celular:** El historial de avisos en Empresas se ve completo a 375 px.
+
+**Ojo:** Toca mensajes a personas: necesita aprobación humana antes de fusionar. Nunca envíes avisos reales durante las pruebas: reloj y envío simulados. Las plantillas son de Utilidad; nada de tono de promoción.

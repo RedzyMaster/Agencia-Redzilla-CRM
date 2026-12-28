@@ -84,7 +84,7 @@ export function PropuestaDeRedzy({
             Cancelar
           </Button>
           {items.some((i) => i.approved) ? (
-            <Button size="lg" className="h-[46px] flex-[1.4] rounded-xl" onClick={alAprobar} loading={ejecutando} disabled={ocupado}>
+            <Button variant="primary" size="lg" className="h-[46px] flex-[1.4] rounded-xl" onClick={alAprobar} loading={ejecutando} disabled={ocupado}>
               <Check /> Sí, hazlo
             </Button>
           ) : null}

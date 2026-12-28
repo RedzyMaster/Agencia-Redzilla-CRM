@@ -846,3 +846,9 @@ Contexto   — El plan pide una región viva que anuncie cada respuesta. Una cop
 Decisión   — El hilo lleva `role="log"`: anuncia lo que entra, sin copias. Con menos de 620 px de alto se usa la cabecera compacta y el saludo pasa a la bienvenida. «Cancelar» sale solo cuando de la propuesta queda algo pendiente (por aprobar, por abrir o por destrabar). Los nombres de las cifras saltan de renglón en vez de cortarse, porque los del plan son más largos que los del boceto.
 Why        — Son las salidas que mantienen los textos una sola vez, la caja siempre a la vista y ningún nombre recortado.
 
+## 2026-12-28 — «Sí, hazlo» pasa a rojo de marca, como en el boceto  (feature: redzy-preguntar, task: T021)
+
+Contexto   — El panel anterior mostraba «Sí, hazlo» en blanco (la variante por defecto del botón) y el boceto aprobado lo pinta como botón principal.
+Decisión   — Manda el boceto: botón principal con el color de la marca de cada empresa; «Cancelar» sigue en blanco.
+Why        — Es la pantalla que la persona responsable aprobó.
+

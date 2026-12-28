@@ -67,6 +67,8 @@ export function PanelRedzy() {
   const esperaSi = turnos.some((t) => t.de === "redzy" && t.tipo === "propuesta" && t.viva && t.items.some((i) => i.approved));
   const estado: EstadoRedzy = ocupado ? "trabajando" : terminado ? "hecho" : esperaSi ? "espera" : "listo";
   const enConversacion = pestana === "conversacion";
+  /** Lo que quedó esperando una respuesta: lo que se escriba se junta con ello. */
+  const pendiente = pedidoPendiente(turnos);
   const baja = useSyncExternalStore(alCambiarDeAlto, esBaja, () => false);
   const vacio = enConversacion && !turnos.length;
   const conEscenario = vacio && !baja;
@@ -189,7 +191,7 @@ export function PanelRedzy() {
   const pie = enConversacion ? (
     <>
       {aviso ? <AvisoDeshacer key={aviso.hasta} hechos={aviso.hechos} hasta={aviso.hasta} /> : null}
-      {noCupo !== null && noCupo === texto.trim() ? (
+      {pendiente && noCupo === texto.trim() ? (
         <p role="alert" className="mb-2 rounded-lg bg-warning/15 px-3 py-2 text-sm">
           Junto con lo anterior queda muy largo. Dímelo más corto, o toca «Nueva» y pídemelo en una sola frase.
         </p>
@@ -204,7 +206,7 @@ export function PanelRedzy() {
         alCambiar={setTexto}
         alEnviar={enviar}
         ocupado={ocupado}
-        placeholder={pedidoPendiente(turnos) ? "Respóndele a Redzy" : "Pregúntale o pídele algo"}
+        placeholder={pendiente ? "Respóndele a Redzy" : "Pregúntale o pídele algo"}
         dictado={{ disponible: dictado.disponible, escuchando: dictado.escuchando, empezar: empezarDictado, parar: dictado.parar }}
       />
     </>

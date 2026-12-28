@@ -155,6 +155,22 @@ test.describe("Redzy · pedir y aprobar", () => {
     await expect(panel(app).getByRole("textbox", { name: "Tarea para Redzy" })).toBeEnabled();
   });
 
+  test("«Sí, hazlo» es el botón principal, con el color de la marca, y «Cancelar» no (boceto aprobado)", async ({ app }) => {
+    await abrirRedzy(app);
+    await pedir(app, "Etiqueta como interesados a los que preguntaron por precio");
+    const si = panel(app).getByRole("button", { name: "Sí, hazlo" });
+    // El color de la marca tal como lo resuelve el navegador en ese mismo sitio (cada empresa puede tener el suyo).
+    const marca = await si.evaluate((el) => {
+      const muestra = el.parentElement!.appendChild(document.createElement("i"));
+      muestra.style.backgroundColor = "var(--brand)";
+      const color = getComputedStyle(muestra).backgroundColor;
+      muestra.remove();
+      return color;
+    });
+    await expect(si).toHaveCSS("background-color", marca);
+    await expect(panel(app).getByRole("button", { name: "Cancelar" })).not.toHaveCSS("background-color", marca);
+  });
+
   test("«Cancelar» descarta la propuesta y la conversación queda", async ({ app }) => {
     await abrirRedzy(app);
     await pedir(app, "Etiqueta como interesados a los que preguntaron por precio");
@@ -214,6 +230,18 @@ test.describe("Redzy · pedir y aprobar", () => {
     const larga = "a".repeat(590);
     await pedir(app, larga);
     await expect(panel(app).getByText(/queda muy largo/)).toBeVisible();
+    await expect(panel(app).getByRole("textbox", { name: "Tarea para Redzy" })).toHaveValue(larga);
+  });
+
+  test("si se descarta lo anterior, el aviso de «muy largo» se va y lo escrito sigue en la caja", async ({ app }) => {
+    await abrirRedzy(app);
+    await pedir(app, "Etiqueta como interesados a los que preguntaron por precio");
+    await expect(panel(app).getByTestId("redzy-item")).toHaveCount(1);
+    const larga = "a".repeat(590);
+    await pedir(app, larga);
+    await expect(panel(app).getByText(/queda muy largo/)).toBeVisible();
+    await panel(app).getByRole("button", { name: "Cancelar" }).click();
+    await expect(panel(app).getByText(/queda muy largo/)).toHaveCount(0);
     await expect(panel(app).getByRole("textbox", { name: "Tarea para Redzy" })).toHaveValue(larga);
   });
 

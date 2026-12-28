@@ -1,0 +1,218 @@
+import type { Page } from "@playwright/test";
+import { abrir, expect, sesionDe, test, USUARIOS, type Rol } from "./fixtures";
+
+/**
+ * Redzy · privacidad del chat (redzy-preguntar): la conversación es de una persona en una cuenta. Todo pasa en la misma
+ * pestaña y sin recargar (recargar ya borra la memoria y no probaría nada). Se pregunta con una sugerida: no gasta IA.
+ */
+interface Previa {
+  sentence: string;
+  nombres: string[];
+}
+interface Cuenta {
+  id: string;
+  name: string;
+}
+interface Sesion {
+  accessToken: string;
+  user: { whatsapp?: string | null; accounts: (Cuenta & { porOperador?: boolean })[] };
+}
+
+const enCelular = (page: Page) => (page.viewportSize()?.width ?? 1280) < 768;
+const panel = (page: Page) => page.getByRole("dialog", { name: "Redzy" });
+const hilo = (page: Page) => panel(page).getByTestId("redzy-hilo");
+const turnos = (page: Page) => hilo(page).getByTestId("redzy-turno");
+const sinResponder = (page: Page) => panel(page).getByTestId("redzy-sugerida").filter({ hasText: /^Sin responder/ });
+const sesion = (rol: Rol) => JSON.parse(sesionDe(rol)) as Sesion;
+
+async function abrirPanel(page: Page) {
+  if (!(await panel(page).isVisible())) {
+    if (enCelular(page)) await page.getByTestId("redzy-en-barra").or(page.getByTestId("redzy-en-chat")).click();
+    else {
+      const boton = page.getByRole("button", { name: "Redzy, tu asistente" }).first();
+      const ayuda = page.getByRole("switch", { name: "Ayuda" });
+      await expect(boton.or(ayuda).first()).toBeVisible();
+      // Al ingresar, «Ayuda» entra apagada y con ella el botón de Redzy del computador.
+      if ((await ayuda.count()) && !(await ayuda.isChecked())) await ayuda.click();
+      await boton.click();
+    }
+  }
+  await expect(panel(page)).toBeVisible();
+  await expect(hilo(page)).toBeVisible();
+}
+async function cerrarPanel(page: Page) {
+  await panel(page).getByRole("button", { name: "Cerrar" }).click();
+  await expect(panel(page)).toBeHidden();
+}
+
+/** Deja una conversación con datos de la cuenta y devuelve lo que no debe volver a verse. */
+async function conversar(page: Page): Promise<Previa> {
+  await abrirPanel(page);
+  const llega = page.waitForResponse((r) => r.url().endsWith("/api/redzy/consultar"));
+  await sinResponder(page).click();
+  const { answer } = (await (await llega).json()) as { answer: { sentence: string; list?: { items: { title: string }[] } } };
+  await expect(turnos(page)).toHaveCount(2);
+  await expect(hilo(page)).toContainText(answer.sentence);
+  return { sentence: answer.sentence, nombres: answer.list?.items.map((i) => i.title) ?? [] };
+}
+
+async function chatVacio(page: Page, previa: Previa) {
+  await abrirPanel(page);
+  await expect(turnos(page)).toHaveCount(0);
+  await expect(panel(page)).not.toContainText(previa.sentence);
+  for (const nombre of previa.nombres) await expect(panel(page)).not.toContainText(nombre);
+}
+
+async function delMenu(page: Page, opcion: string) {
+  await page.getByRole("button", { name: enCelular(page) ? "Más secciones y perfil" : "Menú de mi perfil" }).click();
+  await page.getByRole("menuitem", { name: opcion }).click();
+}
+
+/** Otra persona ingresa en la misma pestaña. El ingreso se contesta con su sesión de la corrida: no viaja ninguna clave real. */
+async function entraOtraPersona(page: Page, rol: Rol) {
+  const body = sesionDe(rol);
+  await page.route("**/api/auth/login", (r) => r.fulfill({ contentType: "application/json", body }));
+  await page.route("**/api/auth/refresh", (r) => r.fulfill({ contentType: "application/json", body }));
+  await page.locator('input[name="email"]').fill(USUARIOS[rol]);
+  await page.locator('input[name="password"]').fill("clave-de-prueba");
+  await page.getByRole("button", { name: "Ingresar", exact: true }).click();
+  await expect(page).not.toHaveURL(/\/login/, { timeout: 20_000 });
+  await expect(page.locator("main").first()).toBeVisible();
+}
+
+/** Lo que la pantalla pida para esa cuenta sale con la sesión de `rol`, que sí es miembro de ella. */
+async function prestarCuenta(page: Page, cuentaId: string, rol: Rol) {
+  const { accessToken } = sesion(rol);
+  await page.route("**/api/**", (route) => {
+    const r = route.request();
+    if (r.headers()["x-account-id"] !== cuentaId || r.url().includes("/api/admin")) return route.fallback();
+    return route.fallback({ headers: { ...r.headers(), authorization: `Bearer ${accessToken}` } });
+  });
+}
+
+/** El gerente queda con dos cuentas: la suya y la de la otra empresa de la demostración. */
+async function conDosCuentas(page: Page) {
+  const mia = sesion("gerente");
+  const propia = mia.user.accounts[0]!;
+  const otra = sesion("otraEmpresa").user.accounts[0]!;
+  mia.user.accounts = [propia, otra];
+  // Sin esto, en la cuenta donde es dueño saldría la ventana que pide el WhatsApp.
+  mia.user.whatsapp = "+573000000000";
+  await prestarCuenta(page, otra.id, "otraEmpresa");
+  await page.route("**/api/auth/refresh", (r) => r.fulfill({ json: mia }));
+  return { propia, otra };
+}
+async function cambiarDeCuenta(page: Page, de: Cuenta, a: Cuenta) {
+  await page.locator("aside").getByRole("button", { name: new RegExp(de.name) }).first().click();
+  await page.getByRole("menuitem", { name: new RegExp(a.name) }).click();
+  await expect(page).toHaveURL(/\/bandeja/);
+}
+
+test.describe("Redzy · cerrar sesión y sesión vencida", () => {
+  test("A37 · tras cerrar sesión, la persona que ingresa después encuentra el chat vacío", async ({ app }) => {
+    await abrir(app, "/inicio");
+    const previa = await conversar(app);
+    await cerrarPanel(app);
+    // El cierre no llega al servidor: la sesión de la corrida la usan las demás pruebas.
+    await app.route("**/api/auth/logout", (r) => r.fulfill({ status: 204 }));
+    await app.route("**/api/auth/refresh", (r) => r.fulfill({ status: 401, json: { message: "sin sesión" } }));
+    await delMenu(app, "Cerrar sesión");
+    await expect(app).toHaveURL(/\/login/);
+
+    await entraOtraPersona(app, "asesor");
+    await chatVacio(app, previa);
+    await expect(panel(app).getByText("¡Hola, Camilo!")).toBeVisible();
+  });
+
+  test("A37 · si la sesión vence, la persona que ingresa después encuentra el chat vacío", async ({ app }) => {
+    await abrir(app, "/inicio");
+    const previa = await conversar(app);
+    await app.route("**/api/auth/refresh", (r) => r.fulfill({ status: 401, json: { message: "sin sesión" } }));
+    await app.route("**/api/redzy/consultar", (r) => r.fulfill({ status: 401, json: { message: "sesión vencida" } }));
+    await hilo(app).getByTestId("redzy-atajo").first().click();
+    await expect(app).toHaveURL(/\/login/);
+    await app.unroute("**/api/redzy/consultar");
+
+    await entraOtraPersona(app, "asesor");
+    await chatVacio(app, previa);
+    await expect(panel(app).getByText("¡Hola, Camilo!")).toBeVisible();
+  });
+});
+
+test.describe("Redzy · cambiar de cuenta", () => {
+  test("A38 · el chat queda vacío y la pregunta siguiente no lleva nada de la cuenta anterior", async ({ app }) => {
+    test.skip(enCelular(app), "El selector de cuenta está en la barra lateral, desde 768 px");
+    const { propia, otra } = await conDosCuentas(app);
+    await abrir(app, "/inicio");
+    const previa = await conversar(app);
+    await cerrarPanel(app);
+    await cambiarDeCuenta(app, propia, otra);
+    await chatVacio(app, previa);
+
+    const envio = app.waitForRequest("**/api/redzy/pedir");
+    await panel(app).getByRole("textbox", { name: "Tarea para Redzy" }).fill("¿y ayer?");
+    await panel(app).getByRole("button", { name: "Enviar a Redzy" }).click();
+    expect((await envio).postDataJSON()).toEqual({ text: "¿y ayer?" });
+  });
+
+  test("A38 · una respuesta que llega después de cambiar de cuenta se descarta", async ({ app }) => {
+    test.skip(enCelular(app), "El selector de cuenta está en la barra lateral, desde 768 px");
+    const { propia, otra } = await conDosCuentas(app);
+    await abrir(app, "/inicio");
+    await abrirPanel(app);
+    let soltar: () => void = () => undefined;
+    const compuerta = new Promise<void>((ok) => (soltar = ok));
+    await app.route("**/api/redzy/consultar", async (route) => {
+      await compuerta;
+      await route.fallback();
+    });
+    await sinResponder(app).click();
+    await expect(hilo(app).locator('[data-testid="redzy-turno"][data-de="persona"]')).toHaveCount(1);
+    await cerrarPanel(app);
+    await cambiarDeCuenta(app, propia, otra);
+
+    const llega = app.waitForResponse((r) => r.url().endsWith("/api/redzy/consultar"));
+    soltar();
+    const res = await llega;
+    const { answer } = (await res.json()) as { answer: { sentence: string } };
+    await res.finished();
+    // Dos cuadros: lo que la pantalla fuera a hacer con la respuesta ya lo hizo.
+    await app.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))));
+    await abrirPanel(app);
+    await expect(turnos(app)).toHaveCount(0);
+    await expect(panel(app)).not.toContainText(answer.sentence);
+  });
+});
+
+test.describe("Redzy · soporte entra a una cuenta", () => {
+  test.use({ rol: "operador" });
+
+  test("A38 · al entrar como soporte a otra cuenta, el chat queda vacío", async ({ app }) => {
+    // El operador de la demostración no tiene cuenta propia: se le presta la del gerente.
+    const operador = sesion("operador");
+    const propia = { ...sesion("gerente").user.accounts[0]!, porOperador: false };
+    operador.user.accounts = [propia, ...operador.user.accounts.filter((c) => c.id !== propia.id)];
+    await prestarCuenta(app, propia.id, "gerente");
+    await app.route("**/api/auth/refresh", (r) => r.fulfill({ json: operador }));
+
+    await abrir(app, "/inicio");
+    const previa = await conversar(app);
+    await cerrarPanel(app);
+    await delMenu(app, "Volver al administrador");
+    await expect(app).toHaveURL(/\/admin\/empresas/);
+    const empresa = (enCelular(app) ? app.getByTestId("tarjeta-empresa") : app.getByRole("row")).filter({ hasText: "Clínica Sonrisa" });
+    await empresa.getByRole("button", { name: "Entrar" }).click();
+    const ventana = app.getByRole("dialog", { name: "Entrar a ver la empresa" });
+    await ventana.getByLabel("Motivo").fill("Revisar la cuenta por soporte");
+    await ventana.getByRole("button", { name: "Entrar" }).click();
+    await expect(app).toHaveURL(/\/bandeja/, { timeout: 20_000 });
+    const aviso = app.getByTestId("aviso-de-soporte");
+    await expect(aviso).toBeVisible();
+
+    await chatVacio(app, previa);
+    await cerrarPanel(app);
+    // Se sale para no dejar abierta la entrada de soporte.
+    await aviso.getByRole("button", { name: "Salir" }).click();
+    await expect(app).toHaveURL(/\/admin\/empresas/);
+  });
+});

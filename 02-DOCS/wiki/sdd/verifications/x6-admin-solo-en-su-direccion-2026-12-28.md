@@ -6,7 +6,7 @@ tags: [sdd, verification, auth, admin, deploy]
 timestamp: 2026-12-28T15:00:00Z
 topic: sdd
 slug: x6-admin-solo-en-su-direccion
-source_state: 05978c51 (rama feat/x6-admin-aparte, con desarrollo 342f8daf integrado)
+source_state: 52ccac42 (rama feat/x6-admin-aparte, con desarrollo 03c0740f integrado)
 ---
 
 # Verificación — X6 — 2026-12-28
@@ -23,6 +23,7 @@ Pila propia de esta tarea: web en 3338, API en 4338, base `redzy_e2e_x6` (integr
   - **Encendido** (API y web con `ADMIN_AUDIENCE_ENFORCED=true`, `E2E_ADMIN_ENFORCED=true`): `admin-direccion`, `ingreso-admin`, `segundo-factor`, `cabeceras-seguridad` → 98 pasan, 0 fallan, 4 omitidas (las del bloque «apagado»).
   - **Apagado** (API y web con `ADMIN_AUDIENCE_ENFORCED=false`): las mismas más `admin-aparte`, `admin-celular`, `soporte-acotado`, `operador-sin-cuenta`, `auditoria-admin`, `soporte-admin` y `sin-cuenta` → 218 pasan, 0 fallan, 30 omitidas (las del bloque «encendido» y las que solo aplican a un tamaño).
 - Capturas a 375 y 1366 px: `02-DOCS/raw/capturas/x6-admin-direccion/`.
+- **Tras integrar `desarrollo` otra vez** (`03c0740f`: seguimientos y documentos; no toca la web ni los archivos de X6): `nest build` ok · lint sin errores · `vitest run` 3961/3962 (la restante es `import-reader.spec.ts`, que mide tiempos: falló por 9 ms con la máquina ocupada y sola pasa 110/110 tres veces) · Playwright encendido, `admin-direccion` e `ingreso-admin` a 375 y 1366 px: 72 pasan, 0 fallan. Las cifras de arriba son del commit `05978c51`, anterior a esa integración.
 
 ## Criterios
 

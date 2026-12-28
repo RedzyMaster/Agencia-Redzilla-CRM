@@ -263,3 +263,17 @@ Recogidas de los informes; van aquí para que no dependan de la memoria de quien
 - controls: pruebas ✅ · compilación: `oxlint` del archivo 0; `tsc -p tsconfig.json` trae 77 errores en otros archivos y 0 en este · seguridad ✅ (borra solo por su marca; otra cuenta no ve nada; el asesor solo lo suyo) · trazabilidad ✅ (A1, A2, A3, A4, A5, A7, A11, A13, A48, A49, A50).
 - la tabla de la spec «Qué cuenta en las cifras de un periodo» coincide con el código en todas las filas, con datos reales.
 - **sin medir:** el servidor de producción, con otros usuarios a la vez y con más de 200.000 mensajes. En el bloque de volumen, «solo negocio» e «importados» dan 0 (en un año todas las personas sembradas escribieron), así que esas dos consultas se cronometran con resultado vacío.
+
+## T008 — 2026-12-28
+- status: complete
+- commits: 02c20e2f (tarea), 912261c9 y c8c2097f (arreglos tras las revisiones), y la prueba de la medianoche.
+- red: tarea, 46 de 46 por la afirmación; en los arreglos, 24, 7 y 8 pruebas rojas antes de tocar el código.
+- green: `vitest run src/modules/redzy/redzy-respuestas.spec.ts`, 132 pruebas, con la zona de la máquina y con `TZ=UTC`; `tsc -p tsconfig.build.json`, 0; `oxlint`, 0. Corridas de quien orquesta.
+- files: `backend/src/modules/redzy/redzy-respuestas.ts` y su spec.
+- firmas: una función pura por tipo de consulta (`respuestaDeConversaciones`, `respuestaDeInforme`, `respuestaDeEquipo`, `respuestaDeActividadDeIA`, `respuestaDeActividadDelEquipo`, `respuestaDeContactos`, `respuestaDeSeguimientos`, `respuestaDelDia`) y `etiquetaDelPeriodo(p, rango, timezone, ahora?)`. `MOSTRAR_RESPONDIDAS` gobierna la cifra «Ya respondidas» y el detalle «respondida».
+- risk: nivel 1, un revisor con contexto nuevo.
+- review: ronda 1 changes-needed (6 should-fix: frases falsas o mal escritas y condiciones sin prueba); ronda 2 changes-needed (1 should-fix: un rango futuro se nombraba entero, por una indicación demasiado amplia de quien orquesta; 1 pregunta: el plan no recogía las frases nuevas, que era cierto); ronda 3 pass, con 1 pregunta de redacción del plan (ya precisada) y 1 detalle de prueba (ya cubierto).
+- evidencia del revisor en la ronda 3: 2.340 casos de frase y etiqueta (9 zonas, 10 instantes, 13 rangos en los dos órdenes) contra un cálculo propio, 0 diferencias; 12 alteraciones, 11 detectadas (la otra es la de la medianoche, ya cubierta).
+- controls: pruebas ✅ · compilación ✅ · seguridad: no aplica (funciones puras; al asesor no se le muestra la nota del negocio ni el atajo «Por asesor», probado) · trazabilidad ✅ (A1, A2, A3, A8, A10, A16, A18, A19, A20, A21, A23, A48, A49, A51).
+- sin comprobar: que las formas de entrada encajen con los servicios reales (T011) y cómo se ven en pantalla.
+- queda para la persona responsable: si se muestra «Ya respondidas» (cola de decisiones).

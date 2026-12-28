@@ -10,6 +10,7 @@ import { AuditModule } from '../audit/audit.module.js';
 import { RedzyConsultasService } from './redzy-consultas.service.js';
 import { RedzyRegistroService } from './redzy-registro.service.js';
 import { RedzyController } from './redzy.controller.js';
+import { LECTURA_DE_SOPORTE, PERMITIDO_BLOQUEADA } from '../../common/decorators/auth.decorators.js';
 import { RedzyModule } from './redzy.module.js';
 import { RedzyService } from './redzy.service.js';
 import type { ConsultaResuelta, RespuestaRedzy } from './redzy.schemas.js';
@@ -133,6 +134,13 @@ describe('POST /redzy/consultar', () => {
     for (let i = 0; i < 61; i++) codigos.push((await consultar({ query: CONSULTA })).status);
 
     expect(codigos).toEqual([...Array<number>(60).fill(200), 429]);
+  });
+
+  it('la ventana del límite es de un minuto y la ruta no se abre a una cuenta bloqueada ni al soporte en solo lectura', () => {
+    const { value: handler } = Object.getOwnPropertyDescriptor(RedzyController.prototype, 'consultar') as { value: object };
+    expect(Reflect.getMetadata('THROTTLER:TTLdefault', handler)).toBe(60_000);
+    expect(Reflect.getMetadata(PERMITIDO_BLOQUEADA, handler)).toBeUndefined();
+    expect(Reflect.getMetadata(LECTURA_DE_SOPORTE, handler)).toBeUndefined();
   });
 
   it('el límite de `pedir` sigue en 20 por minuto', () => {

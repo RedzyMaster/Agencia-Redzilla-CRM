@@ -1,308 +1,241 @@
 "use client";
 
-import { useRef, useState } from "react";
-import Image from "next/image";
-import Link from "next/link";
+import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, Check, Mic, Send, Square } from "lucide-react";
+import { Plus, X } from "lucide-react";
 import { HojaInferior } from "@/components/ui/hoja-inferior";
-import { Button } from "@/components/ui/button";
+import { useActiveAccount, useSession } from "@/features/auth/store/session.store";
 import { ApiError } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
-import { redzyService, type PlanRedzy, type ResultadoRedzy, type VistaPreviaItem } from "../api/redzy.service";
+import { redzyService, type ResultadoRedzy } from "../api/redzy.service";
 import { useDictado } from "../hooks/use-dictado";
+import { duenoActual, useConversacionRedzy } from "../store/conversacion.store";
 import { useRedzy } from "../store/redzy.store";
 import { AvisoDeshacer, SEGUNDOS_DEL_AVISO } from "./aviso-deshacer";
+import { BienvenidaRedzy } from "./bienvenida-redzy";
+import { CabeceraRedzy, type EstadoRedzy } from "./cabecera-redzy";
+import { CajaRedzy } from "./caja-redzy";
+import { EscenarioRedzy, type PoseRedzy } from "./escenario-redzy";
+import { HiloRedzy } from "./hilo-redzy";
 import { ListaAcciones } from "./lista-acciones";
+import { conRespuesta, pedidoPendiente } from "./pendiente";
 
-type Pose = "saluda" | "trabaja" | "celebra" | "atiende";
-type Fase = "escribir" | "pensando" | "vista" | "ejecutando" | "hecho";
-type Pestana = "pedir" | "historial";
+const PESTANAS = { conversacion: "Conversación", historial: "Lo que hizo Redzy" } as const;
+type Pestana = keyof typeof PESTANAS;
 
-const EJEMPLOS = ["Resúmeme el día", "Etiqueta como interesados a los que preguntaron por precio esta semana", "Prepara una difusión de las promociones de diciembre", "Programa un mensaje para Ana en una hora", "Sugiéreme una plantilla de bienvenida"];
+/** Botón sobre el escenario oscuro, del tamaño del dedo. */
+const SOBRE_OSCURO = "flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-[10px] text-sm font-semibold hover:bg-[#2c2c31] focus-visible:outline-2 focus-visible:outline-white";
 
-/** Tope de la frase que acepta el servidor. */
-const MAX_FRASE = 600;
-
-/** Lo que se le manda al responder: lo pedido antes más la respuesta. Si no cabe devuelve `null`: nunca se recorta a escondidas. */
-function conRespuesta(anterior: string, respuesta: string) {
-  const union = "\nY aclaro: ";
-  const junto = `${anterior}${union}${respuesta}`;
-  return junto.length <= MAX_FRASE ? junto : null;
+/** Con poca altura (celular acostado) el escenario grande dejaría la caja de escribir fuera de la hoja. */
+const PANTALLA_BAJA = "(max-height: 620px)";
+function alCambiarDeAlto(avisar: () => void) {
+  const consulta = window.matchMedia(PANTALLA_BAJA);
+  consulta.addEventListener("change", avisar);
+  return () => consulta.removeEventListener("change", avisar);
 }
+const esBaja = () => window.matchMedia(PANTALLA_BAJA).matches;
 
-/** Una de las poses de Redzy que ya existen (no se crean nuevas). */
-function PoseDeRedzy({ pose }: { pose: Pose }) {
-  return <Image src={`/redzy/${pose}.webp`} alt="Redzy" width={96} height={96} className="size-16 shrink-0 object-contain sm:size-20" />;
-}
-
-function Burbuja({ children, tono }: { children: React.ReactNode; tono?: "aviso" }) {
-  return <div className={cn("rounded-2xl rounded-tl-sm px-3.5 py-2.5 text-[15px] leading-snug", tono === "aviso" ? "bg-warning/15 text-foreground" : "bg-surface-2 text-foreground")}>{children}</div>;
-}
-
-function Tarjeta({ item }: { item: VistaPreviaItem }) {
-  const cerrar = useRedzy((s) => s.cerrar);
-  return (
-    <li className="rounded-xl border border-border bg-surface p-3" data-testid="redzy-item">
-      <p className="text-[15px] font-semibold break-words">{item.title}</p>
-      {item.count !== null ? (
-        <p className="mt-0.5 text-sm text-muted">
-          Afecta a <strong className="text-foreground tabular">{item.count}</strong> {item.count === 1 ? "contacto" : "contactos"}
-        </p>
-      ) : null}
-      {item.examples.length ? (
-        <ul className="mt-2 space-y-1 text-sm break-words text-muted">
-          {item.examples.map((e) => (
-            <li key={e}>• {e}</li>
-          ))}
-        </ul>
-      ) : null}
-      {item.warnings.map((w) => (
-        <p key={w} className="mt-2 rounded-lg bg-warning/15 px-2.5 py-1.5 text-[13px]">
-          {w}
-        </p>
-      ))}
-      {item.blocked ? <p className="mt-2 rounded-lg bg-danger/10 px-2.5 py-1.5 text-[13px] text-danger">{item.blocked}</p> : null}
-      {item.href ? (
-        <Button asChild variant="secondary" size="lg" className="mt-3 w-full">
-          <Link href={item.href} onClick={cerrar}>
-            Abrir y revisar <ArrowRight />
-          </Link>
-        </Button>
-      ) : null}
-    </li>
-  );
-}
-
-/** El panel de Redzy: se le escribe o dicta una tarea, muestra lo que hará y la ejecuta solo tras el «Sí, hazlo». */
+/**
+ * El panel de Redzy: un chat. Se le pregunta o se le pide una tarea escribiendo, dictando o tocando; lo que cambia algo
+ * solo se hace tras el «Sí, hazlo».
+ */
 export function PanelRedzy() {
   const abierto = useRedzy((s) => s.abierto);
   const cerrar = useRedzy((s) => s.cerrar);
   const qc = useQueryClient();
+  const turnos = useConversacionRedzy((s) => s.turnos);
+  const enVuelo = useConversacionRedzy((s) => s.enVuelo);
+  const nombre = useSession((s) => s.user?.name.split(" ")[0] ?? "");
+  const rol = useActiveAccount()?.role ?? "VIEWER";
   const [texto, setTexto] = useState("");
-  const [fase, setFase] = useState<Fase>("escribir");
-  const [plan, setPlan] = useState<PlanRedzy | null>(null);
-  const [hechos, setHechos] = useState<ResultadoRedzy[]>([]);
-  const [pestana, setPestana] = useState<Pestana>("pedir");
-  const [avisoHasta, setAvisoHasta] = useState(0);
-  const [error, setError] = useState<string | null>(null);
-  const campo = useRef<HTMLTextAreaElement>(null);
-  /** Lo último que se le pidió, con sus aclaraciones: el servidor no guarda la conversación. */
-  const pedido = useRef("");
-  const dictado = useDictado(setTexto);
+  const [pestana, setPestana] = useState<Pestana>("conversacion");
+  const [ejecutando, setEjecutando] = useState<string | null>(null);
+  const [aviso, setAviso] = useState<{ turnoId: string; hechos: ResultadoRedzy[]; hasta: number } | null>(null);
+  /** Lo que se intentó mandar y no cupo junto con lo anterior. */
+  const [noCupo, setNoCupo] = useState<string | null>(null);
+  const [zona, setZona] = useState<HTMLDivElement | null>(null);
+  // El reconocimiento entrega lo último después de pararlo: ya enviado, no debe volver a llenar la caja.
+  const dictando = useRef(false);
+  const dictado = useDictado((dicho) => {
+    if (dictando.current) setTexto(dicho);
+  });
 
-  const aprobadas = plan?.items.filter((i) => i.approved) ?? [];
-  const pose: Pose = error || plan?.needsClarification ? "atiende" : fase === "pensando" || fase === "ejecutando" ? "trabaja" : fase === "hecho" ? "celebra" : "saluda";
+  const ocupado = !!enVuelo || !!ejecutando;
+  const ultimo = turnos.at(-1);
+  const terminado = ultimo?.de === "redzy" && ultimo.tipo === "hecho";
+  const pose: PoseRedzy = ocupado ? "trabaja" : !ultimo ? "saluda" : terminado ? "celebra" : "atiende";
+  const esperaSi = turnos.some((t) => t.de === "redzy" && t.tipo === "propuesta" && t.viva && t.items.some((i) => i.approved));
+  const estado: EstadoRedzy = ocupado ? "trabajando" : terminado ? "hecho" : esperaSi ? "espera" : "listo";
+  const enConversacion = pestana === "conversacion";
+  const baja = useSyncExternalStore(alCambiarDeAlto, esBaja, () => false);
+  const vacio = enConversacion && !turnos.length;
+  const conEscenario = vacio && !baja;
+  const saludo = `¡Hola, ${nombre}!`;
 
-  function reiniciar() {
+  // Al llegar un turno (o al abrir) baja hasta él; si es más alto que la zona, se ve desde su comienzo.
+  const marca = `${turnos.length}:${enVuelo?.id ?? ""}:${ejecutando ?? ""}`;
+  useLayoutEffect(() => {
+    const destino = zona?.querySelector("[data-redzy-ultimo]");
+    if (zona && destino) zona.scrollBy(0, destino.getBoundingClientRect().top - zona.getBoundingClientRect().top - 8);
+  }, [zona, marca, pestana]);
+
+  function pararDictado() {
+    dictando.current = false;
     dictado.parar();
-    setTexto("");
-    setPlan(null);
-    setHechos([]);
-    setError(null);
-    setFase("escribir");
-    setPestana("pedir");
+  }
+  function empezarDictado() {
+    dictando.current = true;
+    dictado.empezar();
   }
   function alCambiar(v: boolean) {
-    if (!v) {
-      dictado.parar();
-      cerrar();
-      // La conversación queda si no terminó; si ya terminó, se empieza limpia la próxima vez.
-      if (fase === "hecho") reiniciar();
-    }
+    if (v) return;
+    pararDictado();
+    setPestana("conversacion");
+    cerrar();
+  }
+  function nuevaConversacion() {
+    pararDictado();
+    setTexto("");
+    setNoCupo(null);
+    setAviso(null);
+    useConversacionRedzy.getState().nueva();
   }
 
-  async function pedir(frase = texto) {
-    const limpio = frase.trim();
-    if (limpio.length < 2) return;
-    dictado.parar();
-    setError(null);
-    // Es una respuesta si lo anterior quedó pendiente (preguntó, propuso o no pudo). Tras algo que solo informa, o si ya se hizo una parte, es un pedido nuevo.
-    const responde = fase === "vista" && !hechos.length && !!plan && (plan.needsClarification || plan.items.some((i) => i.approved || (i.blocked && !i.blocked.startsWith("Tu rol"))));
-    const completo = responde ? conRespuesta(pedido.current, limpio) : limpio;
-    if (completo === null) {
-      setError("Junto con lo anterior queda muy largo. Toca «Cancelar» y pídemelo en una frase más corta.");
-      return;
-    }
-    const antes = fase;
-    setFase("pensando");
+  function enviar() {
+    const dicho = texto.trim();
+    if (dicho.length < 2 || ocupado) return;
+    pararDictado();
+    const hilo = useConversacionRedzy.getState();
+    // Lo pendiente de un hilo ajeno no se une a lo que se escribe (el almacén lo vacía al enviar).
+    const anterior = hilo.dueno === duenoActual() ? pedidoPendiente(hilo.turnos) : null;
+    const completo = anterior ? conRespuesta(anterior, dicho) : dicho;
+    if (completo === null) return setNoCupo(dicho);
+    if (hilo.enviar(dicho, completo)) setTexto("");
+  }
+
+  async function hacerlo(turnoId: string) {
+    const hilo = useConversacionRedzy.getState();
+    const turno = hilo.turnos.find((t) => t.id === turnoId);
+    // Una propuesta de otra persona u otra cuenta no se ejecuta.
+    if (ejecutando || hilo.dueno !== duenoActual() || turno?.de !== "redzy" || turno.tipo !== "propuesta" || !turno.viva) return;
+    const aprobadas = turno.items.filter((i) => i.approved);
+    setEjecutando(turnoId);
+    const hechos: ResultadoRedzy[] = [];
+    let fallo: string | null = null;
     try {
-      setPlan(await redzyService.pedir(completo));
-      pedido.current = completo;
-      setHechos([]);
-      setTexto("");
-      setFase("vista");
+      for (const item of aprobadas) hechos.push(await redzyService.ejecutar(item.approved!));
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : "No pude atender la tarea. Intenta de nuevo.");
-      // Lo escrito se queda en la caja y la propuesta anterior sigue a la vista.
-      setFase(antes);
+      fallo = e instanceof ApiError ? e.message : "Algo falló al hacerlo. No se completó todo.";
     }
-  }
-
-  async function hacerlo() {
-    setFase("ejecutando");
-    setError(null);
-    const listos: ResultadoRedzy[] = [];
-    try {
-      for (const item of aprobadas) listos.push(await redzyService.ejecutar(item.approved!));
-      setHechos([...hechos, ...listos]);
-      setAvisoHasta(Date.now() + SEGUNDOS_DEL_AVISO * 1000);
-      setFase("hecho");
+    // Lo que sí se hizo sale de lo pendiente: un nuevo «Sí, hazlo» solo intenta lo que faltó.
+    const completadas = new Set(aprobadas.slice(0, hechos.length));
+    hilo.actualizar(turnoId, (t) => (t.tipo === "propuesta" ? { ...t, viva: fallo !== null, items: t.items.filter((i) => !completadas.has(i)) } : t));
+    if (hechos.length) {
+      hilo.agregar({ tipo: "hecho", hechos }, turnoId);
+      setAviso((a) => ({ turnoId, hechos: [...(a?.turnoId === turnoId ? a.hechos : []), ...hechos], hasta: Date.now() + SEGUNDOS_DEL_AVISO * 1000 }));
       void qc.invalidateQueries();
-    } catch (e) {
-      // Lo que ya se hizo antes del fallo queda anotado y se puede deshacer desde la lista.
-      if (listos.length) void qc.invalidateQueries();
-      setHechos([...hechos, ...listos]);
-      // Lo que sí se hizo sale de lo pendiente: un nuevo «Sí, hazlo» solo intenta lo que faltó.
-      const completadas = new Set(aprobadas.slice(0, listos.length));
-      setPlan((p) => p && { ...p, items: p.items.filter((i) => !completadas.has(i)) });
-      setError(e instanceof ApiError ? e.message : "Algo falló al hacerlo. No se completó todo.");
-      setFase("vista");
     }
+    if (fallo) hilo.agregar({ tipo: "error", mensaje: fallo }, turnoId);
+    setEjecutando(null);
   }
 
-  const caja = (
-      <form
-        className="flex items-end gap-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void pedir();
-        }}
-      >
-        <textarea
-          ref={campo}
-          value={texto}
-          onChange={(e) => setTexto(e.target.value)}
-          rows={2}
-          maxLength={600}
-          inputMode="text"
-          enterKeyHint="send"
-          placeholder={dictado.escuchando ? "Te escucho…" : fase === "vista" ? "Respóndele a Redzy" : "Dile a Redzy qué hacer"}
-          aria-label="Tarea para Redzy"
-          disabled={fase === "pensando"}
-          className="min-h-11 min-w-0 flex-1 resize-none rounded-xl border border-border bg-background px-3 py-2.5 text-[16px] outline-none focus:border-brand"
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey) {
-              e.preventDefault();
-              void pedir();
-            }
-          }}
-        />
-        {dictado.disponible ? (
-          <button
-            type="button"
-            onClick={dictado.escuchando ? dictado.parar : dictado.empezar}
-            aria-label={dictado.escuchando ? "Dejar de dictar" : "Dictar por voz"}
-            aria-pressed={dictado.escuchando}
-            className={cn("grid size-11 shrink-0 place-items-center rounded-full border border-border", dictado.escuchando ? "animate-pulse border-brand bg-brand text-white" : "bg-surface text-foreground hover:bg-surface-2")}
-          >
-            {dictado.escuchando ? <Square className="size-4" /> : <Mic className="size-5" />}
-          </button>
-        ) : null}
-        <button type="submit" aria-label="Enviar a Redzy" disabled={fase === "pensando" || texto.trim().length < 2} className="grid size-11 shrink-0 place-items-center rounded-full bg-brand text-white disabled:opacity-50">
-          <Send className="size-5" />
-        </button>
-      </form>
+  const botonCerrar = (
+    <button type="button" onClick={() => alCambiar(false)} aria-label="Cerrar" className={SOBRE_OSCURO}>
+      <X aria-hidden className="size-5" />
+    </button>
   );
 
-  const pie =
-    fase === "vista" || fase === "ejecutando" ? (
-      <div className="flex flex-col gap-2">
-        {fase === "vista" ? caja : null}
-        <div className="flex gap-2">
-          <Button variant="secondary" size="lg" className="h-11 flex-1" onClick={reiniciar} disabled={fase === "ejecutando"}>
-            Cancelar
-          </Button>
-          {aprobadas.length ? (
-            <Button size="lg" className="h-11 flex-[1.4]" onClick={hacerlo} loading={fase === "ejecutando"}>
-              <Check /> Sí, hazlo
-            </Button>
-          ) : null}
-        </div>
+  const encabezado = (
+    <>
+      {conEscenario ? (
+        <EscenarioRedzy pose={pose} saludo={saludo} acciones={botonCerrar} />
+      ) : (
+        <CabeceraRedzy
+          pose={pose}
+          estado={estado}
+          acciones={
+            <>
+              {turnos.length ? (
+                <button type="button" onClick={nuevaConversacion} disabled={!!ejecutando} aria-label="Nueva conversación" className={cn(SOBRE_OSCURO, "px-3 disabled:opacity-50")}>
+                  <Plus aria-hidden className="size-4" />
+                  Nueva
+                </button>
+              ) : null}
+              {botonCerrar}
+            </>
+          }
+        />
+      )}
+      {/* La hoja clara se monta sobre el escenario y lleva las pestañas. */}
+      <div role="tablist" aria-label="Redzy" className="relative z-[3] -mt-[18px] flex gap-[22px] rounded-t-[18px] border-b border-border bg-surface px-4 pt-1">
+        {(Object.keys(PESTANAS) as Pestana[]).map((p) => (
+          <button
+            key={p}
+            type="button"
+            role="tab"
+            id={`redzy-pestana-${p}`}
+            aria-selected={pestana === p}
+            aria-controls="redzy-contenido"
+            onClick={() => setPestana(p)}
+            className={cn("-mb-px min-h-11 border-b-2 text-sm font-semibold", pestana === p ? "border-brand text-foreground" : "border-transparent text-muted hover:text-foreground")}
+          >
+            {PESTANAS[p]}
+          </button>
+        ))}
       </div>
-    ) : fase === "hecho" ? (
-      <div>
-        <AvisoDeshacer key={avisoHasta} hechos={hechos} hasta={avisoHasta} />
-        <div className="flex gap-2">
-          <Button variant="secondary" size="lg" className="h-11 flex-1" onClick={() => setPestana("historial")}>
-            Ver lo que hice
-          </Button>
-          <Button size="lg" className="h-11 flex-1" onClick={reiniciar}>
-            Pedirle otra cosa
-          </Button>
-        </div>
-      </div>
-    ) : (
-      caja
-    );
+    </>
+  );
+
+  const pie = enConversacion ? (
+    <>
+      {aviso ? <AvisoDeshacer key={aviso.hasta} hechos={aviso.hechos} hasta={aviso.hasta} /> : null}
+      {noCupo !== null && noCupo === texto.trim() ? (
+        <p role="alert" className="mb-2 rounded-lg bg-warning/15 px-3 py-2 text-sm">
+          Junto con lo anterior queda muy largo. Dímelo más corto, o toca «Nueva» y pídemelo en una sola frase.
+        </p>
+      ) : null}
+      {dictado.error ? (
+        <p role="alert" className="mb-2 rounded-lg bg-warning/15 px-3 py-2 text-sm">
+          {dictado.error}
+        </p>
+      ) : null}
+      <CajaRedzy
+        texto={texto}
+        alCambiar={setTexto}
+        alEnviar={enviar}
+        ocupado={ocupado}
+        placeholder={pedidoPendiente(turnos) ? "Respóndele a Redzy" : "Pregúntale o pídele algo"}
+        dictado={{ disponible: dictado.disponible, escuchando: dictado.escuchando, empezar: empezarDictado, parar: dictado.parar }}
+      />
+    </>
+  ) : undefined;
 
   return (
     <HojaInferior
       open={abierto}
       onOpenChange={alCambiar}
       title="Redzy"
-      description="Dime una tarea en una frase y la preparo para que la apruebes."
-      footer={pestana === "pedir" ? pie : undefined}
-      className="max-md:h-dvh max-md:max-h-dvh max-md:rounded-none md:inset-x-auto md:right-6 md:bottom-6 md:mx-0 md:w-[420px] md:rounded-2xl md:border-b"
+      description="Pregúntale por tu cuenta o pídele una tarea."
+      encabezado={encabezado}
+      footer={pie}
+      sinRelleno
+      refContenido={setZona}
+      // Con el chat vacío el escenario toma el alto que sobra; con conversación, lo toma el hilo.
+      clases={conEscenario ? { encabezado: "flex flex-auto flex-col", contenido: "flex-initial" } : { contenido: cn("flex flex-col", enConversacion && !vacio && "bg-chat-bg bandeja-puntos") }}
+      className="max-md:h-dvh max-md:max-h-dvh max-md:rounded-none md:inset-x-auto md:right-6 md:bottom-6 md:mx-0 md:h-[min(820px,90dvh)] md:w-[420px] md:rounded-2xl md:border-b"
     >
-      <div role="tablist" aria-label="Redzy" className="mb-3 grid grid-cols-2 gap-1 rounded-xl bg-surface-2 p-1">
-        {(["pedir", "historial"] as const).map((t) => (
-          <button
-            key={t}
-            type="button"
-            role="tab"
-            id={`redzy-pestana-${t}`}
-            aria-selected={pestana === t}
-            aria-controls="redzy-contenido"
-            onClick={() => setPestana(t)}
-            className={cn("min-h-11 rounded-lg px-2 text-sm font-semibold break-words", pestana === t ? "bg-surface text-foreground shadow-sm" : "text-muted hover:text-foreground")}
-          >
-            {t === "pedir" ? "Pedirle algo" : "Lo que hizo Redzy"}
-          </button>
-        ))}
-      </div>
-      <div id="redzy-contenido" role="tabpanel" aria-labelledby={`redzy-pestana-${pestana}`}>
-      {pestana === "historial" ? <ListaAcciones /> : <>
-      <div className="flex items-start gap-2" data-testid="redzy-panel" data-fase={fase}>
-        <PoseDeRedzy pose={pose} />
-        <div className="min-w-0 flex-1 space-y-3">
-          {fase === "escribir" && !error ? <Burbuja>¡Hola! Soy Redzy. ¿Qué hacemos hoy?</Burbuja> : null}
-          {fase === "pensando" ? <Burbuja>Entendiendo tu tarea…</Burbuja> : null}
-          {fase === "ejecutando" ? <Burbuja>Manos a la obra…</Burbuja> : null}
-          {error ? <Burbuja tono="aviso">{error}</Burbuja> : null}
-          {fase === "vista" && dictado.error ? <Burbuja tono="aviso">{dictado.error}</Burbuja> : null}
-          {plan && (fase === "vista" || fase === "ejecutando") ? <Burbuja>{plan.message}</Burbuja> : null}
-          {fase === "hecho" || (fase === "vista" && hechos.length) ? (
-            <Burbuja>
-              {hechos.map((h) => (
-                <p key={h.actionId}>{h.message}</p>
-              ))}
-            </Burbuja>
-          ) : null}
-        </div>
-      </div>
-
-      {fase === "escribir" ? (
-        <div className="mt-4 flex flex-col gap-2">
-          <p className="text-xs font-medium text-muted uppercase">Por ejemplo</p>
-          {EJEMPLOS.map((e) => (
-            <button key={e} type="button" onClick={() => setTexto(e)} className="min-h-11 rounded-xl border border-border bg-surface px-3 py-2 text-left text-sm break-words hover:bg-surface-2">
-              {e}
-            </button>
-          ))}
-          {!dictado.disponible ? <p className="text-xs text-muted">Para dictar, usa el micrófono de tu teclado.</p> : null}
-          {dictado.error ? <p className="text-xs text-danger">{dictado.error}</p> : null}
-        </div>
-      ) : null}
-
-      {plan && (fase === "vista" || fase === "ejecutando") && plan.items.length ? (
-        <ul className="mt-4 space-y-3" aria-label="Lo que Redzy hará">
-          {plan.items.map((item, i) => (
-            <Tarjeta key={`${item.type}-${i}`} item={item} />
-          ))}
-        </ul>
-      ) : null}
-      </>}
+      <div id="redzy-contenido" role="tabpanel" aria-labelledby={`redzy-pestana-${pestana}`} className={cn("flex shrink-0 grow flex-col", !enConversacion && "px-4 py-3")}>
+        {enConversacion ? (
+          <HiloRedzy
+            ejecutando={ejecutando}
+            alAprobar={(id) => void hacerlo(id)}
+            alCancelar={(id) => useConversacionRedzy.getState().actualizar(id, (t) => ({ ...t, viva: false }))}
+            alElegirEjemplo={setTexto}
+            bienvenida={<BienvenidaRedzy saludo={baja ? saludo : undefined} rol={rol} sinDictado={!dictado.disponible} alElegirEjemplo={setTexto} alPreguntar={(titulo, query) => useConversacionRedzy.getState().consultar(titulo, query)} />}
+          />
+        ) : (
+          <ListaAcciones />
+        )}
       </div>
     </HojaInferior>
   );

@@ -839,3 +839,10 @@ Context   — la revisión vio tres preguntas que llevaban a un rechazo o engañ
 Options    — dejarlo (son detalles) · corregirlo ahora.
 Decision   — al asesor se le propone «programar un mensaje»; en la pregunta de etapas solo van las abiertas; una lista cortada dice cuántos nombres más hay; el `message` de la IA no tiene tope de largo.
 Why        — son cambios de pocas líneas que la persona notaría al usar Redzy, y una respuesta buena no debe perderse por el largo de un texto que nadie lee.
+
+## 2026-12-28 — El hilo mismo es la región viva y con poca altura la cabecera es compacta  (feature: redzy-preguntar, task: T020)
+
+Contexto   — El plan pide una región viva que anuncie cada respuesta. Una copia oculta de cada frase repetiría los textos en pantalla. Además, el escenario grande más la caja no caben en un celular acostado: la caja de escribir quedaba fuera de la hoja.
+Decisión   — El hilo lleva `role="log"`: anuncia lo que entra, sin copias. Con menos de 620 px de alto se usa la cabecera compacta y el saludo pasa a la bienvenida. «Cancelar» sale solo cuando de la propuesta queda algo pendiente (por aprobar, por abrir o por destrabar). Los nombres de las cifras saltan de renglón en vez de cortarse, porque los del plan son más largos que los del boceto.
+Why        — Son las salidas que mantienen los textos una sola vez, la caja siempre a la vista y ningún nombre recortado.
+

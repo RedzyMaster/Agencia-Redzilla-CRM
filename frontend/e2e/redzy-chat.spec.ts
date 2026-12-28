@@ -584,3 +584,44 @@ test.describe("Redzy · deslizar la cabecera en celular", () => {
     await expect(panel(app)).toBeHidden();
   });
 });
+
+test.describe("Redzy · pantallas difíciles", () => {
+  test("A40 · con poca altura (celular acostado) la caja y «Cerrar» siguen a la vista y Redzy saluda igual", async ({ app }) => {
+    test.skip(!enCelular(app), "Es la medida de celular");
+    await app.setViewportSize({ width: 740, height: 360 });
+    await abrirRedzy(app);
+    await quieto(panel(app));
+    await expect(caja(app)).toBeInViewport({ ratio: 0.99 });
+    await expect(panel(app).getByRole("button", { name: "Cerrar" })).toBeInViewport({ ratio: 0.99 });
+    await expect(panel(app).getByText(`¡Hola, ${primerNombre("gerente")}!`)).toBeVisible();
+    await expect(sugeridas(app)).toHaveCount(4);
+    await expect(escenario(app)).toHaveCount(1);
+  });
+
+  test("A40 · en celular una cifra de dinero grande no se parte en mitad del número (la respuesta se simula)", async ({ app }) => {
+    test.skip(!enCelular(app), "Es la medida de celular");
+    await app.route("**/api/redzy/consultar", async (route) => {
+      const res = await route.fetch();
+      const cuerpo = (await res.json()) as { answer: { figures: { label: string; value: number | string }[] } };
+      cuerpo.answer.figures = [
+        { label: "Chats atendidos", value: 1250 },
+        { label: "Ventas", value: "$\u00a01.250.000.000 · 12 ventas" },
+      ];
+      await route.fulfill({ response: res, json: cuerpo });
+    });
+    await abrirRedzy(app);
+    await tocar(app, sugerida(app, /^Esta semana/));
+    await expect(cifras(app)).toHaveCount(2);
+    await quieto(panel(app));
+    const partidas = await cifras(app).locator("dd").evaluateAll((dds) =>
+      dds
+        .filter((dd) => {
+          const numero = document.createRange();
+          numero.selectNodeContents(dd.firstChild!);
+          return numero.getClientRects().length > 1;
+        })
+        .map((dd) => dd.textContent),
+    );
+    expect(partidas).toEqual([]);
+  });
+});

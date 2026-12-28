@@ -29,6 +29,7 @@ export function HojaInferior({
   encabezado,
   refContenido,
   sinRelleno = false,
+  clases,
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
@@ -51,6 +52,8 @@ export function HojaInferior({
   refContenido?: Ref<HTMLDivElement>;
   /** El contenido llega hasta los bordes, sin relleno interior. */
   sinRelleno?: boolean;
+  /** Clases de más para la cabecera propia y para el contenedor que desplaza (por ejemplo, para repartir el alto entre los dos). */
+  clases?: { encabezado?: string; contenido?: string };
 }) {
   const [bajada, setBajada] = useState(0);
   const inicio = useRef<number | null>(null);
@@ -92,7 +95,7 @@ export function HojaInferior({
           )}
         >
           {encabezado ? (
-            <div className="shrink-0 cursor-grab touch-none select-none" onPointerDown={empezarEnCabeceraPropia} onPointerMove={arrastrar} onPointerUp={soltar} onPointerCancel={soltar}>
+            <div className={cn("shrink-0 cursor-grab touch-none select-none", clases?.encabezado)} onPointerDown={empezarEnCabeceraPropia} onPointerMove={arrastrar} onPointerUp={soltar} onPointerCancel={soltar}>
               <DialogPrimitive.Title className="sr-only">{title}</DialogPrimitive.Title>
               {description ? <DialogPrimitive.Description className="sr-only">{description}</DialogPrimitive.Description> : null}
               {encabezado}
@@ -110,7 +113,7 @@ export function HojaInferior({
               </DialogPrimitive.Close>
             </div>
           )}
-          <div ref={refContenido} className={cn("scroll-thin min-h-0 flex-1 overscroll-contain overflow-y-auto", !sinRelleno && "px-4 py-3")}>
+          <div ref={refContenido} className={cn("scroll-thin min-h-0 flex-1 overscroll-contain overflow-y-auto", !sinRelleno && "px-4 py-3", clases?.contenido)}>
             {children}
           </div>
           {footer ? <div className="shrink-0 border-t border-border bg-surface px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">{footer}</div> : <div className="pb-[env(safe-area-inset-bottom)]" />}

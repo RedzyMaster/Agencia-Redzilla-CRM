@@ -103,12 +103,23 @@ export type Propuesta = z.infer<typeof propuestaSchema>;
  * proveedores que no obligan el esquema. Por lo mismo `query` y `period` dejan pasar un campo desconocido, sin borrarlo:
  * lo rechaza la forma estricta, y así no se pierde una pregunta de vuelta que venga en la misma respuesta.
  */
-const periodoParaIA = z.looseObject({
-  kind: z.enum([...PERIODOS_SIN_DATOS, 'LAST_N_DAYS', 'RANGE']),
-  days: z.number().nullable(),
-  from: z.string().nullable(),
-  to: z.string().nullable(),
-});
+/**
+ * Para la IA el objeto va «cerrado» (se dice a todos los proveedores), pero al leer se conserva el campo de más: lo rechaza
+ * la forma estricta, sin tumbar al proveedor. Se registra sin `.meta()`, que clona y rompe el formato de Anthropic.
+ */
+function cerradoParaLaIA<T extends z.ZodType>(objeto: T): T {
+  z.globalRegistry.add(objeto, { additionalProperties: false });
+  return objeto;
+}
+
+const periodoParaIA = cerradoParaLaIA(
+  z.looseObject({
+    kind: z.enum([...PERIODOS_SIN_DATOS, 'LAST_N_DAYS', 'RANGE']),
+    days: z.number().nullable(),
+    from: z.string().nullable(),
+    to: z.string().nullable(),
+  }),
+);
 
 export const propuestaParaIASchema = z.object({
   message: propuestaSchema.shape.message,
@@ -116,8 +127,8 @@ export const propuestaParaIASchema = z.object({
   actions: propuestaSchema.shape.actions,
   unsupported: z.boolean().default(false),
   extra: z.boolean().default(false),
-  query: z
-    .looseObject({
+  query: cerradoParaLaIA(
+    z.looseObject({
       type: z.enum(TIPOS_DE_CONSULTA),
       period: periodoParaIA.nullable(),
       state: z.enum(ESTADOS_DE_CHAT).nullable(),
@@ -127,7 +138,8 @@ export const propuestaParaIASchema = z.object({
       status: z.enum(ESTADOS).nullable(),
       search: z.string().nullable(),
       bucket: z.enum(TRAMOS_DE_SEGUIMIENTO).nullable(),
-    })
+    }),
+  )
     .nullable()
     .default(null),
 });

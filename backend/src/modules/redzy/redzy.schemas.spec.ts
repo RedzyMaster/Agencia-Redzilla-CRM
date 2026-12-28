@@ -320,7 +320,14 @@ describe('esquema que se envía a la IA', () => {
     expect(JSON.stringify(z.toJSONSchema(propuestaParaIASchema))).toContain('TEAM_ACTIVITY');
     // Alarma de las reglas de salidas estructuradas. El control demuestra que la alarma sí salta.
     expect(infracciones(z.toJSONSchema(z.looseObject({ n: z.number().min(1) })))).toEqual(['objeto abierto', 'minimum']);
-    expect(infracciones((zodOutputFormat(propuestaParaIASchema) as { schema: unknown }).schema)).toEqual([]);
+    const enviado = (zodOutputFormat(propuestaParaIASchema) as { schema: { $defs?: Record<string, object> } }).schema;
+    expect(infracciones(enviado)).toEqual([]);
+    expect(Object.entries(enviado.$defs ?? {}).filter(([, definicion]) => Object.keys(definicion).length === 0)).toEqual([]);
+  });
+
+  it('a los compatibles con OpenAI también se les dice que ningún objeto admite campos de más', () => {
+    // Es el texto que reciben: `z.toJSONSchema` del mismo esquema.
+    expect(infracciones(z.toJSONSchema(propuestaParaIASchema)).filter((i) => i === 'objeto abierto')).toEqual([]);
   });
 
   it('el estricto no se envía: pasa de 24 opcionales', () => {
@@ -351,6 +358,7 @@ describe('aPropuestaEstricta', () => {
     ['en query', { type: 'REPORT' }, { type: 'REPORT', minValue: 5 }],
     ['en query, aunque venga en null', { type: 'REPORT' }, { type: 'REPORT', minValue: null }],
     ['en period', { type: 'REPORT', period: hoyPlano }, { type: 'REPORT', period: { ...hoyPlano, minValue: 5 } }],
+    ['en period, aunque venga en null', { type: 'REPORT', period: hoyPlano }, { type: 'REPORT', period: { ...hoyPlano, minValue: null } }],
   ])('un campo de más %s pasa el plano sin borrarse y lo rechaza la conversión', (_donde, valida, sobra) => {
     expect(aPropuestaEstricta(propuestaParaIASchema.parse(plana(valida)) as never)).not.toBeNull();
     const leida = propuestaParaIASchema.safeParse(plana(sobra));

@@ -583,7 +583,7 @@ describe('Redzy · la IA no redacta nada de lo que lee la persona', () => {
     ['CONTACT', CONTACTO, CONTACTO],
     ['DATE_TIME', CUANDO, CUANDO],
     ['TAG', '¿Qué etiqueta? Tienes: Interesados, Pregunta precio.', 'No tienes etiquetas todavía.'],
-    ['STAGE', '¿De qué etapa a cuál? Tienes: Nuevo, Interesado, Ganado.', 'No tienes etapas todavía.'],
+    ['STAGE', '¿De qué etapa a cuál? Tienes: Nuevo, Interesado.', 'No tienes etapas todavía.'],
     ['TEMPLATE', '¿Cuál plantilla? Tienes: bienvenida.', 'No tienes plantillas aprobadas todavía.'],
     ['MESSAGE_TEXT', QUE_DIGA, QUE_DIGA],
   ])('si falta %s pregunta la plataforma, con lo que hay en la cuenta', async (missing, conOpciones, sinOpciones) => {
@@ -591,8 +591,13 @@ describe('Redzy · la IA no redacta nada de lo que lee la persona', () => {
     expect(await preguntar(missing, sinNada)).toBe(sinOpciones);
   });
 
+  it('al asesor, que no etiqueta en lote, se le propone algo que sí puede pedir', async () => {
+    const { service, as } = setup(planaDe({ message: INVENTADOS[2], needsClarification: true, actions: [], missing: 'TOPIC' }), { role: 'ADVISOR' });
+    expect((await as(() => service.pedir({ text: 'x' }))).message).toBe('No te entendí bien. ¿Quieres saber de tus chats, ver el informe o pedirme una tarea, como programar un mensaje?');
+  });
+
   const diez = Array.from({ length: 10 }, (_, i) => `N${i + 1}`);
-  const OCHO = 'N1, N2, N3, N4, N5, N6, N7, N8.';
+  const OCHO = 'N1, N2, N3, N4, N5, N6, N7, N8 y 2 más.';
   /** Dos veces cada nombre: dos embudos con las mismas etapas, o la misma plantilla en dos idiomas. */
   const repetidos = diez.flatMap((name) => [name, name]);
 
@@ -600,12 +605,12 @@ describe('Redzy · la IA no redacta nada de lo que lee la persona', () => {
     ['TAG', '¿Qué etiqueta?', ({ tags }) => tags.list.mockResolvedValue(diez.map((name) => ({ id: name, name })))],
     ['STAGE', '¿De qué etapa a cuál?', ({ pipeline }) => pipeline.pipelines.mockResolvedValue(repetidos.map((name, i) => ({ id: `pl${i}`, stages: [{ id: `s${i}`, name, kind: 'OPEN' }] })))],
     ['TEMPLATE', '¿Cuál plantilla?', ({ templates }) => templates.list.mockResolvedValue(repetidos.map((name) => ({ name, body: 'x', status: 'APPROVED' })))],
-  ])('las opciones de %s son como mucho 8 nombres, sin repetir', async (missing, pregunta, preparar) => {
+  ])('las opciones de %s son como mucho 8 nombres, sin repetir, y dice cuántos más hay', async (missing, pregunta, preparar) => {
     expect(await preguntar(missing, preparar)).toBe(`${pregunta} Tienes: ${OCHO}`);
   });
 
   it.each([
-    ['Mueve algo', '¿De qué etapa a cuál? Tienes: Nuevo, Interesado, Ganado.'],
+    ['Mueve algo', '¿De qué etapa a cuál? Tienes: Nuevo, Interesado.'],
     ['Programa un mensaje', CONTACTO],
     ['Etiqueta a alguien', '¿Qué etiqueta? Tienes: Interesados, Pregunta precio.'],
     ['blablá', NO_ENTENDI],

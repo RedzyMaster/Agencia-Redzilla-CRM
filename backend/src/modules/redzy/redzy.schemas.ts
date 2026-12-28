@@ -93,8 +93,8 @@ export const propuestaAccionSchema = z.discriminatedUnion('type', [
 export type PropuestaAccion = z.infer<typeof propuestaAccionSchema>;
 
 export const propuestaSchema = z.object({
-  /** Nota de la IA sobre lo que entendió. No se le muestra nunca a la persona. */
-  message: z.string().trim().max(400),
+  /** Nota de la IA sobre lo que entendió. No se le muestra nunca a la persona: por eso su largo no tumba una respuesta buena. */
+  message: z.string().trim(),
   /** `true` si no entendió: Redzy pregunta, no adivina. */
   needsClarification: z.boolean(),
   actions: z.array(propuestaAccionSchema).max(3),

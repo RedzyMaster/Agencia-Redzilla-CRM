@@ -31,17 +31,23 @@ const PROPUESTA_DE_TAREAS = 'Esto es lo que haría. Revísalo antes de aprobar.'
 const QUIEN_PREGUNTA = ['yo', 'mi'];
 
 /** Los nombres de la cuenta: lo que se le manda a la IA y lo que se ofrece al preguntar. */
-type Catalogo = { etiquetas: string[]; etapas: string[]; plantillas: string[] };
+type Catalogo = { etiquetas: string[]; etapas: string[]; plantillas: string[]; destinos: string[] };
 const MAX_OPCIONES = 8;
-const conOpciones = (pregunta: string, nombres: string[], sinNinguna: string) => (nombres.length ? `${pregunta} Tienes: ${nombres.slice(0, MAX_OPCIONES).join(', ')}.` : sinNinguna);
+const conOpciones = (pregunta: string, nombres: string[], sinNinguna: string) => {
+  if (!nombres.length) return sinNinguna;
+  const resto = nombres.length - MAX_OPCIONES;
+  return `${pregunta} Tienes: ${nombres.slice(0, MAX_OPCIONES).join(', ')}${resto > 0 ? ` y ${resto} más` : ''}.`;
+};
 
 /** La IA solo dice qué le falta. Su texto no se muestra nunca (podría afirmar algo falso): la pregunta es esta. */
-const ACLARACIONES: Record<PropuestaParaIA['missing'], (c: Catalogo) => string> = {
-  TOPIC: () => 'No te entendí bien. ¿Quieres saber de tus chats, ver el informe o pedirme una tarea, como etiquetar contactos?',
+const ACLARACIONES: Record<PropuestaParaIA['missing'], (c: Catalogo, rol: AccountRole) => string> = {
+  // El asesor no etiqueta en lote: se le propone algo que sí puede pedir.
+  TOPIC: (_, rol) => `No te entendí bien. ¿Quieres saber de tus chats, ver el informe o pedirme una tarea, como ${rol === 'ADVISOR' ? 'programar un mensaje' : 'etiquetar contactos'}?`,
   CONTACT: () => '¿De qué contacto? Dime su nombre o su teléfono.',
   DATE_TIME: () => '¿Para qué día y a qué hora?',
   TAG: (c) => conOpciones('¿Qué etiqueta?', c.etiquetas, 'No tienes etiquetas todavía.'),
-  STAGE: (c) => conOpciones('¿De qué etapa a cuál?', c.etapas, 'No tienes etapas todavía.'),
+  // Solo las abiertas: a las de ganado o perdido no se mueve en lote.
+  STAGE: (c) => conOpciones('¿De qué etapa a cuál?', c.destinos, 'No tienes etapas todavía.'),
   TEMPLATE: (c) => conOpciones('¿Cuál plantilla?', c.plantillas, 'No tienes plantillas aprobadas todavía.'),
   MESSAGE_TEXT: () => '¿Qué quieres que diga el mensaje?',
 };
@@ -90,7 +96,8 @@ export class RedzyService {
     const [etiquetas, embudos, plantillas] = await Promise.all([this.tags.list(), this.pipeline.pipelines(), this.templates.list()]);
     const etapas = embudos.flatMap((p) => p.stages.map((s) => ({ ...s, pipelineId: p.id })));
     const anterior = await this.consultaAnterior(input.context, etiquetas);
-    const catalogo: Catalogo = { etiquetas: etiquetas.map((t) => t.name), etapas: [...new Set(etapas.map((s) => s.name))], plantillas: [...new Set(plantillas.filter((p) => p.status === 'APPROVED').map((p) => p.name))] };
+    const destinos = [...new Set(etapas.filter((s) => s.kind === 'OPEN').map((s) => s.name))];
+    const catalogo: Catalogo = { destinos, etiquetas: etiquetas.map((t) => t.name), etapas: [...new Set(etapas.map((s) => s.name))], plantillas: [...new Set(plantillas.filter((p) => p.status === 'APPROVED').map((p) => p.name))] };
     let plana: PropuestaParaIA;
     let propuesta: Propuesta | null;
     try {
@@ -110,7 +117,7 @@ export class RedzyService {
     if (!propuesta) throw new BadRequestException(RESPUESTA_INVALIDA);
     const aviso = propuesta.extra ? { notice: OTRA_PREGUNTA } : {};
     if (propuesta.unsupported) return { kind: 'unsupported', message: NO_LO_HACE, needsClarification: false, items: [], examples: EJEMPLOS[scope.role], ...aviso };
-    const pregunta: PlanRedzy = { kind: 'clarify', message: ACLARACIONES[plana.missing](catalogo), needsClarification: true, items: [], ...aviso };
+    const pregunta: PlanRedzy = { kind: 'clarify', message: ACLARACIONES[plana.missing](catalogo, scope.role), needsClarification: true, items: [], ...aviso };
     if (propuesta.needsClarification) return pregunta;
 
     // Manda la consulta, y el resumen del día lo es aunque venga como acción. Se mira la respuesta plana porque al

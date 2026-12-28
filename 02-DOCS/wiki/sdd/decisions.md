@@ -833,3 +833,9 @@ Contexto   — Dos revisiones seguidas mostraron que cualquier texto de la IA pu
 Opciones   — (a) filtrar mejor el texto de la IA (signos, números en letras); (b) no mostrar nunca su texto y pedir a cambio un campo de lista cerrada con lo que falta; (c) una frase fija sin más, perdiendo la pregunta concreta.
 Decisión   — (b). También la frase de las propuestas de tareas, que era texto de la IA desde antes de esta entrega.
 Why        — (a) nunca es garantía. (c) pierde la «pregunta concreta con opciones» que pide la spec. (b) cierra la clase entera y además las opciones salen de la cuenta, no de la IA.
+
+## 2026-12-28 — las preguntas de Redzy solo ofrecen lo que se puede hacer  (feature: redzy-preguntar, task: T012)
+Context   — la revisión vio tres preguntas que llevaban a un rechazo o engañaban, y un tope de largo en un texto de la IA que ya no se muestra.
+Options    — dejarlo (son detalles) · corregirlo ahora.
+Decision   — al asesor se le propone «programar un mensaje»; en la pregunta de etapas solo van las abiertas; una lista cortada dice cuántos nombres más hay; el `message` de la IA no tiene tope de largo.
+Why        — son cambios de pocas líneas que la persona notaría al usar Redzy, y una respuesta buena no debe perderse por el largo de un texto que nadie lee.

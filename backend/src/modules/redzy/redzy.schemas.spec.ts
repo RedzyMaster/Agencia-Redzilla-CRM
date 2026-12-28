@@ -473,6 +473,11 @@ describe('aPropuestaEstricta · respuestas naturales que la forma estricta recha
     }
   });
 
+  it('el texto de la IA no se muestra: que venga larguísimo no tumba una respuesta buena', () => {
+    const dicha = propuestaParaIASchema.parse({ ...plana({ type: 'CONTACTS' }, []), message: 'x'.repeat(900) });
+    expect(aPropuestaEstricta(dicha as never)).toMatchObject({ query: { type: 'CONTACTS' } });
+  });
+
   it.each(['DAY_SUMMARY', 'FOLLOWUPS'])('%s con un periodo mal formado sigue sin valer', (type) => {
     for (const period of [{ ...hoy, days: 3 }, { ...hoy, minValue: 1 }, { ...hoy, kind: 'RANGE' }]) {
       expect(convierte({ type, period }), JSON.stringify(period)).toBeNull();

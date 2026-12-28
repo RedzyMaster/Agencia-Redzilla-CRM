@@ -108,43 +108,48 @@ async function cambiarDeCuenta(page: Page, de: Cuenta, a: Cuenta) {
   await expect(page).toHaveURL(/\/bandeja/);
 }
 
+/** La sesión vence al tocar algo que pide datos: el servidor lo rechaza y no deja renovarla. */
+async function vencerSesion(page: Page) {
+  await page.route("**/api/auth/refresh", (r) => r.fulfill({ status: 401, json: { message: "sin sesión" } }));
+  await page.route("**/api/redzy/consultar", (r) => r.fulfill({ status: 401, json: { message: "sesión vencida" } }));
+  await hilo(page).getByTestId("redzy-atajo").first().click();
+  await expect(page).toHaveURL(/\/login/);
+  await page.unroute("**/api/redzy/consultar");
+}
+
+async function salir(page: Page) {
+  await cerrarPanel(page);
+  await page.route("**/api/auth/refresh", (r) => r.fulfill({ status: 401, json: { message: "sin sesión" } }));
+  await delMenu(page, "Cerrar sesión");
+  await expect(page).toHaveURL(/\/login/);
+}
+
+/**
+ * La misma persona vuelve primero, sin nadie en medio: así se ve que el chat se borró al salir, y no solo cuando otro lo
+ * usa. Después sale otra vez y entra otra persona.
+ */
 test.describe("Redzy · cerrar sesión y sesión vencida", () => {
-  test("A37 · tras cerrar sesión, la persona que ingresa después encuentra el chat vacío", async ({ app }) => {
-    await abrir(app, "/inicio");
-    const previa = await conversar(app);
-    await cerrarPanel(app);
-    // El cierre no llega al servidor: la sesión de la corrida la usan las demás pruebas.
-    await app.route("**/api/auth/logout", (r) => r.fulfill({ status: 204 }));
-    await app.route("**/api/auth/refresh", (r) => r.fulfill({ status: 401, json: { message: "sin sesión" } }));
-    await delMenu(app, "Cerrar sesión");
-    await expect(app).toHaveURL(/\/login/);
+  for (const [titulo, seVa] of [
+    ["A37 · al cerrar sesión el chat se borra: ni quien vuelve ni quien entra después lo ve", salir],
+    ["A37 · si la sesión vence el chat se borra: ni quien vuelve ni quien entra después lo ve", vencerSesion],
+  ] as const) {
+    test(titulo, async ({ app }) => {
+      // El cierre no llega al servidor: la sesión de la corrida la usan las demás pruebas.
+      await app.route("**/api/auth/logout", (r) => r.fulfill({ status: 204 }));
+      await abrir(app, "/inicio");
 
-    await entraOtraPersona(app, "asesor");
-    await chatVacio(app, previa);
-    await expect(panel(app).getByText("¡Hola, Camilo!")).toBeVisible();
+      const previa = await conversar(app);
+      await seVa(app);
+      await entraOtraPersona(app, "gerente");
+      await chatVacio(app, previa);
 
-    // Quien la tuvo, al volver a entrar, tampoco la recupera: se borró, no solo se escondió.
-    await cerrarPanel(app);
-    await app.route("**/api/auth/refresh", (r) => r.fulfill({ status: 401, json: { message: "sin sesión" } }));
-    await delMenu(app, "Cerrar sesión");
-    await expect(app).toHaveURL(/\/login/);
-    await entraOtraPersona(app, "gerente");
-    await chatVacio(app, previa);
-  });
-
-  test("A37 · si la sesión vence, la persona que ingresa después encuentra el chat vacío", async ({ app }) => {
-    await abrir(app, "/inicio");
-    const previa = await conversar(app);
-    await app.route("**/api/auth/refresh", (r) => r.fulfill({ status: 401, json: { message: "sin sesión" } }));
-    await app.route("**/api/redzy/consultar", (r) => r.fulfill({ status: 401, json: { message: "sesión vencida" } }));
-    await hilo(app).getByTestId("redzy-atajo").first().click();
-    await expect(app).toHaveURL(/\/login/);
-    await app.unroute("**/api/redzy/consultar");
-
-    await entraOtraPersona(app, "asesor");
-    await chatVacio(app, previa);
-    await expect(panel(app).getByText("¡Hola, Camilo!")).toBeVisible();
-  });
+      const otraVez = await conversar(app);
+      await seVa(app);
+      await entraOtraPersona(app, "asesor");
+      await chatVacio(app, otraVez);
+      await expect(panel(app).getByText("¡Hola, Camilo!")).toBeVisible();
+    });
+  }
 });
 
 test.describe("Redzy · cambiar de cuenta", () => {
@@ -164,6 +169,17 @@ test.describe("Redzy · cambiar de cuenta", () => {
 
     // Al volver a la cuenta de antes tampoco reaparece: se borró al cambiar.
     await cerrarPanel(app);
+    await cambiarDeCuenta(app, otra, propia);
+    await chatVacio(app, previa);
+  });
+
+  test("A38 · ir a otra cuenta y volver, sin usar Redzy allá, también borra el chat", async ({ app }) => {
+    test.skip(enCelular(app), "El selector de cuenta está en la barra lateral, desde 768 px");
+    const { propia, otra } = await conDosCuentas(app);
+    await abrir(app, "/inicio");
+    const previa = await conversar(app);
+    await cerrarPanel(app);
+    await cambiarDeCuenta(app, propia, otra);
     await cambiarDeCuenta(app, otra, propia);
     await chatVacio(app, previa);
   });

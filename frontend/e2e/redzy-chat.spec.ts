@@ -314,8 +314,8 @@ test.describe("Redzy · mientras busca", () => {
     const espera = await retener(app, "pedir");
     await escribir(app, "el informe de hoy");
     await expect(trabajando(app)).toBeVisible();
-    // Se toca aunque la pantalla lo apague o lo quite: lo que importa es que no salga nada.
-    if (await atajo.isVisible()) await atajo.click({ force: true });
+    // Se toca aunque la pantalla lo apague o lo quite: lo que importa es que no salga nada. Sin puntero: no depende de dónde quedó.
+    if (await atajo.isVisible()) await atajo.evaluate((el: HTMLElement) => el.click());
     await app.waitForTimeout(500);
     expect(consultas).toEqual([]);
     const llega = llegada(app, "pedir");

@@ -159,6 +159,20 @@ const conversationInclude = {
   channel: { select: { id: true, type: true, name: true, displayIdentifier: true, status: true } },
 } satisfies Prisma.ConversationInclude;
 
+/** Lo que trae cada fila de la lista: la conversación y solo su último mensaje (sin notas internas), para mostrar quién lo escribió y las palomitas. */
+const includeDeFila = {
+  ...conversationInclude,
+  messages: {
+    where: { type: { not: 'NOTE' } },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    take: 1,
+    select: { direction: true, senderType: true, senderUserId: true, type: true, status: true },
+  },
+} satisfies Prisma.ConversationInclude;
+
+/** La recepción escribe `lastMessageAt` sin comparar: dos mensajes seguidos procesados al revés lo hacen retroceder y el prefiltro debe tolerarlo. */
+const MARGEN_ULTIMO_MENSAJE_MS = 5 * 60_000;
+
 /** Lo mínimo de un mensaje que lee la API pública: el texto, sin archivos, ubicación, plantilla, canal, error ni modelo de IA. */
 const publicMessageSelect = {
   id: true,
@@ -415,6 +429,38 @@ export class InboxService {
     return { AND: [this.baseWhere(scope), { person: { blockedAt: null } }, incluirEliminados ? {} : { hiddenAt: null }] };
   }
 
+  /**
+   * Filtros por ids. Canales, responsables y etiquetas aceptan varios («a,b»): pasa quien cumpla cualquiera de los elegidos;
+   * entre un filtro y otro se cruzan.
+   */
+  private filtrosPorIds(params: { channelId?: string; assigneeId?: string; personId?: string; tagId?: string }): Prisma.ConversationWhereInput[] {
+    const filtros: Prisma.ConversationWhereInput[] = [];
+    const canales = etiquetasDelFiltro(params.channelId);
+    if (canales.length) filtros.push({ channelId: { in: canales } });
+    const responsables = etiquetasDelFiltro(params.assigneeId);
+    if (responsables.length) filtros.push({ assigneeId: { in: responsables } });
+    if (params.personId) filtros.push({ personId: params.personId });
+    const etiquetas = etiquetasDelFiltro(params.tagId);
+    if (etiquetas.length) filtros.push({ person: { tags: { some: { tagId: { in: etiquetas } } } } });
+    return filtros;
+  }
+
+  /**
+   * De las conversaciones leídas con `includeDeFila` a las filas de la lista: el último mensaje con el nombre de quien lo
+   * escribió (persona del equipo; «IA» o «Bot» no lo llevan) y el estado personal.
+   */
+  private async filasDeBandeja(scope: TenantScope, rows: Prisma.ConversationGetPayload<{ include: typeof includeDeFila }>[]) {
+    const crudos = rows.map(({ messages, ...conversation }) => ({ ...conversation, lastMessage: messages[0] ?? null }));
+    const ids = [...new Set(crudos.map((c) => c.lastMessage?.senderUserId).filter((id): id is string => !!id))];
+    const autores = ids.length ? new Map((await this.prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } })).map((u) => [u.id, u.name])) : new Map<string, string>();
+    const items = crudos.map((c) => {
+      if (!c.lastMessage) return c;
+      const { senderUserId, ...resto } = c.lastMessage;
+      return { ...c, lastMessage: { ...resto, senderName: senderUserId ? (autores.get(senderUserId) ?? null) : null } };
+    });
+    return this.withPersonalState(scope, items);
+  }
+
   async list(params: ListConversationsParams) {
     const scope = TenantContext.current();
     const take = 40;
@@ -429,14 +475,7 @@ export class InboxService {
     else if (params.archived) and.push({ id: { in: archivedIds } });
     else if (archivedIds.length) and.push({ id: { notIn: archivedIds } });
     if (params.favorite) and.push({ id: { in: await this.favoriteIds(scope) } });
-    // Canales y responsables aceptan varios («a,b»): pasa quien cumpla cualquiera de los elegidos; entre un filtro y otro se cruzan.
-    const canales = etiquetasDelFiltro(params.channelId);
-    if (canales.length) and.push({ channelId: { in: canales } });
-    const responsables = etiquetasDelFiltro(params.assigneeId);
-    if (responsables.length) and.push({ assigneeId: { in: responsables } });
-    if (params.personId) and.push({ personId: params.personId });
-    const etiquetas = etiquetasDelFiltro(params.tagId);
-    if (etiquetas.length) and.push({ person: { tags: { some: { tagId: { in: etiquetas } } } } });
+    and.push(...this.filtrosPorIds(params));
     // Etapas de embudo: un cliente puede estar en varios; basta con tener una oportunidad en cualquiera de las elegidas.
     const etapas = etiquetasDelFiltro(params.stageId);
     if (etapas.length) and.push({ person: { opportunities: { some: { stageId: { in: etapas } } } } });
@@ -447,17 +486,6 @@ export class InboxService {
         ? [{ slaDueAt: { sort: 'asc', nulls: 'last' } }, { lastMessageAt: 'desc' }]
         : [{ lastMessageAt: 'desc' }, { id: 'desc' }];
 
-    const include = {
-      ...conversationInclude,
-      // Solo el último mensaje (sin notas internas): la lista muestra quién lo escribió y las palomitas.
-      messages: {
-        where: { type: { not: 'NOTE' } },
-        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-        take: 1,
-        select: { direction: true, senderType: true, senderUserId: true, type: true, status: true },
-      },
-    } satisfies Prisma.ConversationInclude;
-
     // Las fijadas de esta persona van siempre arriba (solo en la primera página) y no se repiten en el resto.
     const pinnedStates = await this.prisma.conversationUserState.findMany({
       where: { accountId: scope.accountId, userId: scope.userId, pinnedAt: { not: null } },
@@ -467,7 +495,7 @@ export class InboxService {
     const pinnedIds = pinnedStates.map((s) => s.conversationId);
     const pinned =
       !params.cursor && pinnedIds.length
-        ? await this.prisma.conversation.findMany({ where: { AND: [where, { id: { in: pinnedIds } }] }, include })
+        ? await this.prisma.conversation.findMany({ where: { AND: [where, { id: { in: pinnedIds } }] }, include: includeDeFila })
         : [];
     pinned.sort((a, b) => pinnedIds.indexOf(a.id) - pinnedIds.indexOf(b.id));
     if (pinnedIds.length) and.push({ id: { notIn: pinnedIds } });
@@ -477,20 +505,11 @@ export class InboxService {
       orderBy,
       take: take + 1,
       ...(params.cursor ? { cursor: { id: params.cursor }, skip: 1 } : {}),
-      include,
+      include: includeDeFila,
     });
     const hasMore = rows.length > take;
-    const crudos = [...pinned, ...rows.slice(0, take)].map(({ messages, ...conversation }) => ({ ...conversation, lastMessage: messages[0] ?? null }));
-    // La fila muestra quién escribió el último mensaje: el nombre de la persona del equipo, «IA» o «Bot».
-    const ids = [...new Set(crudos.map((c) => c.lastMessage?.senderUserId).filter((id): id is string => !!id))];
-    const autores = ids.length ? new Map((await this.prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } })).map((u) => [u.id, u.name])) : new Map<string, string>();
-    const items = crudos.map((c) => {
-      if (!c.lastMessage) return c;
-      const { senderUserId, ...resto } = c.lastMessage;
-      return { ...c, lastMessage: { ...resto, senderName: senderUserId ? (autores.get(senderUserId) ?? null) : null } };
-    });
-    const withState = await this.withPersonalState(scope, items);
-    const snippets = term ? await this.matchSnippets(scope, items, term) : new Map<string, string>();
+    const withState = await this.filasDeBandeja(scope, [...pinned, ...rows.slice(0, take)]);
+    const snippets = term ? await this.matchSnippets(scope, withState, term) : new Map<string, string>();
     return { items: withState.map((i) => ({ ...i, matchSnippet: snippets.get(i.id) ?? null })), nextCursor: hasMore ? rows[take - 1].id : null };
   }
 
@@ -600,18 +619,14 @@ export class InboxService {
     if (view) and.push(await this.resolveView(view, scope));
     if (params.inbound) {
       const { from, to } = params.inbound;
-      // `lastMessageAt` tiene índice: descarta chats antes de mirar sus mensajes.
+      // `lastMessageAt` tiene índice: descarta chats antes de mirar sus mensajes. La condición exacta es la de los mensajes.
       and.push(
-        { lastMessageAt: { gte: from } },
+        { lastMessageAt: { gte: new Date(from.getTime() - MARGEN_ULTIMO_MENSAJE_MS) } },
         { messages: { some: { accountId: scope.accountId, direction: 'INBOUND', type: { not: 'NOTE' }, imported: false, createdAt: { gte: from, lt: to } } } },
       );
     }
-    const canales = etiquetasDelFiltro(params.channelId);
-    if (canales.length) and.push({ channelId: { in: canales } });
-    const responsables = etiquetasDelFiltro(params.assigneeId);
-    if (responsables.length) and.push({ assigneeId: { in: responsables } });
-    const etiquetas = etiquetasDelFiltro(params.tagId);
-    if (etiquetas.length) and.push({ person: { tags: { some: { tagId: { in: etiquetas } } } } });
+    // Solo los tres filtros del contrato: `listFiltered` no filtra por persona.
+    and.push(...this.filtrosPorIds({ channelId: params.channelId, assigneeId: params.assigneeId, tagId: params.tagId }));
     const where: Prisma.ConversationWhereInput = { AND: and };
 
     const [total, rows] = await Promise.all([
@@ -625,28 +640,11 @@ export class InboxService {
         ],
         take: Math.min(Math.max(params.take, 1), 50),
         skip: Math.max(params.skip, 0),
-        // El mismo `include` que `list()`: las filas salen iguales.
-        include: {
-          ...conversationInclude,
-          messages: {
-            where: { type: { not: 'NOTE' } },
-            orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-            take: 1,
-            select: { direction: true, senderType: true, senderUserId: true, type: true, status: true },
-          },
-        },
+        include: includeDeFila,
       }),
     ]);
 
-    const crudos = rows.map(({ messages, ...conversation }) => ({ ...conversation, lastMessage: messages[0] ?? null }));
-    const ids = [...new Set(crudos.map((c) => c.lastMessage?.senderUserId).filter((id): id is string => !!id))];
-    const autores = ids.length ? new Map((await this.prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } })).map((u) => [u.id, u.name])) : new Map<string, string>();
-    const items = crudos.map((c) => {
-      if (!c.lastMessage) return c;
-      const { senderUserId, ...resto } = c.lastMessage;
-      return { ...c, lastMessage: { ...resto, senderName: senderUserId ? (autores.get(senderUserId) ?? null) : null } };
-    });
-    const withState = await this.withPersonalState(scope, items);
+    const withState = await this.filasDeBandeja(scope, rows);
     return { total, items: withState.map((i) => ({ ...i, matchSnippet: null as string | null })) };
   }
 

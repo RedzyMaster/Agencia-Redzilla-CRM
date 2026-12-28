@@ -145,8 +145,19 @@ describe('listFiltered: ventana de mensajes del cliente', () => {
     await pedir({ inbound: { from: DESDE, to: HASTA } });
     for (const [args] of [count.mock.calls[0], findMany.mock.calls[0]]) {
       const c = condiciones(args.where);
-      expect(c).toContainEqual({ lastMessageAt: { gte: DESDE } });
+      expect(c.some((x) => 'lastMessageAt' in x)).toBe(true);
       expect(c).toContainEqual(conMensaje);
+    }
+  });
+
+  it('el prefiltro da 5 minutos de margen antes de «from»; la condición sobre los mensajes sigue exacta', async () => {
+    // `lastMessageAt` puede retroceder si dos mensajes seguidos se procesan al revés.
+    const { pedir, count, findMany } = setup();
+    await pedir({ inbound: { from: DESDE, to: HASTA } });
+    for (const [args] of [count.mock.calls[0], findMany.mock.calls[0]]) {
+      const c = condiciones(args.where);
+      expect(c.filter((x) => 'lastMessageAt' in x)).toEqual([{ lastMessageAt: { gte: new Date('2026-12-27T04:55:00.000Z') } }]);
+      expect(c.filter((x) => 'messages' in x)).toEqual([conMensaje]);
     }
   });
 

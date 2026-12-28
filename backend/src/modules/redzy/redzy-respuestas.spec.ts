@@ -888,3 +888,17 @@ describe('las fechas pedidas en el futuro no se corren con la zona', () => {
     expect(r.periodLabel).toBe('del domingo 20 al viernes 25 de diciembre');
   });
 });
+
+describe('justo a medianoche el rango que empieza hoy está vacío', () => {
+  // La etiqueta de «hoy» solo mira el primer día; quien mira los dos extremos es la semana, el mes o el rango.
+  it.each([
+    ['la semana, un lunes', { kind: 'THIS_WEEK' }, 'America/Bogota', '2026-12-14T05:00:00Z', 'el lunes 14 de diciembre'],
+    ['el mes, el día 1', { kind: 'THIS_MONTH' }, 'America/Bogota', '2026-12-01T05:00:00Z', 'el martes 1 de diciembre'],
+    ['un rango que empieza hoy', { kind: 'RANGE', from: '2026-12-15', to: '2026-12-25' }, 'America/Bogota', '2026-12-15T05:00:00Z', 'el martes 15 de diciembre'],
+    ['la semana, en otra zona', { kind: 'THIS_WEEK' }, 'Europe/Madrid', '2026-12-13T23:00:00Z', 'el lunes 14 de diciembre'],
+  ] as const)('%s: se nombra con el día que empieza, no con el anterior', (_caso, period, timezone, medianoche, etiqueta) => {
+    const ahora = new Date(medianoche);
+    expect(etiquetaDelPeriodo(period, { from: ahora, to: ahora }, timezone, ahora)).toBe(etiqueta);
+    expect(conv({ type: 'CONVERSATIONS', period }, {}, { ahora, timezone }).periodLabel).toBe(etiqueta);
+  });
+});

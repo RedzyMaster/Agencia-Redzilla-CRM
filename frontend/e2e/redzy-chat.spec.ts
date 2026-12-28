@@ -140,8 +140,11 @@ async function crearLote(request: APIRequestContext) {
       const telefono = `57301${String(Math.floor(Math.random() * 1e7)).padStart(7, "0")}`;
       await api(request, "POST", "/dev/simulate/inbound", { channelId: canal.id, phone: telefono, name: `Lote ${sello} ${String.fromCharCode(65 + i)}`, text: "Hola, quiero información" });
       const { personId, conversationId } = await fichaDe(request, telefono);
-      // Antes de que la IA conteste (espera unos segundos): así siguen sin responder.
+      // La IA se apaga antes de que conteste (espera unos segundos). El servidor solo marca «sin responder» en un chat
+      // abierto y con responsable: se le contesta una vez y la persona vuelve a escribir.
       await api(request, "PATCH", `/conversations/${conversationId}/ai`, { enabled: false });
+      await api(request, "POST", `/conversations/${conversationId}/messages`, { type: "TEXT", body: "Claro, ya te cuento" });
+      await api(request, "POST", "/dev/simulate/inbound", { channelId: canal.id, phone: telefono, text: "¿Sigues ahí?" });
       await api(request, "POST", `/tags/persons/${personId}/${etiquetaId}`);
     }),
   );

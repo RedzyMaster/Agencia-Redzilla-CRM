@@ -127,13 +127,19 @@ async function fichaDe(request: APIRequestContext, telefono: string) {
   return { personId, conversationId };
 }
 
-/** Una persona que escribe hoy. La IA se apaga en su chat antes de que conteste (espera unos segundos). */
+/**
+ * Una persona que escribe hoy y queda sin respuesta. La IA se apaga en su chat antes de que conteste (espera unos segundos).
+ * El servidor solo marca «sin responder» en un chat abierto y con responsable: se le contesta una vez y vuelve a escribir.
+ */
 async function escribe(request: APIRequestContext, nombre: string, tagId: string): Promise<Persona> {
   const telefono = telefonoUnico();
   const canal = await canalDeVentas(request);
   await api(request, "POST", "/dev/simulate/inbound", { channelId: canal.id, phone: telefono, name: nombre, text: "Hola, quiero información" });
   const { personId, conversationId } = await fichaDe(request, telefono);
   await api(request, "PATCH", `/conversations/${conversationId}/ai`, { enabled: false });
+  await responder(request, { personId, conversationId, nombre, telefono });
+  await api(request, "POST", "/dev/simulate/inbound", { channelId: canal.id, phone: telefono, name: nombre, text: "¿Sigues ahí?" });
+  await expect.poll(async () => (await api<{ items: { awaitingSince: string | null }[] }>(request, "GET", `/conversations?personId=${personId}`)).items[0]?.awaitingSince ?? null, { message: `${nombre} queda sin responder` }).not.toBeNull();
   await etiquetar(request, personId, tagId);
   return { personId, conversationId, nombre, telefono };
 }

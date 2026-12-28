@@ -1,4 +1,4 @@
-import { startOfDayInZone } from '../ai/ai-gateway.service.js';
+import { startOfDayInZone } from '../../common/time/dia-en-zona.js';
 
 const DAY = 86_400_000;
 
@@ -30,4 +30,81 @@ export function rangoDelPeriodo(period: InformePeriodo, timezone: string, now = 
   const days = period === '7d' ? 7 : 30;
   const from = new Date(now.getTime() - days * DAY);
   return { period, days, from, to: now, prevFrom: new Date(from.getTime() - days * DAY), prevTo: from };
+}
+
+/** Periodo dicho con palabras; las fechas las calcula la plataforma. */
+export type Periodo =
+  | { kind: 'TODAY' | 'YESTERDAY' | 'THIS_WEEK' | 'LAST_WEEK' | 'THIS_MONTH' | 'LAST_MONTH' }
+  | { kind: 'LAST_N_DAYS'; days: number }
+  | { kind: 'RANGE'; from: string; to: string };
+
+const MAX_DIAS = 366;
+
+/** Fecha del calendario en la zona de la cuenta, como número de día (días desde 1970). Una zona inválida cae a Bogotá. */
+function diaLocal(timeZone: string, instante: Date): number {
+  const partes = (tz: string) =>
+    Object.fromEntries(
+      new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' })
+        .formatToParts(instante)
+        .map((p) => [p.type, p.value]),
+    );
+  let p: Record<string, string>;
+  try {
+    p = partes(timeZone);
+  } catch {
+    p = partes('America/Bogota');
+  }
+  return Date.UTC(+p.year, +p.month - 1, +p.day) / DAY;
+}
+
+/** Primer instante de un día del calendario en la zona de la cuenta. */
+function inicioDelDia(timeZone: string, dia: number): Date {
+  // Un instante de ese día: su mediodía en UTC, corregido donde la zona está a tantas horas que ya es otro día.
+  let dentro = dia * DAY + DAY / 2;
+  dentro += (dia - diaLocal(timeZone, new Date(dentro))) * DAY;
+  return startOfDayInZone(timeZone, new Date(dentro));
+}
+
+/**
+ * Convierte un periodo en dos instantes, en la zona horaria de la cuenta: desde `from` (incluido) hasta `to` (excluido).
+ * - «Últimos N días» es una ventana móvil, como los 7 y 30 días de Informes. Los demás van por días del calendario.
+ * - Las semanas empiezan el lunes.
+ * - Lo que termina en el futuro se corta en `now`; un rango que aún no empieza queda vacío (`to` igual a `from`).
+ * - Más de 366 días pedidos devuelve `outOfRange`.
+ */
+export function rangoFlexible(p: Periodo, timezone: string, now = new Date()): { from: Date; to: Date } | { outOfRange: true } {
+  if (p.kind === 'LAST_N_DAYS') {
+    return p.days > MAX_DIAS ? { outOfRange: true } : { from: new Date(now.getTime() - p.days * DAY), to: now };
+  }
+
+  const hoy = diaLocal(timezone, now);
+  const entre = (desde: number, hastaSinIncluir: number) => {
+    const from = inicioDelDia(timezone, desde);
+    const fin = inicioDelDia(timezone, hastaSinIncluir);
+    return { from, to: new Date(Math.max(from.getTime(), Math.min(fin.getTime(), now.getTime()))) };
+  };
+  const lunes = hoy - ((new Date(hoy * DAY).getUTCDay() + 6) % 7);
+  const primeroDelMes = (meses: number) => {
+    const d = new Date(hoy * DAY);
+    return Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + meses, 1) / DAY;
+  };
+
+  switch (p.kind) {
+    case 'TODAY':
+      return { from: startOfDayInZone(timezone, now), to: now };
+    case 'YESTERDAY':
+      return entre(hoy - 1, hoy);
+    case 'THIS_WEEK':
+      return entre(lunes, hoy + 1);
+    case 'LAST_WEEK':
+      return entre(lunes - 7, lunes);
+    case 'THIS_MONTH':
+      return entre(primeroDelMes(0), hoy + 1);
+    case 'LAST_MONTH':
+      return entre(primeroDelMes(-1), primeroDelMes(0));
+    case 'RANGE': {
+      const [primero, ultimo] = [p.from, p.to].map((f) => Date.parse(`${f}T00:00:00Z`) / DAY).sort((a, b) => a - b);
+      return ultimo - primero + 1 > MAX_DIAS ? { outOfRange: true } : entre(primero, ultimo + 1);
+    }
+  }
 }

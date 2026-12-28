@@ -249,3 +249,17 @@ Recogidas de los informes; van aquí para que no dependan de la memoria de quien
 - controls: pruebas ✅ (recorrido en celular) · compilación ✅ · seguridad: no aplica (pieza visual sin datos) · trazabilidad ✅ (A40: prepara la pieza; el criterio se demuestra en T020).
 - entorno, para que no se repita: las dos primeras corridas dieron 15 y 16 de 17. Los fallos venían de la base `redzy_e2e_responder`, cuyos chats de demostración ya tenían seis días: la ventana de 24 horas de WhatsApp estaba cerrada (no hay caja de escribir) y la etiqueta de fecha larga tapaba un botón del chat. Esa pantalla no está entre los 7 archivos de pantalla que toca la rama. Con una base recién sembrada, `redzy_e2e_pantalla`, pasan las 17. Las pruebas de pantalla usan esa base y Redis en la base lógica 12; las de servidor siguen en `redzy_e2e_responder` y la 11.
 - **sin comprobar:** las tres propiedades nuevas no se han usado en un navegador: ninguna pantalla las pasa todavía (T020).
+
+## T006 — 2026-12-28
+- status: complete
+- commits: f8ff00f5 (tarea, con el bloque de volumen) y 83a84b4f (refuerzo tras la revisión).
+- sin prueba en rojo al nacer: el código ya existía. Su rojo se demostró alterando el servicio: 3 alteraciones al escribirla, 5 más en el refuerzo (las que la primera revisión mostró que no se detectaban), y las mismas 5 repetidas por el revisor en la ronda 2; todas hacen fallar la prueba que corresponde.
+- green: corrida normal, 40 pasan y 8 se omiten (el bloque de volumen); con `REDZY_VOLUMEN=1`, 48 de 48. Las dos corridas por quien orquesta, contra `127.0.0.1:5433/redzy_e2e_responder` (destino impreso).
+- tiempo con 5.000 personas, 6.000 chats y 200.000 mensajes en 366 días, la peor de tres por medida: 99 ms sin filtros en la corrida de quien orquesta (104 y 120 en las del ayudante); todas las combinaciones de filtros por debajo de 120 ms. Tope: 2 s.
+- files: `backend/test/redzy-datos.e2e-spec.ts`.
+- risk: nivel 1, un revisor con contexto nuevo.
+- review: ronda 1 changes-needed (L66–L70 should-fix: cuatro reglas del contrato sin caso que las distinguiera y restos tras una corrida cortada; L71–L74 detalles); ronda 2 pass, 0 hallazgos.
+- evidencia del revisor en la ronda 2: cortó a la fuerza una corrida normal y otra de volumen mientras sembraba (198.058 mensajes a medias); la corrida siguiente borró los restos y pasó 40 de 40; una fila ajena en la ventana de la prueba la detiene sin borrarla; 40 de 40 con la máquina en `Asia/Tokyo`; los datos de demostración conservaron sus totales.
+- controls: pruebas ✅ · compilación: `oxlint` del archivo 0; `tsc -p tsconfig.json` trae 77 errores en otros archivos y 0 en este · seguridad ✅ (borra solo por su marca; otra cuenta no ve nada; el asesor solo lo suyo) · trazabilidad ✅ (A1, A2, A3, A4, A5, A7, A11, A13, A48, A49, A50).
+- la tabla de la spec «Qué cuenta en las cifras de un periodo» coincide con el código en todas las filas, con datos reales.
+- **sin medir:** el servidor de producción, con otros usuarios a la vez y con más de 200.000 mensajes. En el bloque de volumen, «solo negocio» e «importados» dan 0 (en un año todas las personas sembradas escribieron), así que esas dos consultas se cronometran con resultado vacío.

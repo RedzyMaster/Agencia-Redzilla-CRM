@@ -88,6 +88,9 @@ describe('RealtimeGateway · cada sesión en su dirección (X6)', () => {
   it('el rodeo por la web (Host interno y la dirección del administrador reenviada) no deja pasar ninguna de las dos sesiones', async () => {
     expect(await conectar({ aud: 'cliente', host: INTERNO, reenviado: ADMIN, cuenta: true })).toEqual(FUERA);
     expect(await conectar({ aud: 'admin', host: INTERNO, reenviado: ADMIN, cuenta: true })).toEqual(FUERA);
+    // Y al revés: en la propia dirección del administrador, que lo reenviado diga «clientes» no deja pasar a un cliente.
+    expect(await conectar({ aud: 'cliente', host: ADMIN, reenviado: CLIENTES, cuenta: true })).toEqual(FUERA);
+    expect(await conectar({ aud: 'admin', host: ADMIN, reenviado: CLIENTES, cuenta: true })).toEqual(ENTRA_A_LA_CUENTA);
     // El mismo rodeo en la dirección de clientes no cambia nada para un cliente.
     expect(await conectar({ aud: 'cliente', host: INTERNO, reenviado: CLIENTES, cuenta: true })).toEqual(ENTRA_A_LA_CUENTA);
   });
@@ -107,6 +110,7 @@ describe('RealtimeGateway · cada sesión en su dirección (X6)', () => {
     const decidir = (headers: Record<string, string>) => new Promise((ok) => opciones.cors({ headers }, (_e, o) => ok(o)));
     expect(await decidir({ host: ADMIN })).toEqual({ origin: false });
     expect(await decidir({ host: INTERNO, 'x-forwarded-host': ADMIN })).toEqual({ origin: false });
+    expect(await decidir({ host: ADMIN, 'x-forwarded-host': CLIENTES })).toEqual({ origin: false });
     expect(await decidir({ host: CLIENTES })).toEqual({ origin: true, credentials: true });
   });
 });

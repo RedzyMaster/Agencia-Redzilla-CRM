@@ -100,6 +100,9 @@ describe('JwtAuthGuard · cada sesión en su dirección (X6)', () => {
     }
     // Basta con que uno de los dos nombres sea el del administrador para cerrar lo de clientes.
     expect(await intentar({ aud: 'cliente', host: CLIENTES, reenviado: ADMIN, esOperador: false, marcas: { [ROLES]: ['OWNER'] } })).toBeInstanceOf(ForbiddenException);
+    // Y al revés: en la propia dirección del administrador, que lo reenviado diga «clientes» no deja pasar a un cliente.
+    expect(await intentar({ aud: 'cliente', host: ADMIN, reenviado: CLIENTES, esOperador: false, marcas: { [ROLES]: ['OWNER'] } })).toBeInstanceOf(ForbiddenException);
+    expect(await intentar({ aud: 'admin', host: ADMIN, reenviado: CLIENTES, marcas: { [PLATFORM_ADMIN]: true } })).toBe(true);
     // El mismo rodeo en la dirección de clientes no cambia nada para un cliente.
     expect(await intentar({ aud: 'cliente', host: INTERNO, reenviado: CLIENTES, esOperador: false, marcas: { [ROLES]: ['OWNER'] } })).toBe(true);
   });

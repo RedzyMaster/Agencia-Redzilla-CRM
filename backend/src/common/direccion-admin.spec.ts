@@ -37,6 +37,9 @@ describe('reconocer la dirección del administrador (X6)', () => {
 
   it('para cerrar lo de clientes basta con que «Host» o «X-Forwarded-Host» nombren al administrador, en cualquier entorno', () => {
     expect(pudoLlegarPorElAdmin({ host: ADMIN })).toBe(true);
+    // Con las dos cabeceras basta una: «Host» del administrador cierra aunque lo reenviado diga clientes, y al revés.
+    expect(pudoLlegarPorElAdmin({ host: ADMIN, 'x-forwarded-host': CLIENTES })).toBe(true);
+    expect(pudoLlegarPorElAdmin({ host: CLIENTES, 'x-forwarded-host': ADMIN })).toBe(true);
     // El rodeo por la web en producción: la API ve su nombre interno y el original llega reenviado.
     expect(pudoLlegarPorElAdmin({ host: INTERNO, 'x-forwarded-host': ADMIN })).toBe(true);
     expect(llegoPorElAdmin({ host: INTERNO, 'x-forwarded-host': ADMIN }, 'production')).toBe(false);
@@ -267,6 +270,9 @@ describe('puerta por dirección (X6)', () => {
     const deClientes = { 'x-forwarded-host': CLIENTES };
     for (const [m, ruta] of SOLO_CLIENTES) expect(abre(await estado(m, ruta, INTERNO, deClientes)), ruta).toBe(true);
     for (const [m, ruta] of SOLO_ADMIN) expect(await estado(m, ruta, INTERNO, deClientes), ruta).toBe(404);
+    // Y en la propia dirección del administrador, lo de clientes sigue cerrado aunque lo reenviado diga «clientes».
+    for (const [m, ruta] of SOLO_CLIENTES) expect(await estado(m, ruta, ADMIN, deClientes), ruta).toBe(404);
+    for (const [m, ruta] of SOLO_ADMIN) expect(abre(await estado(m, ruta, ADMIN, deClientes)), ruta).toBe(true);
   });
 
   it('fuera de producción la dirección llega reenviada por la web (X-Forwarded-Host)', async () => {
@@ -298,7 +304,7 @@ describe('puerta por dirección (X6)', () => {
 
     it('en producción tampoco los da si la dirección del administrador llega reenviada (el rodeo por la web)', async () => {
       app = await levantar({ exigida: true, nodeEnv: 'production' });
-      for (const [host, reenviado] of [[INTERNO, ADMIN], [CLIENTES, ADMIN]]) {
+      for (const [host, reenviado] of [[INTERNO, ADMIN], [CLIENTES, ADMIN], [ADMIN, CLIENTES]]) {
         const res = await pedir('get', '/api/health', host!, { Origin: APP_URL, 'x-forwarded-host': reenviado! });
         expect(res.headers['access-control-allow-origin'], `${host} ← ${reenviado}`).toBeUndefined();
       }

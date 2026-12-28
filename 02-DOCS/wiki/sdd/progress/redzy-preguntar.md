@@ -22,6 +22,7 @@ slug: redzy-preguntar
 - **review-after · T004 · nivel 1** — «Siguen sin respuesta» se cuenta por chat, no por persona. *Evidencia:* `decisions.md`, 2026-12-28.
 - **review-after · T004 · nivel 1** — Una llamada no cuenta como «te escribieron».
 - **review-after · T004/T011 · nivel 1** — Al asesor no se le muestra la nota «a N les escribió el negocio…».
+- **abierta · T004/T008/T011 · nivel 1** — Un periodo en el que solo hay mensajes del cliente importados (historial recién conectado) da `wrote: 0`, y quien arma la respuesta diría «{Periodo} no ha escrito nadie», que sería falso. `activityInWindow` no expone ese dato. *Opciones:* (a) que el método devuelva también cuántas personas escribieron solo en historial importado y la frase lo diga; (b) contar lo importado en `wrote`; (c) aceptarlo y anotarlo. *Recomendación:* (a). *Estado:* sin decidir; se decide con el resultado de la segunda revisión de T004. Levantada por el ayudante de T004 al aplicar las decisiones.
 
 ## Bitácora
 
@@ -91,3 +92,28 @@ slug: redzy-preguntar
 - T004 (commit cdcfe27a): revisión ronda 1 de 3: changes-needed, 4 should-fix, 1 nit, 2 preguntas (L6 a L12). Los cuatro should-fix se comprobaron leyendo el código. Decisiones en `decisions.md`.
 - T007 (sin confirmar): el servicio ya envía el esquema plano (468 pruebas de `redzy` y `ai` según el ayudante; sin afirmaciones quitadas, comprobado con `git diff`). Falta alinear las indicaciones y tolerar omisiones.
 - status de las tres: in-progress.
+
+## T001, T004 y T007 — 2026-12-28 (arreglos confirmados en git, revisiones abiertas)
+- status de las tres: in-progress. Ninguna se da por terminada hasta que vuelva su revisión.
+
+### T007 — commit 53bd0628 (base c40bedf4), 6 archivos
+- hecho: esquemas de periodo, consulta propuesta y resuelta, respuesta y tabla de roles; esquema plano `propuestaParaIASchema` y `aPropuestaEstricta`; `pedir` envía el plano y convierte; la IA de prueba devuelve la forma plana; las indicaciones (`redzy.prompts.ts:15`) piden los seis campos; el plano completa `query`, `unsupported` y `extra` si faltan. Todavía no se responden consultas.
+- comprobado por quien orquesta: medición propia sobre `zodOutputFormat(propuestaParaIASchema)`: 9 opcionales y 12 con unión (topes de la documentación 24 y 16); raíz `type: object`, `additionalProperties: false`, los seis campos en `required`. La forma vieja de tres campos valida y da la misma propuesta de acciones; sin `message` se rechaza. `vitest run src/modules/redzy src/modules/ai`: 25 archivos, 471 pruebas. `tsc -p tsconfig.build.json`: 0. En `redzy.service.spec.ts` no se quitó ninguna afirmación de las pruebas que ya estaban (3 líneas quitadas: un import, la firma del armado y el retorno del doble).
+- comprobado solo por el ayudante: el rojo de cada ronda; `oxlint` sobre `redzy`.
+- sin comprobar: la API real de ningún proveedor. El esquema generado lleva `$defs`; no se leyó la página de reglas de esquema completa para ese punto. Si un modelo sin esquema obligado obedece las indicaciones nuevas. Todo eso queda para T024.
+- risk: nivel 1. review: ronda 1 de 3, en curso.
+
+### T001 — arreglo 4056f0f6
+- hecho: `inicioDelDia` ya no salta días sumando horas; caso de `Pacific/Norfolk` y uno de `Pacific/Apia` en `period.spec.ts`.
+- comprobado por quien orquesta: el mismo guion que mostraba los tres resultados malos sobre c382f332 da ahora el valor esperado en las tres líneas, y el control de Bogotá no cambió. `vitest`: 266 en hora local (analytics, common/time, redzy), 49 con `TZ=UTC` y 49 con `TZ=Asia/Tokyo`. `tsc`: 0.
+- comprobado solo por el ayudante: barrido de 418 zonas, 610.280 casos, 0 fallos, y el mismo barrido contra la versión anterior con 8 fallos, todos en Norfolk.
+- nota: los valores esperados de Norfolk salen de la regla de la zona que dieron el revisor y el ayudante por separado; quien orquesta no la derivó aparte.
+- sin tocar, ya existía: `rangoDelPeriodo(today)` compara con ayer restando 24 horas.
+- review: ronda 2 de 3, en curso, sobre el arreglo. L14 (fechas imposibles) cerrado como intencional: lo valida el esquema de T007.
+
+### T004 — arreglo 9bbee60e
+- hecho: salientes solo si salieron, sin importados, sin llamadas y sin difusiones; «no escribió» con importados y archivados; llamadas fuera de `listFiltered` y de la actividad; ayudantes `clienteEnLaVentana` y `prefiltroDeVentana`; cuatro consultas agrupadas siempre.
+- comprobado por quien orquesta: lectura de las condiciones en el código (saliente, ayudante común, conjunto amplio en la línea 712, que pasa por `visibleWhere(scope)` y por tanto no mira chats de otro asesor). `vitest run src/modules/inbox`: 82 archivos, 970 pruebas. `tsc`: 0.
+- no leído por quien orquesta: la resta final de `businessOnly`; la cubren los casos nuevos de prueba, escritos por el mismo ayudante.
+- sin medir: el rendimiento; ahora hay una consulta más y es la más grande. Le toca a T006.
+- review: ronda 2 de 3, en curso, sobre el arreglo. L8 (por chat) cerrado como intencional: el contrato se cambió por escrito. L10 (asesor) aparcado en la cola.

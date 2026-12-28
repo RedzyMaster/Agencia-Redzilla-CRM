@@ -144,6 +144,16 @@ export interface ListFilteredParams {
   skip: number;
 }
 
+export interface ActivityInWindowParams {
+  /** La ventana es `[from, to)`. */
+  from: Date;
+  to: Date;
+  /** Ids separados por coma, como en `list`. */
+  channelId?: string;
+  assigneeId?: string;
+  tagId?: string;
+}
+
 const conversationInclude = {
   person: {
     select: {
@@ -646,6 +656,45 @@ export class InboxService {
 
     const withState = await this.filasDeBandeja(scope, rows);
     return { total, items: withState.map((i) => ({ ...i, matchSnippet: null as string | null })) };
+  }
+
+  /**
+   * Personas distintas (no chats) con actividad en `[from, to)`, con lo que se ve en la Bandeja:
+   * `wrote` escribieron (cuentan los chats resueltos); `unanswered`, de esas, con ese mismo chat esperando respuesta;
+   * `businessOnly`, a las que el negocio escribió (sin difusiones) y no escribieron en ninguno de sus chats visibles.
+   */
+  async activityInWindow(params: ActivityInWindowParams): Promise<{ wrote: number; unanswered: number; businessOnly: number }> {
+    const scope = TenantContext.current();
+    const { from, to } = params;
+    const archivedIds = await this.archivedIds(scope);
+    const visibles: Prisma.ConversationWhereInput = { AND: [this.visibleWhere(scope), archivedIds.length ? { id: { notIn: archivedIds } } : {}] };
+    const filtros = this.filtrosPorIds({ channelId: params.channelId, assigneeId: params.assigneeId, tagId: params.tagId });
+    const enLaVentana = { accountId: scope.accountId, type: { not: 'NOTE' }, createdAt: { gte: from, lt: to } } satisfies Prisma.MessageWhereInput;
+    // La misma condición sobre los mensajes del cliente que `listFiltered`.
+    const delCliente: Prisma.MessageWhereInput = { ...enLaVentana, direction: 'INBOUND', imported: false };
+    // Las difusiones llevan `clientId` «bc:…»; un mensaje sin `clientId` sí cuenta.
+    const delNegocio: Prisma.MessageWhereInput = { ...enLaVentana, direction: 'OUTBOUND', OR: [{ clientId: null }, { clientId: { not: { startsWith: 'bc:' } } }] };
+    // Una fila por persona, contada en la base: no se cargan chats.
+    const personas = async (mensaje: Prisma.MessageWhereInput, ...condiciones: Prisma.ConversationWhereInput[]) => {
+      const filas = await this.prisma.conversation.groupBy({
+        by: ['personId'],
+        where: { AND: [visibles, { lastMessageAt: { gte: new Date(from.getTime() - MARGEN_ULTIMO_MENSAJE_MS) } }, { messages: { some: mensaje } }, ...condiciones] },
+      });
+      return filas.map((f) => f.personId);
+    };
+
+    const [escribieron, sinRespuesta, delNegocioIds] = await Promise.all([
+      personas(delCliente, ...filtros),
+      personas(delCliente, this.viewWhere('unanswered', scope), ...filtros),
+      personas(delNegocio, ...filtros),
+    ]);
+    // Para descartar de «solo negocio» cuenta cualquier chat visible de la persona, también el que los filtros dejan fuera.
+    const escribieronEnCualquiera = new Set(filtros.length ? await personas(delCliente) : escribieron);
+    return {
+      wrote: escribieron.length,
+      unanswered: sinRespuesta.length,
+      businessOnly: delNegocioIds.filter((id) => !escribieronEnCualquiera.has(id)).length,
+    };
   }
 
   /** Las conversaciones que esta persona marcó como favoritas en esta cuenta. */

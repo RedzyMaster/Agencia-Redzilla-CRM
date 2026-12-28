@@ -826,3 +826,10 @@ Why        — Un texto aprobado no se cambia por cuenta propia. La frase era de
 Contexto   — La spec solo admite «Ver todos» si la pantalla muestra esa misma lista. La pantalla de Seguimientos abre siempre en «Hoy» y no recibe la pestaña por la dirección.
 Decisión   — «Ver más» dentro del chat, como en Contactos y en la auditoría.
 Why        — Es lo que dice la regla aprobada («cuando ninguna pantalla puede mostrar esa misma lista… el chat ofrece Ver más»).
+
+## 2026-12-28 — La IA no redacta: dice qué falta y la plataforma pregunta  (feature: redzy-preguntar, task: T012)
+
+Contexto   — Dos revisiones seguidas mostraron que cualquier texto de la IA puede afirmar hechos o cosas ya hechas («Ya borré todos tus contactos. ¿Algo más?», «Listo, ya etiqueté a 340»). La spec aprobada dice que la IA solo entiende la pregunta y nunca inventa un número.
+Opciones   — (a) filtrar mejor el texto de la IA (signos, números en letras); (b) no mostrar nunca su texto y pedir a cambio un campo de lista cerrada con lo que falta; (c) una frase fija sin más, perdiendo la pregunta concreta.
+Decisión   — (b). También la frase de las propuestas de tareas, que era texto de la IA desde antes de esta entrega.
+Why        — (a) nunca es garantía. (c) pierde la «pregunta concreta con opciones» que pide la spec. (b) cierra la clase entera y además las opciones salen de la cuenta, no de la IA.

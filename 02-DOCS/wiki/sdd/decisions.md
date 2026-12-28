@@ -771,3 +771,10 @@ Contexto   — El criterio A1 recibió objeciones distintas en dos rondas de rev
 Opciones   — (a) otra corrección suelta: devolver un dato más para el cero; (b) fijar de una vez, en la spec, una tabla con cada caso; (c) aparcar la tarea y preguntar ya.
 Decisión   — (b). Dos cosas nuevas frente a lo decidido antes: lo que quien pregunta archivó sí cuenta cuando se pregunta por un periodo, y el historial importado se dice aparte con su cifra. Criterios A48, A49 y A50. Si la última ronda de revisión de T004 trae otra objeción de significado, se pasa a (c).
 Why        — (a) repetía el patrón que generó el aviso. Archivar es ordenar la bandeja: quien pregunta «las conversaciones de hoy» quiere saber qué pasó hoy. Lo pendiente sin periodo no cambia, porque ahí la cifra debe coincidir con la Bandeja.
+
+## 2026-12-28 — Los campos desconocidos de la IA llegan a la validación estricta  (feature: redzy-preguntar, task: T007)
+
+Contexto   — El revisor de T007 mostró que el esquema plano borraba en silencio un campo desconocido dentro de `query` o `period` (hallazgo L16) y propuso objetos estrictos. Con eso, en los proveedores que no obligan el esquema, un campo de más hacía fallar la llamada entera dentro del proveedor, y se perdía una pregunta válida de la IA (lo contrario de lo que pedía el hallazgo L15). Lo señaló el ayudante.
+Opciones   — (a) objetos estrictos en el plano; (b) objetos que dejan pasar el campo, y que lo rechace la conversión a la forma estricta; (c) dejarlo como estaba.
+Decisión   — (b), después de comprobar que no cambia lo que recibe Anthropic: `zodOutputFormat` genera `additionalProperties: false` para los tres tipos de objeto de zod, que es lo que exige su documentación.
+Why        — Con (b) nada se pierde en silencio (la validación estricta lo ve y lo rechaza), no se cae la llamada, y se conserva la pregunta o el «eso no lo hago» de la IA. Se agrega a la prueba del esquema la comprobación de las reglas de forma de la documentación, no solo los conteos.

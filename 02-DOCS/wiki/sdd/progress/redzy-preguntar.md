@@ -132,3 +132,17 @@ slug: redzy-preguntar
 - controls: pruebas ✅ · compilación ✅ · seguridad: no aplica (fechas, sin entradas ni permisos) · trazabilidad ✅ (A9, A10, A11, A12, A24).
 - límite conocido, del revisor y no comprobado por quien orquesta: entre 1990 y 2029, 24 días en 7 zonas (Iqaluit, Casey, Davis, Vostok, Chita, Colombo, Magadan) donde el reloj retrocedió 2 o 3 horas cruzando la medianoche dan el inicio del día corrido; ninguno en 2026 ni 2027. `startOfDayInZone` solo corrige una hora. El comentario del código que dice «exacta» afirma de más.
 - sin tocar, ya existía: `rangoDelPeriodo('today')` compara con ayer restando 24 horas.
+
+## Corrección — 2026-12-28 · el conteo de uniones del esquema de T007 estaba corto
+- qué decía esta bitácora: «9 opcionales y 12 con unión», medido por el ayudante «y, aparte, por quien orquesta», y antes «9 y 0» para el esquema anterior a T007 y «27 y 1» para el estricto.
+- qué estaba mal: los dos contadores (el de la prueba y el de quien orquesta) solo miraban las uniones que cuelgan de un campo. La unión de las acciones viaja en `$defs` y no entraba. Que los dos coincidieran no era una confirmación: tenían la misma regla.
+- quién lo encontró: el revisor independiente de T007 (hallazgo L18).
+- cifras con el contador corregido (todos los nodos con `anyOf`, `oneOf` o tipo en lista), de quien orquesta: antes de T007 (c40bedf4) 9 opcionales y 1 unión; estricto 27 y 4; plano 9 y 13.
+- qué no cambia: la causa del arreglo de T007 eran los opcionales (27 contra un tope de 24), y ese conteo estaba bien.
+- también corregido: «el esquema lleva `$defs`; no se leyó la página de reglas». Ya se leyó (reglas de esquema de salidas estructuradas): `$ref` y `$defs` se admiten; `additionalProperties` debe ser `false`; `oneOf`, `not`, límites numéricos y `maxItems` no se admiten. Revisado sobre el esquema generado del plano: ninguna palabra clave no admitida, `additionalProperties: false` en sus 11 objetos, 7 `anyOf` y 6 tipos en lista.
+- sigue sin comprobar: la API real. Los límites internos de compilación solo se ven llamando.
+
+## T004 y T007 — 2026-12-28 (siguiente ronda de arreglo, en curso)
+- T007: revisión ronda 1, changes-needed: 2 should-fix (L15, L16) y 3 nits (L17, L18, L19). El arreglo de L16 con objetos estrictos, como proponía el revisor, hacía fallar la llamada entera en proveedores que no obligan el esquema; el ayudante lo señaló. Se cambia a objetos que dejan pasar el campo desconocido hasta la validación estricta. Comprobado antes de decidir: `zodOutputFormat` genera `additionalProperties: false` para `z.object`, `z.strictObject` y `z.looseObject`.
+- T004: revisión ronda 2 sobre el arreglo, changes-needed: 1 should-fix (L20, regla de alcance sin prueba) y 1 pregunta (L21, cero ambiguo). L6, L7, L9, L11 y L12 corregidos y confirmados por el revisor con sus casos y con ocho alteraciones del código (siete detectadas). El contrato de las cifras se reescribió como tabla única en la spec; criterios A48, A49 y A50. Tercera y última ronda de arreglo en curso.
+- hueco propio encontrado al revisar la cobertura: A48, A49 y A50 no tenían tarea de pantalla. Agregados a T015 y T020 y al §5 del plan.

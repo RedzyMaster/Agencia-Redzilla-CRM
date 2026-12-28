@@ -2,7 +2,6 @@ import type { ReactNode } from "react";
 import Image from "next/image";
 import { cn } from "@/lib/utils";
 import { LogoRedzy } from "./logo-redzy";
-import movimiento from "./movimiento-redzy.module.css";
 
 /** Las poses que ya existen en `public/redzy/`. */
 export type PoseRedzy = "saluda" | "trabaja" | "atiende" | "celebra";
@@ -22,12 +21,12 @@ export function EscenarioRedzy({ pose, saludo, acciones, className }: { pose: Po
         <div className="relative mt-[18px] size-[164px] rounded-full border-2 border-brand bg-[#232327]">
           <span aria-hidden className="absolute -inset-[30px] rounded-full border border-[#2f2f35]" />
           <span aria-hidden className="absolute -inset-[62px] rounded-full border border-[#2f2f35]" />
-          <Image src={`/redzy/${pose}.webp`} alt="" width={192} height={192} loading="eager" className={cn("absolute -bottom-1 left-1/2 z-[1] -ml-24 size-48 max-w-none object-contain", movimiento.flota)} />
+          <Image src={`/redzy/${pose}.webp`} alt="" width={192} height={192} loading="eager" className="redzy-flota absolute -bottom-1 left-1/2 z-[1] -ml-24 size-48 max-w-none object-contain" />
         </div>
         {/* Un nombre largo baja de renglón en vez de salirse de la pantalla. */}
         <p className="absolute top-1 left-[calc(50%+46px)] z-[2] max-w-[calc(50%-54px)] rounded-[16px_16px_16px_4px] bg-white px-[13px] py-[7px] text-[15px] font-bold break-words text-[#17171a]">{saludo}</p>
       </div>
-      <p className="relative z-[2] px-6 pt-2.5 pb-3.5 text-center text-[#d4d4d8]">Pregúntame por tu cuenta o pídeme una tarea.</p>
+      <p className="relative z-[2] px-6 pt-2.5 pb-3.5 text-center text-[15px] text-[#d4d4d8]">Pregúntame por tu cuenta o pídeme una tarea.</p>
     </div>
   );
 }

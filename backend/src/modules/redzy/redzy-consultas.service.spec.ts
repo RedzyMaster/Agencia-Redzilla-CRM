@@ -1,7 +1,8 @@
-import { describe, expect, it, vi } from 'vitest';
+import { createHash } from 'node:crypto';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TenantContext } from '../../common/context/tenant-context.js';
 import { RedzyConsultasService } from './redzy-consultas.service.js';
-import { consultaResueltaSchema, type ConsultaPropuesta, type ConsultaResuelta } from './redzy.schemas.js';
+import { consultaResueltaSchema, consultarSchema, type ConsultaPropuesta, type ConsultaResuelta, type RespuestaRedzy } from './redzy.schemas.js';
 
 type Rol = 'OWNER' | 'ADMIN' | 'MANAGER' | 'ADVISOR' | 'VIEWER';
 const ROLES: Rol[] = ['OWNER', 'ADMIN', 'MANAGER', 'ADVISOR', 'VIEWER'];
@@ -21,7 +22,7 @@ function setup(o: { role?: Rol; equipo?: ReturnType<typeof miembro>[]; canales?:
   const tags = { list: vi.fn(async () => o.etiquetas ?? [{ id: 't1', name: 'Interesados' }, { id: 't2', name: 'Pregunta  Precio' }]) };
   const channels = { list: vi.fn(async () => o.canales ?? CANALES) };
   const tenancy = { zonaHorariaActual: vi.fn(async () => 'America/Bogota') };
-  const service = new RedzyConsultasService(users as never, tags as never, channels as never, tenancy as never);
+  const service = new RedzyConsultasService(users as never, tags as never, channels as never, tenancy as never, {} as never, {} as never, {} as never, {} as never, {} as never);
   const resolver = (propuesta: ConsultaPropuesta, role: Rol = o.role ?? 'OWNER') =>
     TenantContext.run({ userId: 'yo', accountId: 'acc-1', role, isPlatformAdmin: false }, () => service.resolver(propuesta));
   return { resolver, users, tags, channels, tenancy };
@@ -351,6 +352,512 @@ describe('resolver', () => {
     it('el rol va antes que el periodo: a quien no puede no se le habla del máximo', async () => {
       const { resolver } = setup({ role: 'ADVISOR' });
       expect(await resolver({ type: 'AI_ACTIVITY', period: { kind: 'LAST_N_DAYS', days: 400 } })).toStrictEqual(SIN_PERMISO);
+    });
+  });
+});
+
+// --- ejecutar ---
+
+/** Martes 15 de diciembre de 2026, 10:00 en Bogotá. */
+const AHORA = new Date('2026-12-15T15:00:00Z');
+const MEDIANOCHE = new Date('2026-12-15T05:00:00Z');
+const AYER = new Date('2026-12-14T05:00:00Z');
+const HOY_HASTA_AHORA = { from: MEDIANOCHE, to: AHORA };
+const AYER_ENTERO = { from: AYER, to: MEDIANOCHE };
+const milisegundoAntes = (d: Date) => new Date(d.getTime() - 1);
+const RECHAZO = 'No pude consultarlo. Intenta de nuevo.';
+
+const chat = (id: string, name: string, awaitingSince: Date | null = null) => ({ id, status: 'OPEN', awaitingSince, person: { name } });
+const fila = (userId: string, name: string, conversations = 1) => ({ userId, name, conversations, firstResponseMinutes: 5, wonCount: 0 });
+const tarea = (id: string, dueAt: string, name: string) => ({ id, title: `Llamar ${id}`, dueAt: new Date(dueAt), person: { id: `p-${id}`, name } });
+const cambio = (id: string) => ({ id, at: '2026-12-15T14:00:00.000Z', text: 'Creó la etiqueta VIP', actor: { name: 'Camilo Ruiz' } });
+const informe = () => ({
+  currency: 'COP',
+  kpis: { newContacts: { value: 4 }, conversations: { value: 9 }, firstResponseMinutes: { value: 3 }, wonValue: { value: 1000, count: 2 } },
+  funnel: [{ stageId: 's1', name: 'Nuevo', count: 2, value: 500 }],
+  ai: { resolvedWithoutHuman: 6, handedOff: 1 },
+  redzy: { tasksDone: 2 },
+});
+
+/** Al asesor lo limita cada servicio leyendo la cuenta en curso; estos dobles hacen lo mismo. */
+const delAsesor = <T>(todos: T[], suyo: (x: T) => boolean) => (TenantContext.current().role === 'ADVISOR' ? todos.filter(suyo) : todos);
+
+function preparar() {
+  const users = { listMembers: vi.fn(async () => ({ members: EQUIPO, invitations: [] })) };
+  const tags = { list: vi.fn(async () => [{ id: 't1', name: 'Interesados' }]) };
+  const channels = { list: vi.fn(async () => CANALES) };
+  const tenancy = { zonaHorariaActual: vi.fn(async () => 'America/Bogota') };
+  const chats = [{ ...chat('c1', 'Luisa Gómez', new Date('2026-12-15T14:00:00Z')), de: 'yo' }, { ...chat('c2', 'Carlos Pérez'), de: 'u2' }];
+  const inbox = {
+    listFiltered: vi.fn(async (_p: unknown) => {
+      const items = delAsesor(chats, (c) => c.de === 'yo');
+      return { total: items.length, items };
+    }),
+    activityInWindow: vi.fn(async (_p: unknown) => ({ wrote: 3, unanswered: 1, businessOnly: 2, importedOnly: 0 })),
+    counts: vi.fn(async () => ({})),
+  };
+  const analytics = {
+    overview: vi.fn(async (_r: unknown) => informe()),
+    team: vi.fn(async (_r: unknown) => delAsesor([fila('u2', 'Camilo Ruiz', 5), fila('yo', 'Laura Gómez', 2)], (f) => f.userId === 'yo')),
+  };
+  const contactos = [{ id: 'p1', name: 'Luisa Gómez', de: 'yo' }, { id: 'p2', name: 'Carlos Pérez', de: 'u2' }];
+  const identity = {
+    list: vi.fn(async (p: { cursor?: string }) => {
+      const items = delAsesor(contactos, (c) => c.de === 'yo');
+      return { items, nextCursor: null as string | null, total: p.cursor ? null : (items.length as number | null) };
+    }),
+  };
+  const seguimientos = [{ ...tarea('1', '2026-12-10T15:00:00Z', 'Luisa'), de: 'yo' }, { ...tarea('2', '2026-12-11T15:00:00Z', 'Carlos'), de: 'u2' }];
+  const tasks = {
+    counts: vi.fn(async () => ({ overdue: delAsesor(seguimientos, (t) => t.de === 'yo').length, today: 0, upcoming: 0 })),
+    list: vi.fn(async (p: { bucket: string }) => (p.bucket === 'overdue' ? delAsesor(seguimientos, (t) => t.de === 'yo') : [])),
+  };
+  const audit = {
+    listForAccount: vi.fn(async (_a: string, _f: unknown) => ({ items: [cambio('a1')], nextCursor: null as string | null })),
+    countForAccount: vi.fn(async (_a: string, _f: unknown) => 1),
+  };
+  const service = new RedzyConsultasService(users as never, tags as never, channels as never, tenancy as never, inbox as never, analytics as never, identity as never, tasks as never, audit as never);
+  const ejecutar = (q: ConsultaResuelta, cursor?: string, role: Rol = 'OWNER', accountId = 'acc-1') =>
+    TenantContext.run({ userId: 'yo', accountId, role, isPlatformAdmin: false }, () => service.ejecutar(q, cursor));
+  /** Ningún servicio de datos fue consultado. */
+  const sinDatos = () => {
+    for (const fn of [inbox.listFiltered, inbox.activityInWindow, inbox.counts, analytics.overview, analytics.team, identity.list, tasks.counts, tasks.list, audit.listForAccount, audit.countForAccount]) expect(fn).not.toHaveBeenCalled();
+  };
+  return { ejecutar, sinDatos, users, tags, channels, tenancy, inbox, analytics, identity, tasks, audit };
+}
+
+/** El cursor de «Ver más» de una respuesta. */
+const siguiente = (r: RespuestaRedzy) => {
+  expect(r.list?.more?.kind).toBe('page');
+  return (r.list!.more as { cursor: string }).cursor;
+};
+const titulos = (r: RespuestaRedzy) => r.list?.items.map((i) => i.title);
+const cifras = (r: RespuestaRedzy) => Object.fromEntries(r.figures.map((f) => [f.label, f.value]));
+const codigo = (datos: unknown) => Buffer.from(JSON.stringify(datos)).toString('base64url');
+const leer = (cursor: string) => JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8')) as unknown[];
+/** Diez chats de doce: hay segunda página. */
+const doce = () => ({ total: 12, items: Array.from({ length: 10 }, (_, i) => ({ ...chat(`c${i}`, `P${i}`), de: 'yo' })) });
+const muchosAsesores = () => Array.from({ length: 12 }, (_, i) => fila(`m${i}`, `Asesor ${i}`));
+
+describe('ejecutar', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(AHORA);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  describe('cada consulta llama al servicio dueño', () => {
+    it('conversaciones de un periodo: actividad y lista de la misma ventana y los mismos filtros', async () => {
+      const { ejecutar, inbox } = preparar();
+      const q: ConsultaResuelta = { type: 'CONVERSATIONS', period: { kind: 'YESTERDAY' }, assigneeId: 'u2', tagId: 't1', channelIds: ['w1', 'w2'] };
+      const r = await ejecutar(q);
+      expect(inbox.activityInWindow.mock.calls).toStrictEqual([[{ ...AYER_ENTERO, channelId: 'w1,w2', assigneeId: 'u2', tagId: 't1' }]]);
+      expect(inbox.listFiltered.mock.calls).toStrictEqual([[{ view: undefined, inbound: AYER_ENTERO, channelId: 'w1,w2', assigneeId: 'u2', tagId: 't1', order: 'waiting', take: 10, skip: 0 }]]);
+      expect(r.query).toStrictEqual(q);
+      expect(r.sentence).toBe('Ayer a Camilo Ruiz le escribieron 3 personas por WhatsApp con la etiqueta «Interesados» y 1 sigue sin respuesta.');
+      expect(cifras(r)).toStrictEqual({ 'Te escribieron': 3, 'Siguen sin respuesta': 1, 'Ya respondidas': 2 });
+      expect(r.note).toContain('a 2 les escribió el negocio');
+      expect(titulos(r)).toStrictEqual(['Luisa Gómez', 'Carlos Pérez']);
+    });
+
+    it('conversaciones sin periodo ni estado son las de hoy', async () => {
+      const { ejecutar, inbox } = preparar();
+      const r = await ejecutar({ type: 'CONVERSATIONS' });
+      expect(inbox.activityInWindow.mock.calls[0][0]).toMatchObject(HOY_HASTA_AHORA);
+      expect(inbox.listFiltered.mock.calls[0][0]).toMatchObject({ inbound: HOY_HASTA_AHORA });
+      expect(r.periodLabel).toBe('hoy, martes 15 de diciembre');
+    });
+
+    it.each([
+      ['UNANSWERED', 'unanswered'],
+      ['UNREAD', 'unread'],
+      ['OVERDUE', 'overdue'],
+      ['UNASSIGNED', 'unassigned'],
+      ['HANDOFF', 'handoff'],
+    ] as const)('pendientes %s: la vista %s de la Bandeja, sin ventana', async (state, view) => {
+      const { ejecutar, inbox } = preparar();
+      const r = await ejecutar({ type: 'CONVERSATIONS', state });
+      expect(inbox.listFiltered.mock.calls[0][0]).toStrictEqual({ view, inbound: undefined, channelId: undefined, assigneeId: undefined, tagId: undefined, order: 'waiting', take: 10, skip: 0 });
+      expect(inbox.activityInWindow).not.toHaveBeenCalled();
+      expect(r.sentence).toContain('2 chats');
+      expect(r.periodLabel).toBeUndefined();
+    });
+
+    it('con estado y periodo: la vista dentro de la ventana, sin actividad', async () => {
+      const { ejecutar, inbox } = preparar();
+      await ejecutar({ type: 'CONVERSATIONS', state: 'UNANSWERED', period: { kind: 'YESTERDAY' } });
+      expect(inbox.listFiltered.mock.calls[0][0]).toMatchObject({ view: 'unanswered', inbound: AYER_ENTERO });
+      expect(inbox.activityInWindow).not.toHaveBeenCalled();
+    });
+
+    it('informe: overview con el rango del periodo', async () => {
+      const { ejecutar, analytics } = preparar();
+      const r = await ejecutar({ type: 'REPORT', period: { kind: 'RANGE', from: '2026-12-14', to: '2026-12-14' } });
+      expect(analytics.overview.mock.calls).toStrictEqual([[AYER_ENTERO]]);
+      expect(cifras(r)).toMatchObject({ 'Chats atendidos': 9, 'Contactos nuevos': 4, 'Tiempo de respuesta': '3 min' });
+      expect(r.list).toMatchObject({ title: 'Embudo', total: 1 });
+    });
+
+    it.each(['REPORT', 'TEAM', 'AI_ACTIVITY', 'TEAM_ACTIVITY'] as const)('%s sin periodo es hoy', async (type) => {
+      const { ejecutar, analytics, audit } = preparar();
+      const r = await ejecutar({ type });
+      expect(r.periodLabel).toBe('hoy, martes 15 de diciembre');
+      if (type === 'TEAM_ACTIVITY') expect(audit.countForAccount.mock.calls[0][1]).toMatchObject({ from: MEDIANOCHE, to: milisegundoAntes(AHORA) });
+      else expect((type === 'TEAM' ? analytics.team : analytics.overview).mock.calls[0][0]).toStrictEqual(HOY_HASTA_AHORA);
+    });
+
+    it('equipo: team con el rango', async () => {
+      const { ejecutar, analytics } = preparar();
+      const r = await ejecutar({ type: 'TEAM', period: { kind: 'YESTERDAY' } });
+      expect(analytics.team.mock.calls).toStrictEqual([[AYER_ENTERO]]);
+      expect(r.sentence).toBe('Ayer el equipo tuvo 7 conversaciones.');
+      expect(titulos(r)).toStrictEqual(['Camilo Ruiz', 'Laura Gómez']);
+    });
+
+    it('equipo con un responsable: solo su fila', async () => {
+      const { ejecutar } = preparar();
+      const r = await ejecutar({ type: 'TEAM', assigneeId: 'u2' });
+      expect(r.sentence).toBe('Hoy Camilo Ruiz tuvo 5 conversaciones.');
+      expect(titulos(r)).toStrictEqual(['Camilo Ruiz']);
+    });
+
+    it('equipo con un responsable que no está en las cifras', async () => {
+      const { ejecutar } = preparar();
+      const r = await ejecutar({ type: 'TEAM', assigneeId: 'u3' });
+      expect(r.sentence).toBe('Camilo Díaz no aparece en las cifras del equipo.');
+      expect(r.list).toBeUndefined();
+    });
+
+    it('contactos: IdentityService con etiqueta, estado y búsqueda', async () => {
+      const { ejecutar, identity } = preparar();
+      const r = await ejecutar({ type: 'CONTACTS', tagId: 't1', status: 'NEW', search: 'lu' });
+      expect(identity.list.mock.calls).toStrictEqual([[{ tagIds: ['t1'], statuses: ['NEW'], search: 'lu', take: 10, cursor: undefined }]]);
+      expect(r.sentence).toBe('Encontré 2 con «lu» con la etiqueta «Interesados» con estado «Nuevo».');
+      expect(r.list?.items[0]).toStrictEqual({ key: 'p1', kind: 'contact', title: 'Luisa Gómez', href: '/contactos/p1' });
+    });
+
+    it('contactos sin filtros no inventa ninguno', async () => {
+      const { ejecutar, identity } = preparar();
+      await ejecutar({ type: 'CONTACTS' });
+      expect(identity.list.mock.calls).toStrictEqual([[{ tagIds: undefined, statuses: undefined, search: undefined, take: 10, cursor: undefined }]]);
+    });
+
+    it('seguimientos: conteos y los tres grupos, el más vencido primero', async () => {
+      const { ejecutar, tasks } = preparar();
+      const r = await ejecutar({ type: 'FOLLOWUPS' });
+      expect(tasks.counts).toHaveBeenCalledTimes(1);
+      expect(tasks.list.mock.calls).toStrictEqual([[{ bucket: 'overdue' }], [{ bucket: 'today' }], [{ bucket: 'upcoming' }]]);
+      expect(cifras(r)).toStrictEqual({ Vencidos: 2, 'De hoy': 0, 'Próximos': 0 });
+      expect(titulos(r)).toStrictEqual(['Luisa', 'Carlos']);
+    });
+
+    it.each([['OVERDUE', 'overdue'], ['TODAY', 'today'], ['UPCOMING', 'upcoming']] as const)('seguimientos %s: solo ese grupo', async (bucket, grupo) => {
+      const { ejecutar, tasks } = preparar();
+      await ejecutar({ type: 'FOLLOWUPS', bucket });
+      expect(tasks.list.mock.calls).toStrictEqual([[{ bucket: grupo }]]);
+    });
+
+    it('actividad de la IA: las cifras salen de overview', async () => {
+      const { ejecutar, analytics } = preparar();
+      const r = await ejecutar({ type: 'AI_ACTIVITY', period: { kind: 'LAST_N_DAYS', days: 7 } });
+      expect(analytics.overview.mock.calls).toStrictEqual([[{ from: new Date('2026-12-08T15:00:00Z'), to: AHORA }]]);
+      expect(cifras(r)).toStrictEqual({ 'Resueltos por la IA': 6, 'Pasados a un asesor': 1, 'Tareas de Redzy': 2 });
+    });
+
+    it('actividad del equipo: la auditoría de la cuenta, solo personas, con «to» un milisegundo antes', async () => {
+      const { ejecutar, audit } = preparar();
+      const r = await ejecutar({ type: 'TEAM_ACTIVITY', period: { kind: 'YESTERDAY' }, assigneeId: 'u2' }, undefined, 'ADMIN', 'acc-7');
+      const filtro = { actorId: 'u2', kind: 'USER', from: AYER, to: milisegundoAntes(MEDIANOCHE) };
+      expect(audit.countForAccount.mock.calls).toStrictEqual([['acc-7', filtro]]);
+      expect(audit.listForAccount.mock.calls).toStrictEqual([['acc-7', { ...filtro, cursor: undefined, take: 10 }]]);
+      expect(r.sentence).toBe('Ayer Camilo Ruiz hizo 1 cambio.');
+      expect(titulos(r)).toStrictEqual(['Creó la etiqueta VIP']);
+    });
+
+    it('resumen del día: actividad, seguimientos e informe de hoy', async () => {
+      const { ejecutar, inbox, tasks, analytics } = preparar();
+      const r = await ejecutar({ type: 'DAY_SUMMARY' });
+      expect(inbox.activityInWindow.mock.calls).toStrictEqual([[HOY_HASTA_AHORA]]);
+      expect(analytics.overview.mock.calls).toStrictEqual([[HOY_HASTA_AHORA]]);
+      expect(tasks.counts).toHaveBeenCalledTimes(1);
+      expect(cifras(r)).toMatchObject({ 'Te escribieron': 3, 'Siguen sin respuesta': 1, 'Seguimientos vencidos': 2, 'Seguimientos de hoy': 0, 'Contactos nuevos': 4 });
+      expect(r.figures).toHaveLength(6);
+      expect(r.periodLabel).toBe('hoy, martes 15 de diciembre');
+    });
+
+    it('la ventana usa la zona horaria de la cuenta', async () => {
+      const { ejecutar, tenancy, analytics } = preparar();
+      tenancy.zonaHorariaActual.mockResolvedValue('Europe/Madrid');
+      await ejecutar({ type: 'REPORT' });
+      expect(analytics.overview.mock.calls[0][0]).toStrictEqual({ from: new Date('2026-12-14T23:00:00Z'), to: AHORA });
+    });
+  });
+
+  describe('el asesor que no nombra a nadie solo ve lo suyo: lo limitan los servicios', () => {
+    it('conversaciones', async () => {
+      const { ejecutar, inbox } = preparar();
+      const r = await ejecutar({ type: 'CONVERSATIONS' }, undefined, 'ADVISOR');
+      expect(inbox.listFiltered.mock.calls[0][0]).toMatchObject({ assigneeId: undefined });
+      expect(inbox.activityInWindow.mock.calls[0][0]).toMatchObject({ assigneeId: undefined });
+      expect(titulos(r)).toStrictEqual(['Luisa Gómez']);
+      expect(r.note).toBeUndefined();
+      expect(r.chips.map((c) => c.query.type)).not.toContain('TEAM');
+    });
+
+    it('seguimientos', async () => {
+      const { ejecutar } = preparar();
+      const r = await ejecutar({ type: 'FOLLOWUPS' }, undefined, 'ADVISOR');
+      expect(titulos(r)).toStrictEqual(['Luisa']);
+      expect(cifras(r)).toMatchObject({ Vencidos: 1 });
+    });
+
+    it('contactos', async () => {
+      const { ejecutar } = preparar();
+      const r = await ejecutar({ type: 'CONTACTS' }, undefined, 'ADVISOR');
+      expect(titulos(r)).toStrictEqual(['Luisa Gómez']);
+      expect(r.sentence).toBe('Tienes 1 contacto.');
+    });
+
+    it('equipo', async () => {
+      const { ejecutar } = preparar();
+      const r = await ejecutar({ type: 'TEAM' }, undefined, 'ADVISOR');
+      expect(titulos(r)).toStrictEqual(['Laura Gómez']);
+      expect(r.sentence).toBe('Hoy tuviste 2 conversaciones.');
+    });
+  });
+
+  describe('rol', () => {
+    it.each<[string, ConsultaResuelta, Rol]>([
+      ['el observador', { type: 'CONVERSATIONS' }, 'VIEWER'],
+      ['el observador con el resumen', { type: 'DAY_SUMMARY' }, 'VIEWER'],
+      ['un asesor con la actividad de la IA', { type: 'AI_ACTIVITY' }, 'ADVISOR'],
+      ['un asesor con la actividad del equipo', { type: 'TEAM_ACTIVITY' }, 'ADVISOR'],
+      ['un gerente con la actividad del equipo', { type: 'TEAM_ACTIVITY' }, 'MANAGER'],
+      ['un asesor con sin asignar', { type: 'CONVERSATIONS', state: 'UNASSIGNED' }, 'ADVISOR'],
+      ['un asesor con conversaciones de otro', { type: 'CONVERSATIONS', assigneeId: 'u2' }, 'ADVISOR'],
+      ['un asesor con el equipo de otro', { type: 'TEAM', assigneeId: 'u2' }, 'ADVISOR'],
+      ['un asesor con un id que no existe', { type: 'TEAM', assigneeId: 'fantasma' }, 'ADVISOR'],
+      ['un asesor con un informe con el id de otro', { type: 'REPORT', assigneeId: 'u2' }, 'ADVISOR'],
+    ])('%s no puede y no se consulta nada', async (_caso, q, role) => {
+      const { ejecutar, sinDatos, users } = preparar();
+      await expect(ejecutar(q, undefined, role)).rejects.toMatchObject({ status: 403, message: 'Tu rol no permite ver esto.' });
+      expect(users.listMembers).not.toHaveBeenCalled();
+      sinDatos();
+    });
+
+    it('el asesor puede con su propio id', async () => {
+      const { ejecutar, inbox } = preparar();
+      await ejecutar({ type: 'CONVERSATIONS', assigneeId: 'yo' }, undefined, 'ADVISOR');
+      expect(inbox.listFiltered.mock.calls[0][0]).toMatchObject({ assigneeId: 'yo' });
+    });
+  });
+
+  describe('ids que no son de la cuenta', () => {
+    it.each<[string, ConsultaResuelta]>([
+      ['un responsable ajeno', { type: 'CONVERSATIONS', assigneeId: 'ajeno' }],
+      ['un responsable inactivo', { type: 'TEAM', assigneeId: 'u5' }],
+      ['un responsable ajeno en la actividad', { type: 'TEAM_ACTIVITY', assigneeId: 'ajeno' }],
+      ['dos responsables pegados con coma', { type: 'CONVERSATIONS', assigneeId: 'u2,u3' }],
+      ['una etiqueta ajena', { type: 'CONVERSATIONS', tagId: 'ajena' }],
+      ['una etiqueta ajena en contactos', { type: 'CONTACTS', tagId: 'ajena' }],
+      ['un canal ajeno', { type: 'CONVERSATIONS', channelIds: ['ajeno'] }],
+      ['un canal ajeno entre propios', { type: 'CONVERSATIONS', channelIds: ['w1', 'ajeno'] }],
+    ])('%s: 404 y no se consulta nada', async (_caso, q) => {
+      const { ejecutar, sinDatos } = preparar();
+      await expect(ejecutar(q)).rejects.toMatchObject({ status: 404, message: RECHAZO });
+      sinDatos();
+    });
+  });
+
+  describe('consultas que resolver no arma', () => {
+    it('canales de dos tipos distintos: la frase solo podría nombrar uno', async () => {
+      const { ejecutar, sinDatos } = preparar();
+      await expect(ejecutar({ type: 'CONVERSATIONS', channelIds: ['w1', 'i1'] })).rejects.toMatchObject({ status: 400, message: RECHAZO });
+      sinDatos();
+    });
+
+    it.each<ConsultaResuelta>([
+      { type: 'REPORT', assigneeId: 'u2' },
+      { type: 'REPORT', tagId: 't1' },
+      { type: 'TEAM', channelIds: ['w1'] },
+      { type: 'CONTACTS', period: HOY },
+      { type: 'CONTACTS', assigneeId: 'u2' },
+      { type: 'FOLLOWUPS', period: HOY },
+      { type: 'DAY_SUMMARY', period: { kind: 'YESTERDAY' } },
+      { type: 'AI_ACTIVITY', state: 'UNREAD' },
+      { type: 'CONVERSATIONS', search: 'ana' },
+    ])('un filtro que el tema no tiene no se ignora: %o', async (q) => {
+      const { ejecutar, sinDatos } = preparar();
+      await expect(ejecutar(q)).rejects.toMatchObject({ status: 400, message: RECHAZO });
+      sinDatos();
+    });
+
+    it('más de 366 días: el máximo, sin consultar', async () => {
+      const { ejecutar, sinDatos } = preparar();
+      await expect(ejecutar({ type: 'REPORT', period: { kind: 'LAST_N_DAYS', days: 367 } })).rejects.toMatchObject({ status: 400, message: 'Puedo mirar hasta 12 meses. Dime un periodo más corto.' });
+      sinDatos();
+    });
+  });
+
+  describe('«Ver más»', () => {
+    it('conversaciones: el cursor salta los 10 ya vistos y se termina con la última página', async () => {
+      const { ejecutar, inbox } = preparar();
+      inbox.listFiltered.mockResolvedValue(doce());
+      const q: ConsultaResuelta = { type: 'CONVERSATIONS', period: { kind: 'YESTERDAY' } };
+      const cursor = siguiente(await ejecutar(q));
+      inbox.listFiltered.mockResolvedValue({ total: 12, items: [] });
+      const segunda = await ejecutar(q, cursor);
+      expect(inbox.listFiltered.mock.calls[1][0]).toMatchObject({ skip: 10, take: 10 });
+      expect(segunda.list?.more).toBeUndefined();
+    });
+
+    it.each([[20, false], [21, true]])('con %i chats, ¿hay tercera página? %s', async (total, hayTercera) => {
+      const { ejecutar, inbox } = preparar();
+      inbox.listFiltered.mockResolvedValue({ ...doce(), total });
+      const q: ConsultaResuelta = { type: 'CONVERSATIONS' };
+      const segunda = await ejecutar(q, siguiente(await ejecutar(q)));
+      expect(!!segunda.list?.more).toBe(hayTercera);
+    });
+
+    it('con 10 justos no hay «Ver más»', async () => {
+      const { ejecutar, inbox } = preparar();
+      inbox.listFiltered.mockResolvedValue({ ...doce(), total: 10 });
+      expect((await ejecutar({ type: 'CONVERSATIONS' })).list?.more).toBeUndefined();
+    });
+
+    it('las llaves en otro orden son la misma consulta', async () => {
+      const { ejecutar, inbox } = preparar();
+      inbox.listFiltered.mockResolvedValue(doce());
+      const cursor = siguiente(await ejecutar({ type: 'CONVERSATIONS', period: { kind: 'RANGE', from: '2026-12-01', to: '2026-12-02' }, tagId: 't1' }));
+      await ejecutar({ tagId: 't1', period: { to: '2026-12-02', from: '2026-12-01', kind: 'RANGE' }, type: 'CONVERSATIONS' }, cursor);
+      expect(inbox.listFiltered.mock.calls[1][0]).toMatchObject({ skip: 10 });
+    });
+
+    it('equipo: de 10 en 10', async () => {
+      const { ejecutar, analytics } = preparar();
+      analytics.team.mockResolvedValue(muchosAsesores());
+      const primera = await ejecutar({ type: 'TEAM' });
+      const segunda = await ejecutar({ type: 'TEAM' }, siguiente(primera));
+      expect(titulos(primera)).toHaveLength(10);
+      expect(titulos(segunda)).toStrictEqual(['Asesor 10', 'Asesor 11']);
+      expect(segunda.list?.more).toBeUndefined();
+    });
+
+    it('contactos: el cursor lleva el total de la primera página', async () => {
+      const { ejecutar, identity } = preparar();
+      identity.list.mockResolvedValueOnce({ items: [{ id: 'p1', name: 'Luisa Gómez', de: 'yo' }], nextCursor: 'p10', total: 25 });
+      identity.list.mockResolvedValueOnce({ items: [{ id: 'p11', name: 'Ana', de: 'yo' }], nextCursor: 'p20', total: null });
+      identity.list.mockResolvedValueOnce({ items: [{ id: 'p21', name: 'Eva', de: 'yo' }], nextCursor: null, total: null });
+      const q: ConsultaResuelta = { type: 'CONTACTS', search: 'a' };
+      const segunda = await ejecutar(q, siguiente(await ejecutar(q)));
+      const tercera = await ejecutar(q, siguiente(segunda));
+      expect(identity.list.mock.calls.map((c) => c[0].cursor)).toStrictEqual([undefined, 'p10', 'p20']);
+      for (const r of [segunda, tercera]) {
+        expect(r.sentence).toBe('Encontré 25 con «a».');
+        expect(r.list?.total).toBe(25);
+      }
+    });
+
+    it('actividad del equipo: el cursor de la auditoría viaja dentro y cabe en el esquema', async () => {
+      const { ejecutar, audit } = preparar();
+      const deLaAuditoria = Buffer.from('2026-12-15T14:00:00.000Z|cmg1234567890abcdefghijkl').toString('base64url');
+      audit.listForAccount.mockResolvedValueOnce({ items: [cambio('a1')], nextCursor: deLaAuditoria });
+      audit.countForAccount.mockResolvedValue(11);
+      const cursor = siguiente(await ejecutar({ type: 'TEAM_ACTIVITY' }));
+      expect(consultarSchema.parse({ query: { type: 'TEAM_ACTIVITY' }, cursor }).cursor).toBe(cursor);
+      await ejecutar({ type: 'TEAM_ACTIVITY' }, cursor);
+      expect(audit.listForAccount.mock.calls[1][1]).toMatchObject({ cursor: deLaAuditoria });
+    });
+
+    it('el cursor no lleva lo buscado ni datos de personas', async () => {
+      const { ejecutar, identity } = preparar();
+      identity.list.mockResolvedValue({ items: [{ id: 'p1', name: 'Luisa Gómez', de: 'yo' }], nextCursor: 'p10', total: 25 });
+      const cursor = siguiente(await ejecutar({ type: 'CONTACTS', search: '3001234567' }));
+      expect(leer(cursor)).toStrictEqual([expect.stringMatching(/^[\w-]{16}$/), 'p10', 25]);
+    });
+
+    it('el cursor de otra consulta o de otra cuenta se rechaza', async () => {
+      const { ejecutar, inbox, sinDatos } = preparar();
+      inbox.listFiltered.mockResolvedValue(doce());
+      const cursor = siguiente(await ejecutar({ type: 'CONVERSATIONS' }));
+      vi.clearAllMocks();
+      for (const intento of [
+        () => ejecutar({ type: 'CONVERSATIONS', period: { kind: 'YESTERDAY' } }, cursor),
+        () => ejecutar({ type: 'CONVERSATIONS', tagId: 't1' }, cursor),
+        () => ejecutar({ type: 'TEAM' }, cursor),
+        () => ejecutar({ type: 'CONVERSATIONS' }, cursor, 'OWNER', 'acc-2'),
+      ]) await expect(intento()).rejects.toMatchObject({ status: 400, message: RECHAZO });
+      sinDatos();
+    });
+
+    it.each(['', 'basura', codigo('texto'), codigo(null), codigo({}), codigo([])])('un cursor mal formado se rechaza: «%s»', async (cursor) => {
+      const { ejecutar, sinDatos } = preparar();
+      await expect(ejecutar({ type: 'CONVERSATIONS' }, cursor)).rejects.toMatchObject({ status: 400, message: RECHAZO });
+      sinDatos();
+    });
+
+    it.each<[string, ConsultaResuelta, unknown[]]>([
+      ['una posición que no es texto', { type: 'CONVERSATIONS' }, [10]],
+      ['una posición negativa', { type: 'CONVERSATIONS' }, ['-10']],
+      ['una posición que no es número', { type: 'TEAM' }, ['p10']],
+      ['una posición vacía', { type: 'TEAM_ACTIVITY' }, ['']],
+      ['contactos sin total', { type: 'CONTACTS' }, ['p10']],
+      ['contactos con total que no es número', { type: 'CONTACTS' }, ['p10', '25']],
+      ['contactos con total negativo', { type: 'CONTACTS' }, ['p10', -1]],
+    ])('con la huella buena pero %s, se rechaza', async (_caso, q, resto) => {
+      const { ejecutar, inbox, identity, audit, analytics, sinDatos } = preparar();
+      inbox.listFiltered.mockResolvedValue(doce());
+      identity.list.mockResolvedValue({ items: [{ id: 'p1', name: 'Luisa', de: 'yo' }], nextCursor: 'p10', total: 25 });
+      audit.listForAccount.mockResolvedValue({ items: [cambio('a1')], nextCursor: 'x' });
+      analytics.team.mockResolvedValue(muchosAsesores());
+      const [huella] = leer(siguiente(await ejecutar(q)));
+      vi.clearAllMocks();
+      await expect(ejecutar(q, codigo([huella, ...resto]))).rejects.toMatchObject({ status: 400, message: RECHAZO });
+      sinDatos();
+    });
+
+    it.each<ConsultaResuelta>([{ type: 'REPORT' }, { type: 'FOLLOWUPS' }, { type: 'AI_ACTIVITY' }, { type: 'DAY_SUMMARY' }, { type: 'CONVERSATIONS', state: 'UNANSWERED' }])(
+      'lo que no tiene «Ver más» no admite cursor, aunque traiga la huella buena: %o',
+      async (q) => {
+        const { ejecutar, sinDatos } = preparar();
+        const llaves = Object.fromEntries(Object.entries(q).sort(([a], [b]) => a.localeCompare(b)));
+        const huella = createHash('sha256').update(JSON.stringify(['acc-1', llaves])).digest('base64url').slice(0, 16);
+        await expect(ejecutar(q, codigo([huella, '10']))).rejects.toMatchObject({ status: 400, message: RECHAZO });
+        sinDatos();
+      },
+    );
+  });
+
+  describe('enlaces', () => {
+    it.each([
+      ['UNANSWERED', 'sin-responder'],
+      ['UNREAD', 'no-leidas'],
+      ['OVERDUE', 'vencidas'],
+      ['UNASSIGNED', 'sin-asignar'],
+      ['HANDOFF', 'requiere-asesor'],
+    ] as const)('pendientes %s con más de 10: la Bandeja en %s con sus filtros', async (state, vista) => {
+      const { ejecutar, inbox } = preparar();
+      inbox.listFiltered.mockResolvedValue({ total: 11, items: [] });
+      const r = await ejecutar({ type: 'CONVERSATIONS', state, assigneeId: 'u2', tagId: 't1', channelIds: ['w1', 'w2'] });
+      expect(r.list?.more).toStrictEqual({ kind: 'link', label: 'Ver los 11 en la Bandeja', href: `/bandeja?vista=${vista}&responsable=u2&etiqueta=t1&canal=w1,w2` });
+    });
+
+    it('sin filtros no lleva parámetros vacíos', async () => {
+      const { ejecutar, inbox } = preparar();
+      inbox.listFiltered.mockResolvedValue({ total: 11, items: [] });
+      expect((await ejecutar({ type: 'CONVERSATIONS', state: 'UNANSWERED' })).list?.more).toMatchObject({ href: '/bandeja?vista=sin-responder' });
+    });
+
+    it.each(['REPORT', 'TEAM', 'AI_ACTIVITY'] as const)('%s enlaza a Informes solo en hoy, 7 y 30 días', async (type) => {
+      const { ejecutar } = preparar();
+      for (const period of [undefined, HOY, { kind: 'LAST_N_DAYS', days: 7 }, { kind: 'LAST_N_DAYS', days: 30 }] as const) {
+        expect((await ejecutar({ type, ...(period && { period }) })).link).toStrictEqual({ label: 'Ver el informe completo', href: '/informes' });
+      }
+      for (const period of [{ kind: 'YESTERDAY' }, { kind: 'THIS_WEEK' }, { kind: 'LAST_N_DAYS', days: 8 }] as const) {
+        expect((await ejecutar({ type, period })).link).toBeUndefined();
+      }
     });
   });
 });

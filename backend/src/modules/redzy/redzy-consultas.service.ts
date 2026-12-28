@@ -1,12 +1,31 @@
-import { Injectable } from '@nestjs/common';
+import { createHash } from 'node:crypto';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { z } from 'zod';
 import { TenantContext } from '../../common/context/tenant-context.js';
 import type { ChannelType } from '../../generated/prisma/client.js';
 import { rangoFlexible, type Periodo } from '../analytics/period.js';
+import { AnalyticsService } from '../analytics/analytics.service.js';
+import { AuditService } from '../audit/audit.service.js';
 import { ChannelsService } from '../channels/channels.service.js';
+import { IdentityService } from '../identity/identity.service.js';
+import { InboxService } from '../inbox/inbox.service.js';
+import type { InboxView } from '../inbox/inbox.types.js';
 import { TagsService } from '../tags/tags.service.js';
+import { TasksService } from '../tasks/tasks.service.js';
 import { TenancyService } from '../tenancy/tenancy.service.js';
 import { UsersService } from '../users/users.service.js';
-import { rolPermiteConsulta, type ConsultaPropuesta, type ConsultaResuelta, type TipoConsulta } from './redzy.schemas.js';
+import {
+  respuestaDeActividadDeIA,
+  respuestaDeActividadDelEquipo,
+  respuestaDeContactos,
+  respuestaDeConversaciones,
+  respuestaDeEquipo,
+  respuestaDeInforme,
+  respuestaDelDia,
+  respuestaDeSeguimientos,
+  type Contexto,
+} from './redzy-respuestas.js';
+import { rolPermiteConsulta, type ConsultaPropuesta, type ConsultaResuelta, type RespuestaRedzy, type TipoConsulta } from './redzy.schemas.js';
 
 export type ResultadoDeResolver = ConsultaResuelta | { clarify: string; options: { label: string; query: ConsultaResuelta }[] } | { denied: string } | { outOfRange: string };
 
@@ -17,6 +36,60 @@ const MAX_CANALES = 20;
 /** Las consultas de algo que pasó en un tiempo: sin periodo, es hoy. */
 const CON_PERIODO: readonly TipoConsulta[] = ['REPORT', 'TEAM', 'AI_ACTIVITY', 'TEAM_ACTIVITY'];
 const CANAL: Record<ChannelType, string> = { WHATSAPP: 'WhatsApp', WEBCHAT: 'chat web', INSTAGRAM: 'Instagram', MESSENGER: 'Messenger', TELEGRAM: 'Telegram', TIKTOK: 'TikTok' };
+
+/** El error de una consulta que no se puede atender tal como llegó. */
+const NO_SE_PUDO = 'No pude consultarlo. Intenta de nuevo.';
+const POR_PAGINA = 10;
+/** Los filtros que admite cada tema: uno de más no se ignora, porque la respuesta saldría sin filtrar. */
+const CAMPOS: Record<TipoConsulta, readonly string[]> = {
+  CONVERSATIONS: ['period', 'state', 'assigneeId', 'tagId', 'channelIds'],
+  REPORT: ['period'],
+  TEAM: ['period', 'assigneeId'],
+  CONTACTS: ['tagId', 'status', 'search'],
+  FOLLOWUPS: ['bucket'],
+  AI_ACTIVITY: ['period'],
+  TEAM_ACTIVITY: ['period', 'assigneeId'],
+  DAY_SUMMARY: [],
+};
+const VISTAS: Record<NonNullable<ConsultaResuelta['state']>, InboxView> = { UNANSWERED: 'unanswered', UNREAD: 'unread', OVERDUE: 'overdue', UNASSIGNED: 'unassigned', HANDOFF: 'handoff' };
+const TRAMOS = { OVERDUE: 'overdue', TODAY: 'today', UPCOMING: 'upcoming' } as const;
+
+/** La misma consulta da la misma huella aunque sus llaves lleguen en otro orden. No deja leer lo buscado. */
+function huellaDe(accountId: string, q: ConsultaResuelta): string {
+  const enOrden = (_: string, v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a.localeCompare(b))) : v);
+  return createHash('sha256').update(JSON.stringify([accountId, q], enOrden)).digest('base64url').slice(0, 16);
+}
+
+/*
+ * El cursor de «Ver más»: la huella de la consulta, por dónde sigue y, en Contactos, el total de la primera página. Para
+ * quien llama es opaco; no lleva nombres ni lo buscado.
+ */
+const codificarCursor = (datos: unknown[]) => Buffer.from(JSON.stringify(datos)).toString('base64url');
+
+/** Lo que se le acepta a un cursor de esta consulta; `null` si su respuesta nunca ofrece «Ver más». */
+function formaDelCursor(q: ConsultaResuelta, huella: string) {
+  const salto = z.string().regex(/^[1-9]\d{0,6}$/);
+  const id = z.string().min(1);
+  const marca = z.literal(huella);
+  if (q.type === 'CONTACTS') return z.tuple([marca, id, z.number().int().min(0)]);
+  if (q.type === 'TEAM_ACTIVITY') return z.tuple([marca, id]);
+  // Los pendientes sin periodo enlazan a la Bandeja: no paginan aquí.
+  if (q.type === 'TEAM' || (q.type === 'CONVERSATIONS' && !(q.state && !q.period))) return z.tuple([marca, salto]);
+  return null;
+}
+
+function leerCursor(cursor: string, q: ConsultaResuelta, huella: string): { posicion: string; total?: number } {
+  let datos: unknown;
+  try {
+    datos = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8'));
+  } catch {
+    throw new BadRequestException(NO_SE_PUDO);
+  }
+  const leido = formaDelCursor(q, huella)?.safeParse(datos);
+  if (!leido?.success) throw new BadRequestException(NO_SE_PUDO);
+  const [, posicion, total] = leido.data as [string, string, number?];
+  return { posicion, total };
+}
 
 /** Para comparar nombres: sin tildes, mayúsculas ni espacios de más. */
 const norm = (s: string) => s.normalize('NFD').replace(/\p{Diacritic}/gu, '').replace(/\s+/g, ' ').trim().toLowerCase();
@@ -59,7 +132,109 @@ export class RedzyConsultasService {
     private readonly tags: TagsService,
     private readonly channels: ChannelsService,
     private readonly tenancy: TenancyService,
+    private readonly inbox: InboxService,
+    private readonly analytics: AnalyticsService,
+    private readonly identity: IdentityService,
+    private readonly tasks: TasksService,
+    private readonly audit: AuditService,
   ) {}
+
+  /**
+   * Responde una consulta ya resuelta. Llega del navegador: antes de pedir datos se vuelven a comprobar el rol, los
+   * filtros y que cada id sea de la cuenta. No llama a la IA.
+   */
+  async ejecutar(q: ConsultaResuelta, cursor?: string): Promise<RespuestaRedzy> {
+    const { role, userId, accountId } = TenantContext.current();
+    const filtraPorOtroAsesor = !!q.assigneeId && q.assigneeId !== userId;
+    if (!rolPermiteConsulta(role, q, { filtraPorOtroAsesor })) throw new ForbiddenException(SIN_PERMISO);
+    if (Object.entries(q).some(([campo, valor]) => campo !== 'type' && valor !== undefined && !CAMPOS[q.type].includes(campo))) throw new BadRequestException(NO_SE_PUDO);
+
+    const timezone = await this.tenancy.zonaHorariaActual();
+    const ahora = new Date();
+    const rango = rangoFlexible(q.period ?? { kind: 'TODAY' }, timezone, ahora);
+    if ('outOfRange' in rango) throw new BadRequestException(PERIODO_MUY_LARGO);
+    const huella = huellaDe(accountId, q);
+    const desde = cursor === undefined ? undefined : leerCursor(cursor, q, huella);
+
+    const contexto: Contexto = { query: q, timezone, ahora, nombres: await this.nombresDe(q), esAsesor: role === 'ADVISOR' };
+    const respuesta = await this.responder(contexto, rango, desde);
+    // El total de Contactos solo llega en la primera página: desde ahí viaja en el cursor.
+    const more = respuesta.list?.more;
+    if (more?.kind === 'page') more.cursor = codificarCursor([huella, more.cursor, ...(q.type === 'CONTACTS' ? [respuesta.list!.total] : [])]);
+    return respuesta;
+  }
+
+  /** Los nombres de los filtros, sacados de la cuenta. Un id que no es de ella (o de un miembro inactivo) se rechaza. */
+  private async nombresDe({ assigneeId, tagId, channelIds }: ConsultaResuelta): Promise<NonNullable<Contexto['nombres']>> {
+    const nombres: NonNullable<Contexto['nombres']> = {};
+    if (assigneeId) {
+      const miembro = (await this.users.listMembers()).members.find((m) => m.userId === assigneeId && m.isActive);
+      if (!miembro) throw new NotFoundException(NO_SE_PUDO);
+      nombres.asesor = miembro.name;
+    }
+    if (tagId) {
+      const etiqueta = (await this.tags.list()).find((t) => t.id === tagId);
+      if (!etiqueta) throw new NotFoundException(NO_SE_PUDO);
+      nombres.etiqueta = etiqueta.name;
+    }
+    if (channelIds?.length) {
+      const canales = await this.channels.list();
+      const tipos = channelIds.map((id) => canales.find((c) => c.id === id)?.type);
+      if (tipos.includes(undefined)) throw new NotFoundException(NO_SE_PUDO);
+      // La frase nombra un solo tipo de canal, que es como los arma `resolver`.
+      if (new Set(tipos).size > 1) throw new BadRequestException(NO_SE_PUDO);
+      nombres.canal = tipos[0];
+    }
+    return nombres;
+  }
+
+  /** Pide cada dato a su servicio dueño (ellos limitan al asesor a lo suyo) y arma la respuesta. */
+  private async responder(c: Contexto, rango: { from: Date; to: Date }, desde?: { posicion: string; total?: number }): Promise<RespuestaRedzy> {
+    const q = c.query;
+    switch (q.type) {
+      case 'CONVERSATIONS': {
+        const filtros = { channelId: q.channelIds?.join(',') || undefined, assigneeId: q.assigneeId, tagId: q.tagId };
+        const skip = Number(desde?.posicion ?? 0);
+        const [actividad, { total, items }] = await Promise.all([
+          q.state ? undefined : this.inbox.activityInWindow({ ...rango, ...filtros }),
+          this.inbox.listFiltered({ view: q.state && VISTAS[q.state], inbound: q.state && !q.period ? undefined : rango, ...filtros, order: 'waiting', take: POR_PAGINA, skip }),
+        ]);
+        const siguiente = skip + POR_PAGINA;
+        return respuestaDeConversaciones(c, { actividad, total, chats: items, ...(total > siguiente && { cursor: String(siguiente) }) });
+      }
+      case 'REPORT':
+        return respuestaDeInforme(c, await this.analytics.overview(rango));
+      case 'AI_ACTIVITY':
+        return respuestaDeActividadDeIA(c, await this.analytics.overview(rango));
+      case 'TEAM': {
+        const miembros = (await this.analytics.team(rango)).filter((m) => !q.assigneeId || m.userId === q.assigneeId);
+        return respuestaDeEquipo(c, { miembros, desde: Number(desde?.posicion ?? 0) });
+      }
+      case 'CONTACTS': {
+        const { items, nextCursor, total } = await this.identity.list({ tagIds: q.tagId ? [q.tagId] : undefined, statuses: q.status && [q.status], search: q.search, take: POR_PAGINA, cursor: desde?.posicion });
+        return respuestaDeContactos(c, { total: desde?.total ?? (total as number), contactos: items, ...(nextCursor && { cursor: nextCursor }) });
+      }
+      case 'FOLLOWUPS': {
+        const tramos = q.bucket ? [TRAMOS[q.bucket]] : Object.values(TRAMOS);
+        const [conteos, ...listas] = await Promise.all([this.tasks.counts(), ...tramos.map((bucket) => this.tasks.list({ bucket }))]);
+        return respuestaDeSeguimientos(c, { conteos, tareas: listas.flat() });
+      }
+      case 'TEAM_ACTIVITY': {
+        const { accountId } = TenantContext.current();
+        // Solo lo hecho por personas; la ventana es `[from, to)` y la auditoría incluye su `to`.
+        const filtro = { actorId: q.assigneeId, kind: 'USER' as const, from: rango.from, to: new Date(rango.to.getTime() - 1) };
+        const [total, { items, nextCursor }] = await Promise.all([
+          this.audit.countForAccount(accountId, filtro),
+          this.audit.listForAccount(accountId, { ...filtro, cursor: desde?.posicion, take: POR_PAGINA }),
+        ]);
+        return respuestaDeActividadDelEquipo(c, { total, items, ...(nextCursor && { cursor: nextCursor }) });
+      }
+      case 'DAY_SUMMARY': {
+        const [actividad, seguimientos, { kpis, currency }] = await Promise.all([this.inbox.activityInWindow(rango), this.tasks.counts(), this.analytics.overview(rango)]);
+        return respuestaDelDia(c, { actividad, seguimientos, kpis, currency });
+      }
+    }
+  }
 
   /** Convierte lo que la IA propuso en nombres en una consulta con ids de la cuenta, o dice por qué no. */
   async resolver(propuesta: ConsultaPropuesta): Promise<ResultadoDeResolver> {

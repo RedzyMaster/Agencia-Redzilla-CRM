@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { AnalyticsService } from './analytics.service.js';
+import { AnalyticsModule } from './analytics.module.js';
 import { TenantContext, type TenantScope } from '../../common/context/tenant-context.js';
 
 /**
@@ -187,5 +188,115 @@ describe('AnalyticsService.overview · tareas hechas por Redzy (S9)', () => {
     const { svc, prisma } = armar({ tareasRedzy: 4 });
     expect((await como(asesor, () => svc.overview('7d'))).redzy).toBeNull();
     expect(prisma.redzyAction.count).not.toHaveBeenCalled();
+  });
+});
+
+describe('AnalyticsService con rango explícito (T002)', () => {
+  const DIA = 86_400_000;
+  // Una semana ya pasada, de medianoche a medianoche de Bogotá: no coincide con ningún periodo del tablero.
+  const rango = { from: new Date('2026-03-02T05:00:00Z'), to: new Date('2026-03-09T05:00:00Z') };
+  const anterior = { from: new Date('2026-02-23T05:00:00Z'), to: rango.from };
+  const enRango = { gte: rango.from, lt: rango.to };
+  const enAnterior = { gte: anterior.from, lt: anterior.to };
+
+  /** Las consultas SQL cuyo texto contiene `trozo`. */
+  const sql = (prisma: ReturnType<typeof armar>['prisma'], trozo: string) =>
+    prisma.$queryRaw.mock.calls.filter((c) => (c[0] as readonly string[]).join(' ').includes(trozo));
+  const fechas = (llamada: any[]) => valores(llamada).filter((v) => v instanceof Date);
+
+  it('overview consulta ese rango exacto en contactos, conversaciones, primera respuesta y ventas', async () => {
+    const { svc, prisma } = armar();
+    const o = await como(owner, () => svc.overview(rango));
+    expect(wheres(prisma.person.count)[0].createdAt).toEqual(enRango);
+    expect(wheres(prisma.conversation.count)[0].createdAt).toEqual(enRango);
+    expect(fechas(sql(prisma, 'firstResponseAt')[0])).toEqual([rango.from, rango.to]);
+    expect(wheres(prisma.opportunity.aggregate)[0].closedAt).toEqual(enRango);
+    expect(wheres(prisma.opportunity.groupBy)[0].createdAt).toEqual(enRango);
+    expect(fechas(sql(prisma, 'FROM "Message"')[0])).toEqual([rango.from, rango.to]);
+    expect(fechas(sql(prisma, 'AS source')[0])).toEqual([rango.from, rango.to]);
+    expect(o.period).toEqual({ key: 'range', days: 7, from: rango.from, to: rango.to });
+  });
+
+  it('el periodo de comparación mide lo mismo que el rango y termina donde el rango empieza', async () => {
+    const { svc, prisma } = armar();
+    await como(owner, () => svc.overview(rango));
+    expect(wheres(prisma.person.count)[1].createdAt).toEqual(enAnterior);
+    expect(wheres(prisma.conversation.count)[1].createdAt).toEqual(enAnterior);
+    expect(fechas(sql(prisma, 'firstResponseAt')[1])).toEqual([anterior.from, anterior.to]);
+    expect(wheres(prisma.opportunity.aggregate)[1].closedAt).toEqual(enAnterior);
+  });
+
+  it('los días del rango se redondean hacia arriba y nunca bajan de 1', async () => {
+    const { svc } = armar({ dailyCap: 100 });
+    const desde = rango.from.getTime();
+    const dias = async (ms: number) => {
+      const o = await como(owner, () => svc.overview({ from: rango.from, to: new Date(desde + ms) }));
+      return [o.period.days, o.ai?.usage.callsAllowed];
+    };
+    expect(await dias(2.5 * DIA)).toEqual([3, 300]);
+    expect(await dias(3_600_000)).toEqual([1, 100]);
+    expect(await dias(0)).toEqual([1, 100]);
+  });
+
+  it('como asesor, con rango, las consultas siguen limitadas a lo suyo y no hay bloques de IA ni de Redzy', async () => {
+    const { svc, prisma } = armar({ tareasRedzy: 4 });
+    const o = await como(asesor, () => svc.overview(rango));
+    expect(wheres(prisma.conversation.count)[0]).toMatchObject({ accountId: CUENTA, assigneeId: ASESOR, createdAt: enRango });
+    for (const w of wheres(prisma.conversation.count)) expect(w.assigneeId).toBe(ASESOR);
+    for (const w of [...wheres(prisma.opportunity.aggregate), ...wheres(prisma.opportunity.findMany), ...wheres(prisma.opportunity.groupBy)]) expect(w.ownerId).toBe(ASESOR);
+    for (const w of wheres(prisma.person.count)) expect(w.ownerId).toBe(ASESOR);
+    for (const llamada of prisma.$queryRaw.mock.calls) expect(valores(llamada)).toContain(ASESOR);
+    expect(o.ai).toBeNull();
+    expect(o.redzy).toBeNull();
+    expect(prisma.aiUsage.count).not.toHaveBeenCalled();
+    expect(prisma.redzyAction.count).not.toHaveBeenCalled();
+    expect(o.goal.target).toBeNull();
+  });
+
+  it('el bloque de la IA y el de Redzy usan el rango', async () => {
+    const { svc, prisma } = armar({ dailyCap: 100, llamadas: 70, tareasRedzy: 4 });
+    const o = await como(owner, () => svc.overview(rango));
+    for (const w of [wheres(prisma.conversation.count).find((c) => c.status === 'RESOLVED'), wheres(prisma.conversation.count).find((c) => c.aiState === 'HANDED_OFF')]) {
+      expect(w).toMatchObject({ accountId: CUENTA, createdAt: enRango });
+    }
+    expect(wheres(prisma.aiUsage.count)[0]).toMatchObject({ accountId: CUENTA, createdAt: enRango });
+    expect(o.ai?.usage).toEqual({ callsUsed: 70, callsAllowed: 700, percentOfPlan: 10, ownKeys: false });
+    expect(wheres(prisma.redzyAction.count)[0]).toEqual({ accountId: CUENTA, status: 'DONE', createdAt: enRango });
+    expect(o.redzy).toEqual({ tasksDone: 4 });
+  });
+
+  it('team usa ese rango en todas sus consultas', async () => {
+    const { svc, prisma } = armar();
+    await como(owner, () => svc.team(rango));
+    expect(wheres(prisma.conversation.count)[0]).toEqual({ accountId: CUENTA, assigneeId: ASESOR, createdAt: enRango });
+    expect(fechas(sql(prisma, 'firstResponseAt')[0])).toEqual([rango.from, rango.to]);
+    expect(wheres(prisma.opportunity.aggregate)[0].closedAt).toEqual(enRango);
+    expect(wheres(prisma.assignmentLog.count)[0].createdAt).toEqual(enRango);
+  });
+
+  it('team con rango, como asesor, solo se ve a sí mismo', async () => {
+    const { svc, prisma } = armar();
+    await como(asesor, () => svc.team(rango));
+    expect(prisma.membership.findMany.mock.calls[0][0].where).toMatchObject({ accountId: CUENTA, userId: ASESOR });
+    expect(wheres(prisma.conversation.count)[0]).toEqual({ accountId: CUENTA, assigneeId: ASESOR, createdAt: enRango });
+  });
+
+  it("con '7d' todo sigue igual: ventana móvil hasta ahora, comparada con los 7 días anteriores", async () => {
+    const ahora = new Date('2026-06-15T18:30:00Z');
+    vi.useFakeTimers({ now: ahora });
+    try {
+      const { svc, prisma } = armar();
+      const o = await como(owner, () => svc.overview('7d'));
+      const desde = new Date(ahora.getTime() - 7 * DIA);
+      expect(o.period).toEqual({ key: '7d', days: 7, from: desde, to: ahora });
+      expect(wheres(prisma.person.count)[0].createdAt).toEqual({ gte: desde, lt: ahora });
+      expect(wheres(prisma.person.count)[1].createdAt).toEqual({ gte: new Date(desde.getTime() - 7 * DIA), lt: desde });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('el módulo exporta el servicio para que otro módulo pueda inyectarlo', () => {
+    expect(Reflect.getMetadata('exports', AnalyticsModule) ?? []).toEqual([AnalyticsService]);
   });
 });

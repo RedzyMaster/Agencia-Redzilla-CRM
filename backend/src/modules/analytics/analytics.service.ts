@@ -12,6 +12,26 @@ function pctChange(current: number, previous: number) {
   return Math.round(((current - previous) / previous) * 100);
 }
 
+/** Rango explícito: desde `from` (incluido) hasta `to` (excluido). */
+export interface RangoExplicito {
+  from: Date;
+  to: Date;
+}
+
+/** El rango ya resuelto: el de un periodo del tablero o uno explícito (`period: 'range'`). */
+type RangoResuelto = Omit<RangoDePeriodo, 'period'> & { period: InformePeriodo | 'range' };
+
+/**
+ * Un rango explícito se compara con el tramo del mismo largo que termina donde él empieza.
+ * Sus días (para el tope de la IA incluida) se redondean hacia arriba y son al menos 1.
+ */
+function resolverRango(periodo: InformePeriodo | RangoExplicito, timezone: string): RangoResuelto {
+  if (typeof periodo === 'string') return rangoDelPeriodo(periodo, timezone);
+  const { from, to } = periodo;
+  const largo = to.getTime() - from.getTime();
+  return { period: 'range', days: Math.max(1, Math.ceil(largo / 86_400_000)), from, to, prevFrom: new Date(from.getTime() - largo), prevTo: from };
+}
+
 /**
  * Informes: cada cifra trae el periodo anterior y su variación.
  * Lee de varios módulos en modo solo lectura (read-model del monolito).
@@ -20,7 +40,7 @@ function pctChange(current: number, previous: number) {
 export class AnalyticsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async overview(period: InformePeriodo = '30d') {
+  async overview(period: InformePeriodo | RangoExplicito = '30d') {
     const scope = TenantContext.current();
     const { accountId } = scope;
     // El asesor ve solo lo suyo: el filtro se aplica aquí, en el servidor, nunca en la pantalla.
@@ -35,7 +55,7 @@ export class AnalyticsService {
       where: { id: accountId },
       select: { monthlySalesGoal: true, currency: true, timezone: true, plan: true },
     });
-    const r = rangoDelPeriodo(period, account.timezone);
+    const r = resolverRango(period, account.timezone);
     const { from, to, prevFrom, prevTo } = r;
     const monthStart = new Date(to.getFullYear(), to.getMonth(), 1);
 
@@ -134,7 +154,7 @@ export class AnalyticsService {
    * «Resuelto sin humano»: chat que ya se resolvió, donde la IA respondió y nunca entró un asesor (ni respondió uno ni se pasó a humano).
    * El uso se da como porcentaje de la IA incluida del plan (llamadas del periodo contra el tope diario × los días): sin dólares ni tokens.
    */
-  private async aiBlock(accountId: string, plan: string, r: RangoDePeriodo) {
+  private async aiBlock(accountId: string, plan: string, r: RangoResuelto) {
     const { from, to } = r;
     const [resolved, handedOff, callsUsed, capRow, ownKeySteps] = await Promise.all([
       this.prisma.conversation.count({
@@ -170,17 +190,17 @@ export class AnalyticsService {
   }
 
   /** Tareas hechas por Redzy: una por cada acción del registro de D2 aprobada en el periodo. Las deshechas no cuentan. */
-  private async redzyBlock(accountId: string, { from, to }: RangoDePeriodo) {
+  private async redzyBlock(accountId: string, { from, to }: RangoExplicito) {
     const tasksDone = await this.prisma.redzyAction.count({ where: { accountId, status: 'DONE', createdAt: { gte: from, lt: to } } });
     return { tasksDone };
   }
 
   /** Rendimiento del equipo: tiempos, conversaciones, ventas y puntaje de atención por asesor. El asesor solo se ve a sí mismo. */
-  async team(period: InformePeriodo = '30d') {
+  async team(period: InformePeriodo | RangoExplicito = '30d') {
     const scope = TenantContext.current();
     const { accountId } = scope;
     const account = await this.prisma.account.findUniqueOrThrow({ where: { id: accountId }, select: { timezone: true } });
-    const { from, to } = rangoDelPeriodo(period, account.timezone);
+    const { from, to } = resolverRango(period, account.timezone);
     const members = await this.prisma.membership.findMany({
       where: { accountId, isActive: true, role: { in: ['ADVISOR', 'MANAGER'] }, ...(scope.role === 'ADVISOR' ? { userId: scope.userId } : {}) },
       include: { user: { select: { id: true, name: true, avatarUrl: true } } },

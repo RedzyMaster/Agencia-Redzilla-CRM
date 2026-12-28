@@ -128,6 +128,26 @@ describe('Redzy · lo que se le pide a la IA y lo que se hace con su respuesta',
     expect(list).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['pregunta de vuelta', { needsClarification: true, message: '¿De qué fecha a qué fecha?' }, { type: 'REPORT' as const, period: { kind: 'RANGE' as const, days: null, from: null, to: null } }],
+    ['«eso no lo hago»', { unsupported: true, message: 'Eso no.' }, { type: 'REPORT' as const, channel: 'WHATSAPP' as const }],
+  ])('una %s con la consulta mal formada termina en aclaración, no en error', async (_caso, senal, query) => {
+    const { service, list, as } = setup(planaDe({ ...senal, query: { ...SIN_FILTROS, ...query } }));
+    expect(await as(() => service.pedir({ text: 'x' }))).toStrictEqual({ message: senal.message, needsClarification: true, items: [] });
+    expect(list).not.toHaveBeenCalled();
+  });
+
+  it('un proveedor que no obliga el esquema y manda un campo de más en la consulta, preguntando, termina en aclaración', async () => {
+    const { service, run, list, as } = setup(etiquetar);
+    run.mockImplementationOnce(async (_c, pedido) => {
+      const llegada = planaDe({ message: '¿De qué fecha a qué fecha?', needsClarification: true, query: { ...SIN_FILTROS, type: 'REPORT' } });
+      const data = (pedido.schema as typeof propuestaParaIASchema).parse({ ...llegada, query: { ...llegada.query, minValue: 5 } });
+      return { data, text: JSON.stringify(data) };
+    });
+    expect(await as(() => service.pedir({ text: 'x' }))).toStrictEqual({ message: '¿De qué fecha a qué fecha?', needsClarification: true, items: [] });
+    expect(list).not.toHaveBeenCalled();
+  });
+
   it('una consulta válida todavía no se responde: pregunta, sin ejecutar nada', async () => {
     const { service, list, as } = setup(planaDe({ message: 'Las cifras.', query: { ...SIN_FILTROS, type: 'REPORT' } }));
     expect(await as(() => service.pedir({ text: 'x' }))).toStrictEqual({ message: 'Las cifras.', needsClarification: true, items: [] });

@@ -21,6 +21,8 @@ export const periodoSchema = z.discriminatedUnion('kind', [
 
 const nombre = z.string().trim().min(1).max(60);
 const periodo = periodoSchema.optional();
+/** Una búsqueda vacía no es un filtro: aquí no vale. */
+const busqueda = z.string().trim().min(1).max(80).optional();
 
 /**
  * La consulta que la IA PROPONE, en nombres (nunca ids): lista cerrada y cada tipo admite solo sus campos, para no
@@ -30,7 +32,7 @@ export const consultaPropuestaSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('CONVERSATIONS'), period: periodo, state: z.enum(ESTADOS_DE_CHAT).optional(), advisorName: nombre.optional(), tagName: nombre.optional(), channel: z.enum(ChannelType).optional() }),
   z.strictObject({ type: z.literal('REPORT'), period: periodo }),
   z.strictObject({ type: z.literal('TEAM'), period: periodo, advisorName: nombre.optional() }),
-  z.strictObject({ type: z.literal('CONTACTS'), tagName: nombre.optional(), status: z.enum(ESTADOS).optional(), search: z.string().trim().max(80).optional() }),
+  z.strictObject({ type: z.literal('CONTACTS'), tagName: nombre.optional(), status: z.enum(ESTADOS).optional(), search: busqueda }),
   z.strictObject({ type: z.literal('FOLLOWUPS'), bucket: z.enum(TRAMOS_DE_SEGUIMIENTO).optional() }),
   z.strictObject({ type: z.literal('AI_ACTIVITY'), period: periodo }),
   z.strictObject({ type: z.literal('TEAM_ACTIVITY'), period: periodo, advisorName: nombre.optional() }),
@@ -50,7 +52,7 @@ export const consultaResueltaSchema = z.strictObject({
   tagId: id.optional(),
   channelIds: z.array(id).max(20).optional(),
   status: z.enum(ESTADOS).optional(),
-  search: z.string().trim().max(80).optional(),
+  search: busqueda,
   bucket: z.enum(TRAMOS_DE_SEGUIMIENTO).optional(),
 });
 export type ConsultaResuelta = z.infer<typeof consultaResueltaSchema>;
@@ -98,9 +100,10 @@ export type Propuesta = z.infer<typeof propuestaSchema>;
  * Lo que se le pide a la IA. `propuestaSchema` no se envía: pasa del máximo de campos opcionales que admite Anthropic en
  * una salida estructurada. Aquí lo que no aplica va en `null`, sin uniones anidadas. Los topes de largo y de fechas no
  * van aquí: los pone la forma estricta al convertir. `query`, `unsupported` y `extra` se completan si faltan, porque hay
- * proveedores que no obligan el esquema.
+ * proveedores que no obligan el esquema. Por lo mismo `query` y `period` dejan pasar un campo desconocido, sin borrarlo:
+ * lo rechaza la forma estricta, y así no se pierde una pregunta de vuelta que venga en la misma respuesta.
  */
-const periodoParaIA = z.object({
+const periodoParaIA = z.looseObject({
   kind: z.enum([...PERIODOS_SIN_DATOS, 'LAST_N_DAYS', 'RANGE']),
   days: z.number().nullable(),
   from: z.string().nullable(),
@@ -114,7 +117,7 @@ export const propuestaParaIASchema = z.object({
   unsupported: z.boolean().default(false),
   extra: z.boolean().default(false),
   query: z
-    .object({
+    .looseObject({
       type: z.enum(TIPOS_DE_CONSULTA),
       period: periodoParaIA.nullable(),
       state: z.enum(ESTADOS_DE_CHAT).nullable(),
@@ -130,17 +133,25 @@ export const propuestaParaIASchema = z.object({
 });
 export type PropuestaParaIA = z.infer<typeof propuestaParaIASchema>;
 
-const sinNulos = (o: Record<string, unknown>) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== null));
+/** Quita los `null` de los campos del plano. Uno desconocido se queda, aunque venga en `null`, para que se rechace. */
+const sinNulos = (o: Record<string, unknown>, conocidos: object) => Object.fromEntries(Object.entries(o).filter(([k, v]) => v !== null || !Object.hasOwn(conocidos, k)));
 
 /**
  * Pasa la respuesta plana de la IA a la forma estricta y la valida. `null` si no vale (quien llama la trata como algo
- * fuera de la lista). Si vienen consulta y acciones, manda la consulta.
+ * fuera de la lista). Si vienen consulta y acciones, manda la consulta. Si la IA pregunta o dice que no sabe, consulta y
+ * acciones se descartan antes de validar: una consulta mal formada no puede tapar esa señal.
  */
 export function aPropuestaEstricta(plana: PropuestaParaIA): Propuesta | null {
   const { query, actions, ...resto } = plana;
-  const consulta = query && sinNulos({ ...query, period: query.period && sinNulos(query.period) });
-  const r = propuestaSchema.safeParse(consulta ? { ...resto, actions: [], query: consulta } : { ...resto, actions });
-  return r.success ? r.data : null;
+  const validar = (propuesta: unknown) => propuestaSchema.safeParse(propuesta).data ?? null;
+  if (resto.needsClarification || resto.unsupported) return validar({ ...resto, actions: [] });
+  const consulta =
+    query &&
+    sinNulos(
+      { ...query, search: query.search?.trim() ? query.search : null, period: query.period && sinNulos(query.period, periodoParaIA.shape) },
+      propuestaParaIASchema.shape.query.unwrap().unwrap().shape,
+    );
+  return validar(consulta ? { ...resto, actions: [], query: consulta } : { ...resto, actions });
 }
 
 /** Lo que el servidor ya resolvió (con ids de la cuenta) y que la persona aprobó con «Sí, hazlo». Lista cerrada. */

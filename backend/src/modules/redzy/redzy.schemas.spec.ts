@@ -147,7 +147,8 @@ describe('propuestaSchema', () => {
     rechaza(propuestaSchema, { ...hoy, extra: 1 }, hoy);
   });
 
-  it('se puede convertir en el formato de salida que se le pide a la IA', () => {
+  it('el estricto se convierte a JSON Schema, pero pasa de 24 opcionales y por eso no se le envía a la IA', () => {
+    expect(medir(propuestaSchema).opcionales).toBeGreaterThan(24);
     expect(() => z.toJSONSchema(propuestaSchema)).not.toThrow();
     expect(() => zodOutputFormat(propuestaSchema)).not.toThrow();
     expect(JSON.stringify(z.toJSONSchema(propuestaSchema))).toContain('TEAM_ACTIVITY');
@@ -181,6 +182,13 @@ describe('consultaResueltaSchema', () => {
     { period: { kind: 'RANGE', from: '2027-02-31', to: '2027-03-01' } },
   ])('rechaza %j', (cambio) => {
     rechaza(consultaResueltaSchema, { ...RESUELTA, ...cambio }, RESUELTA);
+  });
+
+  it('una búsqueda vacía no es un filtro: se rechaza aquí y en la consulta propuesta', () => {
+    for (const search of ['', '   ']) {
+      rechaza(consultaResueltaSchema, { type: 'CONTACTS', search }, { type: 'CONTACTS', search: 'a' });
+      rechaza(consultaPropuestaSchema, { type: 'CONTACTS', search }, { type: 'CONTACTS', search: 'a' });
+    }
   });
 
   it('acepta los topes justos', () => {
@@ -268,15 +276,28 @@ function medir(esquema: z.ZodType) {
   const total = { opcionales: 0, uniones: 0 };
   const recorrer = (nodo: unknown) => {
     if (!nodo || typeof nodo !== 'object') return;
-    const { properties, required = [] } = nodo as { properties?: Record<string, { anyOf?: unknown; oneOf?: unknown; type?: unknown }>; required?: string[] };
-    for (const [campo, v] of Object.entries(properties ?? {})) {
-      if (!required.includes(campo)) total.opcionales++;
-      if (v.anyOf || v.oneOf || Array.isArray(v.type)) total.uniones++;
-    }
+    const { properties, required = [] } = nodo as { properties?: Record<string, unknown>; required?: string[] };
+    for (const campo of Object.keys(properties ?? {})) if (!required.includes(campo)) total.opcionales++;
+    const { anyOf, oneOf, type } = nodo as { anyOf?: unknown; oneOf?: unknown; type?: unknown };
+    if (anyOf || oneOf || Array.isArray(type)) total.uniones++;
     Object.values(nodo).forEach(recorrer);
   };
   recorrer((zodOutputFormat(esquema) as { schema: unknown }).schema);
   return total;
+}
+
+/** Lo que las salidas estructuradas no admiten: objetos abiertos y ciertas palabras clave. */
+function infracciones(esquema: unknown) {
+  const halladas: string[] = [];
+  const recorrer = (nodo: unknown) => {
+    if (!nodo || typeof nodo !== 'object') return;
+    const n = nodo as { type?: unknown; additionalProperties?: unknown };
+    if (n.type === 'object' && n.additionalProperties !== false) halladas.push('objeto abierto');
+    halladas.push(...['oneOf', 'not', 'minimum', 'maximum', 'maxItems', 'nullable'].filter((clave) => clave in nodo));
+    Object.values(nodo).forEach(recorrer);
+  };
+  recorrer(esquema);
+  return halladas;
 }
 
 const SIN_FILTROS = { period: null, state: null, advisorName: null, tagName: null, channel: null, status: null, search: null, bucket: null };
@@ -286,12 +307,20 @@ const estricta = (query?: Record<string, unknown>, actions: unknown[] = []) => (
 const ACCION = { type: 'CREATE_FOLLOWUP', title: 'Llamar', dueAt: '2027-01-05T10:00:00-05:00' };
 
 describe('esquema que se envía a la IA', () => {
+  it('el medidor cuenta también las uniones que no cuelgan de un campo (en listas y en $defs)', () => {
+    const union = z.discriminatedUnion('t', [z.object({ t: z.literal('a') }), z.object({ t: z.literal('b') })]);
+    expect(medir(z.object({ lista: z.array(union) })).uniones).toBe(1);
+  });
+
   it('el plano cabe con margen: como máximo 20 opcionales y 14 uniones', () => {
     const { opcionales, uniones } = medir(propuestaParaIASchema);
     expect(opcionales, `opcionales del plano: ${opcionales} (tope 20)`).toBeLessThanOrEqual(20);
     expect(uniones, `uniones del plano: ${uniones} (tope 14)`).toBeLessThanOrEqual(14);
     // Que de verdad se haya medido algo: la consulta entera viaja.
     expect(JSON.stringify(z.toJSONSchema(propuestaParaIASchema))).toContain('TEAM_ACTIVITY');
+    // Alarma de las reglas de salidas estructuradas. El control demuestra que la alarma sí salta.
+    expect(infracciones(z.toJSONSchema(z.looseObject({ n: z.number().min(1) })))).toEqual(['objeto abierto', 'minimum']);
+    expect(infracciones((zodOutputFormat(propuestaParaIASchema) as { schema: unknown }).schema)).toEqual([]);
   });
 
   it('el estricto no se envía: pasa de 24 opcionales', () => {
@@ -316,6 +345,35 @@ describe('esquema que se envía a la IA', () => {
 
 describe('aPropuestaEstricta', () => {
   const rango = { kind: 'RANGE', days: null, from: '2027-01-01', to: '2027-01-31' };
+  const hoyPlano = { kind: 'TODAY', ...SIN_DATOS };
+
+  it.each([
+    ['en query', { type: 'REPORT' }, { type: 'REPORT', minValue: 5 }],
+    ['en query, aunque venga en null', { type: 'REPORT' }, { type: 'REPORT', minValue: null }],
+    ['en period', { type: 'REPORT', period: hoyPlano }, { type: 'REPORT', period: { ...hoyPlano, minValue: 5 } }],
+  ])('un campo de más %s pasa el plano sin borrarse y lo rechaza la conversión', (_donde, valida, sobra) => {
+    expect(aPropuestaEstricta(propuestaParaIASchema.parse(plana(valida)) as never)).not.toBeNull();
+    const leida = propuestaParaIASchema.safeParse(plana(sobra));
+    expect(leida.data).toStrictEqual(plana(sobra));
+    expect(aPropuestaEstricta(leida.data as never)).toBeNull();
+    for (const senal of [{ needsClarification: true }, { unsupported: true }]) {
+      expect(aPropuestaEstricta(propuestaParaIASchema.parse({ ...plana(sobra, [ACCION]), ...senal }) as never)).toStrictEqual({ ...estricta(), ...senal });
+    }
+  });
+
+  const malFormada = { type: 'REPORT', period: { kind: 'RANGE', ...SIN_DATOS } };
+
+  it.each([
+    ['una pregunta de vuelta', { needsClarification: true, message: '¿De qué fecha a qué fecha?' }, malFormada],
+    ['un «eso no lo hago»', { unsupported: true }, { type: 'REPORT', channel: 'WHATSAPP' }],
+    ['una pregunta de vuelta con un campo de más', { needsClarification: true }, { type: 'REPORT', minValue: 5 }],
+  ])('no pierde %s por una consulta mal formada: la descarta junto con las acciones', (_caso, senal, query) => {
+    expect(aPropuestaEstricta({ ...plana(query, [ACCION]), ...senal } as never)).toStrictEqual({ ...estricta(), ...senal });
+  });
+
+  it.each(['', '   '])('una búsqueda %j es lo mismo que no buscar', (search) => {
+    expect(aPropuestaEstricta(plana({ type: 'CONTACTS', search }) as never)).toStrictEqual(estricta({ type: 'CONTACTS' }));
+  });
 
   it.each([
     [{ type: 'CONVERSATIONS', period: { kind: 'TODAY', ...SIN_DATOS }, state: 'UNANSWERED', advisorName: 'Ana', tagName: 'Interesados', channel: 'WHATSAPP' }, { type: 'CONVERSATIONS', period: { kind: 'TODAY' }, state: 'UNANSWERED', advisorName: 'Ana', tagName: 'Interesados', channel: 'WHATSAPP' }],
@@ -343,18 +401,18 @@ describe('aPropuestaEstricta', () => {
   });
 
   it.each([
-    ['un campo que ese tipo no admite', { type: 'REPORT', channel: 'WHATSAPP' }],
-    ['un periodo donde no va', { type: 'FOLLOWUPS', period: { kind: 'TODAY', ...SIN_DATOS } }],
-    ['RANGE sin fechas', { type: 'REPORT', period: { kind: 'RANGE', ...SIN_DATOS } }],
-    ['RANGE sin fecha final', { type: 'REPORT', period: { ...rango, to: null } }],
-    ['una fecha imposible', { type: 'REPORT', period: { ...rango, to: '2027-02-31' } }],
-    ['LAST_N_DAYS sin days', { type: 'REPORT', period: { kind: 'LAST_N_DAYS', ...SIN_DATOS } }],
-    ['days fuera de rango', { type: 'REPORT', period: { ...SIN_DATOS, kind: 'LAST_N_DAYS', days: 4000 } }],
-    ['TODAY con days', { type: 'REPORT', period: { ...SIN_DATOS, kind: 'TODAY', days: 3 } }],
-    ['un nombre vacío', { type: 'TEAM', advisorName: '' }],
-  ])('devuelve null sin lanzar con %s', (_caso, query) => {
+    ['un campo que ese tipo no admite', { type: 'REPORT' }, { type: 'REPORT', channel: 'WHATSAPP' }],
+    ['un periodo donde no va', { type: 'FOLLOWUPS' }, { type: 'FOLLOWUPS', period: hoyPlano }],
+    ['RANGE sin fechas', { type: 'REPORT', period: rango }, { type: 'REPORT', period: { kind: 'RANGE', ...SIN_DATOS } }],
+    ['RANGE sin fecha final', { type: 'REPORT', period: rango }, { type: 'REPORT', period: { ...rango, to: null } }],
+    ['una fecha imposible', { type: 'REPORT', period: rango }, { type: 'REPORT', period: { ...rango, to: '2027-02-31' } }],
+    ['LAST_N_DAYS sin days', { type: 'REPORT', period: { ...SIN_DATOS, kind: 'LAST_N_DAYS', days: 3 } }, { type: 'REPORT', period: { kind: 'LAST_N_DAYS', ...SIN_DATOS } }],
+    ['days fuera de rango', { type: 'REPORT', period: { ...SIN_DATOS, kind: 'LAST_N_DAYS', days: 3660 } }, { type: 'REPORT', period: { ...SIN_DATOS, kind: 'LAST_N_DAYS', days: 4000 } }],
+    ['TODAY con days', { type: 'REPORT', period: hoyPlano }, { type: 'REPORT', period: { ...hoyPlano, days: 3 } }],
+    ['un nombre vacío', { type: 'TEAM', advisorName: 'Ana' }, { type: 'TEAM', advisorName: '' }],
+  ])('devuelve null sin lanzar con %s', (_caso, valida, query) => {
     // Control: la misma consulta sin lo que sobra sí convierte.
-    expect(aPropuestaEstricta(plana({ type: 'REPORT' }) as never)).not.toBeNull();
+    expect(aPropuestaEstricta(plana(valida) as never)).not.toBeNull();
     expect(aPropuestaEstricta(propuestaParaIASchema.parse(plana(query)) as never)).toBeNull();
   });
 });

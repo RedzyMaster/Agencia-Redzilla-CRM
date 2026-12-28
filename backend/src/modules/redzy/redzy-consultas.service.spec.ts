@@ -140,7 +140,41 @@ describe('resolver', () => {
     });
   });
 
+  describe('el nombre completo exacto gana a quien solo empieza igual', () => {
+    const PARECIDOS = [miembro('u2', 'Camilo Ruiz'), miembro('yo', 'Camilo Ruiz Pérez')];
+
+    it('el asesor que nombra así a otro lee que su rol no lo permite', async () => {
+      const { resolver } = setup({ role: 'ADVISOR', equipo: PARECIDOS });
+      expect(await resolver({ type: 'TEAM', advisorName: 'Camilo Ruiz' })).toStrictEqual(SIN_PERMISO);
+    });
+
+    it('a los demás roles se les resuelve directo', async () => {
+      const { resolver } = setup({ equipo: PARECIDOS });
+      expect(await resolver({ type: 'TEAM', advisorName: 'camilo ruiz' })).toStrictEqual({ type: 'TEAM', period: HOY, assigneeId: 'u2' });
+    });
+
+    it('con una sola palabra no hay preferencia: pregunta por los dos', async () => {
+      const { resolver } = setup({ equipo: [miembro('u2', 'Camilo'), miembro('u3', 'Camilo Ruiz')] });
+      const r = await resolver({ type: 'TEAM', advisorName: 'Camilo' });
+      expect((r as { options: { label: string }[] }).options.map((x) => x.label)).toStrictEqual(['Camilo', 'Camilo Ruiz']);
+    });
+  });
+
   describe('dos miembros con el mismo nombre completo', () => {
+    it.each([
+      ['escrito igual', 'Camilo Ruiz'],
+      ['que solo difiere en tildes y mayúsculas', 'camilo ruíz'],
+    ])('nombrados completos, con el otro %s, se pregunta con el correo', async (_caso, otro) => {
+      const { resolver } = setup({ equipo: [miembro('u2', 'Camilo Ruiz'), miembro('u8', otro), miembro('u9', 'Camilo Ruiz Pérez')] });
+      expect(await resolver({ type: 'TEAM', advisorName: 'Camilo Ruiz' })).toStrictEqual({
+        clarify: '¿A cuál «Camilo Ruiz» te refieres?',
+        options: [
+          { label: 'Camilo Ruiz · u2@redzy.test', query: { type: 'TEAM', period: HOY, assigneeId: 'u2' } },
+          { label: `${otro} · u8@redzy.test`, query: { type: 'TEAM', period: HOY, assigneeId: 'u8' } },
+        ],
+      });
+    });
+
     it('las opciones que chocan llevan el correo; las demás, solo el nombre', async () => {
       const { resolver } = setup({ equipo: [miembro('u2', 'Camilo Ruiz'), miembro('u3', 'Camilo Díaz'), miembro('u8', 'Camilo Ruiz')] });
       const r = await resolver({ type: 'TEAM', advisorName: 'Camilo' });
@@ -205,7 +239,7 @@ describe('resolver', () => {
       const r = await resolver({ type: 'CONVERSATIONS', advisorName: 'Camilo', tagName: 'Vip' });
       const base = { type: 'CONVERSATIONS', period: HOY };
       expect(r).toStrictEqual({
-        clarify: '¿Cuál etiqueta «Vip»?',
+        clarify: '¿A cuál te refieres?',
         options: [
           { label: 'Camilo Ruiz · VIP', query: { ...base, assigneeId: 'u2', tagId: 't1' } },
           { label: 'Camilo Ruiz · vip', query: { ...base, assigneeId: 'u2', tagId: 't2' } },

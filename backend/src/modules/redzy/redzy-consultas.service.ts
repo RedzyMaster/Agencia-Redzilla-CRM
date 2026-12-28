@@ -27,6 +27,14 @@ function etiquetasLlamadas<T extends { name: string }>(todas: T[], dicho: string
   return exactas.length ? exactas : todas.filter((t) => norm(t.name) === norm(dicho));
 }
 
+/** El nombre completo, o su comienzo en palabras enteras («maría fernanda»). */
+function miembrosLlamados<T extends { name: string }>(todos: T[], dicho: string): T[] {
+  const buscado = norm(dicho);
+  // Con nombre y apellido, quien se llama exactamente así gana a quien solo empieza igual.
+  const exactos = buscado.includes(' ') ? todos.filter((m) => norm(m.name) === buscado) : [];
+  return exactos.length ? exactos : todos.filter((m) => `${norm(m.name)} `.startsWith(`${buscado} `));
+}
+
 /** Una opción por persona. Si dos se llaman igual, su rótulo lleva el correo. */
 function opcionesDeAsesor(asesores: { userId: string; name: string; email: string }[], query: ConsultaResuelta) {
   return asesores.map((m) => {
@@ -64,10 +72,8 @@ export class RedzyConsultasService {
     let asesores: { userId: string; name: string; email: string }[] = [];
     let assigneeId: string | undefined;
     if (advisorName) {
-      const buscado = norm(advisorName);
       const { members } = await this.users.listMembers();
-      // El nombre completo, o su comienzo en palabras enteras («maría fernanda»).
-      const coinciden = members.filter((m) => m.isActive && `${norm(m.name)} `.startsWith(`${buscado} `));
+      const coinciden = miembrosLlamados(members.filter((m) => m.isActive), advisorName);
       if (!coinciden.length) return { clarify: `No encontré a «${advisorName}» en tu equipo.`, options: [] };
       asesores = coinciden.filter((m) => permitida(m.userId !== userId));
       if (!asesores.length) return { denied: SIN_PERMISO };
@@ -100,7 +106,8 @@ export class RedzyConsultasService {
     if (etiquetas.length > 1) {
       const bases = porAsesor.length ? porAsesor : [{ label: '', query }];
       const options = bases.flatMap((b) => etiquetas.map((t) => ({ label: [b.label, t.name].filter(Boolean).join(' · '), query: { ...b.query, tagId: t.id } })));
-      return { clarify: `¿Cuál etiqueta «${tagName}»?`, options };
+      // Si las opciones cambian de asesor y de etiqueta, la pregunta no nombra solo una de las dos.
+      return { clarify: porAsesor.length ? '¿A cuál te refieres?' : `¿Cuál etiqueta «${tagName}»?`, options };
     }
     if (porAsesor.length) return { clarify: `¿A cuál «${advisorName}» te refieres?`, options: porAsesor };
     return query;

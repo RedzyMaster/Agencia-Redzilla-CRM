@@ -60,7 +60,7 @@ branch: feat/redzy-asistente
 - Lo que no existe y se agrega: contar y listar chats donde el cliente escribió en una ventana de tiempo; total de una lista de la Bandeja con filtros combinados; rangos de «ayer», semana, mes y fechas en la zona de la cuenta; informes sobre un rango cualquiera; total de la auditoría; el hilo de conversación en pantalla.
 - Comprobado en el código: Contactos y la auditoría no reciben filtros por la dirección; por eso sus listas largas usan «Ver más».
 - Fuera de alcance que el diseño no debe invadir (spec §Non-goals): movimiento 3D y voz; cambiar o enviar algo nuevo; resumir mensajes; gráficas y exportes; guardar charlas en el servidor; filtros nuevos en otras pantallas; el botón que abre a Redzy; avisos por iniciativa de Redzy.
-- Hallazgo que el diseño respeta sin arreglar: `daily` de Informes no se reutiliza. El corte de «hoy» de los seguimientos con la hora del servidor se corrige aparte, en la rama `fix/seguimientos-hoy`.
+- Hallazgo que el diseño respeta sin arreglar: `daily` de Informes no se reutiliza. El corte de «hoy» de los seguimientos con la hora del servidor ya se corrigió aparte (PR 371, fusionado el 2026-12-28) y llegó a esta rama al ponerla al día.
 
 ## 2. Architecture
 
@@ -302,7 +302,7 @@ Preguntas sugeridas, fijas por rol (cada una lleva su consulta lista):
 
 ## 6. Sequencing & dependencies
 
-0. Poner la rama al día con `origin/desarrollo` (está 61 cambios atrás; ninguno toca las piezas de Redzy).
+0. Poner la rama al día con `origin/desarrollo`.
 1. Fechas: `rangoFlexible` — depende de: 0.
 2. Informes con rango y módulo exportado — depende de: 1.
 3. Bandeja: `listFiltered`, luego `activityInWindow` — en serie entre sí (mismo archivo).
@@ -380,6 +380,7 @@ Nivel de riesgo calculado con `npx @ericrisco/rsc risk` sobre las rutas esperada
 | T026 |  | Cierre: los seis comandos de la constitución, las pruebas de servidor con base real y la verificación fechada con plan de reversa | terminan en 0: `pnpm lint`, `pnpm test`, `pnpm build` y `pnpm test:e2e` en `backend/`; `pnpm lint`, `pnpm build` y `pnpm test:e2e` en `frontend/` (la batería completa, por tandas, en los seis anchos); existe `02-DOCS/wiki/sdd/verifications/redzy-preguntar-<fecha>.md`; lo no ejecutado y lo no medido van listados como tales | todas | A1–A47 | — |
 
 **T001 — Interfaces**
+- Consume: `startOfDayInZone(timeZone, now?)` y `endOfDayInZone(timeZone, now?)` de `backend/src/common/time/dia-en-zona.ts` (llegaron con `desarrollo`; exactas en cambios de hora).
 - Produce, en `analytics/period.ts`: el tipo `Periodo` del §3 (exportado) y `rangoFlexible(p: Periodo, timezone: string, now?: Date) -> { from: Date, to: Date } | { outOfRange: true }`. No importa nada de `redzy`.
 
 **T003 — Interfaces**
@@ -403,7 +404,7 @@ Nivel de riesgo calculado con `npx @ericrisco/rsc risk` sobre las rutas esperada
 - Produce: `proponerComoRedzy(system: string, frase: string) -> { message, needsClarification, actions, query?, unsupported?, extra? }`, con `query`, `unsupported` o `extra` cuando toca. Las frases de acciones devuelven lo mismo que hoy.
 
 **T010 — Interfaces**
-- Consume: `rangoFlexible(p: Periodo, timezone: string, now?: Date) -> { from: Date, to: Date } | { outOfRange: true }` (T001); `UsersService.listMembers() -> { members: { userId, name, role, isActive }[] }`; `TagsService.list() -> { id, name }[]`; `ChannelsService.list() -> { id, type, name }[]`; `TenancyService.getCurrentAccount()` para `timezone`.
+- Consume: `rangoFlexible(p: Periodo, timezone: string, now?: Date) -> { from: Date, to: Date } | { outOfRange: true }` (T001); `UsersService.listMembers() -> { members: { userId, name, role, isActive }[] }`; `TagsService.list() -> { id, name }[]`; `ChannelsService.list() -> { id, type, name }[]`; `TenancyService.zonaHorariaActual() -> Promise<string>` para la zona horaria de la cuenta.
 - Produce: `resolver(propuesta: ConsultaPropuesta) -> ConsultaResuelta | { clarify: string, options: { label: string, query: ConsultaResuelta }[] } | { denied: string } | { outOfRange: string }`.
 
 **T011 — Interfaces**

@@ -59,7 +59,7 @@ export interface DatosDeContactos {
 
 export interface DatosDeSeguimientos {
   conteos: { overdue: number; today: number; upcoming: number };
-  /** Todas las de los grupos pedidos; aquí se ordenan y se cortan a partir de `desde`. */
+  /** La página ya cortada (`TasksService.list` con salto y tope); `desde` es su posición entre las de los grupos pedidos. */
   tareas: { id: string; title: string; dueAt: Date | string; person: { id: string; name: string | null } | null }[];
   desde?: number;
 }
@@ -71,7 +71,7 @@ export interface DatosDeActividadDeIA {
 
 export interface DatosDeActividadDelEquipo {
   total: number;
-  items: { id: string; at: Date | string; text: string; actor: { name: string } }[];
+  items: { id: string; at: Date | string; text: string; actor: { kind?: string; name: string; approvedBy?: string }; source?: { name: string } | null }[];
   cursor?: string;
 }
 
@@ -430,6 +430,12 @@ export function respuestaDeActividadDeIA(c: Contexto, d: DatosDeActividadDeIA): 
   };
 }
 
+/** Quién hizo un cambio, con lo mismo que dice la pantalla de auditoría: quién aprobó lo de Redzy o qué flujo fue. */
+function quienLoHizo({ actor, source }: DatosDeActividadDelEquipo['items'][number]): string {
+  if (actor.kind === 'REDZY') return actor.approvedBy ? `${actor.name} · lo aprobó ${actor.approvedBy}` : actor.name;
+  return actor.kind !== 'USER' && source ? `${actor.name} · flujo «${source.name}»` : actor.name;
+}
+
 export function respuestaDeActividadDelEquipo(c: Contexto, d: DatosDeActividadDelEquipo): RespuestaRedzy {
   const { inicio, periodLabel } = periodoDe(c);
   // La auditoría también anota lo automático: sin una persona, los cambios no se le atribuyen a nadie.
@@ -437,7 +443,7 @@ export function respuestaDeActividadDelEquipo(c: Contexto, d: DatosDeActividadDe
   const cambios = cuantos(d.total, 'cambio', 'cambios');
   const hecho = persona ? `${persona} hizo ${cambios}` : `hubo ${cambios}`;
   const nada = persona ? `${persona} no hizo cambios` : 'no hubo cambios';
-  const items: Lista['items'] = d.items.map((x) => ({ key: x.id, kind: 'change', title: x.text, detail: `${x.actor.name} · ${fechaYHora(x.at, c.timezone, c.ahora)}` }));
+  const items: Lista['items'] = d.items.map((x) => ({ key: x.id, kind: 'change', title: x.text, detail: `${quienLoHizo(x)} · ${fechaYHora(x.at, c.timezone, c.ahora)}` }));
   return {
     query: c.query,
     sentence: `${inicio} ${d.total ? hecho : nada}.`,
@@ -488,7 +494,9 @@ export function respuestaDeSeguimientos(c: Contexto, d: DatosDeSeguimientos): Re
     sentence = total ? `Tienes ${seguimientos}: ${vencidos}, ${deHoy} y ${proximos}.` : 'No tienes seguimientos pendientes.';
   }
   // El más vencido primero; a la misma hora, por id, para que cada página corte igual.
-  const { items, more } = pagina([...d.tareas].sort((a, b) => new Date(a.dueAt).getTime() - new Date(b.dueAt).getTime() || a.id.localeCompare(b.id)), d.desde);
+  const items = [...d.tareas].sort((a, b) => new Date(a.dueAt).getTime() - new Date(b.dueAt).getTime() || a.id.localeCompare(b.id)).slice(0, POR_PAGINA);
+  const hasta = (d.desde ?? 0) + POR_PAGINA;
+  const more: Lista['more'] = total > hasta ? { kind: 'page', cursor: String(hasta) } : undefined;
   const filas: Lista['items'] = items.map((t) => ({
     key: t.id,
     kind: 'followup',

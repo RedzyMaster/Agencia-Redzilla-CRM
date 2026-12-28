@@ -88,7 +88,8 @@ export class TasksService {
     return endOfDayInZone(await this.tenancy.zonaHorariaActual());
   }
 
-  async list(params: { bucket?: 'overdue' | 'today' | 'upcoming' | 'open' | 'done' | 'all'; mine?: boolean; personId?: string; from?: string; to?: string }) {
+  /** Con `skip` o `take` se pide una página, en orden fijo (vencimiento y, en el empate, id); sin ellos, la lista de la pantalla. */
+  async list(params: { bucket?: 'overdue' | 'today' | 'upcoming' | 'open' | 'done' | 'all'; mine?: boolean; personId?: string; from?: string; to?: string; skip?: number; take?: number }) {
     const scope = TenantContext.current();
     const where: Prisma.TaskWhereInput = { accountId: scope.accountId };
     if (isAdvisorScoped(scope) || params.mine) where.assigneeId = scope.userId;
@@ -115,11 +116,13 @@ export class TasksService {
       default:
         if (params.from || params.to) where.dueAt = { gte: params.from ? new Date(params.from) : undefined, lt: params.to ? new Date(params.to) : undefined };
     }
+    const porPaginas = params.skip !== undefined || params.take !== undefined;
     const tareas = await this.prisma.task.findMany({
       where,
       // De lo cerrado solo se traen 200: las últimas en cerrarse, para que lo recién hecho siempre aparezca.
-      orderBy: params.bucket === 'done' ? { completedAt: 'desc' } : { dueAt: 'asc' },
-      take: params.bucket === 'open' ? 500 : 200,
+      orderBy: porPaginas ? [{ dueAt: 'asc' }, { id: 'asc' }] : params.bucket === 'done' ? { completedAt: 'desc' } : { dueAt: 'asc' },
+      take: params.take ?? (params.bucket === 'open' ? 500 : 200),
+      ...(params.skip !== undefined && { skip: params.skip }),
       include: { person: { select: { id: true, name: true } } },
     });
     // La foto y el canal del contacto son cosa de identidad: se le piden a su servicio.

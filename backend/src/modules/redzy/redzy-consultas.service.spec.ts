@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TenantContext } from '../../common/context/tenant-context.js';
+import { TasksService } from '../tasks/tasks.service.js';
 import { RedzyConsultasService } from './redzy-consultas.service.js';
 import { consultaResueltaSchema, consultarSchema, type ConsultaPropuesta, type ConsultaResuelta, type RespuestaRedzy } from './redzy.schemas.js';
 
@@ -382,7 +383,7 @@ const informe = () => ({
 /** Al asesor lo limita cada servicio leyendo la cuenta en curso; estos dobles hacen lo mismo. */
 const delAsesor = <T>(todos: T[], suyo: (x: T) => boolean) => (TenantContext.current().role === 'ADVISOR' ? todos.filter(suyo) : todos);
 
-function preparar() {
+function preparar(o: { tareas?: TasksService } = {}) {
   const users = { listMembers: vi.fn(async () => ({ members: EQUIPO, invitations: [] })) };
   const tags = { list: vi.fn(async () => [{ id: 't1', name: 'Interesados' }]) };
   const channels = { list: vi.fn(async () => CANALES) };
@@ -410,13 +411,15 @@ function preparar() {
   const seguimientos = [{ ...tarea('1', '2026-12-10T15:00:00Z', 'Luisa'), de: 'yo' }, { ...tarea('2', '2026-12-11T15:00:00Z', 'Carlos'), de: 'u2' }];
   const tasks = {
     counts: vi.fn(async () => ({ overdue: delAsesor(seguimientos, (t) => t.de === 'yo').length, today: 0, upcoming: 0 })),
-    list: vi.fn(async (p: { bucket: string }) => (p.bucket === 'overdue' ? delAsesor(seguimientos, (t) => t.de === 'yo') : [])),
+    list: vi.fn(async (p: { bucket: string; skip?: number; take?: number }) =>
+      p.bucket === 'overdue' ? delAsesor(seguimientos, (t) => t.de === 'yo').slice(p.skip ?? 0, (p.skip ?? 0) + (p.take ?? 200)) : [],
+    ),
   };
   const audit = {
     listForAccount: vi.fn(async (_a: string, _f: unknown) => ({ items: [cambio('a1')], nextCursor: null as string | null })),
     countForAccount: vi.fn(async (_a: string, _f: unknown) => 1),
   };
-  const service = new RedzyConsultasService(users as never, tags as never, channels as never, tenancy as never, inbox as never, analytics as never, identity as never, tasks as never, audit as never);
+  const service = new RedzyConsultasService(users as never, tags as never, channels as never, tenancy as never, inbox as never, analytics as never, identity as never, (o.tareas ?? tasks) as never, audit as never);
   const ejecutar = (q: ConsultaResuelta, cursor?: string, role: Rol = 'OWNER', accountId = 'acc-1') =>
     TenantContext.run({ userId: 'yo', accountId, role, isPlatformAdmin: false }, () => service.ejecutar(q, cursor));
   /** Ningún servicio de datos fue consultado. */
@@ -550,15 +553,17 @@ describe('ejecutar', () => {
       const { ejecutar, tasks } = preparar();
       const r = await ejecutar({ type: 'FOLLOWUPS' });
       expect(tasks.counts).toHaveBeenCalledTimes(1);
-      expect(tasks.list.mock.calls).toStrictEqual([[{ bucket: 'overdue' }], [{ bucket: 'today' }], [{ bucket: 'upcoming' }]]);
+      // Con dos vencidos y nada más, solo se piden esos dos.
+      expect(tasks.list.mock.calls).toStrictEqual([[{ bucket: 'overdue', skip: 0, take: 2 }]]);
       expect(cifras(r)).toStrictEqual({ Vencidos: 2, 'De hoy': 0, 'Próximos': 0 });
       expect(titulos(r)).toStrictEqual(['Luisa', 'Carlos']);
     });
 
     it.each([['OVERDUE', 'overdue'], ['TODAY', 'today'], ['UPCOMING', 'upcoming']] as const)('seguimientos %s: solo ese grupo', async (bucket, grupo) => {
       const { ejecutar, tasks } = preparar();
+      tasks.counts.mockResolvedValue({ overdue: 3, today: 3, upcoming: 3 });
       await ejecutar({ type: 'FOLLOWUPS', bucket });
-      expect(tasks.list.mock.calls).toStrictEqual([[{ bucket: grupo }]]);
+      expect(tasks.list.mock.calls).toStrictEqual([[{ bucket: grupo, skip: 0, take: 3 }]]);
     });
 
     it('actividad de la IA: las cifras salen de overview', async () => {
@@ -770,24 +775,6 @@ describe('ejecutar', () => {
       expect(claves).toStrictEqual(['z', 'e', 'a0', 'a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'a7', 'a8', 'b1', 'b2']);
     });
 
-    it.each<[ConsultaResuelta, string]>([
-      [{ type: 'FOLLOWUPS' }, 'los tres grupos'],
-      [{ type: 'FOLLOWUPS', bucket: 'OVERDUE' }, 'un grupo pedido'],
-    ])('seguimientos, %j (%s): dos páginas, el más vencido primero, sin repetir ni saltar', async (q) => {
-      const { ejecutar, tasks } = preparar();
-      // Los tres primeros vencen a la misma hora: el orden no puede depender de cómo lleguen.
-      const vencidos = Array.from({ length: 12 }, (_, i) => tarea(`t${String(i).padStart(2, '0')}`, i < 3 ? '2026-12-01T15:00:00Z' : `2026-12-${String(i).padStart(2, '0')}T15:00:00Z`, `P${i}`));
-      tasks.counts.mockResolvedValue({ overdue: 12, today: 0, upcoming: 0 });
-      let vuelta = 0;
-      tasks.list.mockImplementation(async (p) => (p.bucket !== 'overdue' ? [] : vuelta++ % 2 ? [...vencidos] : [...vencidos].reverse()) as never);
-      const primera = await ejecutar(q);
-      const segunda = await ejecutar(q, siguiente(primera));
-      expect([...primera.list!.items, ...segunda.list!.items].map((i) => i.key)).toStrictEqual(vencidos.map((t) => t.id));
-      expect(primera.list?.items).toHaveLength(10);
-      expect(segunda.list?.more).toBeUndefined();
-      expect(segunda.list?.total).toBe(12);
-    });
-
     it('con 10 justos no hay «Ver más»', async () => {
       const { ejecutar, inbox } = preparar();
       inbox.listFiltered.mockResolvedValue({ ...doce(), total: 10 });
@@ -927,5 +914,105 @@ describe('ejecutar', () => {
         expect((await ejecutar({ type, period })).link).toBeUndefined();
       }
     });
+  });
+});
+
+// --- Seguimientos por páginas, con el servicio de tareas de verdad ---
+
+interface Tarea {
+  id: string;
+  title: string;
+  dueAt: Date;
+  personId: null;
+  person: null;
+}
+
+/**
+ * `TasksService` sobre una tabla en memoria que filtra, ordena y corta como la base. Lo que el orden pedido no decide
+ * sale cada vez en un orden distinto, como puede pasar en la base.
+ */
+function servicioDeTareas(filas: Tarea[]) {
+  type Fechas = { lt?: Date; gte?: Date };
+  const cumplen = (dueAt: Fechas) => filas.filter((t) => (!dueAt.lt || t.dueAt < dueAt.lt) && (!dueAt.gte || t.dueAt >= dueAt.gte));
+  let vuelta = 0;
+  const task = {
+    count: vi.fn(async (a: { where: { dueAt: Fechas } }) => cumplen(a.where.dueAt).length),
+    findMany: vi.fn(async (a: { where: { dueAt: Fechas }; orderBy: object | object[]; take: number; skip?: number }) => {
+      const orden = [a.orderBy].flat().map((o) => Object.keys(o)[0] as 'dueAt' | 'id');
+      const todas = cumplen(a.where.dueAt);
+      if (vuelta++ % 2) todas.reverse();
+      todas.sort((x, y) => orden.reduce((r, c) => r || (x[c] < y[c] ? -1 : x[c] > y[c] ? 1 : 0), 0));
+      return todas.slice(a.skip ?? 0, (a.skip ?? 0) + a.take);
+    }),
+  };
+  const service = new TasksService({ task } as never, {} as never, {} as never, {} as never, {} as never, { zonaHorariaActual: async () => 'America/Bogota' } as never);
+  const list = vi.spyOn(service, 'list');
+  return { service, list };
+}
+
+/** Vencidos, de hoy y próximos, en ese orden de vencimiento, con empates de a tres. */
+function tabla(vencidos: number, deHoy: number, proximos: number): Tarea[] {
+  const grupo = (letra: string, cuantos: number, desde: string) =>
+    Array.from({ length: cuantos }, (_, i) => ({ id: `${letra}${String(i).padStart(3, '0')}`, title: 'Llamar', dueAt: new Date(new Date(desde).getTime() + Math.floor(i / 3) * 1000), personId: null, person: null }));
+  return [...grupo('a', vencidos, '2026-12-01T15:00:00Z'), ...grupo('b', deHoy, '2026-12-15T20:00:00Z'), ...grupo('c', proximos, '2026-12-20T15:00:00Z')];
+}
+
+describe('ejecutar · seguimientos por páginas', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(AHORA);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** Toca «Ver más» hasta que no lo haya. */
+  async function recorrer(filas: Tarea[], q: ConsultaResuelta) {
+    const tareas = servicioDeTareas(filas);
+    const { ejecutar } = preparar({ tareas: tareas.service });
+    const claves: string[] = [];
+    const totales = new Set<number | null>();
+    let cursor: string | undefined;
+    do {
+      const r = await ejecutar(q, cursor);
+      claves.push(...(r.list?.items.map((i) => i.key) ?? []));
+      totales.add(r.list?.total ?? null);
+      expect(r.list?.items.length).toBeLessThanOrEqual(10);
+      cursor = r.list?.more?.kind === 'page' ? r.list.more.cursor : undefined;
+    } while (cursor && claves.length <= filas.length);
+    return { claves, totales: [...totales], list: tareas.list };
+  }
+  const ids = (filas: Tarea[], letra = '') => filas.filter((t) => t.id.startsWith(letra)).map((t) => t.id);
+
+  it.each<[string, number, number, number]>([
+    ['201 vencidos', 201, 0, 0],
+    ['250 vencidos, 3 de hoy y 2 próximos', 250, 3, 2],
+    ['una página que toca los tres grupos', 8, 1, 4],
+    ['sin vencidos', 0, 7, 6],
+  ])('%s: se ven todos, en orden, sin repetir ni saltar', async (_caso, vencidos, deHoy, proximos) => {
+    const filas = tabla(vencidos, deHoy, proximos);
+    const r = await recorrer(filas, { type: 'FOLLOWUPS' });
+    expect(r.claves).toStrictEqual(ids(filas));
+    expect(r.totales).toStrictEqual([filas.length]);
+  });
+
+  it.each([
+    ['OVERDUE', 'a'],
+    ['TODAY', 'b'],
+    ['UPCOMING', 'c'],
+  ] as const)('con el grupo %s pedido, solo ese y entero', async (bucket, letra) => {
+    const filas = tabla(213, 205, 207);
+    const r = await recorrer(filas, { type: 'FOLLOWUPS', bucket });
+    expect(r.claves).toStrictEqual(ids(filas, letra));
+  });
+
+  it('pide solo lo de la página: de cada grupo, lo que le toca', async () => {
+    const r = await recorrer(tabla(8, 1, 4), { type: 'FOLLOWUPS' });
+    expect(r.list.mock.calls.map(([p]) => p)).toStrictEqual([
+      { bucket: 'overdue', skip: 0, take: 8 },
+      { bucket: 'today', skip: 0, take: 1 },
+      { bucket: 'upcoming', skip: 0, take: 1 },
+      { bucket: 'upcoming', skip: 1, take: 3 },
+    ]);
   });
 });

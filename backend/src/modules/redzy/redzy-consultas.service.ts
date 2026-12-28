@@ -218,9 +218,19 @@ export class RedzyConsultasService {
         return respuestaDeContactos(c, { total: desde?.total ?? (total as number), contactos: items, ...(nextCursor && { cursor: nextCursor }) });
       }
       case 'FOLLOWUPS': {
-        const tramos = q.bucket ? [TRAMOS[q.bucket]] : Object.values(TRAMOS);
-        const [conteos, ...listas] = await Promise.all([this.tasks.counts(), ...tramos.map((bucket) => this.tasks.list({ bucket }))]);
-        return respuestaDeSeguimientos(c, { conteos, tareas: listas.flat(), desde: Number(desde?.posicion ?? 0) });
+        const conteos = await this.tasks.counts();
+        const inicio = Number(desde?.posicion ?? 0);
+        // Los grupos van uno tras otro (vencidos, hoy, próximos): con sus cifras se sabe de cuál sale cada renglón.
+        let salto = inicio;
+        let faltan = POR_PAGINA;
+        const paginas: ReturnType<TasksService['list']>[] = [];
+        for (const bucket of q.bucket ? [TRAMOS[q.bucket]] : Object.values(TRAMOS)) {
+          const take = Math.min(Math.max(conteos[bucket] - salto, 0), faltan);
+          if (take) paginas.push(this.tasks.list({ bucket, skip: salto, take }));
+          salto = Math.max(salto - conteos[bucket], 0);
+          faltan -= take;
+        }
+        return respuestaDeSeguimientos(c, { conteos, tareas: (await Promise.all(paginas)).flat(), desde: inicio });
       }
       case 'TEAM_ACTIVITY': {
         const { accountId } = TenantContext.current();

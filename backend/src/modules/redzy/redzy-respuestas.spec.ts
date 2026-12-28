@@ -586,6 +586,24 @@ describe('actividad de la IA y de Redzy (A16)', () => {
   });
 });
 
+describe('quién hizo cada cambio, como en la pantalla de auditoría', () => {
+  const at = '2026-12-15T15:30:00Z';
+  const detalle = (actor: { kind: string; name: string; approvedBy?: string }, source: { name: string } | null = null) =>
+    respuestaDeActividadDelEquipo(ctx({ type: 'TEAM_ACTIVITY' }), { total: 1, items: [{ id: 'a', at, text: 'Cambió', actor, source }] }).list?.items[0].detail?.replace(/\u00a0|\u202f/g, ' ');
+
+  it.each<[string, Parameters<typeof detalle>, string]>([
+    ['Redzy dice quién lo aprobó', [{ kind: 'REDZY', name: 'Redzy', approvedBy: 'Laura' }], 'Redzy · lo aprobó Laura · '],
+    ['Redzy sin ese dato', [{ kind: 'REDZY', name: 'Redzy' }], 'Redzy · '],
+    ['Redzy no muestra flujo', [{ kind: 'REDZY', name: 'Redzy' }, { name: 'Bienvenida' }], 'Redzy · '],
+    ['lo automático dice su flujo', [{ kind: 'AUTOMATION', name: 'Automático' }, { name: 'Bienvenida' }], 'Automático · flujo «Bienvenida» · '],
+    ['la IA con flujo, igual', [{ kind: 'AI', name: 'La IA' }, { name: 'Bienvenida' }], 'La IA · flujo «Bienvenida» · '],
+    ['lo automático sin flujo', [{ kind: 'AUTOMATION', name: 'Automático' }], 'Automático · '],
+    ['una persona, solo su nombre', [{ kind: 'USER', name: 'Ana' }, { name: 'Bienvenida' }], 'Ana · '],
+  ])('%s', (_caso, args, quien) => {
+    expect(detalle(...args)).toBe(`${quien}15 de diciembre, 10:30 a. m.`);
+  });
+});
+
 describe('actividad del equipo (A14)', () => {
   const q: ConsultaResuelta = { type: 'TEAM_ACTIVITY', period: { kind: 'TODAY' } };
   const item = { id: 'a1', at: '2026-12-15T15:30:00Z', text: 'Creó una etiqueta', actor: { name: 'Laura' } };
@@ -699,10 +717,12 @@ describe('cortes y condiciones en sus bordes', () => {
     expect(respuestaDeSeguimientos(ctx({ type: 'FOLLOWUPS' }), { conteos: { overdue: 10, today: 0, upcoming: 0 }, tareas }).list?.more).toBeUndefined();
   });
 
-  it('los seguimientos siguen desde donde se pidió', () => {
-    const tareas = Array.from({ length: 11 }, (_, i) => ({ id: String(i), title: 'T', dueAt: new Date(AHORA.getTime() + i * 60_000), person: null }));
-    const r = respuestaDeSeguimientos(ctx({ type: 'FOLLOWUPS' }), { conteos: { overdue: 11, today: 0, upcoming: 0 }, tareas, desde: 10 });
-    expect(r.list?.items.map((i) => i.key)).toEqual(['10']);
+  it('los seguimientos llegan ya cortados: «Ver más» sigue desde donde va la página', () => {
+    const tareas = Array.from({ length: 10 }, (_, i) => ({ id: String(i), title: 'T', dueAt: new Date(AHORA.getTime() + i * 60_000), person: null }));
+    const pagina = (overdue: number) => respuestaDeSeguimientos(ctx({ type: 'FOLLOWUPS' }), { conteos: { overdue, today: 0, upcoming: 0 }, tareas, desde: 10 }).list;
+    expect(pagina(25)?.items.map((i) => i.key)).toEqual(tareas.map((t) => t.id));
+    expect(pagina(25)?.more).toEqual({ kind: 'page', cursor: '20' });
+    expect(pagina(20)?.more).toBeUndefined();
   });
 
   it('los atajos son 3 como mucho', () => {

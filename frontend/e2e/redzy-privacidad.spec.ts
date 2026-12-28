@@ -134,6 +134,8 @@ test.describe("Redzy · cerrar sesión y sesión vencida", () => {
     ["A37 · si la sesión vence el chat se borra: ni quien vuelve ni quien entra después lo ve", vencerSesion],
   ] as const) {
     test(titulo, async ({ app }) => {
+      // Dos ingresos y dos conversaciones: no cabe en el tope normal si la pantalla compila en frío.
+      test.slow();
       // El cierre no llega al servidor: la sesión de la corrida la usan las demás pruebas.
       await app.route("**/api/auth/logout", (r) => r.fulfill({ status: 204 }));
       await abrir(app, "/inicio");

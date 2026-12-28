@@ -131,6 +131,19 @@ export interface ListConversationsParams {
   cursor?: string;
 }
 
+export interface ListFilteredParams {
+  view?: InboxView;
+  /** Solo chats con un mensaje del cliente en `[from, to)`. */
+  inbound?: { from: Date; to: Date };
+  /** Ids separados por coma, como en `list`. */
+  channelId?: string;
+  assigneeId?: string;
+  tagId?: string;
+  order: 'waiting' | 'recent';
+  take: number;
+  skip: number;
+}
+
 const conversationInclude = {
   person: {
     select: {
@@ -572,6 +585,69 @@ export class InboxService {
     const archived = archivedIds.length ? await this.prisma.conversation.count({ where: { AND: [this.visibleWhere(scope), { id: { in: archivedIds } }] } }) : 0;
     const blocked = await this.prisma.conversation.count({ where: { AND: [this.baseWhere(scope), { person: { blockedAt: { not: null } } }] } });
     return { ...(Object.fromEntries(entries) as Record<InboxView, number>), archived, blocked };
+  }
+
+  /**
+   * Lista con total y páginas por salto, con lo mismo que se ve en la Bandeja: con solo `view`, `total` es el número de
+   * `counts()` para esa vista. Con `inbound` y sin `view` cuentan también los chats resueltos.
+   */
+  async listFiltered(params: ListFilteredParams) {
+    const scope = TenantContext.current();
+    const archivedIds = await this.archivedIds(scope);
+    const base: Prisma.ConversationWhereInput = { AND: [this.visibleWhere(scope), archivedIds.length ? { id: { notIn: archivedIds } } : {}] };
+    const view = params.view ?? (params.inbound ? undefined : 'all');
+    const and: Prisma.ConversationWhereInput[] = [base];
+    if (view) and.push(await this.resolveView(view, scope));
+    if (params.inbound) {
+      const { from, to } = params.inbound;
+      // `lastMessageAt` tiene índice: descarta chats antes de mirar sus mensajes.
+      and.push(
+        { lastMessageAt: { gte: from } },
+        { messages: { some: { accountId: scope.accountId, direction: 'INBOUND', type: { not: 'NOTE' }, imported: false, createdAt: { gte: from, lt: to } } } },
+      );
+    }
+    const canales = etiquetasDelFiltro(params.channelId);
+    if (canales.length) and.push({ channelId: { in: canales } });
+    const responsables = etiquetasDelFiltro(params.assigneeId);
+    if (responsables.length) and.push({ assigneeId: { in: responsables } });
+    const etiquetas = etiquetasDelFiltro(params.tagId);
+    if (etiquetas.length) and.push({ person: { tags: { some: { tagId: { in: etiquetas } } } } });
+    const where: Prisma.ConversationWhereInput = { AND: and };
+
+    const [total, rows] = await Promise.all([
+      this.prisma.conversation.count({ where }),
+      this.prisma.conversation.findMany({
+        where,
+        orderBy: [
+          ...(params.order === 'waiting' ? [{ awaitingSince: { sort: 'asc', nulls: 'last' } } as const] : []),
+          { lastMessageAt: 'desc' },
+          { id: 'desc' },
+        ],
+        take: Math.min(Math.max(params.take, 1), 50),
+        skip: Math.max(params.skip, 0),
+        // El mismo `include` que `list()`: las filas salen iguales.
+        include: {
+          ...conversationInclude,
+          messages: {
+            where: { type: { not: 'NOTE' } },
+            orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+            take: 1,
+            select: { direction: true, senderType: true, senderUserId: true, type: true, status: true },
+          },
+        },
+      }),
+    ]);
+
+    const crudos = rows.map(({ messages, ...conversation }) => ({ ...conversation, lastMessage: messages[0] ?? null }));
+    const ids = [...new Set(crudos.map((c) => c.lastMessage?.senderUserId).filter((id): id is string => !!id))];
+    const autores = ids.length ? new Map((await this.prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } })).map((u) => [u.id, u.name])) : new Map<string, string>();
+    const items = crudos.map((c) => {
+      if (!c.lastMessage) return c;
+      const { senderUserId, ...resto } = c.lastMessage;
+      return { ...c, lastMessage: { ...resto, senderName: senderUserId ? (autores.get(senderUserId) ?? null) : null } };
+    });
+    const withState = await this.withPersonalState(scope, items);
+    return { total, items: withState.map((i) => ({ ...i, matchSnippet: null as string | null })) };
   }
 
   /** Las conversaciones que esta persona marcó como favoritas en esta cuenta. */

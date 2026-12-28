@@ -1,11 +1,12 @@
 import { Module } from '@nestjs/common';
 import { IdentityModule } from '../identity/identity.module.js';
+import { TenancyModule } from '../tenancy/tenancy.module.js';
 import { UsersModule } from '../users/users.module.js';
 import { TasksController } from './tasks.controller.js';
 import { TasksService } from './tasks.service.js';
 
 @Module({
-  imports: [IdentityModule, UsersModule],
+  imports: [IdentityModule, TenancyModule, UsersModule],
   controllers: [TasksController],
   providers: [TasksService],
   exports: [TasksService],

@@ -374,6 +374,12 @@ export class TenancyService {
 
   // ───────────── Ajustes de la cuenta activa ─────────────
 
+  /** Zona horaria de la cuenta en curso: con ella se cuenta «hoy» como lo vive el negocio, no como lo vive el servidor. */
+  async zonaHorariaActual(): Promise<string> {
+    const cuenta = await this.prisma.account.findUnique({ where: { id: TenantContext.current().accountId }, select: { timezone: true } });
+    return cuenta?.timezone ?? 'America/Bogota';
+  }
+
   getCurrentAccount() {
     return this.prisma.account.findUniqueOrThrow({
       where: { id: TenantContext.current().accountId },

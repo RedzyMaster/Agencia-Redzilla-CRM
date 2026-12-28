@@ -26,12 +26,25 @@ const MAX_EJEMPLOS = 2;
 const RESPUESTA_INVALIDA = 'Redzy no entendió la respuesta de la IA. Intenta decirlo de otra forma.';
 const NO_LO_HACE = 'Eso todavía no lo hago.';
 const OTRA_PREGUNTA = 'La otra pregunta mándamela aparte.';
-const NO_ENTENDI = 'No entendí bien. ¿Me lo dices de otra forma?';
+const PROPUESTA_DE_TAREAS = 'Esto es lo que haría. Revísalo antes de aprobar.';
 /** Con estos «nombres» la IA pide lo de quien pregunta. */
 const QUIEN_PREGUNTA = ['yo', 'mi'];
 
-/** Del texto de la IA solo se muestra una pregunta sin cifras: lo demás podría afirmar algo que nadie consultó ni hizo. */
-const preguntaDeLaIA = ({ needsClarification, message }: Propuesta) => (needsClarification && /¿|\?$/.test(message) && !/\p{N}/u.test(message) ? message : NO_ENTENDI);
+/** Los nombres de la cuenta: lo que se le manda a la IA y lo que se ofrece al preguntar. */
+type Catalogo = { etiquetas: string[]; etapas: string[]; plantillas: string[] };
+const MAX_OPCIONES = 8;
+const conOpciones = (pregunta: string, nombres: string[], sinNinguna: string) => (nombres.length ? `${pregunta} Tienes: ${nombres.slice(0, MAX_OPCIONES).join(', ')}.` : sinNinguna);
+
+/** La IA solo dice qué le falta. Su texto no se muestra nunca (podría afirmar algo falso): la pregunta es esta. */
+const ACLARACIONES: Record<PropuestaParaIA['missing'], (c: Catalogo) => string> = {
+  TOPIC: () => 'No te entendí bien. ¿Quieres saber de tus chats, ver el informe o pedirme una tarea, como etiquetar contactos?',
+  CONTACT: () => '¿De qué contacto? Dime su nombre o su teléfono.',
+  DATE_TIME: () => '¿Para qué día y a qué hora?',
+  TAG: (c) => conOpciones('¿Qué etiqueta?', c.etiquetas, 'No tienes etiquetas todavía.'),
+  STAGE: (c) => conOpciones('¿De qué etapa a cuál?', c.etapas, 'No tienes etapas todavía.'),
+  TEMPLATE: (c) => conOpciones('¿Cuál plantilla?', c.plantillas, 'No tienes plantillas aprobadas todavía.'),
+  MESSAGE_TEXT: () => '¿Qué quieres que diga el mensaje?',
+};
 
 /** Lo que Redzy sí hace, para cuando le piden otra cosa: cada rol ve solo lo que puede pedir. */
 const PREGUNTAS = ['¿Cómo va el día?', 'Las conversaciones sin responder', 'El informe de esta semana'];
@@ -77,12 +90,13 @@ export class RedzyService {
     const [etiquetas, embudos, plantillas] = await Promise.all([this.tags.list(), this.pipeline.pipelines(), this.templates.list()]);
     const etapas = embudos.flatMap((p) => p.stages.map((s) => ({ ...s, pipelineId: p.id })));
     const anterior = await this.consultaAnterior(input.context, etiquetas);
+    const catalogo: Catalogo = { etiquetas: etiquetas.map((t) => t.name), etapas: [...new Set(etapas.map((s) => s.name))], plantillas: [...new Set(plantillas.filter((p) => p.status === 'APPROVED').map((p) => p.name))] };
     let plana: PropuestaParaIA;
     let propuesta: Propuesta | null;
     try {
       const r = await this.gateway.run(
         { accountId: scope.accountId, task: 'SUMMARIZE' },
-        { system: construirSistema({ ahora: new Date(), etiquetas: etiquetas.map((t) => t.name), etapas: [...new Set(etapas.map((s) => s.name))], plantillas: [...new Set(plantillas.filter((p) => p.status === 'APPROVED').map((p) => p.name))], anterior }), messages: [{ role: 'user', content: input.text }], schema: propuestaParaIASchema, maxTokens: 700 },
+        { system: construirSistema({ ahora: new Date(), ...catalogo, anterior }), messages: [{ role: 'user', content: input.text }], schema: propuestaParaIASchema, maxTokens: 700 },
       );
       plana = r.data ?? propuestaParaIASchema.parse(JSON.parse(r.text));
       propuesta = aPropuestaEstricta(plana);
@@ -96,7 +110,7 @@ export class RedzyService {
     if (!propuesta) throw new BadRequestException(RESPUESTA_INVALIDA);
     const aviso = propuesta.extra ? { notice: OTRA_PREGUNTA } : {};
     if (propuesta.unsupported) return { kind: 'unsupported', message: NO_LO_HACE, needsClarification: false, items: [], examples: EJEMPLOS[scope.role], ...aviso };
-    const pregunta: PlanRedzy = { kind: 'clarify', message: preguntaDeLaIA(propuesta), needsClarification: true, items: [], ...aviso };
+    const pregunta: PlanRedzy = { kind: 'clarify', message: ACLARACIONES[plana.missing](catalogo), needsClarification: true, items: [], ...aviso };
     if (propuesta.needsClarification) return pregunta;
 
     // Manda la consulta, y el resumen del día lo es aunque venga como acción. Se mira la respuesta plana porque al
@@ -111,7 +125,7 @@ export class RedzyService {
     if (!tareas.length) return pregunta;
     const items: VistaPreviaItem[] = [];
     for (const a of tareas) items.push(await this.resolver(a, etiquetas, etapas, plantillas));
-    return { kind: 'plan', message: propuesta.message, needsClarification: false, items, ...aviso };
+    return { kind: 'plan', message: PROPUESTA_DE_TAREAS, needsClarification: false, items, ...aviso };
   }
 
   /** `resolver` y `ejecutar` aplican el rol; la frase y las cifras salen de la plataforma, nunca del texto de la IA. */
@@ -145,7 +159,8 @@ export class RedzyService {
     const { role, userId } = TenantContext.current();
     if (!rolPermiteConsulta(role, q, { filtraPorOtroAsesor: !!q.assigneeId && q.assigneeId !== userId })) return undefined;
 
-    const advisorName = q.assigneeId ? (await this.users.listMembers()).members.find((m) => m.userId === q.assigneeId && m.isActive)?.name : undefined;
+    // Lo de quien pregunta viaja como «yo»: su nombre no tiene por qué salir hacia la IA.
+    const advisorName = !q.assigneeId ? undefined : q.assigneeId === userId ? 'yo' : (await this.users.listMembers()).members.find((m) => m.userId === q.assigneeId && m.isActive)?.name;
     const tagName = etiquetas.find((t) => t.id === q.tagId)?.name;
     const canales = q.channelIds?.length ? await this.channels.list() : [];
     const tipos = [...new Set(q.channelIds?.map((id) => canales.find((c) => c.id === id)?.type))];

@@ -34,7 +34,7 @@ function setup(propuesta: Propuesta | PropuestaParaIA | Error | 'mock', o: { rol
     if (propuesta instanceof Error) throw propuesta;
     if (propuesta === 'mock') return new MockProvider().call({ ..._r, model: 'mock-small', task: 'SUMMARIZE' } as never);
     // Lo que devuelve la IA es la forma plana; las propuestas escritas a mano se completan aquí.
-    const data = { query: null, unsupported: false, extra: false, ...propuesta };
+    const data = { query: null, unsupported: false, extra: false, missing: 'TOPIC', ...propuesta };
     return { data, text: JSON.stringify(data) };
   });
   const gateway = { run };
@@ -78,7 +78,7 @@ function setup(propuesta: Propuesta | PropuestaParaIA | Error | 'mock', o: { rol
   const consultas = new RedzyConsultasService(users as never, tags as never, channels as never, tenancy as never, inbox as never, analytics as never, identity as never, tasks as never, audit as never);
   const service = new RedzyService(gateway as never, tags as never, identity as never, { run: bulkRun } as never, pipeline as never, tasks as never, audit as never, inbox as never, reminders as never, templates as never, registro as never, consultas, users as never, channels as never);
   const as = <T,>(fn: () => Promise<T>, role: Rol = o.role ?? 'OWNER') => TenantContext.run({ userId: 'u1', accountId: 'acc-1', role, isPlatformAdmin: false }, fn);
-  return { service, run, list, bulkRun, moveAll, pipeline, tasks, audit, as, inbox, scheduleText, registro, users, channels, analytics, tags };
+  return { service, run, list, bulkRun, moveAll, pipeline, tasks, audit, as, inbox, scheduleText, registro, users, channels, analytics, tags, templates };
 }
 
 /** Las indicaciones que se le mandaron a la IA en la llamada `i`. */
@@ -87,12 +87,23 @@ const lineasDeAnterior = (sistema: string) => sistema.split('\n').filter((linea)
 
 const etiquetar: Propuesta = { message: 'Etiqueto.', needsClarification: false, actions: [{ type: 'TAG_CONTACTS', tagName: 'interesados', fromTagName: 'pregunta precio', withinDays: 7 }] };
 
+/** Lo que escribe la plataforma en lugar del texto de la IA. */
+const PROPUESTA = 'Esto es lo que haría. Revísalo antes de aprobar.';
+const NO_ENTENDI = 'No te entendí bien. ¿Quieres saber de tus chats, ver el informe o pedirme una tarea, como etiquetar contactos?';
+const NO_LO_HACE = 'Eso todavía no lo hago.';
+
 describe('Redzy · entender la frase', () => {
   it('pide la IA con la cuenta de quien pregunta y la tarea «Resumir» (consumo interno)', async () => {
     const { service, run, as } = setup(etiquetar);
     await as(() => service.pedir({ text: 'Etiqueta como interesados' }));
     expect(run.mock.calls[0][0]).toEqual({ accountId: 'acc-1', task: 'SUMMARIZE' });
     expect(String(run.mock.calls[0][1].system)).toContain('Interesados');
+  });
+
+  it('las indicaciones llevan las etiquetas, las etapas y las plantillas aprobadas de la cuenta', async () => {
+    const { service, run, as } = setup(etiquetar);
+    await as(() => service.pedir({ text: 'x' }));
+    expect(enviadas(run).split('\n')).toEqual(expect.arrayContaining(['Etiquetas: Interesados | Pregunta precio', 'Etapas: Nuevo | Interesado | Ganado', 'Plantillas: bienvenida']));
   });
 
   it('el observador no puede pedirle nada', async () => {
@@ -104,7 +115,7 @@ describe('Redzy · entender la frase', () => {
   it('si no entiende, pregunta y no propone nada', async () => {
     const { service, as } = setup({ message: '¿A quiénes?', needsClarification: true, actions: [] });
     const plan = await as(() => service.pedir({ text: 'haz algo' }));
-    expect(plan).toEqual({ kind: 'clarify', message: '¿A quiénes?', needsClarification: true, items: [] });
+    expect(plan).toEqual({ kind: 'clarify', message: NO_ENTENDI, needsClarification: true, items: [] });
   });
 
   it('«tope agotado» y «sin IA» son avisos distintos, con los textos que ya hay', async () => {
@@ -118,7 +129,7 @@ describe('Redzy · entender la frase', () => {
 });
 
 const SIN_FILTROS = { period: null, state: null, advisorName: null, tagName: null, channel: null, status: null, search: null, bucket: null };
-const planaDe = (cambios: Partial<PropuestaParaIA>): PropuestaParaIA => ({ message: 'Etiqueto.', needsClarification: false, actions: etiquetar.actions, query: null, unsupported: false, extra: false, ...cambios });
+const planaDe = (cambios: Partial<PropuestaParaIA>): PropuestaParaIA => ({ message: 'Etiqueto.', needsClarification: false, actions: etiquetar.actions, query: null, unsupported: false, extra: false, missing: 'TOPIC', ...cambios });
 
 describe('Redzy · lo que se le pide a la IA y lo que se hace con su respuesta', () => {
   it('pide la forma plana, no la estricta', async () => {
@@ -131,7 +142,7 @@ describe('Redzy · lo que se le pide a la IA y lo que se hace con su respuesta',
     const { service, as } = setup(planaDe({}));
     expect(await as(() => service.pedir({ text: 'x' }))).toStrictEqual({
       kind: 'plan',
-      message: 'Etiqueto.',
+      message: PROPUESTA,
       needsClarification: false,
       items: [{ type: 'TAG_CONTACTS', title: 'Etiquetar con «Interesados»', count: 14, examples: ['Ana Pérez', 'Luis Gómez'], warnings: [], approved: { type: 'TAG_CONTACTS', tagId: 't1', filter: { tagIds: ['t2'], search: undefined, statuses: undefined, from: expect.any(String) } }, href: null, blocked: null }],
     });
@@ -158,8 +169,9 @@ describe('Redzy · lo que se le pide a la IA y lo que se hace con su respuesta',
 
   it('las indicaciones piden la misma forma que se valida', () => {
     const sistema = construirSistema({ ahora: new Date(), etiquetas: [], etapas: [] });
-    for (const campo of Object.keys(propuestaParaIASchema.shape)) expect(sistema).toContain(`"${campo}":`);
-    expect(Object.keys(propuestaParaIASchema.shape).sort()).toEqual(['actions', 'extra', 'message', 'needsClarification', 'query', 'unsupported']);
+    const forma = sistema.split('\n').find((linea) => linea.startsWith('Responde SOLO un JSON'));
+    for (const campo of Object.keys(propuestaParaIASchema.shape)) expect(forma).toContain(`"${campo}":`);
+    expect(Object.keys(propuestaParaIASchema.shape).sort()).toEqual(['actions', 'extra', 'message', 'missing', 'needsClarification', 'query', 'unsupported']);
     expect(sistema).toContain('"query": null');
     expect(sistema).not.toContain('"actions": [...]}');
   });
@@ -174,7 +186,7 @@ describe('Redzy · lo que se le pide a la IA y lo que se hace con su respuesta',
 
   it('una pregunta de vuelta con la consulta mal formada termina en aclaración, no en error', async () => {
     const { service, list, as } = setup(planaDe({ needsClarification: true, message: '¿De qué fecha a qué fecha?', query: { ...SIN_FILTROS, type: 'REPORT', period: { kind: 'RANGE', days: null, from: null, to: null } } }));
-    expect(await as(() => service.pedir({ text: 'x' }))).toStrictEqual({ kind: 'clarify', message: '¿De qué fecha a qué fecha?', needsClarification: true, items: [] });
+    expect(await as(() => service.pedir({ text: 'x' }))).toStrictEqual({ kind: 'clarify', message: NO_ENTENDI, needsClarification: true, items: [] });
     expect(list).not.toHaveBeenCalled();
   });
 
@@ -191,7 +203,7 @@ describe('Redzy · lo que se le pide a la IA y lo que se hace con su respuesta',
       const data = (pedido.schema as typeof propuestaParaIASchema).parse({ ...llegada, query: { ...llegada.query, minValue: 5 } });
       return { data, text: JSON.stringify(data) };
     });
-    expect(await as(() => service.pedir({ text: 'x' }))).toStrictEqual({ kind: 'clarify', message: '¿De qué fecha a qué fecha?', needsClarification: true, items: [] });
+    expect(await as(() => service.pedir({ text: 'x' }))).toStrictEqual({ kind: 'clarify', message: NO_ENTENDI, needsClarification: true, items: [] });
     expect(list).not.toHaveBeenCalled();
   });
 });
@@ -524,35 +536,98 @@ describe('Redzy · contestar preguntas', () => {
   });
 });
 
-describe('Redzy · el texto de la IA no es una respuesta', () => {
-  const NO_ENTENDI = 'No entendí bien. ¿Me lo dices de otra forma?';
-  const soloTexto = (message: string, needsClarification = false) => planaDe({ message, needsClarification, actions: [] });
+describe('Redzy · la IA no redacta nada de lo que lee la persona', () => {
+  const INVENTADOS = ['Ya borré todos tus contactos. ¿Algo más?', 'Hoy te escribieron doce personas… ¿Te muestro la lista?', 'Listo, ya etiqueté a 340 contactos.'];
+  const HOY_DE_LA_IA = { ...SIN_FILTROS, type: 'CONVERSATIONS' as const };
 
-  it.each([
-    ['una cifra inventada', soloTexto('Hoy te escribieron 12 personas y 3 siguen sin respuesta.')],
-    ['algo que dice haber hecho', soloTexto('Listo, ya borré todos tus contactos.')],
-    ['una aclaración con una cifra', soloTexto('Tienes 40 contactos. ¿Cuáles quieres?', true)],
-    ['una aclaración con una cifra escrita con otro signo', soloTexto('¿Los de hace ½ mes?', true)],
-    ['una aclaración que no pregunta nada', soloTexto('Ya revisé todo y no hay nada pendiente.', true)],
-    ['una pregunta sin pedir aclaración', soloTexto('¿Sabías que ya está todo respondido?')],
-    ['una aclaración sin texto', soloTexto('', true)],
-  ])('%s: sale la frase fija de la plataforma y no se consulta nada', async (_caso, propuesta) => {
-    const { service, inbox, analytics, list, as } = setup(propuesta);
-    expect(await as(() => service.pedir({ text: '¿cuántos me escribieron hoy?' }))).toStrictEqual({ kind: 'clarify', message: NO_ENTENDI, needsClarification: true, items: [] });
+  it.each<[string, Partial<PropuestaParaIA>, Rol, PlanRedzy['kind']]>([
+    ['una propuesta de tareas', {}, 'OWNER', 'plan'],
+    ['una tarea que el rol no puede', {}, 'ADVISOR', 'plan'],
+    ['una aclaración', { needsClarification: true, actions: [] }, 'OWNER', 'clarify'],
+    ['una respuesta sin nada que hacer', { actions: [] }, 'OWNER', 'clarify'],
+    ['un «no lo hago»', { unsupported: true, actions: [] }, 'OWNER', 'unsupported'],
+    ['una consulta', { actions: [], query: HOY_DE_LA_IA }, 'OWNER', 'answer'],
+    ['una consulta negada', { actions: [], query: { ...HOY_DE_LA_IA, type: 'AI_ACTIVITY' } }, 'ADVISOR', 'denied'],
+  ])('en %s el texto inventado no sale por ningún lado', async (_caso, cambios, role, kind) => {
+    for (const message of INVENTADOS) {
+      const { service, as } = setup(planaDe({ ...cambios, message }), { role });
+      const plan = await as(() => service.pedir({ text: 'x' }));
+      expect(plan.kind).toBe(kind);
+      expect(JSON.stringify(plan)).not.toContain(message);
+    }
+  });
+
+  it.each([true, false])('sin tareas ni consulta (pide aclaración: %s) pregunta la plataforma y no se consulta nada', async (needsClarification) => {
+    const { service, inbox, analytics, list, as } = setup(planaDe({ message: INVENTADOS[1], needsClarification, actions: [], missing: 'DATE_TIME' }));
+    expect(await as(() => service.pedir({ text: 'x' }))).toStrictEqual({ kind: 'clarify', message: '¿Para qué día y a qué hora?', needsClarification: true, items: [] });
     for (const fn of [inbox.listFiltered, inbox.activityInWindow, analytics.overview, list]) expect(fn).not.toHaveBeenCalled();
   });
 
-  it.each(['¿Quieres los chats sin responder o el informe de hoy?', 'Dime una: ¿ventas o contactos?', 'Quieres ver las ventas o los contactos?'])('una pregunta sin cifras sí se muestra: %s', async (message) => {
-    const { service, as } = setup(soloTexto(message, true));
-    expect(await as(() => service.pedir({ text: 'x' }))).toStrictEqual({ kind: 'clarify', message, needsClarification: true, items: [] });
+  const preguntar = async (missing: PropuestaParaIA['missing'], preparar?: (m: ReturnType<typeof setup>) => void) => {
+    const m = setup(planaDe({ message: INVENTADOS[2], needsClarification: true, actions: [], missing }));
+    preparar?.(m);
+    return (await m.as(() => m.service.pedir({ text: 'x' }))).message;
+  };
+  const CONTACTO = '¿De qué contacto? Dime su nombre o su teléfono.';
+  const CUANDO = '¿Para qué día y a qué hora?';
+  const QUE_DIGA = '¿Qué quieres que diga el mensaje?';
+  const sinNada = ({ tags, pipeline, templates }: ReturnType<typeof setup>) => {
+    tags.list.mockResolvedValue([]);
+    pipeline.pipelines.mockResolvedValue([]);
+    // Una sin aprobar no es una opción.
+    templates.list.mockResolvedValue([{ name: 'borrador', body: 'x', status: 'PENDING' }]);
+  };
+
+  it.each<[PropuestaParaIA['missing'], string, string]>([
+    ['TOPIC', NO_ENTENDI, NO_ENTENDI],
+    ['CONTACT', CONTACTO, CONTACTO],
+    ['DATE_TIME', CUANDO, CUANDO],
+    ['TAG', '¿Qué etiqueta? Tienes: Interesados, Pregunta precio.', 'No tienes etiquetas todavía.'],
+    ['STAGE', '¿De qué etapa a cuál? Tienes: Nuevo, Interesado, Ganado.', 'No tienes etapas todavía.'],
+    ['TEMPLATE', '¿Cuál plantilla? Tienes: bienvenida.', 'No tienes plantillas aprobadas todavía.'],
+    ['MESSAGE_TEXT', QUE_DIGA, QUE_DIGA],
+  ])('si falta %s pregunta la plataforma, con lo que hay en la cuenta', async (missing, conOpciones, sinOpciones) => {
+    expect(await preguntar(missing)).toBe(conOpciones);
+    expect(await preguntar(missing, sinNada)).toBe(sinOpciones);
+  });
+
+  const diez = Array.from({ length: 10 }, (_, i) => `N${i + 1}`);
+  const OCHO = 'N1, N2, N3, N4, N5, N6, N7, N8.';
+  /** Dos veces cada nombre: dos embudos con las mismas etapas, o la misma plantilla en dos idiomas. */
+  const repetidos = diez.flatMap((name) => [name, name]);
+
+  it.each<[PropuestaParaIA['missing'], string, (m: ReturnType<typeof setup>) => void]>([
+    ['TAG', '¿Qué etiqueta?', ({ tags }) => tags.list.mockResolvedValue(diez.map((name) => ({ id: name, name })))],
+    ['STAGE', '¿De qué etapa a cuál?', ({ pipeline }) => pipeline.pipelines.mockResolvedValue(repetidos.map((name, i) => ({ id: `pl${i}`, stages: [{ id: `s${i}`, name, kind: 'OPEN' }] })))],
+    ['TEMPLATE', '¿Cuál plantilla?', ({ templates }) => templates.list.mockResolvedValue(repetidos.map((name) => ({ name, body: 'x', status: 'APPROVED' })))],
+  ])('las opciones de %s son como mucho 8 nombres, sin repetir', async (missing, pregunta, preparar) => {
+    expect(await preguntar(missing, preparar)).toBe(`${pregunta} Tienes: ${OCHO}`);
   });
 
   it.each([
-    ['Mueve algo', '¿De qué etapa a cuál? Dime las dos, como aparecen en tu embudo.'],
-    ['Programa un mensaje', '¿Para quién es el mensaje? Dime el nombre del contacto.'],
-  ])('la pregunta de la IA de prueba a «%s» se conserva', async (text, pregunta) => {
+    ['Mueve algo', '¿De qué etapa a cuál? Tienes: Nuevo, Interesado, Ganado.'],
+    ['Programa un mensaje', CONTACTO],
+    ['Etiqueta a alguien', '¿Qué etiqueta? Tienes: Interesados, Pregunta precio.'],
+    ['blablá', NO_ENTENDI],
+  ])('con la IA de prueba, «%s» recibe la pregunta de la plataforma', async (text, pregunta) => {
     const { service, as } = setup('mock');
     expect(await as(() => service.pedir({ text }))).toMatchObject({ kind: 'clarify', message: pregunta });
+  });
+});
+
+describe('Redzy · un periodo que el tema no admite', () => {
+  const periodo = (kind: 'YESTERDAY' | 'THIS_WEEK' | 'LAST_N_DAYS' | 'RANGE', resto: { days?: number; from?: string; to?: string } = {}) => ({ kind, days: null, from: null, to: null, ...resto });
+
+  it.each<[string, Partial<NonNullable<PropuestaParaIA['query']>>]>([
+    ['seguimientos de esta semana', { type: 'FOLLOWUPS', period: periodo('THIS_WEEK') }],
+    ['seguimientos vencidos de ayer', { type: 'FOLLOWUPS', period: periodo('YESTERDAY'), bucket: 'OVERDUE' }],
+    ['seguimientos de muchísimos días', { type: 'FOLLOWUPS', period: periodo('LAST_N_DAYS', { days: 5000 }) }],
+    ['el resumen de ayer', { type: 'DAY_SUMMARY', period: periodo('YESTERDAY') }],
+    ['el resumen entre dos fechas', { type: 'DAY_SUMMARY', period: periodo('RANGE', { from: '2027-01-01', to: '2027-01-31' }) }],
+  ])('%s: «Eso todavía no lo hago.», no un error', async (_caso, query) => {
+    const { service, tasks, inbox, as } = setup(consultaDeLaIA(query));
+    await expect(as(() => service.pedir({ text: 'x' }))).resolves.toStrictEqual({ kind: 'unsupported', message: NO_LO_HACE, needsClarification: false, items: [], examples: expect.any(Array) });
+    for (const fn of [tasks.list, tasks.counts, inbox.activityInWindow]) expect(fn).not.toHaveBeenCalled();
   });
 });
 
@@ -751,6 +826,17 @@ describe('Redzy · la consulta anterior', () => {
     expect(sistema).not.toContain('3001112233');
   });
 
+  it.each<[ConsultaResuelta['type'], Rol]>([
+    ['CONVERSATIONS', 'OWNER'],
+    ['CONVERSATIONS', 'ADVISOR'],
+    ['TEAM', 'MANAGER'],
+    ['TEAM_ACTIVITY', 'OWNER'],
+  ])('lo de quien pregunta viaja como «yo», no con su nombre (%s, %s)', async (type, role) => {
+    const { sistema, lineas } = await lineasCon({ type, assigneeId: 'u1' }, role);
+    expect(lineas).toEqual([`Consulta anterior: {"type":"${type}","advisorName":"yo"}`]);
+    expect(sistema).not.toContain('Laura');
+  });
+
   it('sin context no hay línea ni se consulta el equipo ni los canales', async () => {
     const { service, run, users, channels, as } = setup(consultaDeLaIA({ type: 'REPORT' }));
     await as(() => service.pedir({ text: 'el informe' }));
@@ -858,11 +944,16 @@ describe('Redzy · las indicaciones dicen lo mismo que el esquema que se envía'
     for (const texto of [...conAsesor, 'Solo cuando', '«las mías»', '«las asignadas a mí»', '«las que me tocan»', '«mis chats»', '«mis conversaciones»', 'toda la cuenta']) expect(linea).toContain(texto);
   });
 
-  it('ante la duda pide una sola pregunta concreta, con las opciones dentro y sin cifras', () => {
+  it('ante la duda no redacta la pregunta: dice qué falta, y la hace la plataforma', () => {
     const linea = lineaCon('Si dudas');
-    for (const texto of ['UNA sola pregunta concreta', 'las opciones escritas dentro de la frase', 'sin cifras', '"needsClarification": true']) expect(linea).toContain(texto);
-    // El ejemplo que se le da tiene que pasar el mismo filtro que sus preguntas.
-    expect(/«(¿[^»]*\?)»/.exec(linea)?.[1]).toMatch(/^\P{N}+$/u);
+    for (const texto of ['"needsClarification": true', '"actions": []', '"query": null', 'en "missing" QUÉ falta', 'la pregunta la hace la plataforma']) expect(linea).toContain(texto);
+    for (const falta of ['TOPIC', 'CONTACT', 'DATE_TIME', 'TAG', 'STAGE', 'TEMPLATE', 'MESSAGE_TEXT']) expect(linea).toMatch(new RegExp(`\\b${falta} \\(`));
+    expect(linea).toContain('Si no falta nada, "missing": "TOPIC"');
+    expect(sistema).not.toContain('haz UNA sola pregunta');
+  });
+
+  it('dice que «message» no lo lee la persona', () => {
+    expect(sistema).toContain('"message" no se le muestra a la persona');
   });
 
   it('dice cuántas acciones caben, que son las del esquema', () => {

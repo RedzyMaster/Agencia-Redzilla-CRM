@@ -38,6 +38,26 @@ function esperaNoLoHago(frase: string, sistema = SISTEMA) {
   expect(r.query ?? null, frase).toBeNull();
 }
 
+describe('IA de prueba: cada aclaración dice qué falta', () => {
+  const SIN_PLANTILLAS = SISTEMA.replace('Plantillas: bienvenida | seguimiento', 'Plantillas: (ninguna)');
+
+  // Se mira lo que devuelve la IA de prueba sin pasar por el esquema, que completaría «TOPIC» por su cuenta.
+  it.each<[string, string, string]>([
+    ['Programa un mensaje', SISTEMA, 'CONTACT'],
+    ['Etiqueta a alguien', SISTEMA, 'TAG'],
+    ['Mueve algo', SISTEMA, 'STAGE'],
+    ['¿Qué plantilla uso para Luis?', SIN_PLANTILLAS, 'TEMPLATE'],
+    ['blablá', SISTEMA, 'TOPIC'],
+    ['hola', SISTEMA, 'TOPIC'],
+  ])('«%s»', (frase, sistema, missing) => {
+    expect(proponerComoRedzy(sistema, frase)).toMatchObject({ needsClarification: true, missing });
+  });
+
+  it.each(['el informe de hoy', 'Crea un seguimiento', 'Borra todos mis contactos'])('cuando no falta nada va «TOPIC»: %s', (frase) => {
+    expect(proponerComoRedzy(SISTEMA, frase)).toMatchObject({ needsClarification: false, missing: 'TOPIC' });
+  });
+});
+
 describe('IA de prueba: preguntas de la spec', () => {
   it.each<[string, string, Record<string, unknown>]>([
     ['A1', 'dígame las conversaciones de hoy', { type: 'CONVERSATIONS', period: hoy }],

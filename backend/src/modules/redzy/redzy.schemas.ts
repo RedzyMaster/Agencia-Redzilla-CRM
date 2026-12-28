@@ -8,6 +8,8 @@ const TIPOS_DE_CONSULTA = ['CONVERSATIONS', 'REPORT', 'TEAM', 'CONTACTS', 'FOLLO
 const PERIODOS_SIN_DATOS = ['TODAY', 'YESTERDAY', 'THIS_WEEK', 'LAST_WEEK', 'THIS_MONTH', 'LAST_MONTH'] as const;
 const ESTADOS_DE_CHAT = ['UNANSWERED', 'UNREAD', 'OVERDUE', 'UNASSIGNED', 'HANDOFF'] as const;
 const TRAMOS_DE_SEGUIMIENTO = ['OVERDUE', 'TODAY', 'UPCOMING'] as const;
+/** Lo único que la IA dice cuando no le alcanza: qué falta. La pregunta la escribe la plataforma. */
+const FALTAS = ['TOPIC', 'CONTACT', 'DATE_TIME', 'TAG', 'STAGE', 'TEMPLATE', 'MESSAGE_TEXT'] as const;
 
 /** Los días que caben en `LAST_N_DAYS`: muy por encima del tope de 12 meses, que avisa quien resuelve. */
 const MAX_DIAS = 3660;
@@ -91,7 +93,7 @@ export const propuestaAccionSchema = z.discriminatedUnion('type', [
 export type PropuestaAccion = z.infer<typeof propuestaAccionSchema>;
 
 export const propuestaSchema = z.object({
-  /** Una frase corta de lo que Redzy entendió, o la pregunta si no entendió. */
+  /** Nota de la IA sobre lo que entendió. No se le muestra nunca a la persona. */
   message: z.string().trim().max(400),
   /** `true` si no entendió: Redzy pregunta, no adivina. */
   needsClarification: z.boolean(),
@@ -133,6 +135,8 @@ const periodoParaIA = cerradoParaLaIA(
 export const propuestaParaIASchema = z.object({
   message: propuestaSchema.shape.message,
   needsClarification: z.boolean(),
+  // `catch`: sin valor, en `null` o fuera de la lista es `TOPIC`, sin añadir una unión ni tumbar al proveedor.
+  missing: z.enum(FALTAS).catch('TOPIC'),
   actions: propuestaSchema.shape.actions,
   unsupported: z.boolean().default(false),
   extra: z.boolean().default(false),
@@ -167,8 +171,13 @@ export function aPropuestaEstricta(plana: PropuestaParaIA): Propuesta | null {
   const validar = (propuesta: unknown) => propuestaSchema.safeParse(propuesta).data ?? null;
   if (resto.needsClarification || resto.unsupported) return validar({ ...resto, actions: [] });
   const consulta = query && consultaDicha(query);
+  // Otra semana o ayer en un tema que no los tiene no es una respuesta mala: es algo que todavía no se hace.
+  if (consulta && SIN_PERIODO.includes(consulta.type as TipoConsulta) && periodoSchema.safeParse(consulta.period).success) return validar({ ...resto, actions: [], unsupported: true });
   return validar(consulta ? { ...resto, actions: [], query: consulta } : { ...resto, actions });
 }
+
+/** Temas sin periodo. El «hoy» del resumen y de los seguimientos ya lo quitó `consultaDicha`; en contactos ni «hoy» se admite. */
+const SIN_PERIODO: TipoConsulta[] = ['CONTACTS', 'DAY_SUMMARY', 'FOLLOWUPS'];
 
 /**
  * La consulta plana sin sus `null`, con dos arreglos a respuestas naturales que la forma estricta rechazaría: los días de

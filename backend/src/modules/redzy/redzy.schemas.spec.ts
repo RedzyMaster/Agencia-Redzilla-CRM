@@ -309,7 +309,7 @@ function infracciones(esquema: unknown) {
 
 const SIN_FILTROS = { period: null, state: null, advisorName: null, tagName: null, channel: null, status: null, search: null, bucket: null };
 const SIN_DATOS = { days: null, from: null, to: null };
-const plana = (query: Record<string, unknown> | null, actions: unknown[] = []) => ({ message: 'Vale', needsClarification: false, actions, query: query && { ...SIN_FILTROS, ...query }, unsupported: false, extra: false });
+const plana = (query: Record<string, unknown> | null, actions: unknown[] = []) => ({ message: 'Vale', needsClarification: false, actions, query: query && { ...SIN_FILTROS, ...query }, unsupported: false, extra: false, missing: 'TOPIC' });
 const estricta = (query?: Record<string, unknown>, actions: unknown[] = []) => ({ message: 'Vale', needsClarification: false, actions, ...(query && { query }), unsupported: false, extra: false });
 const ACCION = { type: 'CREATE_FOLLOWUP', title: 'Llamar', dueAt: '2027-01-05T10:00:00-05:00' };
 
@@ -342,9 +342,19 @@ describe('esquema que se envía a la IA', () => {
     expect(opcionales, `opcionales del estricto: ${opcionales}`).toBeGreaterThan(24);
   });
 
-  it('completa query, unsupported y extra cuando el proveedor los omite', () => {
+  it('«missing» es una lista cerrada; sin valor, o con uno que no está en la lista, es TOPIC', () => {
+    const FALTAS = ['TOPIC', 'CONTACT', 'DATE_TIME', 'TAG', 'STAGE', 'TEMPLATE', 'MESSAGE_TEXT'];
+    const faltaDe = (cambio: object) => propuestaParaIASchema.safeParse({ message: '', needsClarification: true, actions: [], ...cambio }).data?.missing;
+    for (const missing of FALTAS) expect(faltaDe({ missing })).toBe(missing);
+    for (const cambio of [{}, { missing: null }, { missing: 'PRECIO' }, { missing: 'Ya borré todo' }, { missing: 3 }]) expect(faltaDe(cambio), JSON.stringify(cambio)).toBe('TOPIC');
+    // A la IA le llega la lista entera.
+    const enviado = (zodOutputFormat(propuestaParaIASchema) as { schema: { properties: { missing?: { enum?: string[] } } } }).schema;
+    expect(enviado.properties.missing?.enum).toEqual(FALTAS);
+  });
+
+  it('completa query, unsupported, extra y missing cuando el proveedor los omite', () => {
     const vieja = { message: 'Vale', needsClarification: false, actions: [ACCION] };
-    expect(propuestaParaIASchema.safeParse(vieja).data).toStrictEqual({ ...vieja, query: null, unsupported: false, extra: false });
+    expect(propuestaParaIASchema.safeParse(vieja).data).toStrictEqual({ ...vieja, query: null, unsupported: false, extra: false, missing: 'TOPIC' });
     // Los tres campos de siempre sí se exigen.
     for (const falta of ['message', 'needsClarification', 'actions']) rechaza(propuestaParaIASchema, { ...vieja, [falta]: undefined }, plana(null));
   });
@@ -417,7 +427,6 @@ describe('aPropuestaEstricta', () => {
 
   it.each([
     ['un campo que ese tipo no admite', { type: 'REPORT' }, { type: 'REPORT', channel: 'WHATSAPP' }],
-    ['un periodo donde no va', { type: 'FOLLOWUPS' }, { type: 'FOLLOWUPS', period: { ...hoyPlano, kind: 'YESTERDAY' } }],
     ['RANGE sin fechas', { type: 'REPORT', period: rango }, { type: 'REPORT', period: { kind: 'RANGE', ...SIN_DATOS } }],
     ['RANGE sin fecha final', { type: 'REPORT', period: rango }, { type: 'REPORT', period: { ...rango, to: null } }],
     ['una fecha imposible', { type: 'REPORT', period: rango }, { type: 'REPORT', period: { ...rango, to: '2027-02-31' } }],
@@ -449,8 +458,23 @@ describe('aPropuestaEstricta · respuestas naturales que la forma estricta recha
     expect(convierte({ type: 'FOLLOWUPS', period: hoy, bucket })).toStrictEqual(estricta({ type: 'FOLLOWUPS', bucket: esperado }));
   });
 
-  it.each(['DAY_SUMMARY', 'FOLLOWUPS'])('%s con otro periodo, o con un «hoy» mal formado, sigue sin valer', (type) => {
-    for (const period of [{ ...hoy, kind: 'YESTERDAY' }, { ...hoy, kind: 'THIS_WEEK' }, { ...hoy, kind: 'LAST_N_DAYS', days: 5000 }, { ...hoy, days: 3 }, { ...hoy, minValue: 1 }]) {
+  it.each(['DAY_SUMMARY', 'FOLLOWUPS'])('%s con otro periodo es «no lo hago», no una respuesta mala', (type) => {
+    for (const period of [{ ...hoy, kind: 'YESTERDAY' }, { ...hoy, kind: 'THIS_WEEK' }, { ...hoy, kind: 'LAST_N_DAYS', days: 5000 }]) {
+      expect(convierte({ type, period }), JSON.stringify(period)).toStrictEqual({ ...estricta(), unsupported: true });
+    }
+    // Lo mismo si venía con una tarea: no se hace nada a medias.
+    const conTarea = aPropuestaEstricta(propuestaParaIASchema.parse(plana({ type, period: { ...hoy, kind: 'YESTERDAY' } }, [ACCION])) as never);
+    expect(conTarea).toStrictEqual({ ...estricta(), unsupported: true });
+  });
+
+  it('contactos de un momento es «no lo hago», también «de hoy»: el tema no tiene periodo', () => {
+    for (const kind of ['TODAY', 'YESTERDAY', 'THIS_WEEK']) {
+      expect(convierte({ type: 'CONTACTS', period: { ...hoy, kind } }), kind).toStrictEqual({ ...estricta(), unsupported: true });
+    }
+  });
+
+  it.each(['DAY_SUMMARY', 'FOLLOWUPS'])('%s con un periodo mal formado sigue sin valer', (type) => {
+    for (const period of [{ ...hoy, days: 3 }, { ...hoy, minValue: 1 }, { ...hoy, kind: 'RANGE' }]) {
       expect(convierte({ type, period }), JSON.stringify(period)).toBeNull();
     }
   });

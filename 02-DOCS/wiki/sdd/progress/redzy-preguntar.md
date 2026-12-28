@@ -525,3 +525,18 @@ Lo que T020 y T021 deben respetar para que estas pruebas pasen:
 - review: ronda 1 changes-needed; ronda 2 changes-needed (el texto de la IA podía afirmar cosas falsas); ronda 3 pass con 3 detalles. Los 3 y el tope de largo del texto de la IA se corrigieron sin revisor aparte (las tres rondas ya se usaron).
 - controls: pruebas ✅ · compilación ✅ · lint ✅ · seguridad ✅ (nada que escriba la IA se muestra como hecho de la cuenta) · trazabilidad ✅ (A22, A31, A44 y el §0).
 - sin comprobar: con un proveedor de IA real (T024).
+
+## T015 — 2026-12-28
+- status: complete
+- commits: 63e54469 (42 pruebas) y los refuerzos de la revisión 0cd03f96, 9ffeb703 y el de más tiempo.
+- red: en `escritorio-1440`, contra la pantalla anterior, fallan las de este archivo porque no existen `redzy-hilo` ni la pestaña «Conversación». Las añadidas tras la revisión no se han corrido: se corren al terminar T020 y T022.
+- files: `frontend/e2e/redzy-{chat,preguntas,privacidad,aspecto}.spec.ts`.
+- review: ronda 1 changes-needed (3 should-fix), ronda 2 changes-needed (1 should-fix, 1 detalle), ronda 3 pass (1 detalle, corregido).
+- para la corrida de cierre (T026): la API de pruebas necesita `ENABLE_DEV_TOOLS=true` y `META_APP_SECRET` igual a `E2E_META_APP_SECRET`; sin eso, A49 y parte de A50 se omiten y la suite sale verde igual.
+
+## T017 — 2026-12-28
+- status: complete
+- commits: 6d3e8cbb, c54c2c91, y la prueba de la propuesta reemplazada en 0cd03f96 y 9ffeb703.
+- red: en `escritorio-1440`, contra la pantalla anterior, fallan por lo mismo que T015. La prueba de la propuesta reemplazada no se ha corrido: se corre al terminar T021.
+- files: `frontend/e2e/redzy.spec.ts`, `frontend/e2e/redzy-deshacer.spec.ts`.
+- review: ronda 1 changes-needed (faltaba exigir que una propuesta vieja no se pueda aprobar), ronda 2 changes-needed (la prueba nueva tenía las frases en mal orden), ronda 3 pass.

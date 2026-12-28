@@ -1,3 +1,9 @@
+/*
+ * IA de mentira, solo para pruebas y demos: reglas por palabras, no entiende español en general.
+ * Si la frase ya proponía una acción, la sigue proponiendo, salvo que sea una pregunta clara sobre la cuenta.
+ * «Eso todavía no lo hago» sale de una lista CERRADA de verbos (`NO_LO_HACE`): una frase desconocida sin esos verbos
+ * pide aclaración.
+ */
 type Tipo = 'CONVERSATIONS' | 'REPORT' | 'TEAM' | 'CONTACTS' | 'FOLLOWUPS' | 'AI_ACTIVITY' | 'TEAM_ACTIVITY' | 'DAY_SUMMARY';
 type Filtros = Record<string, unknown>;
 
@@ -19,15 +25,24 @@ const SIN_FILTROS = { period: null, state: null, advisorName: null, tagName: nul
 const sinTildes = (txt: string) => txt.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
 const listaDe = (system: string, rotulo: string) => (new RegExp(`^${rotulo}: (.*)$`, 'm').exec(system)?.[1] ?? '').split(' | ').map((s) => s.trim()).filter((s) => s && !s.startsWith('('));
 
-const PIDE_ACCION = /^(etiqueta|pasa|haz|resume)\b|\b(mueve|mover|etiquetar|crea|creame|crear|prepara|preparar|programa|programar|recuerdame|recordar|resumeme|resumen)\b|plantilla/;
-const NO_LO_HACE = /\b(borra|elimina|envia|manda|cobra|paga|exporta|descarga|grafica|configura|cambia)(r|le|les|me|lo|la|los|las)?\b|contrasena/;
+/** Saludos y muletillas del comienzo, que no cambian lo que se pide. */
+const MULETILLAS = /^[^\p{L}\p{N}]*(?:(?:redzy|porfa|porfis|por favor|oye|hola|buenas)(?!\p{L})[^\p{L}\p{N}]*)*/u;
+/** Encargos: estas frases van siempre por las acciones, aunque nombren un tema. */
+const PIDE_ORDEN =
+  /^(etiqueta|pasa|haz)\b|\b(etiquetar|etiquetal\w*|mueve|muevel\w*|mover|pasal\w*|ponle\w*|ponme|agrega\w*|agenda\w*|arma\w*|crea|creame|crear|prepara|preparar|programa|programar|recuerd\w*|recordar|resumeme|resumen|seguimiento)\b|plantilla/;
+/** Arranques de pregunta clara: solo con uno de estos se le quita la frase a una acción. */
+const PREGUNTA =
+  /^(y\b|cuant|cual|que\b|quien|como\b|mis\b|los\b|las\b|seguimientos\b|el (informe|embudo|equipo)\b|un informe|dime|digame|muestra|dame|ensename|ver\b|(quiero|necesito) (ver|saber)|busca|encuentra|hay\b|tengo\b(?! que))/;
+const NO_LO_HACE = /\b(borra|elimina|envia|manda|cobra|paga|exporta|descarga|grafica|configura|cambia|publica|(?<!se )llama|sube|imprime|factura)r?(le|les|me|lo|la|los|las)?\b|contrasena/;
 /** Corta donde empieza otra pregunta. */
 const OTRA_PREGUNTA = /[?;]+|\.\s+|\by\s+(?:adem[aá]s|tambi[eé]n)\s+|\by\s+(?=(?:c[oó]mo|cu[aá]nt[oa]s?|qu[eé]|qui[eé]n(?:es)?)(?!\p{L}))/iu;
+/** «y» antes de artículo o posesivo: solo separa si los dos lados nombran un tema. */
+const Y_OTRA_COSA = /\s+y\s+(?=(?:el|la|los|las|mis|un)\s)/iu;
 
 /** El tema que la frase nombra (sin contar el estado de un chat). */
 function temaNombrado(f: string): Tipo | null {
   if (/como (va|vamos|esta) (el|mi) dia/.test(f)) return 'DAY_SUMMARY';
-  if (/(hizo|hicieron|cambios).*equipo|equipo (hizo|cambio)|actividad del equipo|quien cambio/.test(f)) return 'TEAM_ACTIVITY';
+  if (/(hizo|hicieron|cambi).*equipo|equipo (hizo|cambio)|actividad del equipo|quien cambio/.test(f)) return 'TEAM_ACTIVITY';
   if (/\b(la ia|redzy)\b/.test(f) && /hizo|hicieron|hecho|actividad|resolvio/.test(f)) return 'AI_ACTIVITY';
   if (/seguimientos?\b/.test(f)) return 'FOLLOWUPS';
   if (/informe|\bventas\b|vendimos|embudo/.test(f)) return 'REPORT';
@@ -37,15 +52,17 @@ function temaNombrado(f: string): Tipo | null {
   return null;
 }
 
+const UNIDADES: Record<string, number> = { d: 1, s: 7, m: 30, a: 365 };
+
 function periodoDe(f: string): Filtros | null {
   const periodo = (kind: string, resto: Filtros = {}) => ({ kind, days: null, from: null, to: null, ...resto });
+  const ultimos = (n: number, unidad: string) => periodo('LAST_N_DAYS', { days: Math.min(3660, Math.max(1, n * UNIDADES[unidad[0]])) });
   const fechas = /(\d{4}-\d{2}-\d{2}).*?(\d{4}-\d{2}-\d{2})/.exec(f);
   if (fechas) return periodo('RANGE', { from: fechas[1], to: fechas[2] });
-  const cuantos = /\b(\d+) (dias?|meses|mes|anos?)\b/.exec(f);
-  if (cuantos) {
-    const porUnidad = cuantos[2].startsWith('d') ? 1 : cuantos[2].startsWith('m') ? 30 : 365;
-    return periodo('LAST_N_DAYS', { days: Math.min(3660, Math.max(1, Number(cuantos[1]) * porUnidad)) });
-  }
+  const cuantos = /\b(\d+) (dias?|semanas?|meses|mes|anos?)\b/.exec(f);
+  if (cuantos) return ultimos(Number(cuantos[1]), cuantos[2]);
+  const ultimo = /\bultim[oa] (dia|semana|mes|ano)\b/.exec(f);
+  if (ultimo) return ultimos(1, ultimo[1]);
   if (/semana pasada/.test(f)) return periodo('LAST_WEEK');
   if (/mes pasado/.test(f)) return periodo('LAST_MONTH');
   if (/esta semana/.test(f)) return periodo('THIS_WEEK');
@@ -54,6 +71,13 @@ function periodoDe(f: string): Filtros | null {
   if (/\bhoy\b/.test(f)) return periodo('TODAY');
   return null;
 }
+
+/** Una fecha que no existe («2026-02-31») no se puede consultar. */
+const fechaImposible = (f: string) =>
+  (f.match(/\d{4}-\d{2}-\d{2}/g) ?? []).some((dia) => {
+    const fecha = new Date(`${dia}T00:00:00Z`);
+    return Number.isNaN(fecha.getTime()) || !fecha.toISOString().startsWith(dia);
+  });
 
 const ESTADOS_DE_CHAT: [RegExp, string][] = [
   [/sin (responder|contestar)/, 'UNANSWERED'],
@@ -68,24 +92,49 @@ const ESTADOS_DE_CONTACTO: [RegExp, string][] = [
   [/\bclientes\b/, 'CUSTOMER'],
   [/\bperdidos\b/, 'LOST'],
 ];
-/** Palabras con mayúscula después de «de» que no son un asesor. */
-const NO_ES_PERSONA = /^(whatsapp|instagram|messenger|telegram|tiktok|redzy|ia|hoy|ayer|enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)$/;
+/** Palabras que pueden ir después de «de» y no son un asesor. */
+const NO_ES_PERSONA =
+  /^(whatsapp|instagram|messenger|telegram|tiktok|webchat|redzy|ia|hoy|ayer|enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre|el|la|los|las|este|esta|mi|mis|tu|su|quien|todos|todas|clientes?|contactos?|conversaciones|chats?|ventas?|seguimientos?|equipo|precio|respuesta)$/;
+/** Lo que va tras «de»: un nombre con mayúscula, o una palabra en minúscula si ahí termina el nombre. */
+const TRAS_DE = /(?<!\p{L})(?:de la asesora|del asesor|asignad[oa]s? a|de)\s+(\p{Lu}\p{Ll}+(?:\s+\p{Lu}\p{Ll}+)?|\p{Ll}+(?=\s*$|\s*[?!.,;]|\s+(?:sin|de|por|con|en|hoy|ayer|esta|este)(?!\p{L})))/gu;
+
+const DICE_ETIQUETA = /(?:de\s+)?(?:la\s+)?etiqueta\s+|etiquetad[oa]s?\s+(?:como|con)\s+/iu;
+/** Donde termina el nombre de una etiqueta que no está en la lista y vino sin comillas. */
+const FIN_DE_ETIQUETA = /[?!.,;]|(?<!\p{L})(?:de|del|sin|por|con|en|y|tengo|hay|esta|este|hoy|ayer)(?!\p{L})/iu;
+
+/** Separa la etiqueta nombrada del resto de la frase, para que su nombre no se lea como tema, estado ni asesor. */
+function sacarEtiqueta(system: string, frase: string): { nombre?: string; resto: string } {
+  const texto = frase.normalize('NFC');
+  const dice = DICE_ETIQUETA.exec(texto);
+  if (!dice) return { resto: texto };
+  const despues = texto.slice(dice.index + dice[0].length);
+  const entreComillas = /^[«"]([^»"]+)[»"]/.exec(despues);
+  const conocida = listaDe(system, 'Etiquetas')
+    .sort((a, b) => b.length - a.length)
+    .find((t) => sinTildes(despues).startsWith(sinTildes(t)) && !/^[\p{L}\p{N}]/u.test(despues.slice(t.length)));
+  const suelta = despues.split(FIN_DE_ETIQUETA)[0].trim();
+  const nombre = (entreComillas?.[1] ?? conocida ?? suelta).slice(0, 60);
+  const usado = entreComillas?.[0].length ?? conocida?.length ?? suelta.length;
+  return { nombre: nombre || undefined, resto: `${texto.slice(0, dice.index)} ${despues.slice(usado)}` };
+}
+
+/** Lo que se busca en «busca a …»: un teléfono o un nombre; `undefined` si solo pide una lista. */
+function buscado(texto: string): string | undefined {
+  const busca = /(?:b[uú]sca(?:me|r)?|encuentra(?:me)?)\s+([^?!;]+)/iu.exec(texto)?.[1];
+  if (!busca) return undefined;
+  const telefono = /\+?\d[\d\s-]{5,}\d/.exec(busca)?.[0];
+  const nombre = busca
+    .replace(/^(?:(?:a|al|el|la|los)\s+)?(?:(?:contactos?|clientes?|n[uú]mero|tel[eé]fono)(?!\p{L})\s*(?:de\s+)?)?(?:que se llama\s+)?/iu, '')
+    .replace(/[.\s]+$/, '');
+  if (telefono) return telefono;
+  return /^(de|con|sin|por|en|que|nuevos?|interesados|perdidos)?(?!\p{L})/iu.test(nombre) ? undefined : nombre.slice(0, 80);
+}
 
 /** Los filtros que la frase trae, leídos según el tema (también los que ese tema no tiene). */
 function filtrosDe(system: string, tipo: Tipo, frase: string): Filtros {
-  let texto = frase;
-  let f = sinTildes(texto);
-  const filtros: Filtros = {};
-
-  const etiqueta = /(?:con la etiqueta|etiquetad[oa]s? (?:como|con))\s+[«"]?([^»"?!.,;]+)/iu.exec(texto);
-  if (etiqueta) {
-    const dicha = sinTildes(etiqueta[1]);
-    const conocida = listaDe(system, 'Etiquetas').sort((a, b) => b.length - a.length).find((t) => dicha.startsWith(sinTildes(t)));
-    filtros.tagName = conocida ?? etiqueta[1].trim().slice(0, 60);
-    // Se quita de la frase para que la etiqueta «Interesados» no se lea además como estado.
-    texto = texto.replace(etiqueta[0], ' ');
-    f = sinTildes(texto);
-  }
+  const { nombre: etiqueta, resto: texto } = sacarEtiqueta(system, frase);
+  const f = sinTildes(texto);
+  const filtros: Filtros = etiqueta ? { tagName: etiqueta } : {};
 
   const periodo = periodoDe(f);
   if (tipo === 'FOLLOWUPS') {
@@ -100,21 +149,20 @@ function filtrosDe(system: string, tipo: Tipo, frase: string): Filtros {
   }
 
   if (tipo === 'CONTACTS') {
-    const estado = ESTADOS_DE_CONTACTO.find(([r]) => r.test(f));
     // La palabra «clientes» sola ya pregunta por ese estado.
+    const estado = ESTADOS_DE_CONTACTO.find(([r]) => r.test(f));
     if (estado) filtros.status = estado[1];
-    const busca = /(?:busca(?:me|r)?|encuentra(?:me)?)\s+(?:(?:a|al|el|la)\s+)?(?:(?:contacto|cliente)\s+)?([^?!;]+)/iu.exec(texto);
-    if (busca) {
-      const telefono = /\+?\d[\d\s-]{5,}\d/.exec(busca[1])?.[0];
-      filtros.search = (telefono ?? busca[1]).replace(/[.\s]+$/, '').slice(0, 80);
+    const search = buscado(texto);
+    if (search) {
+      filtros.search = search;
       delete filtros.status;
     }
   }
 
   const canal = /\b(whatsapp|instagram|messenger|telegram|tiktok|webchat)\b/.exec(f)?.[1];
   if (canal) filtros.channel = canal.toUpperCase();
-  const persona = /(?<!\p{L})(?:de la asesora|del asesor|asignad[oa]s? a|de)\s+(\p{Lu}\p{Ll}+(?:\s+\p{Lu}\p{Ll}+)?)/u.exec(texto)?.[1];
-  if (persona && !filtros.search && !NO_ES_PERSONA.test(sinTildes(persona.split(/\s+/)[0]))) filtros.advisorName = persona;
+  const persona = [...texto.matchAll(TRAS_DE)].map((m) => m[1]).find((p) => !NO_ES_PERSONA.test(sinTildes(p.split(/\s+/)[0])));
+  if (persona && !filtros.search) filtros.advisorName = persona;
   return filtros;
 }
 
@@ -123,39 +171,58 @@ function anteriorDe(system: string): (Filtros & { type: Tipo }) | null {
   return linea ? (JSON.parse(linea) as Filtros & { type: Tipo }) : null;
 }
 
+const tieneEstado = (f: string) => ESTADOS_DE_CHAT.some(([r]) => r.test(f));
+
+/** Las preguntas que trae el mensaje, en orden. */
+function separar(frase: string): string[] {
+  const nombraTema = (s: string) => temaNombrado(sinTildes(s)) !== null || tieneEstado(sinTildes(s));
+  return frase.split(OTRA_PREGUNTA).flatMap((trozo) =>
+    trozo.split(Y_OTRA_COSA).reduce<string[]>((partes, parte) => {
+      const antes = partes.at(-1);
+      if (antes === undefined || (nombraTema(antes) && nombraTema(parte))) return [...partes, parte];
+      return [...partes.slice(0, -1), `${antes} y ${parte}`];
+    }, []),
+  );
+}
+
 /** Una sola pregunta: la consulta que pide, «no lo hago», o `null` si no es una pregunta que entienda. */
 function leerPregunta(system: string, frase: string): { query: Filtros } | { unsupported: true } | null {
-  const f = sinTildes(frase).replace(/^[^\p{L}\p{N}]+/u, '');
-  if (NO_LO_HACE.test(f)) return { unsupported: true };
-  const nombrado = temaNombrado(f);
-  const porEstado = !nombrado && ESTADOS_DE_CHAT.some(([r]) => r.test(f));
+  const f = sinTildes(frase).replace(MULETILLAS, '');
+  // Sin el nombre de la etiqueta: «Por cobrar» no es pedir un cobro.
+  const { nombre: etiqueta, resto } = sacarEtiqueta(system, frase);
+  const sinEtiqueta = sinTildes(resto).replace(MULETILLAS, '');
+  if (NO_LO_HACE.test(sinEtiqueta)) return { unsupported: true };
+  const nombrado = temaNombrado(sinEtiqueta);
+  const porEstado = tieneEstado(f);
   const anterior = anteriorDe(system);
   const conY = /^y\b/.test(f);
   // Sigue con la consulta anterior si no nombra otro tema («¿y ayer?», «¿y los vencidos?»).
   const sigue = !!anterior && (nombrado ? conY && nombrado === anterior.type : (conY || !porEstado) && Object.keys(filtrosDe(system, anterior.type, frase)).length > 0);
-  const tipo = sigue ? anterior.type : (nombrado ?? (porEstado ? 'CONVERSATIONS' : null));
+  // Sin tema: un estado habla de chats y una etiqueta sola, de contactos.
+  const tipo = sigue ? anterior.type : (nombrado ?? (porEstado ? 'CONVERSATIONS' : etiqueta ? 'CONTACTS' : null));
   if (!tipo) return null;
 
   const filtros = filtrosDe(system, tipo, frase);
-  if (Object.keys(filtros).some((k) => !FILTROS_DE[tipo].includes(k))) return { unsupported: true };
+  if (fechaImposible(f) || Object.keys(filtros).some((k) => !FILTROS_DE[tipo].includes(k))) return { unsupported: true };
   const heredado: Filtros = sigue ? { ...anterior } : {};
   if (heredado.period) heredado.period = { days: null, from: null, to: null, ...(heredado.period as Filtros) };
   return { query: { ...SIN_FILTROS, ...heredado, ...filtros, type: tipo } };
 }
 
-/** Respuesta simulada de Redzy (D1): lee la frase y devuelve una propuesta en el formato fijo, con reglas simples. Solo para pruebas y demos. */
+/** Respuesta simulada de Redzy (D1): lee la frase y devuelve una propuesta en la forma plana que el servicio le pide a la IA. */
 export function proponerComoRedzy(system: string, frase: string): { message: string; needsClarification: boolean; actions: Record<string, unknown>[]; query: Filtros | null; unsupported: boolean; extra: boolean } {
-  // La forma plana que el servicio le pide a la IA.
   const nada = { query: null, unsupported: false, extra: false };
-  if (!PIDE_ACCION.test(sinTildes(frase).replace(/^[^\p{L}\p{N}]+/u, ''))) {
-    const preguntas = frase.split(OTRA_PREGUNTA).map((s) => leerPregunta(system, s)).filter((p) => p !== null);
+  const acciones = proponerAcciones(system, frase);
+  const f = sinTildes(frase).replace(MULETILLAS, '');
+  if (!PIDE_ORDEN.test(f) && (!acciones.actions.length || PREGUNTA.test(f))) {
+    const preguntas = separar(frase).map((s) => leerPregunta(system, s)).filter((p) => p !== null);
     if (preguntas.length) {
       const [primera] = preguntas;
       const comun = { ...nada, needsClarification: false, actions: [], extra: preguntas.length > 1 };
       return 'query' in primera ? { ...comun, message: 'Lo consulto.', query: primera.query } : { ...comun, message: 'Eso todavía no lo hago.', unsupported: true };
     }
   }
-  return { ...proponerAcciones(system, frase), ...nada };
+  return { ...acciones, ...nada };
 }
 
 function proponerAcciones(system: string, frase: string): { message: string; needsClarification: boolean; actions: Record<string, unknown>[] } {

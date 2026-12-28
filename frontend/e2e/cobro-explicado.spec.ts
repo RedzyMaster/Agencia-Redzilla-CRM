@@ -192,16 +192,19 @@ test.describe("Pago explicado: cuánto, por qué y hasta cuándo", () => {
     await expect(app.getByTestId("desglose-de-cobro")).toHaveCount(0);
   });
 
-  test("un pago que Bold rechazó no dice «activo hasta»: ese pago no activó nada", async ({ app }) => {
+  test("un pago que Bold rechazó o que quedó en revisión no dice «activo hasta»: ese pago no activó nada", async ({ app }) => {
     await conCuenta(app, { plan: "Básico", planVenceEl: dentroDe(20) });
     const base = { amountCop: 98_065, months: 2, periodStart: "2026-12-25T13:00:00.000Z", periodEnd: "2027-02-06T05:00:00.000Z", createdAt: "2026-12-25T13:00:00.000Z" };
     const pagos = [
       { ...base, id: "malo", status: "REJECTED", paidAt: null, failureReason: "Bold no pudo cobrar el pago" },
       { ...base, id: "bueno", status: "APPROVED", paidAt: "2026-12-25T13:05:00.000Z", failureReason: null },
+      { ...base, id: "raro", status: "MISMATCH", paidAt: null, failureReason: "El valor pagado no coincide" },
     ];
     await app.route("**/api/billing/subscription", (r) => r.fulfill({ json: { precioMensualCop: 80_000, meses: 1, pagos, cobro: { ...COBRO_EN_GRACIA, gracia: null } } }));
     await abrir(app, "/suscripcion");
-    await expect(app.getByTestId("comprobante")).toHaveCount(2);
+    await expect(app.getByTestId("comprobante")).toHaveCount(3);
+    await expect(app.getByTestId("comprobante").nth(2)).toContainText("En revisión");
+    await expect(app.getByTestId("comprobante").nth(2)).not.toContainText("activo hasta");
     await expect(app.getByTestId("comprobante").nth(1)).toContainText("activo hasta antes del 6 de febrero de 2027");
     await expect(app.getByTestId("comprobante").nth(0)).toContainText("No se pudo cobrar");
     await expect(app.getByTestId("comprobante").nth(0)).not.toContainText("activo hasta");
@@ -324,6 +327,31 @@ test.describe("Aviso fijo de los días de gracia (del 1 al 5)", () => {
     await expect(app.getByTestId("dias-de-gracia")).toHaveText("Hoy es el último día.");
   });
 
+  test("se actualiza solo al cambiar el día en Colombia, sin esperar los 10 minutos: de «Te quedan 2 días» a «Hoy es el último día»", async ({ app }) => {
+    // Dos minutos antes de la próxima medianoche de Colombia (05:00 UTC).
+    const DIA = 86_400_000;
+    const medianoche = Math.ceil((Date.now() - 5 * 3_600_000) / DIA) * DIA + 5 * 3_600_000;
+    await app.clock.install({ time: new Date(medianoche - 2 * 60_000) });
+    await conCuenta(app, { plan: "Básico", planVenceEl: dentroDe(2) });
+    let ultimoDia = false;
+    let pedidos = 0;
+    await app.route("**/api/billing/subscription", (r) => {
+      pedidos += 1;
+      return r.fulfill({ json: { precioMensualCop: 80_000, meses: 1, pagos: [], cobro: { ...COBRO_EN_GRACIA, gracia: { ...COBRO_EN_GRACIA.gracia, diasQueQuedan: ultimoDia ? 1 : 2, quedan: ultimoDia ? "Hoy es el último día." : "Te quedan 2 días." } } } });
+    });
+    await abrir(app, "/contactos");
+    await expect(app.getByTestId("dias-de-gracia")).toHaveText("Te quedan 2 días.");
+    // Un minuto antes de la medianoche todavía no se vuelve a pedir.
+    const antes = pedidos;
+    await app.clock.fastForward("01:00");
+    expect(pedidos).toBe(antes);
+    ultimoDia = true;
+    await app.clock.fastForward("01:10");
+    await expect(app.getByTestId("dias-de-gracia")).toHaveText("Hoy es el último día.");
+    // Una sola vez por cambio de día (por pantalla que lo use), no una ráfaga.
+    expect(pedidos).toBe(antes + 1);
+  });
+
   test("se actualiza solo al volver a la pestaña: de «Te quedan 3 días» a pagado, sin recargar", async ({ app }) => {
     await conCuenta(app, { plan: "Básico", planVenceEl: dentroDe(3) });
     let pagado = false;
@@ -343,7 +371,7 @@ test.describe("Aviso fijo de los días de gracia (del 1 al 5)", () => {
 test.describe("Cuenta bloqueada explicada", () => {
   test.use({ rol: "propietario" });
 
-  test("dice que se cortó por falta de pago, cuánto pagar ahora y recuerda que puede desconectar sus canales", async ({ app }) => {
+  test("dice que se cortó por falta de pago, cuánto pagar ahora y recuerda que puede desconectar su WhatsApp", async ({ app }) => {
     await conCuenta(app, { plan: "Básico", planVenceEl: "2026-12-06T05:00:00.000Z" });
     await conCobro(app, COBRO_DOS_MESES);
     await conCanales(app);
@@ -357,7 +385,7 @@ test.describe("Cuenta bloqueada explicada", () => {
     await expect(desglose.getByTestId("total-a-pagar")).toContainText("98.065");
     await expect(desglose.getByTestId("activo-hasta")).toHaveText("Tu plan queda activo hasta el 5 de febrero.");
     await expect(pagar(app)).toContainText("98.065");
-    await expect(pantalla.getByTestId("recordatorio-desconectar")).toContainText("puedes desconectar tus canales");
+    await expect(pantalla.getByTestId("recordatorio-desconectar")).toContainText("puedes desconectar tu WhatsApp para usar tu número en otra parte");
     await expect(app.getByRole("button", { name: "Desconectar mi WhatsApp" })).toBeVisible();
     await expect(pantalla).not.toContainText(/prorrat/i);
   });

@@ -1,7 +1,7 @@
 ---
 author: RedzyMaster
 branch: feat/p3-cobro-calendario
-status: in-progress
+status: done
 ---
 # P3 · Pantallas de pago y cuenta bloqueada explicadas
 

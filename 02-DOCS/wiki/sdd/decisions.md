@@ -813,3 +813,16 @@ Contexto   — La tercera y última revisión de la IA de prueba encontró dos l
 Opciones   — (a) aparcar la tarea como bloqueo y preguntar; (b) aplicar las correcciones que el revisor ya había probado y escribir los límites que quedan; (c) una cuarta ronda.
 Decisión   — (b). La corrección se hizo con pruebas rojas primero (8 rojas, luego 896 en verde) y la comprobó quien orquesta, no un revisor aparte.
 Why        — Esa IA solo atiende cuentas internas del equipo y sirve a las pruebas y demostraciones: un cliente nunca la usa (`ai-gateway.service.ts`, sin llaves en el servidor). El español libre no se agota con listas; lo que no reconoce pide aclaración. Aparcarla habría detenido el resto del trabajo por un punto sin efecto en el producto.
+
+## 2026-12-28 — «Qué hizo el equipo» vuelve a ser lo de la pantalla de auditoría  (feature: redzy-preguntar, task: T011)
+
+Contexto   — La spec aprobada dice que la actividad del equipo «trae lo mismo que la pantalla de auditoría, ni más ni menos». Durante la construcción, quien orquesta añadió una suposición que la filtraba a lo hecho por personas, para que la frase «el equipo hizo N cambios» fuera cierta. La revisión independiente señaló la contradicción y un caso falso: quien solo aprobó algo en Redzy salía como «no hizo cambios».
+Opciones   — (a) mantener el filtro y pedir a la persona responsable que cambie la spec; (b) volver a lo aprobado y cambiar la frase.
+Decisión   — (b): sin filtrar por origen, y la frase pasa a «hubo N cambios» (con una persona, «{persona} hizo N cambios»). La suposición se corrigió en la spec.
+Why        — Un texto aprobado no se cambia por cuenta propia. La frase era del plan, que sí le toca a quien construye.
+
+## 2026-12-28 — Los seguimientos usan «Ver más», no un enlace  (feature: redzy-preguntar, task: T011/T008)
+
+Contexto   — La spec solo admite «Ver todos» si la pantalla muestra esa misma lista. La pantalla de Seguimientos abre siempre en «Hoy» y no recibe la pestaña por la dirección.
+Decisión   — «Ver más» dentro del chat, como en Contactos y en la auditoría.
+Why        — Es lo que dice la regla aprobada («cuando ninguna pantalla puede mostrar esa misma lista… el chat ofrece Ver más»).

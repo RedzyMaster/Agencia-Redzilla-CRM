@@ -167,6 +167,8 @@ RedzyConsultasService.resolver(propuesta: ConsultaPropuesta) -> ConsultaResuelta
 
 RedzyConsultasService.ejecutar(q: ConsultaResuelta, cursor?) -> RespuestaRedzy
   - vuelve a comprobar el rol y que cada id es de la cuenta (miembro activo, etiqueta, canal); un id ajeno -> 404.
+  - un filtro que el tema no admite, canales de dos tipos a la vez, o un cursor mal formado, de otra consulta o de otra cuenta -> 400 («No pude consultarlo. Intenta de nuevo.»).
+  - el equipo se ordena por ventas ganadas y, en los empates, por nombre y por id, para que «Ver más» no repita ni salte a nadie.
   - no llama a la IA.
 
 POST /redzy/consultar { query: ConsultaResuelta, cursor? } -> { answer: RespuestaRedzy }
@@ -252,9 +254,9 @@ Qué trae cada respuesta:
 | `REPORT` | cifras con el nombre de Informes | embudo por etapa, completo | no aplica |
 | `TEAM` | frase con el total | un renglón por asesor: conversaciones, primera respuesta, ventas | «Ver más» |
 | `CONTACTS` | «Tienes N contactos {filtro}.» o «Encontré N con «X».» | contactos; `href` `/contactos/<id>` | «Ver más» (Contactos no filtra por la dirección) |
-| `FOLLOWUPS` | cifras «Vencidos», «De hoy», «Próximos» | seguimientos, el más vencido primero | «Ver todos en Seguimientos»: `/seguimientos` |
+| `FOLLOWUPS` | cifras «Vencidos», «De hoy», «Próximos» | seguimientos, el más vencido primero | «Ver más» (la pantalla de Seguimientos abre en «Hoy» y no recibe la pestaña por la dirección) |
 | `AI_ACTIVITY` | cifras de la IA y de Redzy | — | no aplica |
-| `TEAM_ACTIVITY` | «{Periodo} el equipo hizo N cambios.» | cambios: texto, quién y cuándo | «Ver más» (la auditoría no filtra por la dirección) |
+| `TEAM_ACTIVITY` | «{Periodo} hubo N cambios.»; con una persona, «{Periodo} {persona} hizo N cambios.»; sin datos, «{Periodo} no hubo cambios.» / «{Periodo} {persona} no hizo cambios.» | cambios: texto, quién y cuándo | «Ver más» (la auditoría no filtra por la dirección) |
 | `DAY_SUMMARY` | seis cifras: «Te escribieron», «Siguen sin respuesta», «Seguimientos vencidos», «Seguimientos de hoy», «Contactos nuevos», «Ventas» | — | no aplica |
 
 - «Ver el informe completo» (`/informes`) acompaña a `REPORT`, `TEAM` y `AI_ACTIVITY` solo cuando el periodo es uno que Informes tiene: hoy, 7 días o 30 días. En otro periodo no se ofrece, porque Informes mostraría otras cifras.
@@ -427,7 +429,7 @@ Nivel de riesgo calculado con `npx @ericrisco/rsc risk` sobre las rutas esperada
 **T011 — Interfaces**
 - Consume: `listFiltered` y `activityInWindow` con las firmas de T003 y T004; `InboxService.counts()`; `AnalyticsService.overview(range)` y `team(range)` con la forma del §3 (T002); `IdentityService.list({ tagIds?: string[], statuses?: string[], search?: string, take: number, cursor?: string }) -> { items, nextCursor, total }` (`total` solo en la primera página); `TasksService.counts() -> { overdue, today, upcoming }` y `TasksService.list({ bucket: 'overdue' | 'today' | 'upcoming' })`; `AuditService.listForAccount(accountId, { actorId?, type?, from?, to?, cursor?, take? }) -> { items: { id, at, text, actor: { name } }[], nextCursor }` y `countForAccount(accountId, { actorId?, type?, from?, to? }) -> Promise<number>` (T005). En las dos, `to` es inclusivo: para una ventana `[from, to)` se les pasa `to` menos un milisegundo. Se les pasa siempre el `accountId` de `TenantContext.current()`; las funciones de `redzy-respuestas.ts` (T008).
 - Produce: `ejecutar(q: ConsultaResuelta, cursor?: string) -> RespuestaRedzy`. Enlace a la Bandeja: `/bandeja?vista=<sin-responder|no-leidas|vencidas|sin-asignar|requiere-asesor>&responsable=<ids>&etiqueta=<ids>&canal=<ids>`, sin los parámetros vacíos.
-- Reglas que recibe de las tareas ya hechas: (a) `respuestaDe…` de `redzy-respuestas.ts` (T008) arma la respuesta; `actividad` es obligatoria cuando la consulta no trae `state`; equipo y seguimientos reciben la lista entera y la cortan de 10 en 10; con un responsable en `TEAM` se pasa solo su fila; `esAsesor` va en verdadero para ese rol. (b) Contactos solo da `total` en la primera página (`null` después): el total viaja en el cursor y nunca se pasa `null`. (c) `DAY_SUMMARY` llega sin `period` y es hoy. (d) Al asesor que no nombra a nadie `resolver` no le agrega `assigneeId`: lo limitan los servicios de datos; hay una prueba por tipo (`CONVERSATIONS`, `FOLLOWUPS`, `CONTACTS`, `TEAM`) que lo demuestra. (e) «Qué hizo el equipo» (`TEAM_ACTIVITY`) cuenta y lista solo lo hecho por personas (`kind: "USER"` en `countForAccount` y en `listForAccount`), para que «el equipo hizo N cambios» sea cierto; lo automático está en `AI_ACTIVITY`. (f) Los filtros de la Bandeja usan como mucho 20 ids; `resolver` ya se niega con más de 20 canales de un tipo.
+- Reglas que recibe de las tareas ya hechas: (a) `respuestaDe…` de `redzy-respuestas.ts` (T008) arma la respuesta; `actividad` es obligatoria cuando la consulta no trae `state`; equipo y seguimientos reciben la lista entera y la cortan de 10 en 10; con un responsable en `TEAM` se pasa solo su fila; `esAsesor` va en verdadero para ese rol. (b) Contactos solo da `total` en la primera página (`null` después): el total viaja en el cursor y nunca se pasa `null`. (c) `DAY_SUMMARY` llega sin `period` y es hoy. (d) Al asesor que no nombra a nadie `resolver` no le agrega `assigneeId`: lo limitan los servicios de datos; hay una prueba por tipo (`CONVERSATIONS`, `FOLLOWUPS`, `CONTACTS`, `TEAM`) que lo demuestra. (e) «Qué hizo el equipo» (`TEAM_ACTIVITY`) cuenta y lista lo mismo que la pantalla de auditoría, sin filtrar por origen (también lo que hicieron la IA, Redzy y las automatizaciones); con una persona, el filtro es `actorId`. (f) Los filtros de la Bandeja usan como mucho 20 ids; `resolver` ya se niega con más de 20 canales de un tipo.
 
 **T012 — Interfaces**
 - Consume: `resolver` (T010) y `ejecutar` (T011); `AiGatewayService.run({ accountId, task: 'SUMMARIZE' }, { system, messages, schema, maxTokens })`; la IA de prueba de T009.

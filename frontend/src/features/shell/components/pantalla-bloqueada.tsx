@@ -71,7 +71,7 @@ export function PantallaBloqueada() {
             <LifeBuoy /> Escribir a asistencia
           </a>
         </Button>
-        {puedeDesconectar && !yaDesconectado ? <p className="text-[13px] text-foreground/80" data-testid="recordatorio-desconectar">Si no vas a pagar ahora, puedes desconectar tus canales para usar tu número en otra parte.</p> : null}
+        {puedeDesconectar && !yaDesconectado ? <p className="text-[13px] text-foreground/80" data-testid="recordatorio-desconectar">Si no vas a pagar ahora, puedes desconectar tu WhatsApp para usar tu número en otra parte.</p> : null}
         {yaDesconectado ? <p role="status" className="text-[13px] text-muted">Tu WhatsApp está desconectado. Tus chats se conservan.</p> : null}
       </div>
 

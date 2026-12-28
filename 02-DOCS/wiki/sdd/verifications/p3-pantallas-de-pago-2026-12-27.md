@@ -20,7 +20,7 @@ Sigue a [la del 2026-12-22](p3-pantallas-de-pago-2026-12-22.md). Cambio de esta 
 - Playwright a 375 px y 1366 px, contra la web compilada: `cobro-explicado`, `cuenta-bloqueada`, `suscripcion-cobro` → PASS: 96 pasan.
 
 ## Criterio nuevo
-- [x] Con el mes ya pagado se lee «Ya estás al día…» antes de los renglones; en gracia, en la prueba, sin fecha o cortada no sale — Vitest «quien ya está al día (P3)» (5 pruebas, incluida «nunca hay gracia y al día a la vez») y Playwright «quien ya está al día lo lee primero…» y «quien sí debe no ve…».
+- [x] Con el mes ya pagado se lee «Ya estás al día…» antes de los renglones; en gracia, en la prueba, sin fecha o cortada no sale — Vitest «quien ya está al día (P3)» (8 pruebas, incluida «nunca hay gracia y al día a la vez») y Playwright «quien ya está al día lo lee primero…» y «quien sí debe no ve…».
 - Revisión (tres revisores sobre b147f288): seguridad sin hallazgos. Corrección, importante: con una fecha puesta a mano desde el panel la frase le decía «ya estás al día» a quien estaba por quedar cortado → corregido: solo se afirma con una fecha de corte del calendario (día 6 a las 00:00). Pruebas, importante: nadie comprobaba a quien ya pagó el mes y entra del 1 al 5 → prueba agregada, más dos meses por adelantado y primer pago de dos meses.
 - Los demás criterios no se volvieron a recorrer completos: esta ronda corrió 3 de los 5 archivos de Playwright y 2 de los 6 anchos (ver «Capas no ejecutadas»). El arreglo de la revisión solo toca el servidor: después de él se repitieron Vitest, la compilación y el lint del servidor, no Playwright (la web no cambió y sus pruebas simulan la respuesta del servidor).
 

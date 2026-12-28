@@ -311,6 +311,20 @@ describe('calcularCobro · quien ya está al día (P3)', () => {
     expect(cobrar(co('2027-01-10 09:00'), co('2027-01-20 11:30')).planVenceEl).toEqual(corte(2027, 3));
   });
 
+  it('a un año o más de hoy el mes lleva su año, para no confundirlo con el de este año', () => {
+    expect(cobrar(co('2026-12-22 09:00'), corte(2028, 4)).alDia).toBe('Ya estás al día: tienes pagado hasta marzo de 2028. Si pagas ahora, adelantas abril de 2028.');
+    // Justo en el borde: el último pagado queda a 11 meses (sin año) y el que se adelanta a 12 (con año, porque repite el mes de hoy).
+    expect(cobrar(co('2026-12-22 09:00'), corte(2027, 12)).alDia).toBe('Ya estás al día: tienes pagado hasta noviembre. Si pagas ahora, adelantas diciembre de 2027.');
+  });
+
+  it('solo cuenta como fecha de corte el día 6 a las 00:00 en punto de Colombia: un minuto antes o después no', () => {
+    const enPunto = corte(2027, 2);
+    expect(cobrar(co('2026-12-22 09:00'), enPunto).alDia).not.toBeNull();
+    expect(cobrar(co('2026-12-22 09:00'), new Date(enPunto.getTime() + 60_000)).alDia).toBeNull();
+    expect(cobrar(co('2026-12-22 09:00'), new Date(enPunto.getTime() - 60_000)).alDia).toBeNull();
+    expect(cobrar(co('2026-12-22 09:00'), new Date(enPunto.getTime() + 1)).alDia).toBeNull();
+  });
+
   it('no lo dice a quien sí debe: en gracia, en la prueba, sin fecha o ya cortado', () => {
     expect(cobrar(co('2027-02-03 09:00'), corte(2027, 2)).alDia).toBeNull(); // gracia: febrero empezó sin pagar
     expect(cobrar(co('2027-01-15 08:00'), co('2027-01-18 08:00'), true).alDia).toBeNull(); // prueba

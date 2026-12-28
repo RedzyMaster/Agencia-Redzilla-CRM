@@ -2,6 +2,7 @@
 
 import { create } from "zustand";
 import { useSession } from "@/features/auth/store/session.store";
+import { mensajeDeError } from "@/features/auth/mensaje-de-error";
 import { ApiError } from "@/lib/api/client";
 import { redzyService, type AtajoRedzy, type ConsultaResuelta, type PlanRedzy, type RespuestaRedzy, type ResultadoRedzy, type VistaPreviaItem } from "../api/redzy.service";
 
@@ -69,7 +70,8 @@ export interface ConversacionRedzy {
 }
 
 const NO_SE_PUDO = "No pude consultarlo. Intenta de nuevo.";
-const textoDelError = (e: unknown) => (e instanceof ApiError ? e.message : NO_SE_PUDO);
+/** El texto del servidor, salvo lo que llega en inglés: el límite de intentos se traduce y una caída dice la frase propia. */
+const textoDelError = (e: unknown) => (!(e instanceof ApiError) || (e.status >= 500 && e.status !== 503) ? NO_SE_PUDO : mensajeDeError(e));
 const VACIO: Pick<ConversacionRedzy, "turnos" | "contexto" | "enVuelo"> = { turnos: [], contexto: null, enVuelo: null };
 
 /** No se reinicia nunca: un id viejo no vuelve a aparecer. */
@@ -81,10 +83,11 @@ export function duenoActual(): DuenoDelHilo | null {
   return user && activeAccountId ? `${user.id}:${activeAccountId}` : null;
 }
 
-/** Pone el turno donde ya está su `id` (reintento) o al final. Una propuesta nueva apaga las anteriores. */
+/** Pone el turno donde ya está su `id` (reintento) o al final. De las propuestas solo sigue viva la de más abajo. */
 function poner(turnos: Turno[], nuevo: TurnoRedzy): Turno[] {
-  const base = nuevo.tipo === "propuesta" ? turnos.map((t) => (t.de === "redzy" && t.tipo === "propuesta" ? { ...t, viva: false } : t)) : turnos;
-  return base.some((t) => t.id === nuevo.id) ? base.map((t) => (t.id === nuevo.id ? nuevo : t)) : [...base, nuevo];
+  const lista = turnos.some((t) => t.id === nuevo.id) ? turnos.map((t) => (t.id === nuevo.id ? nuevo : t)) : [...turnos, nuevo];
+  const ultima = lista.findLast((t) => t.de === "redzy" && t.tipo === "propuesta");
+  return lista.map((t) => (t.de === "redzy" && t.tipo === "propuesta" && t !== ultima ? { ...t, viva: false } : t));
 }
 
 const respuestaNueva = (respuesta: RespuestaRedzy, peticion: PeticionRedzy): ContenidoRedzy => ({ tipo: "respuesta", peticion, respuesta, cargandoMas: false, errorMas: null });
@@ -135,11 +138,12 @@ export const useConversacionRedzy = create<ConversacionRedzy>()((set, get) => {
     const { contenido, aviso } = await preguntar(enVuelo.peticion);
     // Se limpió, se empezó otra conversación o ya es otra persona u otra cuenta.
     if (get().enVuelo !== enVuelo || !esDeAhora()) return;
-    set((s) => ({
-      enVuelo: null,
-      contexto: contenido.tipo === "respuesta" ? contenido.respuesta.query : s.contexto,
-      turnos: poner(s.turnos, { id: enVuelo.id, de: "redzy", viva: true, aviso, ...contenido }),
-    }));
+    set((s) => {
+      const turnos = poner(s.turnos, { id: enVuelo.id, de: "redzy", viva: true, aviso, ...contenido });
+      // Reintentar uno de arriba no cambia de qué se venía hablando.
+      const alFinal = turnos.at(-1)?.id === enVuelo.id;
+      return { enVuelo: null, contexto: alFinal && contenido.tipo === "respuesta" ? contenido.respuesta.query : s.contexto, turnos };
+    });
   }
 
   /** Una pregunta nueva: el turno de la persona y su respuesta en vuelo. */

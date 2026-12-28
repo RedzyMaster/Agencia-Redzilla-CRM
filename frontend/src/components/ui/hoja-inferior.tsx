@@ -8,9 +8,13 @@ import { cn } from "@/lib/utils";
 /** Cuántos píxeles hay que arrastrar hacia abajo para que la hoja se cierre al soltar. */
 const UMBRAL_CIERRE = 90;
 
+/** Controles de una cabecera propia: un toque que empieza en ellos (o dentro) es para ellos, no para arrastrar. */
+const CONTROLES = 'button, a[href], input, textarea, select, label, summary, [contenteditable]:not([contenteditable="false"]), [role="button"], [role="link"]';
+
 /**
  * Hoja inferior (U4): una ventana que sube desde abajo, a todo el ancho, para ver o editar algo en el celular sin salir de la pantalla.
- * Se cierra con la «X» del tamaño del dedo, deslizándola hacia abajo, con Esc o tocando fuera.
+ * Se cierra deslizando la cabecera hacia abajo, con Esc o tocando fuera. La cabecera estándar trae además la «X» del tamaño del dedo;
+ * con cabecera propia (`encabezado`), el botón de cerrar lo pone quien la pasa.
  * El botón principal va en `footer`: queda pegado abajo y visible aunque el contenido se desplace o el teclado esté abierto.
  * Es la hoja común del proyecto; las ventanas que ya suben desde abajo por su cuenta pueden pasarse a ella.
  */
@@ -36,10 +40,14 @@ export function HojaInferior({
   /**
    * Reemplaza la cabecera estándar (rayita, título y «X»). `title` y `description` siguen ahí, solo para lectores de pantalla.
    * Quien lo pasa responde por poner un botón de cerrar (nombre «Cerrar», 44 px, alcanzable por teclado) que llame a `onOpenChange(false)`.
-   * Con cabecera propia no hay gesto de deslizar para cerrar.
+   * Toda ella sirve para deslizar y cerrar, salvo sobre sus controles (botones, enlaces, campos y `role="button"`).
    */
   encabezado?: ReactNode;
-  /** Contenedor que desplaza el contenido, para llevarlo al final. Solo existe con la hoja abierta. */
+  /**
+   * Contenedor que desplaza el contenido, para llevarlo al final. Solo existe con la hoja abierta.
+   * Ojo: justo al abrir, en el primer efecto del componente que contiene la hoja todavía está vacía (el portal se monta en un segundo paso).
+   * Usa una referencia de función, o haz el efecto desde un componente hijo de la hoja.
+   */
   refContenido?: Ref<HTMLDivElement>;
   /** El contenido llega hasta los bordes, sin relleno interior. */
   sinRelleno?: boolean;
@@ -50,6 +58,12 @@ export function HojaInferior({
   function empezar(e: PointerEvent<HTMLDivElement>) {
     inicio.current = e.clientY;
     e.currentTarget.setPointerCapture(e.pointerId);
+  }
+  function empezarEnCabeceraPropia(e: PointerEvent<HTMLDivElement>) {
+    const tocado = e.target as Element;
+    // Lo que se abre en un portal (un menú) también avisa aquí, aunque no esté dentro de la cabecera.
+    if (!e.currentTarget.contains(tocado) || tocado.closest(CONTROLES)) return;
+    empezar(e);
   }
   function arrastrar(e: PointerEvent<HTMLDivElement>) {
     if (inicio.current !== null) setBajada(Math.max(0, e.clientY - inicio.current));
@@ -78,7 +92,7 @@ export function HojaInferior({
           )}
         >
           {encabezado ? (
-            <div className="shrink-0">
+            <div className="shrink-0 cursor-grab touch-none select-none" onPointerDown={empezarEnCabeceraPropia} onPointerMove={arrastrar} onPointerUp={soltar} onPointerCancel={soltar}>
               <DialogPrimitive.Title className="sr-only">{title}</DialogPrimitive.Title>
               {description ? <DialogPrimitive.Description className="sr-only">{description}</DialogPrimitive.Description> : null}
               {encabezado}

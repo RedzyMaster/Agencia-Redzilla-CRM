@@ -736,3 +736,10 @@ Contexto   — El contrato de `countForAccount` no nombraba el filtro `kind`; la
 Opciones   — (a) quitar `kind` del conteo; (b) dejarlo y alinear el contrato.
 Decisión   — (b). Redzy nunca pasa `kind: PLATFORM`.
 Why        — Una sola construcción del filtro para la lista y el conteo: no pueden dar cifras distintas.
+
+## 2026-12-28 — A la IA se le envía un esquema plano, no el estricto  (feature: redzy-preguntar, task: T007)
+
+Contexto   — Con las consultas, `propuestaSchema` pasa de 9 a 27 campos opcionales en el esquema que genera `zodOutputFormat` (medido en esta rama). El proveedor de Anthropic lo manda como formato de salida obligatorio (`anthropic.provider.ts`), y la documentación de salidas estructuradas para Claude 5.5 y anteriores fija 24 opcionales y 16 campos con unión como máximo. No se probó contra la API real.
+Opciones   — (a) recortar campos opcionales del esquema estricto; (b) volver obligatorios solo los tres campos nuevos (queda justo en 24, sin margen); (c) un esquema plano aparte para la IA, con campos obligatorios que admiten `null`, convertido y validado después con el estricto.
+Decisión   — (c), con una prueba que mide opcionales y uniones del esquema generado y falla por encima de 20 y 14.
+Why        — (a) rompe la lista cerrada que pide la spec. (b) deja sin margen a las entregas siguientes. (c) mantiene la validación estricta y pone una alarma donde la IA de prueba no ve nada. Los proveedores compatibles con OpenAI no tienen ese tope: reciben el esquema dentro de las instrucciones.

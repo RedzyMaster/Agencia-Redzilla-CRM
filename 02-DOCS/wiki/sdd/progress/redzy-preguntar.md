@@ -70,3 +70,9 @@ slug: redzy-preguntar
 - controls: pruebas ✅ · compilación ✅ (`tsc -p tsconfig.build.json`, salida 0) · seguridad ✅ (`accountId` en la consulta y dentro de la subconsulta de mensajes; el asesor va en un `AND` aparte) · trazabilidad ✅ (A4, A5, A13, A29, A30).
 - límite conocido: si un mensaje antiguo llega con horas de retraso, `lastMessageAt` puede retroceder más de 5 minutos y el chat faltar en el borde de la ventana hasta su siguiente mensaje. La causa está en la recepción, fuera de esta entrega.
 - sin medir: el rendimiento de la consulta de mensajes; le toca a T006 con base real.
+
+## T007 — 2026-12-28 (en curso, no confirmada)
+- status: in-progress — devuelta al ayudante antes de registrarla en git.
+- motivo: el esquema ampliado que se envía a Anthropic queda con 27 campos opcionales (antes 9) y 1 con unión; el tope documentado es 24 y 16. Medido por quien orquesta con `zodOutputFormat(propuestaSchema)` sobre HEAD y sobre el árbol de trabajo. No probado contra la API real.
+- alcance del riesgo: solo el camino de Anthropic (`output_config.format`); groq, gemini y openrouter reciben el esquema en las instrucciones.
+- arreglo pedido: `propuestaParaIASchema` (plano) + `aPropuestaEstricta` + prueba que mide los dos conteos. El plan (§0, §3, §7) y `decisions.md` ya lo recogen. T009 y T012 usarán el esquema plano.

@@ -39,6 +39,7 @@ branch: feat/redzy-asistente
   | `TEAM_ACTIVITY` | sí | sí | no | no |
 
 - **IA:** una sola llamada por pregunta escrita o dictada, tarea `SUMMARIZE` sin `humanAttended` (cuenta para el tope diario, igual que hoy). La IA devuelve una propuesta de una **lista cerrada**; nunca fechas calculadas ni cifras. A la IA le llegan solo: la frase de la persona, el catálogo que ya se manda hoy (nombres de etiquetas, etapas y plantillas), la fecha y la consulta anterior entendida. **Nunca** resultados: ni nombres, teléfonos o mensajes de clientes, ni listas, ni cifras.
+- **Esquema que se envía a la IA:** nunca `propuestaSchema` directo. Se envía `propuestaParaIASchema`, plano: campos obligatorios que admiten `null`, sin uniones anidadas. Topes medidos sobre lo que genera `zodOutputFormat` (los de Claude 5.5 y anteriores, que incluyen `claude-haiku-5-5`): **como máximo 24 campos opcionales y 16 campos con unión**; el esquema plano debe quedar con margen (≤ 20 y ≤ 14). La respuesta de la IA se pasa a la forma estricta y se valida con `propuestaSchema` antes de usarla.
 - **Consulta anterior, formato exacto:** una línea en las indicaciones, `Consulta anterior: <JSON>`, con `type`, `period`, `state`, `advisorName`, `tagName`, `channel`, `status` y `bucket` (los que haya). El campo `search` **nunca** va en esa línea.
 - **Sin IA:** preguntas sugeridas, atajos, opciones de una aclaración y «Ver más» van por `POST /redzy/consultar`, que no llama a la IA. «Reintentar» repite el mismo camino de lo que falló: `pedir` si fue una pregunta escrita, `consultar` si fue un atajo.
 - **Límites:** texto 2–600 caracteres; listas de 10 por página; periodo máximo 366 días; `pedir` 20 por minuto (el de hoy), `consultar` 60 por minuto.
@@ -126,7 +127,8 @@ ConsultaPropuesta  (lista cerrada; nombres, nunca ids)
   - En las demás, period ausente = TODAY.
   - Cada tipo admite solo sus campos. Si la frase pide un filtro que ese tipo no tiene, la IA marca unsupported: no se responde a medias.
 
-PropuestaDeLaIA = { message, needsClarification, actions[≤3], query?: ConsultaPropuesta, unsupported?: boolean, extra?: boolean }
+PropuestaDeLaIA = { message, needsClarification, actions[≤3], query?: ConsultaPropuesta, unsupported?: boolean, extra?: boolean }   // forma estricta: con ella se valida
+  - a la IA se le pide `propuestaParaIASchema` (plano) y `aPropuestaEstricta(plana) -> PropuestaDeLaIA` la convierte; lo que no convierte se trata como «la IA devolvió algo fuera de la lista».
   - actions y query no vienen juntos; si vienen, manda query.
   - unsupported: la frase pide algo fuera de las dos listas.
   - extra: la frase traía una segunda pregunta que se dejó por fuera.
@@ -330,6 +332,7 @@ Preguntas sugeridas, fijas por rol (cada una lleva su consulta lista):
 | Contar mensajes en una ventana es lento en cuentas grandes (no hay índice por fecha de mensaje) | periodos de meses en cuentas con muchos chats | respuesta de varios segundos | prefiltro por `lastMessageAt`, que sí tiene índice; tope de 366 días; tope de 2 s en la base de pruebas. Con volumen real queda no medido. Si no alcanza, se detiene: un índice es migración y decide una persona |
 | Las pruebas de pantalla de hoy fallan por el cambio a hilo | al reorganizar el panel | regresiones escondidas entre fallos esperados | tabla de cambios en T017: cada afirmación antigua tiene su equivalente o su motivo de baja |
 | `HojaInferior` la usan otras 11 piezas | al ampliarla | otra pantalla se descuadra | cambios solo aditivos; `recorrido-celular.spec.ts` en T016 y la batería completa en el cierre |
+| El esquema de salida supera los topes de Anthropic (medido: `propuestaSchema` ampliado da 27 opcionales, tope 24) | cuentas que usan Anthropic | fallan todas las peticiones a Redzy, también las acciones de hoy; la IA de prueba no lo ve | esquema plano aparte para la IA y una prueba que mide opcionales y uniones del esquema generado y falla si pasan de 20 y 14 |
 | Sin llave de IA real en el entorno de trabajo | al llegar a la tanda | la tanda no corre | cola de decisiones; el cierre la marca no ejecutada y el PR no se abre sin ella |
 | Dos nombres parecidos de etiqueta o asesor | «Camilo», «Camila» | consulta sobre quien no era | igualdad exacta sin tildes; si hay dos, pregunta con opciones (A22) |
 | El PR supera el presupuesto de revisión (400 líneas, 12 archivos) | al abrirlo | revisión larga | revisión dentro de cada tarea y descripción del PR ordenada por tarea; decide la persona responsable |

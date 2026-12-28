@@ -58,9 +58,13 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection {
       const token = client.handshake.auth?.token as string | undefined;
       const accountId = client.handshake.auth?.accountId as string | undefined;
       if (!token) throw new Error('sin token');
-      const { sub } = await this.jwt.verifyAsync<{ sub: string }>(token, { secret: env().JWT_ACCESS_SECRET });
-      const user = await this.prisma.user.findUnique({ where: { id: sub }, select: { id: true, isPlatformAdmin: true } });
-      if (!user) throw new Error('usuario no existe');
+      const { sub, aud } = await this.jwt.verifyAsync<{ sub: string; aud?: string }>(token, { secret: env().JWT_ACCESS_SECRET });
+      const fila = await this.prisma.user.findUnique({ where: { id: sub }, select: { id: true, isPlatformAdmin: true, totpActivadoAt: true } });
+      if (!fila) throw new Error('usuario no existe');
+      // X7 · Mismas reglas que el guard: la sesión del administrador exige el segundo factor, y con las audiencias exigidas
+      // una sesión de la app de clientes no lleva poderes de operador.
+      if (aud === 'admin' && !(fila.isPlatformAdmin && fila.totpActivadoAt)) throw new Error('sesión de administrador sin efecto');
+      const user = { id: fila.id, isPlatformAdmin: fila.isPlatformAdmin && (aud === 'admin' || !env().ADMIN_AUDIENCE_ENFORCED) };
       client.data.userId = user.id;
       await client.join(`user:${user.id}`);
 
@@ -72,10 +76,13 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection {
         if (member && !user.isPlatformAdmin && (await estaBloqueada(this.prisma, accountId))) throw new Error('cuenta bloqueada');
         // G3 · El operador que no es miembro activo recibe lo de una cuenta en vivo solo si anotó el motivo de entrar (igual que AccountGuard).
         const porOperador = user.isPlatformAdmin && !member?.isActive;
-        const permitido = porOperador ? await operadorEntroConMotivo(this.prisma, user.id, accountId) : !!member;
+        // Una membresía desactivada no abre el tiempo real, igual que no abre las rutas (AccountGuard).
+        const permitido = porOperador ? await operadorEntroConMotivo(this.prisma, user.id, accountId) : !!member?.isActive;
         if (permitido) {
           await client.join(`account:${accountId}`);
           client.data.accountId = accountId;
+          // X5 · Sesión de soporte: recibe lo de la cuenta en vivo, pero no publica nada en ella (ni «viendo» ni «escribiendo»).
+          client.data.soporte = porOperador;
           if (porOperador) this.vigilarEntradaDelOperador(client, user.id, accountId);
           // Quien entra como operador no figura «en línea» en una membresía que no está activa.
           if (member && !porOperador) {
@@ -94,7 +101,7 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection {
   }
 
   /**
-   * G3 · El permiso de entrar vale 8 horas: un socket que sigue abierto lo vuelve a comprobar cada pocos minutos y, si ya no vale, sale de la
+   * G3 · El permiso de entrar vale 8 horas o hasta «Salir» (X5): un socket que sigue abierto lo vuelve a comprobar cada pocos minutos y, si ya no vale, sale de la
    * cuenta y se corta. Sin esto el tiempo real seguiría llegando después de que las rutas ya cerraron.
    */
   private vigilarEntradaDelOperador(client: Socket, userId: string, accountId: string) {
@@ -117,6 +124,8 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection {
     if (!userId || !accountId) return;
     // Cada cierre se avisa dentro del servidor (p. ej. llamadas): quien escucha decide si la persona de verdad se fue de esta cuenta.
     this.emitter.emit(USUARIO_DESCONECTADO, { accountId, userId });
+    // X5 · La sesión de soporte nunca figuró «en línea» en la cuenta del cliente: al cerrarse tampoco avisa «desconectado» ni toca membresías.
+    if (client.data?.soporte) return;
     const sockets = await client.nsp.in(`user:${userId}`).fetchSockets();
     if (sockets.length > 0) return;
     this.publishPresence(accountId, this.presence.leave(accountId, userId));
@@ -136,6 +145,8 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection {
     await client.data?.ready;
     const { userId, accountId } = client.data ?? {};
     if (!userId || !accountId) return;
+    // X5 · El operador en la cuenta de otro solo mira: el equipo del cliente no lo ve «viendo» ni «escribiendo».
+    if (client.data?.soporte) return;
     const afectadas =
       body && typeof body.conversationId === 'string' && body.conversationId.length <= 64
         ? this.presence.focus(accountId, body.conversationId, userId, body.typing === true)

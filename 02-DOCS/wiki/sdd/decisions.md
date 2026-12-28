@@ -174,6 +174,9 @@ La persona responsable pidió que la imagen, el video o el documento de una plan
 - Las plantillas se muestran con su nombre en palabras normales («Seguimiento general») y el nombre de Meta en pequeño. Los datos se llaman «Dato 1», sin llaves.
 - Las pruebas de navegador del selector simulan abierta la ventana de 24 h: los datos de demostración envejecen y, sin eso, fallan solas con el paso de los días.
 
+## 2026-12-05 — Spec para las pruebas inestables del servidor (spec pruebas-inestables)
+- La guarda de publicación marca la rama como riesgo 2 al compararla con `main` y exige spec. La persona responsable pidió escribirla; no se desactiva ni se rodea la guarda.
+
 ## 2026-12-05 — Difusiones: versión 2, envío masivo sencillo (spec difusiones)
 - La persona responsable dejó la versión 1 (horario legal, cupo, tandas, pausas, bajas por palabra, costo): demasiado grande para ver un primer envío. Opciones vistas: seguir con la versión 1, recortarla a tres entregas, o reescribir el requerimiento. Eligió reescribirlo.
 - Redzy no pone horarios ni restricciones a los envíos masivos: cada cliente responde por los suyos y lo confirma con una casilla obligatoria en cada envío. Cambia lo que piden DIF-2, DIF-3, DIF-4 y DIF-7 del PRD. Riesgos anotados en la spec: cupo diario de Meta, calidad del número y leyes 2300 y 1581.
@@ -625,12 +628,43 @@ Opciones   — (a) el teléfono queda como texto y se copia desde la ficha, (b) 
 Decisión   — (a), decidida por la persona responsable el 2026-12-22: «Sí, como texto». Solo celular.
 Why        — Regla 13 de la constitución sin cambiar el alto del encabezado.
 
+## 2026-12-22 — «Entrar» como sesión de soporte acotada  (feature: x5-entrar-soporte-acotado)
+
+Contexto   — El operador que entraba a la cuenta de un cliente quedaba como dueño durante 8 horas y podía cambiar cualquier dato.
+Opciones   — Permiso de escritura: (a) lo pide el propio operador con un segundo motivo, (b) lo aprueba el cliente desde su cuenta. Duración: 30 minutos o lo que dure la entrada. Guardado: (a) anotaciones de auditoría, (b) tabla nueva con migración.
+Decisión   — Solo lectura por defecto; permiso (a) con motivo, 30 minutos, guardado como anotación de auditoría (sin migración); «Salir» cierra la entrada. Aprobada por la persona responsable el 2026-12-22.
+Why        — El servidor decide en cada petición con lo que ya anota G3; (b) del permiso es una pieza más grande que queda para después.
+Pendiente  — Que el cliente apruebe el permiso y vea en su auditoría las entradas del equipo.
+
 ## 2026-12-22 — Qué cuentas se tocan al pasar al calendario  (feature: p2-paso-al-calendario)
 
 Contexto   — Las cuentas existentes tienen fechas de corte a 30 días del pago; hay que llevarlas al día 6 a las 00:00 sin perjudicar a nadie.
 Opciones   — (a) ponerles fecha a todas, incluidas las que no tienen y las internas, (b) alargar solo las de pago al día y dejar el resto como está, marcado en la tabla.
 Decisión   — (b), aprobada por la persona responsable el 2026-12-22: sin fecha e internas no se tocan; en prueba conservan sus días; las ya vencidas no cambian. Sin migración de Prisma: las fechas anteriores quedan en la auditoría.
 Why        — Ponerle fecha a una cuenta sin fecha es acortarle el plazo; la persona responsable decide cada una al ver la tabla.
+
+## 2026-12-23 — Segundo factor para operadores  (feature: x7-segundo-factor-operadores)
+
+Contexto   — El operador entraba con solo la contraseña, y además podía entrar por la app de clientes (contraseña, Google, Facebook o «olvidé mi contraseña») sin pasar por el ingreso del administrador.
+Opciones   — Puertas laterales: (a) pedir el código solo en el ingreso del administrador, (b) además quitar los poderes de operador a las sesiones de clientes, atado al interruptor `ADMIN_AUDIENCE_ENFORCED`, (c) quitarlos siempre.
+Decisión   — (b), aprobada por la persona responsable el 2026-12-23 junto con la migración `20270109090000_x7_segundo_factor`. Códigos TOTP (RFC 6238) sin dependencia nueva; clave cifrada con `CryptoService`; 10 códigos de recuperación de un solo uso guardados como huella; 5 intentos y 15 minutos de bloqueo, en contador aparte del de contraseña. Recuperación: código propio, otro operador con motivo, o `pnpm operador:reiniciar-segundo-factor` en el servidor.
+Why        — Regla 10 y «un operador no entra sin su código». Con (c), si `admin.<dominio>` aún no funciona, fusionar dejaría a los operadores por fuera.
+Límite     — La primera activación la protege solo la contraseña: cada operador debe activar apenas se publique.
+
+## 2026-12-27 — El equipo de la plataforma no entra por la puerta de agencia  (feature: x5-entrar-soporte-acotado)
+
+Contexto   — Al integrar el segundo factor (X7), la revisión halló que un operador que además es miembro de una agencia, con su sesión de clientes y las audiencias exigidas, entraba a las cuentas de esa agencia como administrador y escribía sin motivo, permiso ni anotación. Y que una membresía desactivada todavía abría el tiempo real de la cuenta.
+Opciones   — (a) quien es del equipo nunca entra por la membresía de agencia, (b) cerrarle esa puerta solo cuando usa la sesión de clientes con el interruptor encendido.
+Decisión   — (a), elegida por la persona responsable el 2026-12-27, dentro de la misma rama de X5. El tiempo real exige membresía activa.
+Why        — Una sola regla, fácil de explicar: el equipo entra a cuentas de clientes solo con motivo, en solo lectura y auditado.
+
+## 2026-12-28 — bug: «hoy» cortaba con el servidor  (feature: hoy-segun-la-cuenta)
+
+Repro      — `tasks.service.hoy.spec.ts` con el reloj en 2026-12-28T20:30Z. En una máquina en hora de Colombia fallan los casos de una cuenta en Tokio; con `TZ=UTC`, como el servidor, fallan los 7, incluido «un seguimiento para las 8 p. m. de hoy en Bogotá cuenta como de hoy».
+Cause      — `TasksService.list`, `TasksService.counts` y `AnalyticsService.attention` calculaban el fin del día con `setHours`, que usa la hora del proceso y no `Account.timezone`.
+Fix        — `endOfDayInZone` (en `common/time`) con la zona de la cuenta, que `tasks` pide a `TenancyService.zonaHorariaActual()`. Pruebas: `tasks.service.hoy.spec.ts`, `analytics.service.hoy.spec.ts`, `dia-en-zona.spec.ts`, `tenancy.service.zona.spec.ts`.
+Why missed — Las pruebas corren en una máquina en hora de Colombia, igual a la zona por defecto de las cuentas, y ahí el corte coincide. La pantalla de Seguimientos reparte con la hora de quien la mira, así que el fallo solo se veía en Inicio, «Mi día» y el resumen de Redzy.
+Pendiente  — `monthStart` de Informes sigue usando la hora del servidor. Una prueba del tope de IA (`ai-gateway.service.spec.ts`, «desde hoy a las 00:00») solo pasa con la máquina en hora de Colombia.
 
 ## 2026-12-22 — Redzy como asistente completo, por entregas  (feature: redzy-preguntar)
 

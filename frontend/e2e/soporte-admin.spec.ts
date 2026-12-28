@@ -28,8 +28,8 @@ test.describe("Soporte del administrador", () => {
   test("«Soporte» está en el menú del administrador y lleva a su pantalla", async ({ app }, info) => {
     await abrir(app, "/admin/empresas");
     if (esCelular(app)) {
-      await app.getByRole("button", { name: "Más secciones y perfil" }).click();
-      const entrada = app.getByRole("menuitem", { name: "Soporte" });
+      await app.getByRole("button", { name: "Menú del administrador" }).click();
+      const entrada = app.getByRole("dialog", { name: "Administración de la plataforma" }).getByRole("link", { name: "Soporte", exact: true });
       await expect(entrada).toBeVisible();
       expect(await alto(entrada)).toBeGreaterThanOrEqual(44);
       await entrada.click();
@@ -151,9 +151,14 @@ test.describe("Soporte del administrador", () => {
         expect(Math.round(caja.y + caja.height)).toBeGreaterThanOrEqual((app.viewportSize()?.height ?? 0) - 2);
         expect(Math.round(caja.width)).toBeLessThanOrEqual(app.viewportSize()!.width);
       }
-      const b = (await guardar.boundingBox())!;
-      expect(b.height).toBeGreaterThanOrEqual(44);
-      expect(b.y + b.height).toBeLessThanOrEqual(app.viewportSize()!.height);
+      expect((await guardar.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      // La ventana entra con una animación: se mide cuando ya terminó de subir.
+      await expect
+        .poll(async () => {
+          const b = (await guardar.boundingBox())!;
+          return b.y + b.height;
+        })
+        .toBeLessThanOrEqual(app.viewportSize()!.height);
       await app.screenshot({ path: `e2e/capturas/soporte/${info.project.name}-video-hoja.png` });
       await guardar.click();
       await expect(hoja).toBeHidden();

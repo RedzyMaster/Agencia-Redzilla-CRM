@@ -6,6 +6,9 @@
 export const ETIQUETAS_DEL_EQUIPO: Record<string, string> = {
   'account.created': 'Creó la empresa',
   'account.entered': 'Entró a ver la empresa',
+  'account.write_granted': 'Pidió permiso para escribir en la empresa',
+  'account.support_write': 'Escribió en la empresa (soporte)',
+  'account.left': 'Salió de la empresa',
   'account.suspended': 'Suspendió la empresa',
   'account.activated': 'Activó la empresa',
   'account.trial_extended': 'Extendió la prueba',
@@ -22,6 +25,10 @@ export const ETIQUETAS_DEL_EQUIPO: Record<string, string> = {
   'support.video_created': 'Agregó un video de capacitación',
   'support.video_updated': 'Cambió un video de capacitación',
   'support.video_deleted': 'Quitó un video de capacitación',
+  'operador.2fa_activado': 'Activó su segundo factor',
+  'operador.2fa_ingreso': 'Ingresó con código',
+  'operador.2fa_recuperacion': 'Ingresó con un código de recuperación',
+  'operador.2fa_reiniciado': 'Reinició un segundo factor',
 };
 
 export const ACCIONES_DEL_EQUIPO = Object.keys(ETIQUETAS_DEL_EQUIPO);
@@ -44,3 +51,6 @@ export const ENTIDADES_DE_CUENTA = ['Account', 'SupportGroup'];
 
 /** Cuánto vale un «Entrar» con motivo: pasado ese tiempo el operador vuelve a indicar el motivo. */
 export const VIGENCIA_DE_ENTRADA_MS = 8 * 60 * 60 * 1000;
+
+/** X5 · Cuánto vale el permiso de escritura de una sesión de soporte: pasado ese tiempo vuelve sola a solo lectura. */
+export const VIGENCIA_DE_ESCRITURA_MS = 30 * 60 * 1000;

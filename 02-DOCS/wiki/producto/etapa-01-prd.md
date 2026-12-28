@@ -1,10 +1,10 @@
 # PRD · Etapa 01 · Plan Básico de Redzy
 
-Actualizado el 14 de diciembre de 2026. Versión visual, con las propuestas de pantalla: [etapa-01/prd.html](etapa-01/prd.html). Reparto del trabajo: [Tareas](etapa-01-tareas.md).
+Actualizado el 28 de diciembre de 2026. Versión visual, con las propuestas de pantalla: [etapa-01/prd.html](etapa-01/prd.html). Reparto del trabajo: [Tareas](etapa-01-tareas.md).
 
 > Este archivo se genera desde `etapa-01/datos.mjs`. Para cambiarlo, editar ese archivo y correr `node 02-DOCS/wiki/producto/etapa-01/generar.mjs`.
 
-El Básico cuesta 80.000 pesos al mes, se prueba gratis 5 días y se cobra solo cada mes con Bold. Incluye un número de WhatsApp y a Redzy trabajando desde el primer día: la IA atiende, Redzy hace las tareas y la persona aprueba.
+El Básico cuesta 80.000 pesos al mes, se prueba gratis 5 días y se paga cada mes por calendario con Bold. Incluye un número de WhatsApp y a Redzy trabajando desde el primer día: la IA atiende, Redzy hace las tareas y la persona aprueba.
 
 ## 1. El plan
 
@@ -53,26 +53,26 @@ En Redzy cada cosa se puede hacer de tres formas: la IA la hace sola, Redzy la h
 
 | Módulo | Estado | Tareas |
 | --- | --- | --- |
-| M1 · Registro y cuenta | Se construye | A1, A8, A9 |
-| M2 · Prueba, suscripción y pago | Se construye | A2, A3, A5 |
-| M3 · Cuenta bloqueada | Se construye | A4 |
-| M4 · Bienvenida, tour y primeros pasos | Se construye | C1, C2, C4, U5, U10 |
-| M5 · Conexión de WhatsApp | Se construye | B1, B2, B3, U3 |
-| M6 · Bandeja de chats | Ya existe | U7 |
+| M1 · Registro y cuenta | Se construye |  |
+| M2 · Prueba, suscripción y pago | Se construye | P2, P3, P5, S3 |
+| M3 · Cuenta bloqueada | Se construye |  |
+| M4 · Bienvenida, tour y primeros pasos | Se construye |  |
+| M5 · Conexión de WhatsApp | Se construye |  |
+| M6 · Bandeja de chats | Ya existe |  |
 | M7 · Contactos, embudo y seguimientos | Ya existe |  |
-| M8 · Plantillas, difusiones, flujos y secuencias | Existe y se amplía | E2, U12 |
-| M9 · Redzy, el asistente | Se construye | D1, D2, U9 |
+| M8 · Plantillas, difusiones, flujos y secuencias | Existe y se amplía |  |
+| M9 · Redzy, el asistente | Se construye |  |
 | M10 · IA de la cuenta | Existe y se amplía |  |
-| M11 · Informes | Existe y se amplía | G1 |
-| M12 · Auditoría | Se construye | G2 |
-| M13 · Ayuda y soporte | Se construye | C5 |
-| M14 · Ajustes y crecimiento | Existe y se amplía | E4 |
-| M15 · Administrador | Existe y se amplía | A6, A7, G3, U8 |
-| M16 · Celular | Existe y se amplía | F1 |
+| M11 · Informes | Existe y se amplía |  |
+| M12 · Auditoría | Se construye |  |
+| M13 · Ayuda y soporte | Se construye |  |
+| M14 · Ajustes y crecimiento | Existe y se amplía |  |
+| M15 · Administrador | Existe y se amplía | X4, X5, X6, X7, S10 |
+| M16 · Celular | Existe y se amplía |  |
 
 ### M1 · Registro y cuenta
 
-**Estado:** Se construye · **Tareas:** A1, A8, A9
+**Estado:** Se construye · **Tareas:** 
 
 **Objetivo.** Que cualquier negocio cree su cuenta solo, sin que el equipo de Redzy intervenga.
 
@@ -136,11 +136,11 @@ En Redzy cada cosa se puede hacer de tres formas: la IA la hace sola, Redzy la h
 
 ### M2 · Prueba, suscripción y pago
 
-**Estado:** Se construye · **Tareas:** A2, A3, A5
+**Estado:** Se construye · **Tareas:** P2, P3, P5, S3
 
 **Objetivo.** Que el cliente pruebe 5 días, vea cuánto le queda y pague 80.000 pesos al mes desde el celular, sin hablar con nadie.
 
-**Cómo está hoy.** Existe una demo de 3 días y una pantalla de Suscripción que dice «Precio por definir»; el botón «Pagar» abre el WhatsApp de soporte.
+**Cómo está hoy.** El cobro es por calendario, con gracia del 1 al 5 y corte el día 6, y se paga con un enlace de Bold de un solo uso. El número de soporte ya envía avisos por WhatsApp al dueño.
 
 ![Pantalla actual: suscripcion](etapa-01/crm/suscripcion.jpg)
 
@@ -159,15 +159,18 @@ En Redzy cada cosa se puede hacer de tres formas: la IA la hace sola, Redzy la h
 **Paso a paso**
 
 1. La cuenta nace en prueba con 5 días.
-2. El día 4 y el día 5 recibe un aviso dentro de la app y al celular.
-3. Toca «Pagar», completa el pago en Bold y vuelve a Redzy.
-4. Redzy confirma el pago solo y la cuenta queda activa por un mes.
-5. Cada mes Bold cobra de nuevo; si falla, se avisa y se reintenta.
+2. El día 3, el último día y al bloquearse, recibe un aviso por WhatsApp y dentro de la app.
+3. Toca «Pagar», ve cuánto paga y por qué, completa el pago en Bold y vuelve a Redzy.
+4. Redzy confirma el pago solo y la cuenta queda activa hasta fin de mes.
+5. El día 1 empieza el cobro del mes: tiene hasta el 5 para pagar; el 6 se corta si no pagó.
 
 **Reglas**
 
 - Precio del Básico: 80.000 pesos al mes.
 - Prueba: 5 días desde el registro.
+- El cobro es por calendario, de 1 a 1, con hora de Colombia. El primer pago es proporcional a los días que faltan del mes; si faltan 7 días o menos, se cobra ese pedazo más el mes siguiente y se explica.
+- Gracia del 1 al 5 de cada mes; el día 6 a las 00:00 se corta.
+- Los avisos van por WhatsApp con plantillas, desde el número de soporte de Redzilla al WhatsApp del dueño.
 - Redzy no guarda datos de tarjetas: el pago ocurre en Bold.
 - El aviso de pago de Bold se verifica antes de activar (regla 9).
 - Límites del plan: 1 número y 400 respuestas de IA incluida al día; personas y contactos por confirmar.
@@ -176,7 +179,9 @@ En Redzy cada cosa se puede hacer de tres formas: la IA la hace sola, Redzy la h
 **Casos especiales**
 
 - Paga antes de que termine la prueba: queda activa desde ese momento.
-- El cobro mensual falla: aviso, reintento y, si no se resuelve, pasa a vencida.
+- Paga cerca de fin de mes: se le cobra el pedazo que falta más el mes siguiente y la pantalla se lo explica.
+- El pago falla: aviso por WhatsApp y puede intentar de nuevo; si no paga antes del corte, pasa a bloqueada.
+- La cuenta no tiene WhatsApp del dueño: el aviso queda anotado y el equipo lo ve.
 - Cierra el pago a la mitad: la cuenta sigue como estaba y puede intentar de nuevo.
 - Llega a un límite: mensaje claro de cuál y cómo seguir.
 
@@ -194,13 +199,13 @@ En Redzy cada cosa se puede hacer de tres formas: la IA la hace sola, Redzy la h
 **Se da por terminado cuando**
 
 - Toda cuenta nueva arranca con 5 días y muestra cuánto le queda.
-- Un pago de 80.000 pesos activa la cuenta por un mes sin intervención del equipo.
-- La renovación se cobra sola cada mes.
+- Un pago activa la cuenta hasta el corte que le toca, sin intervención del equipo.
+- Cada mes se avisa por WhatsApp y hay gracia del 1 al 5.
 - El sistema impide pasar de los topes y avisa al 80 %.
 
 ### M3 · Cuenta bloqueada
 
-**Estado:** Se construye · **Tareas:** A4
+**Estado:** Se construye · **Tareas:** 
 
 **Objetivo.** Que una cuenta vencida se bloquee sola y que al cliente le quede claro cómo volver.
 
@@ -252,7 +257,7 @@ En Redzy cada cosa se puede hacer de tres formas: la IA la hace sola, Redzy la h
 
 ### M4 · Bienvenida, tour y primeros pasos
 
-**Estado:** Se construye · **Tareas:** C1, C2, C4, U5, U10
+**Estado:** Se construye · **Tareas:** 
 
 **Objetivo.** Que el cliente nuevo sepa qué hacer en su primer minuto, guiado por Redzy.
 
@@ -311,7 +316,7 @@ En Redzy cada cosa se puede hacer de tres formas: la IA la hace sola, Redzy la h
 
 ### M5 · Conexión de WhatsApp
 
-**Estado:** Se construye · **Tareas:** B1, B2, B3, U3
+**Estado:** Se construye · **Tareas:** 
 
 **Objetivo.** Que el cliente conecte su número en minutos, sin pegar datos técnicos y sin perder la app de su teléfono.
 
@@ -370,7 +375,7 @@ En Redzy cada cosa se puede hacer de tres formas: la IA la hace sola, Redzy la h
 
 ### M6 · Bandeja de chats
 
-**Estado:** Ya existe · **Tareas:** U7
+**Estado:** Ya existe · **Tareas:** 
 
 **Objetivo.** Atender todos los chats en un solo lugar, con la IA respondiendo y la persona supervisando.
 
@@ -480,7 +485,7 @@ En Redzy cada cosa se puede hacer de tres formas: la IA la hace sola, Redzy la h
 
 ### M8 · Plantillas, difusiones, flujos y secuencias
 
-**Estado:** Existe y se amplía · **Tareas:** E2, U12
+**Estado:** Existe y se amplía · **Tareas:** 
 
 **Objetivo.** Enviar mensajes a muchos y automatizar lo repetido, sin saber de tecnología.
 
@@ -540,7 +545,7 @@ En Redzy cada cosa se puede hacer de tres formas: la IA la hace sola, Redzy la h
 
 ### M9 · Redzy, el asistente
 
-**Estado:** Se construye · **Tareas:** D1, D2, U9
+**Estado:** Se construye · **Tareas:** 
 
 **Objetivo.** Que el cliente le pida a Redzy, en una frase, las tareas manuales de la plataforma, y Redzy las haga por él.
 
@@ -664,7 +669,7 @@ En Redzy cada cosa se puede hacer de tres formas: la IA la hace sola, Redzy la h
 
 ### M11 · Informes
 
-**Estado:** Existe y se amplía · **Tareas:** G1
+**Estado:** Existe y se amplía · **Tareas:** 
 
 **Objetivo.** Que el dueño vea en un tablero lo básico y relevante de su negocio, incluido lo que la IA y Redzy hicieron por él.
 
@@ -721,7 +726,7 @@ En Redzy cada cosa se puede hacer de tres formas: la IA la hace sola, Redzy la h
 
 ### M12 · Auditoría
 
-**Estado:** Se construye · **Tareas:** G2
+**Estado:** Se construye · **Tareas:** 
 
 **Objetivo.** Que el dueño pueda ver quién hizo qué y cuándo en su cuenta, sea una persona, la IA o Redzy.
 
@@ -772,7 +777,7 @@ En Redzy cada cosa se puede hacer de tres formas: la IA la hace sola, Redzy la h
 
 ### M13 · Ayuda y soporte
 
-**Estado:** Se construye · **Tareas:** C5
+**Estado:** Se construye · **Tareas:** 
 
 **Objetivo.** Que el cliente nunca quede solo: aprende con videos dentro de la app y tiene al equipo a un toque por WhatsApp.
 
@@ -827,7 +832,7 @@ En Redzy cada cosa se puede hacer de tres formas: la IA la hace sola, Redzy la h
 
 ### M14 · Ajustes y crecimiento
 
-**Estado:** Existe y se amplía · **Tareas:** E4
+**Estado:** Existe y se amplía · **Tareas:** 
 
 **Objetivo.** Dar al cliente lo mínimo para crecer: su equipo, su marca, su botón de WhatsApp y la puerta para conectar otras herramientas.
 
@@ -877,7 +882,7 @@ En Redzy cada cosa se puede hacer de tres formas: la IA la hace sola, Redzy la h
 
 ### M15 · Administrador
 
-**Estado:** Existe y se amplía · **Tareas:** A6, A7, G3, U8
+**Estado:** Existe y se amplía · **Tareas:** X4, X5, X6, X7, S10
 
 **Objetivo.** Que el equipo de Redzy cree, vea y controle todas las cuentas desde un panel, sin tocar el servidor.
 
@@ -889,6 +894,7 @@ En Redzy cada cosa se puede hacer de tres formas: la IA la hace sola, Redzy la h
 
 - Como equipo de Redzy, queremos ver qué cuentas están por vencer, para acompañarlas a tiempo.
 - Como equipo de Redzy, queremos saber cuándo una cuenta pagó, para crearle su grupo de soporte ese mismo día.
+- Como equipo de Redzy, queremos entrar al administrador por una dirección y un ingreso propios, para que nunca se mezcle con la app de los clientes.
 
 **Qué ve el equipo**
 
@@ -933,7 +939,7 @@ En Redzy cada cosa se puede hacer de tres formas: la IA la hace sola, Redzy la h
 
 ### M16 · Celular
 
-**Estado:** Existe y se amplía · **Tareas:** F1
+**Estado:** Existe y se amplía · **Tareas:** 
 
 **Objetivo.** Que todo lo de la etapa se vea y se use bien en un celular, porque ahí es donde el cliente del Básico atiende y paga.
 
@@ -1020,7 +1026,7 @@ Nada de lo ya construido se borra: lo que queda fuera del Básico se oculta o se
 **Ya decidido**
 
 - Precio del Básico: 80.000 pesos al mes, con 5 días de prueba.
-- Cobro mensual con el recurrente de Bold.
+- Cobro por calendario (de 1 a 1): primer pago proporcional, gracia del 1 al 5, corte el día 6, avisos por WhatsApp con plantillas desde el número de soporte. El cobro automático de Bold queda para después.
 - La cuenta nueva arranca con la IA de arranque de Redzy y puede conectar su propia llave.
 - Se permite la coexistencia oficial de Meta con la app del teléfono (regla 12, v1.2.0).
 - Redzy, la mascota, es el asistente: hace lo que la plataforma ya permite, no funciones nuevas.

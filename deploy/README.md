@@ -352,3 +352,21 @@ El administrador de la plataforma entra por su propia dirección, `https://admin
 En `admin.<dominio>` Traefik quita los permisos de CORS, para que la app de clientes no pueda leer la sesión del administrador. Si el equipo va a usar «Conectar WhatsApp» desde una sesión de soporte en esa dirección, hay que añadirla también a los dominios permitidos de la app de Meta.
 
 `ADMIN_LOGIN_PER_MINUTE` (por defecto 5) limita los intentos de ese ingreso; no hace falta tocarlo.
+
+### Segundo factor de los operadores (X7)
+
+Al entrar en `admin.<dominio>`, además de la contraseña se pide un código de una aplicación de códigos.
+
+1. Apenas se publique, **cada operador entra una vez y lo activa** (mientras no lo haga, su cuenta la protege solo la contraseña). Debe guardar sus 10 códigos de recuperación.
+2. Después, encender `ADMIN_AUDIENCE_ENFORCED=true` (paso 3 de arriba). **Hasta entonces un operador todavía puede entrar por la app de clientes sin código.**
+3. Si alguien pierde el teléfono: usa un código de recuperación; si no le quedan, otro operador lo reinicia en «Operadores».
+4. Si no hay otro operador, en la terminal del contenedor de la API:
+
+```
+pnpm operador:reiniciar-segundo-factor correo@dominio.com
+pnpm operador:reiniciar-segundo-factor correo@dominio.com --confirmar
+```
+
+El primero solo muestra a quién afectaría. Todo queda en «Auditoría».
+
+Volver atrás: apagar el interruptor no quita el código del ingreso de `admin.<dominio>`; para eso hay que revertir el cambio. La migración solo añade columnas y una tabla: la versión anterior funciona sin tocarla.

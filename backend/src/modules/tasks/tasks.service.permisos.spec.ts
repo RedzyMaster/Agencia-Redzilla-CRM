@@ -13,6 +13,7 @@ function setup({ contacto = true, responsable = true, assigneeId = 'u1' } = {}) 
     { publish: vi.fn() } as never,
     { findById: vi.fn(async () => (contacto ? { id: 'p1' } : null)) } as never,
     { puedeRecibirTareas: vi.fn(async () => responsable) } as never,
+    {} as never,
   );
   return { service, create, update };
 }
@@ -52,7 +53,7 @@ describe('editar un seguimiento', () => {
 describe('privacidad del asesor', () => {
   const lista = () => {
     const findMany = vi.fn(async (_a: Record<string, any>) => []);
-    const service = new TasksService({ task: { findMany } } as never, {} as never, {} as never, {} as never, {} as never);
+    const service = new TasksService({ task: { findMany } } as never, {} as never, {} as never, {} as never, {} as never, {} as never);
     return { service, findMany };
   };
 
@@ -68,6 +69,7 @@ describe('privacidad del asesor', () => {
       { task: { create: vi.fn(async () => ({ id: 't9', title: 'Privado' })) } } as never,
       { toAccount } as never,
       { publish: vi.fn() } as never,
+      {} as never,
       {} as never,
       {} as never,
     );

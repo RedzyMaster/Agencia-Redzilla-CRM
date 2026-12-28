@@ -7,6 +7,7 @@ import { AI_PROVIDERS, AiProviderError, type AiCallInput, type AiCallResult, typ
 import { computeCostUsd } from './cost.js';
 import { env } from '../../config/env.js';
 import { platformKeyStore } from './providers/platform-key-store.js';
+import { startOfDayInZone } from '../../common/time/dia-en-zona.js';
 
 /** Responder y sugerir hablan con el cliente (o por el asesor frente a él): atención al cliente. El resto trabaja por dentro. */
 export function roleOfTask(task: AiTask): AiProviderRole {
@@ -64,22 +65,8 @@ export const DEFAULT_CHAIN: { provider: string; model: string }[] = [
   { provider: 'openrouter', model: 'nvidia/nemotron-3-ultra-550b-a55b:free' },
 ];
 
-/** Medianoche de hoy en la zona horaria de la cuenta (no la del servidor). Una zona inválida cae a Bogotá. */
-export function startOfDayInZone(timeZone: string, now = new Date()): Date {
-  const parts = (tz: string) =>
-    Object.fromEntries(
-      new Intl.DateTimeFormat('en-CA', { timeZone: tz, hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })
-        .formatToParts(now)
-        .map((p) => [p.type, p.value]),
-    );
-  let p: Record<string, string>;
-  try {
-    p = parts(timeZone);
-  } catch {
-    p = parts('America/Bogota');
-  }
-  return new Date(now.getTime() - (((+p.hour * 60 + +p.minute) * 60 + +p.second) * 1000 + now.getMilliseconds()));
-}
+// La medianoche de la cuenta vive en `common/time`; se reexporta aquí para quienes ya la importaban de este archivo.
+export { startOfDayInZone };
 
 const CIRCUIT_OPEN_MS = 3 * 60_000;
 

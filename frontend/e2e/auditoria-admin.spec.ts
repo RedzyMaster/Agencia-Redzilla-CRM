@@ -183,8 +183,8 @@ test.describe("Auditoría del administrador (G3)", () => {
     test("la entrada «Auditoría» está en el menú del administrador", async ({ app }) => {
       await abrir(app, "/admin/empresas");
       if (esCelular(app)) {
-        await app.getByRole("button", { name: "Perfil y más secciones" }).click();
-        const entrada = app.getByRole("menuitem", { name: "Auditoría" });
+        await app.getByRole("button", { name: "Menú del administrador" }).click();
+        const entrada = app.getByRole("dialog", { name: "Administración de la plataforma" }).getByRole("link", { name: "Auditoría", exact: true });
         await expect(entrada).toBeVisible();
         await altoFinal(entrada).toBeGreaterThanOrEqual(44);
       } else {

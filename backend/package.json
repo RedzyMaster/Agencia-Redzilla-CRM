@@ -25,6 +25,7 @@
     "db:seed": "prisma db seed",
     "db:refrescar-demo": "tsx prisma/refrescar-demo.ts",
     "cobro:calendario": "tsx prisma/cobro-calendario.ts",
+    "operador:reiniciar-segundo-factor": "tsx prisma/reiniciar-segundo-factor.ts",
     "db:reset": "prisma migrate reset --force",
     "db:studio": "prisma studio",
     "postinstall": "prisma generate",

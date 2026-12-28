@@ -15,6 +15,7 @@ function setup(tarea: Record<string, unknown>, tomadas = 1) {
     { publish: vi.fn() } as never,
     {} as never,
     {} as never,
+    {} as never,
   );
   return { service, create };
 }
@@ -49,7 +50,7 @@ describe('tareas que se repiten', () => {
 describe('recuperar una tarea cerrada por error', () => {
   const armar = (tarea: Record<string, unknown>, otraSiguiente = 0) => {
     const update = vi.fn(async (a: Record<string, any>) => ({ ...tarea, ...a.data }));
-    const service = new TasksService({ task: { update, findFirst: vi.fn(async () => tarea), count: vi.fn(async () => otraSiguiente) } } as never, { toAccount: vi.fn() } as never, {} as never, {} as never, {} as never);
+    const service = new TasksService({ task: { update, findFirst: vi.fn(async () => tarea), count: vi.fn(async () => otraSiguiente) } } as never, { toAccount: vi.fn() } as never, {} as never, {} as never, {} as never, {} as never);
     return { service, update };
   };
 
@@ -86,6 +87,7 @@ describe('la agenda', () => {
       {} as never,
       { fichasBreves } as never,
       {} as never,
+      {} as never,
     );
     const tareas = await como(() => service.list({ bucket: 'open' }));
     expect(fichasBreves).toHaveBeenCalledWith('acc', ['p1']);
@@ -94,7 +96,7 @@ describe('la agenda', () => {
 
   it('el cumplimiento mira solo la cuenta y el periodo, sin las descartadas', async () => {
     const findMany = vi.fn(async (_a: Record<string, any>) => []);
-    const service = new TasksService({ task: { findMany } } as never, {} as never, {} as never, {} as never, {} as never);
+    const service = new TasksService({ task: { findMany } } as never, {} as never, {} as never, {} as never, {} as never, {} as never);
     await como(async () => service.compliance('2026-12-07T05:00:00Z', '2026-12-14T05:00:00Z'));
     expect(findMany.mock.calls[0]![0].where).toEqual({ accountId: 'acc', status: { not: 'DISMISSED' }, dueAt: { gte: new Date('2026-12-07T05:00:00Z'), lt: new Date('2026-12-14T05:00:00Z') } });
   });
@@ -103,7 +105,7 @@ describe('la agenda', () => {
 describe('descartar con motivo, aprobación e historial', () => {
   const armar = (tarea: Record<string, unknown>) => {
     const update = vi.fn(async (a: Record<string, any>) => ({ ...tarea, ...a.data }));
-    const service = new TasksService({ task: { update, findFirst: vi.fn(async () => tarea) } } as never, { toAccount: vi.fn() } as never, {} as never, {} as never, {} as never);
+    const service = new TasksService({ task: { update, findFirst: vi.fn(async () => tarea) } } as never, { toAccount: vi.fn() } as never, {} as never, {} as never, {} as never, {} as never);
     return { service, data: () => update.mock.calls[0]![0].data };
   };
   const asesor = <T>(fn: () => Promise<T>) => TenantContext.run({ userId: 'u2', accountId: 'acc', role: 'ADVISOR', isPlatformAdmin: false }, fn);
@@ -148,7 +150,7 @@ describe('otra cuenta no toca estas tareas', () => {
     const update = vi.fn();
     // La tarea es de «acc»; quien pregunta es de «otra».
     const findFirst = vi.fn(async ({ where }: { where: { accountId: string } }) => (where.accountId === 'acc' ? base : null));
-    const service = new TasksService({ task: { update, findFirst } } as never, {} as never, {} as never, {} as never, {} as never);
+    const service = new TasksService({ task: { update, findFirst } } as never, {} as never, {} as never, {} as never, {} as never, {} as never);
     const ajeno = <T>(fn: () => Promise<T>) => TenantContext.run({ userId: 'u9', accountId: 'otra', role: 'OWNER', isPlatformAdmin: false }, fn);
     await expect(ajeno(() => service.reopen('t1'))).rejects.toThrow('Seguimiento no encontrado');
     await expect(ajeno(() => service.rechazarDescarte('t1'))).rejects.toThrow('Seguimiento no encontrado');
@@ -159,7 +161,7 @@ describe('otra cuenta no toca estas tareas', () => {
 describe('la lista de lo cerrado', () => {
   it('trae las últimas en cerrarse, no las de fecha más lejana', async () => {
     const findMany = vi.fn(async () => []);
-    const service = new TasksService({ task: { findMany } } as never, {} as never, {} as never, {} as never, {} as never);
+    const service = new TasksService({ task: { findMany } } as never, {} as never, {} as never, {} as never, {} as never, {} as never);
     await como(() => service.list({ bucket: 'done' }));
     expect(findMany).toHaveBeenCalledWith(expect.objectContaining({ orderBy: { completedAt: 'desc' }, take: 200 }));
   });

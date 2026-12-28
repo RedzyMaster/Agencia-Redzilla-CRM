@@ -76,7 +76,8 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection {
         if (member && !user.isPlatformAdmin && (await estaBloqueada(this.prisma, accountId))) throw new Error('cuenta bloqueada');
         // G3 · El operador que no es miembro activo recibe lo de una cuenta en vivo solo si anotó el motivo de entrar (igual que AccountGuard).
         const porOperador = user.isPlatformAdmin && !member?.isActive;
-        const permitido = porOperador ? await operadorEntroConMotivo(this.prisma, user.id, accountId) : !!member;
+        // Una membresía desactivada no abre el tiempo real, igual que no abre las rutas (AccountGuard).
+        const permitido = porOperador ? await operadorEntroConMotivo(this.prisma, user.id, accountId) : !!member?.isActive;
         if (permitido) {
           await client.join(`account:${accountId}`);
           client.data.accountId = accountId;

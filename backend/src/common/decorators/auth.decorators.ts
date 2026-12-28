@@ -24,6 +24,11 @@ export interface AuthUser {
   email: string;
   name: string;
   isPlatformAdmin: boolean;
+  /**
+   * X5 · La persona ES del equipo de la plataforma, lleve o no poderes de operador esta sesión (`isPlatformAdmin` puede ser falso con la
+   * sesión de clientes). A quien es del equipo no le abre cuentas su membresía de agencia: entra con motivo, en solo lectura.
+   */
+  esDelEquipoDeLaPlataforma?: boolean;
 }
 
 /** Ruta abierta, sin sesión. */

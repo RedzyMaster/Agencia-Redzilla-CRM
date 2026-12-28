@@ -68,7 +68,7 @@ export class JwtAuthGuard implements CanActivate {
     // X7 · Con las audiencias exigidas, una sesión de la app de clientes (contraseña, Google…) no lleva poderes de operador:
     // tampoco para entrar a cuentas ajenas. Los poderes solo viajan en la sesión que pasó por el código.
     const conPoderes = user.isPlatformAdmin && (aud === 'admin' || !env().ADMIN_AUDIENCE_ENFORCED);
-    const authUser: AuthUser = { id: user.id, email: user.email, name: user.name, isPlatformAdmin: conPoderes };
+    const authUser: AuthUser = { id: user.id, email: user.email, name: user.name, isPlatformAdmin: conPoderes, esDelEquipoDeLaPlataforma: user.isPlatformAdmin };
     req.user = authUser;
 
     if (esRutaOperador && !user.isPlatformAdmin) {

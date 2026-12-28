@@ -650,3 +650,10 @@ Opciones   — Puertas laterales: (a) pedir el código solo en el ingreso del ad
 Decisión   — (b), aprobada por la persona responsable el 2026-12-23 junto con la migración `20270109090000_x7_segundo_factor`. Códigos TOTP (RFC 6238) sin dependencia nueva; clave cifrada con `CryptoService`; 10 códigos de recuperación de un solo uso guardados como huella; 5 intentos y 15 minutos de bloqueo, en contador aparte del de contraseña. Recuperación: código propio, otro operador con motivo, o `pnpm operador:reiniciar-segundo-factor` en el servidor.
 Why        — Regla 10 y «un operador no entra sin su código». Con (c), si `admin.<dominio>` aún no funciona, fusionar dejaría a los operadores por fuera.
 Límite     — La primera activación la protege solo la contraseña: cada operador debe activar apenas se publique.
+
+## 2026-12-27 — El equipo de la plataforma no entra por la puerta de agencia  (feature: x5-entrar-soporte-acotado)
+
+Contexto   — Al integrar el segundo factor (X7), la revisión halló que un operador que además es miembro de una agencia, con su sesión de clientes y las audiencias exigidas, entraba a las cuentas de esa agencia como administrador y escribía sin motivo, permiso ni anotación. Y que una membresía desactivada todavía abría el tiempo real de la cuenta.
+Opciones   — (a) quien es del equipo nunca entra por la membresía de agencia, (b) cerrarle esa puerta solo cuando usa la sesión de clientes con el interruptor encendido.
+Decisión   — (a), elegida por la persona responsable el 2026-12-27, dentro de la misma rama de X5. El tiempo real exige membresía activa.
+Why        — Una sola regla, fácil de explicar: el equipo entra a cuentas de clientes solo con motivo, en solo lectura y auditado.

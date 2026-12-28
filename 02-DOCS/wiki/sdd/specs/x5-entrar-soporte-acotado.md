@@ -83,6 +83,8 @@ Referencia aprobada por la persona responsable en la conversación del 2026-12-2
 - `POST /admin/accounts/:id/salir`: anota `account.left`; desde ahí la entrada no vale.
 - `GET /admin/accounts/:id/soporte`: `{ vigente, venceEl, escribeHasta }` para la franja.
 - Cada escritura permitida anota `account.support_write` con método y ruta antes de ejecutarse; si no se puede anotar, no se ejecuta.
+- Puerta de agencia: quien es del equipo de la plataforma nunca entra a una cuenta por ser miembro de una agencia, lleve o no poderes de operador su sesión; entra desde el administrador, con motivo y en solo lectura. Si es miembro directo de una cuenta (la suya), entra normal. Un administrador de agencia que no es del equipo sigue como siempre.
+- Una membresía desactivada no abre el tiempo real de la cuenta, igual que no abre sus rutas.
 - Tiempo real: el socket del operador en soporte recibe los eventos de la cuenta y nunca publica «viendo», «escribiendo» ni «desconectado»; al pulsar «Salir» se corta en el acto y al caducar, en la siguiente revisión (cada 5 minutos).
 
 ## Acceptance criteria
@@ -96,11 +98,14 @@ Referencia aprobada por la persona responsable en la conversación del 2026-12-2
 7. Otra cuenta y otro operador no heredan entrada ni permiso.
 8. La franja y la ventana cumplen el estándar de celular a 375 px y a 1366 px.
 9. Lint, build y pruebas pasan limpios.
+10. La sesión de soporte no se puede saltar por la membresía de agencia: quien es del equipo no entra por esa puerta.
+11. Una membresía desactivada no recibe el tiempo real de la cuenta.
 
 ## Assumptions
 
 - El permiso de escritura lo pide el propio operador con un segundo motivo (decidido el 2026-12-22).
 - El permiso dura 30 minutos (decidido el 2026-12-22).
+- Quien es del equipo de la plataforma no usa la puerta de agencia (decidido el 2026-12-27).
 - Solo dos rutas que no son GET pasan sin permiso: la vista previa de una difusión y quitar el propio dispositivo de los avisos (al cerrar sesión). Exportar contactos pide permiso.
 
 ## Points to clarify

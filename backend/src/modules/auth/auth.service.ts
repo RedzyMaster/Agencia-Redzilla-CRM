@@ -227,7 +227,9 @@ export class AuthService {
     // X7 · Con las audiencias exigidas, una sesión de la app de clientes (solo contraseña) no lleva poderes de operador.
     const esOperador = user.isPlatformAdmin && !(audiencia === 'cliente' && env().ADMIN_AUDIENCE_ENFORCED);
     // El operador entra a todas las cuentas como propietario; una agencia, a las suyas como administradora.
-    const agencyIds = user.agencyMemberships.map((a) => a.agency.id);
+    // X5 · Quien es del equipo de la plataforma no entra a cuentas por su membresía de agencia (AccountGuard lo rechaza): sin poderes de
+    // operador en esta sesión no se le listan, para que la app no le abra una cuenta que el servidor no le va a servir.
+    const agencyIds = user.isPlatformAdmin ? [] : user.agencyMemberships.map((a) => a.agency.id);
     if (esOperador || agencyIds.length) {
       const extra = await this.prisma.account.findMany({
         where: {

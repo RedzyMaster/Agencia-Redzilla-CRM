@@ -214,7 +214,7 @@ const PIE = `<footer class="pie">Redzilla · Problemas para tu competencia · Et
 function prdHtml() {
   const nav = [["plan", "El plan"], ["recorrido", "Recorrido"], ["arm", "Cómo trabaja Redzy"], ["modulos", "Módulos"], ["mascota", "Redzy"], ["celular", "Celular"], ["fuera", "Fuera de alcance"], ["decisiones", "Decisiones"]];
   const incluye = [
-    ["Vender solos", "Registro propio, prueba de 5 días, cobro recurrente con Bold y bloqueo automático.", "Se construye"],
+    ["Vender solos", "Registro propio, prueba de 5 días, cobro por calendario con gracia y bloqueo automático.", "Se construye"],
     ["Conectar", "Un número de WhatsApp con el asistente de Meta, conservando la app del teléfono.", "Se construye"],
     ["Acompañar", "Bienvenida y tour con Redzy, primeros pasos, videos, tutorial y WhatsApp de asistencia.", "Se construye"],
     ["Atender", "Bandeja completa, contactos, embudo y seguimientos.", "Ya existe"],
@@ -241,7 +241,7 @@ ${vista(m)}
   return cabeza("PRD del plan Básico de Redzy", "Documento de producto de la etapa 01 de Redzy, el plan Básico. Explica módulo por módulo cómo se ve hoy el CRM y cómo quedará, con casos de uso, reglas, casos especiales y criterios de aceptación. Página larga con la marca Redzilla, capturas reales del CRM, propuestas de pantalla y la mascota Redzy.")
     + heroe("Etapa 01 · Documento de producto", "Plan Básico de Redzy", "Qué va a tener el plan, cómo lo vive el cliente paso a paso y qué se construye en cada módulo. Actualizado el " + D.FECHA + ".", "saluda", [D.PLAN.precio, D.PLAN.prueba, D.PLAN.numero, "IA desde el primer minuto"])
     + `<nav class="nav" aria-label="Secciones"><div class="nav-in">${nav.map(([h, t]) => `<a href="#${h}">${t}</a>`).join("")}</div></nav><main>
-<section id="plan"><div class="intro"><div class="ceja">1 · El plan</div><h2>Qué incluye el Básico</h2><p>El Básico cuesta ${e(D.PLAN.precio)}, se prueba gratis 5 días y se cobra solo cada mes con Bold. Incluye un número de WhatsApp y a Redzy trabajando desde el primer día: la IA atiende, Redzy hace las tareas y la persona aprueba.</p></div>
+<section id="plan"><div class="intro"><div class="ceja">1 · El plan</div><h2>Qué incluye el Básico</h2><p>El Básico cuesta ${e(D.PLAN.precio)}, se prueba gratis 5 días y se paga cada mes por calendario con Bold. Incluye un número de WhatsApp y a Redzy trabajando desde el primer día: la IA atiende, Redzy hace las tareas y la persona aprueba.</p></div>
 <div class="rej">${incluye.map(([t, d, s]) => `<div class="tar"><h3>${e(t)}</h3><p>${e(d)}</p>${pilEstado(s)}</div>`).join("")}</div>
 <div class="tabla"><table><thead><tr><th>Límite</th><th>Plan Básico</th><th>Estado</th></tr></thead><tbody>
 <tr><td>Números de WhatsApp</td><td>1</td><td>Definido</td></tr><tr><td>Personas del equipo</td><td>3</td><td>Por confirmar</td></tr><tr><td>Contactos activos al mes</td><td>5.000</td><td>Por confirmar</td></tr><tr><td>IA incluida</td><td>IA de arranque con tope diario; llave propia sin tope de Redzy</td><td>400 al día</td></tr></tbody></table></div></section>
@@ -291,12 +291,12 @@ ${t.nota ? `<div class="ojo"><b>Ojo:</b> ${e(t.nota)}</div>` : ""}
 ${D.TANDAS.map((td) => { const l = mias.filter((t) => t.n === td.n); return l.length ? `<div class="grupo" data-n="${td.n}"><h3>Tanda ${td.n} <span>${e(td.nombre)} · ${l.length} ${l.length === 1 ? "entrega" : "entregas"}</span></h3><div class="rej" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr))">${l.map(tk).join("")}</div></div>` : ""; }).join("")}</section>`;
   };
   return cabeza("Tareas de la etapa 01 de Redzy", "Reparto de tareas de la etapa 01 de Redzy, el plan Básico, separado por persona. Cada persona tiene su frente, sus módulos y sus tarjetas de tarea: qué se construye, cuándo se da por hecha, cómo debe verse en celular y de qué depende. Página con la marca Redzilla y la mascota Redzy.")
-    + heroe("Etapa 01 · Reparto del trabajo", "Tareas del plan Básico", "Una sección por persona, con su frente, sus módulos y sus tareas. Cada tarea dice qué se construye, cuándo se da por hecha y cómo debe verse en celular. Actualizado el " + D.FECHA + ".", "trabaja", [TAREAS_SOLO.length + " tareas", ARREGLOS.length + " arreglos", "4 personas", "4 tandas"])
+    + heroe("Etapa 01 · Reparto del trabajo", "Tareas del plan Básico", "Una sección por persona, con su frente, sus módulos y sus tareas. Cada tarea dice qué se construye, cuándo se da por hecha y cómo debe verse en celular. Actualizado el " + D.FECHA + ".", "trabaja", [TAREAS_SOLO.length + " tareas", ARREGLOS.length + " arreglos", Object.keys(D.PERSONAS).length + (Object.keys(D.PERSONAS).length === 1 ? " persona" : " personas"), D.TANDAS.length + (D.TANDAS.length === 1 ? " tanda" : " tandas")])
     + `<nav class="nav" aria-label="Secciones"><div class="nav-in"><a href="#orden">Orden</a>${Object.keys(D.PERSONAS).map((p) => `<a href="#${ancla(p)}">${e(p)}</a>`).join("")}<a href="#celular">Estándar de celular</a></div></nav><main>
-<section id="orden"><div class="intro"><div class="ceja">El orden</div><h2>Cuatro tandas</h2><p>La primera deja a Redzy cobrando solo y con IA real. Dentro de cada tanda, cada persona avanza su frente sin pisar el de otra.</p></div>
+<section id="orden"><div class="intro"><div class="ceja">El orden</div><h2>El orden</h2><p>Lo que falta para salir a vender. Dentro de la tanda, las tareas van por olas: las que no esperan a nadie primero.</p></div>
 <div class="tandas">${D.TANDAS.map((t) => `<div class="tar tanda"><div class="n">${t.n}</div><h3>${e(t.nombre)}</h3><p>${e(t.deja)}</p><p style="color:var(--mudo);font-size:.9rem">${D.TAREAS.filter((x) => x.n === t.n).map((x) => x.id).join(" · ")}</p></div>`).join("")}</div>
 <div class="rej">${Object.keys(D.PERSONAS).map((p) => { const m = D.TAREAS.filter((t) => t.p === p); return `<a class="tar" href="#${ancla(p)}" style="text-decoration:none;color:inherit;justify-items:center;text-align:center">${redzy(POSE_PERSONA[p], 120)}<h3>${e(p)}</h3><p>${e(D.PERSONAS[p])}</p><span class="pil c">${m.length} entregas</span></a>`; }).join("")}</div>
-<div class="tar"><h3>Dependencias que mandan</h3><ul><li>A3 necesita A1 y A2; A4 y A6 necesitan A3.</li><li>C2 necesita B1 para marcar «conecta tu WhatsApp».</li><li>D2 va junto con D1; G2 necesita D2.</li><li>C5 necesita B1 para el tutorial y A7 para cargar los videos.</li></ul></div>
+
 <div class="filtros" role="group" aria-label="Ver solo una tanda"><button type="button" data-v="" aria-pressed="true">Todas las tandas</button>${D.TANDAS.map((t) => `<button type="button" data-v="${t.n}" aria-pressed="false">Solo tanda ${t.n}</button>`).join("")}</div></section>
 ${Object.keys(D.PERSONAS).map(persona).join("")}
 <section id="celular"><div class="intro"><div class="ceja">Celular</div><h2>Estándar que cumple cada tarea</h2><p>Además de su punto propio de «En celular», toda tarea cumple esta lista. Va en la descripción del PR con sus capturas a 375 px y a 1366 px.</p></div>
@@ -322,7 +322,7 @@ Actualizado el ${D.FECHA}. Versión visual, con las propuestas de pantalla: [eta
 
 > Este archivo se genera desde \`etapa-01/datos.mjs\`. Para cambiarlo, editar ese archivo y correr \`node 02-DOCS/wiki/producto/etapa-01/generar.mjs\`.
 
-El Básico cuesta ${D.PLAN.precio}, se prueba gratis 5 días y se cobra solo cada mes con Bold. Incluye un número de WhatsApp y a Redzy trabajando desde el primer día: la IA atiende, Redzy hace las tareas y la persona aprueba.
+El Básico cuesta ${D.PLAN.precio}, se prueba gratis 5 días y se paga cada mes por calendario con Bold. Incluye un número de WhatsApp y a Redzy trabajando desde el primer día: la IA atiende, Redzy hace las tareas y la persona aprueba.
 
 ## 1. El plan
 
@@ -406,10 +406,6 @@ Son ${TAREAS_SOLO.length} tareas y ${ARREGLOS.length} arreglos. Cada una es un P
 | --- | --- | --- |
 ${D.TANDAS.map((x) => `| ${x.n}. ${x.nombre} | ${x.deja} | ${D.TAREAS.filter((y) => y.n === x.n).map((y) => y.id).join(", ")} |`).join("\n")}
 
-- A3 necesita A1 y A2; A4 y A6 necesitan A3.
-- C2 necesita B1 para marcar «conecta tu WhatsApp».
-- D2 va junto con D1; G2 necesita D2.
-- C5 necesita B1 para el tutorial y A7 para cargar los videos.
 
 ## Quién lleva qué
 

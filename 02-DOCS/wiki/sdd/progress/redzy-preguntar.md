@@ -183,3 +183,9 @@ slug: redzy-preguntar
 - controls: pruebas ✅ · compilación ✅ · seguridad: la tarea es validación de entrada; cubierta por sus pruebas y por alteración (5 de 5 detectadas en la ronda 3) ✅ · trazabilidad ✅.
 - sin comprobar: ningún proveedor de IA real ha recibido este esquema (T024: una llamada por Anthropic y otra por un compatible).
 - ya existía y no se tocó: un campo de más dentro de una *acción* se borra al leer (las acciones pasan por la vista previa que la persona confirma), y una pregunta de vuelta que venga con una acción mal formada se pierde dentro del proveedor.
+
+## Tanda en paralelo — 2026-12-28
+- Encargadas a la vez, cada una a un ayudante distinto y con archivos que no se cruzan: T006 (prueba con base real), T008 (respuestas), T009 (IA de prueba), T010 (resolver consultas), T016 (hoja inferior), T018 (piezas de marca).
+- Entorno de T006: base `redzy_e2e_responder`, 88 migraciones al día, Redis en la base lógica 11. Comprobado antes de encargar: `test/informes-redzy.e2e-spec.ts` pasa (4 pruebas) con ese destino impreso.
+- La compilación de pantalla y Playwright las corre quien orquesta cuando terminen T016 y T018, para que no se pisen dos compilaciones.
+- Sin resultados todavía.

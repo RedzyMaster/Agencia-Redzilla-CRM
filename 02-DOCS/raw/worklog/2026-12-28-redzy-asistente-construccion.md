@@ -1,0 +1,15 @@
+# 2026-12-28 · Redzy asistente · construcción de la entrega 1 (en curso)
+
+Rama `feat/redzy-asistente` (sin subir, sin PR). La persona responsable aprobó construir sin parar en cada paso («Sí, empieza»). El detalle tarea por tarea está en `02-DOCS/wiki/sdd/progress/redzy-preguntar.md`; aquí va lo que conviene recordar.
+
+- Ocho tareas cerradas de 27, cada una con su revisión independiente: preparación, periodos de fechas, informes con rango, lista filtrada de la Bandeja, cifras de actividad por periodo, registro de actividad y los esquemas de Redzy para la IA.
+- Aparte, se arregló y fusionó (PR #371) que Seguimientos contaba «hoy» con la hora del servidor y no con la de la cuenta.
+- La tarea de las cifras (T004) necesitó sus tres rondas de revisión. La causa fue de la spec, no del código: nunca decía qué chats cuentan. Se resolvió con una sola tabla en la spec («Qué cuenta en las cifras de un periodo») y cuatro criterios nuevos (A48–A51). Dos cambios que la persona va a notar: lo que archivó sí cuenta cuando pregunta por un periodo, y el historial importado se dice aparte en vez de «no ha escrito nadie».
+- La tarea de los esquemas (T007) también gastó sus tres rondas. Lo que quedó: a la IA se le envía una forma plana, distinta de la estricta con la que se valida, porque la estricta pasaba el tope de campos opcionales de las salidas estructuradas de Anthropic (27 contra 24). A todos los proveedores se les dice que la consulta no admite campos de más, y al leer la respuesta un campo inventado se rechaza en vez de borrarse.
+- Lección de medida: dos contadores con la misma regla que coinciden no son una confirmación. El conteo de uniones del esquema estaba corto en los dos (12 en vez de 13) y lo vio el revisor.
+- Lección de biblioteca: `.meta()` de zod clona el esquema y rompe `zodOutputFormat` del SDK de Anthropic; registrar el dato con `z.globalRegistry.add` sobre el mismo objeto no. Un error de forma en la respuesta de un proveedor lo deja fuera 3 minutos para la cuenta (`ai-gateway.service.ts`): por eso no conviene rechazar dentro del proveedor.
+- Límites comprobados en el código, fuera de este trabajo: un chat solo queda «esperando respuesta» si lo atiende una persona o si los tiempos de respuesta de la cuenta están encendidos; la recepción fecha el último mensaje con la hora del proveedor.
+- Pregunta abierta para la persona responsable: si se muestra la cifra «Ya respondidas», que es una resta y puede dar por respondidos chats que nadie contestó. Recomendación: quitarla.
+- Entorno de pruebas con base real: base `redzy_e2e_responder` en el Postgres local, Redis en una base lógica aparte. La base `redzy` de la persona no se toca.
+- En curso al escribir esto: seis tareas en paralelo (prueba con base real, respuestas, IA de prueba, resolver consultas, hoja inferior y piezas de marca).
+- Pendiente antes del PR: llave de IA real para la prueba de frases, las pruebas de pantalla por tandas y la verificación de toda la rama. El PR lo abre quien construye solo con el visto bueno de la persona responsable, con base `desarrollo`.

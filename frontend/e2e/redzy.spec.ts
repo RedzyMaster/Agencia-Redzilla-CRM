@@ -178,7 +178,7 @@ test.describe("Redzy · pedir y aprobar", () => {
   test("si pregunta, se le puede responder y no pierde lo que se pidió antes", async ({ app }) => {
     await abrirRedzy(app);
     await pedir(app, "Programa un mensaje");
-    await expect(turnos(app, "redzy").getByText(/¿Para quién es el mensaje\?/)).toBeVisible();
+    await expect(turnos(app, "redzy").getByText(/¿De qué contacto\?/)).toBeVisible();
     await pedir(app, "para María Fernanda: «Hola, ¿sigues interesada?»");
     await expect(panel(app).getByTestId("redzy-item").first()).toContainText("Programar un mensaje para María Fernanda");
     await expect(panel(app).getByRole("button", { name: "Sí, hazlo" })).toBeVisible();
@@ -189,7 +189,7 @@ test.describe("Redzy · pedir y aprobar", () => {
   test("una respuesta demasiado larga no se recorta: avisa, no envía y deja lo escrito", async ({ app }) => {
     await abrirRedzy(app);
     await pedir(app, "Programa un mensaje");
-    await expect(turnos(app, "redzy").getByText(/¿Para quién es el mensaje\?/)).toBeVisible();
+    await expect(turnos(app, "redzy").getByText(/¿De qué contacto\?/)).toBeVisible();
     const larga = "a".repeat(590);
     await pedir(app, larga);
     await expect(panel(app).getByText(/queda muy largo/)).toBeVisible();
@@ -249,7 +249,7 @@ test.describe("Redzy · programar un mensaje y sugerir plantilla", () => {
   test("sin decir para quién, Redzy pregunta y no programa nada", async ({ app }) => {
     await abrirRedzy(app);
     await pedir(app, "Programa un mensaje");
-    await expect(turnos(app, "redzy").getByText(/¿Para quién es el mensaje\?/)).toBeVisible();
+    await expect(turnos(app, "redzy").getByText(/¿De qué contacto\?/)).toBeVisible();
     await expect(panel(app).getByRole("button", { name: "Sí, hazlo" })).toHaveCount(0);
   });
 

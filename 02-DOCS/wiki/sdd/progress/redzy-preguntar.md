@@ -506,3 +506,13 @@ Lo que T020 y T021 deben respetar para que estas pruebas pasen:
 - review: ronda 1 changes-needed (1 should-fix: errores en inglés; 1 pregunta: reintentar un turno antiguo); ronda 2 pass con 2 detalles, ambos corregidos sin revisor aparte.
 - controls: pruebas (guiones, ver arriba) ✅ · compilación: tipos ✅ · seguridad ✅ (no guarda nada en el navegador; descarta lo de otra cuenta, persona o hilo limpiado) · trazabilidad ✅ (A33, A35, A36, A42, A43).
 - para T022: el almacén no escucha la sesión; debe llamar a `limpiar()` al cambiar de cuenta o cerrar sesión.
+
+## T014 — 2026-12-28
+- status: complete
+- commits: 9640d3b8 (tarea) y 5b110f4c (refuerzo tras la revisión).
+- green: `redzy-preguntar.e2e-spec.ts`, 25 de 25, contra la base de pruebas; `oxlint --type-aware` del archivo, 0.
+- files: `backend/test/redzy-preguntar.e2e-spec.ts`.
+- risk: nivel 1, un revisor con contexto nuevo.
+- review: ronda 1 changes-needed (1 should-fix: el aislamiento entre cuentas no se comprobaba en pendientes, informe ni cambios del equipo; 4 detalles); ronda 2 pass, con las alteraciones que antes sobrevivían ahora detectadas.
+- controls: pruebas ✅ · lint ✅ · seguridad ✅ (cuentas propias que la prueba borra; ninguna frase sale de la máquina) · trazabilidad ✅ (A5, A6, A7, A15, A17, A20, A22, A26, A27, A30).
+- a sabiendas: si la corrida cruza la medianoche de Bogotá, las pruebas de «hoy» pueden fallar una vez; se vuelve a correr.

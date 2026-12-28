@@ -277,3 +277,8 @@ Recogidas de los informes; van aquí para que no dependan de la memoria de quien
 - controls: pruebas ✅ · compilación ✅ · seguridad: no aplica (funciones puras; al asesor no se le muestra la nota del negocio ni el atajo «Por asesor», probado) · trazabilidad ✅ (A1, A2, A3, A8, A10, A16, A18, A19, A20, A21, A23, A48, A49, A51).
 - sin comprobar: que las formas de entrada encajen con los servicios reales (T011) y cómo se ven en pantalla.
 - queda para la persona responsable: si se muestra «Ya respondidas» (cola de decisiones).
+
+## T009 y T011 — 2026-12-28 (en revisión)
+- T009: tercer y último arreglo en 7ad58c61: 71 de las 76 frases de encargo dan lo de antes y 5 cambian a propósito; 886 pruebas de IA; 465 alteraciones detectadas (informe del ayudante). Ronda 3 encargada a un revisor nuevo en Sonnet.
+- T011: 2e42dd12. 565 pruebas de Redzy (en dos zonas, corridas de quien orquesta), `tsc` 0, `oxlint` 0; las pruebas anteriores de `resolver` sin cambios en sus afirmaciones. Ronda 1 encargada a un revisor nuevo en Sonnet. Límites que dejó anotados el ayudante, sin comprobar contra base real: `AnalyticsService.team` ordena por ventas sin desempate (con empates, «Ver más» de Equipo podría repetir u omitir a alguien; es de Informes); las páginas por salto de Conversaciones pueden correrse si entran o salen chats entre una página y la siguiente.
+- A partir de aquí las revisiones nuevas van en Sonnet: la persona responsable cambió la sesión a ese modelo y no pidió otro.

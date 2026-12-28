@@ -792,3 +792,17 @@ Contexto   — La tercera revisión de las cifras pasó y dejó dos precisiones 
 Opciones   — Para la cifra: quitarla, dejarla, o calcularla de verdad.
 Decisión   — La tabla dice «personas» y la frase con filtro lo nombra (A51). La cifra no se toca: es texto aprobado por la persona responsable, así que va como pregunta en la cola de decisiones, con la recomendación de quitarla.
 Why        — Las dos precisiones no cambian el código ni lo aprobado. Quitar una cifra de la spec aprobada sí lo cambia, y no le toca decidirlo a quien construye.
+
+## 2026-12-28 — Un filtro que el tema no admite se rechaza, no se ignora  (feature: redzy-preguntar, task: T011)
+
+Contexto   — `consultarSchema` es un solo objeto con todos los filtros opcionales, así que alguien puede mandar, por ejemplo, un informe con responsable. El plan no decía qué hacer.
+Opciones   — (a) ignorar el filtro que sobra; (b) rechazar la consulta.
+Decisión   — (b): 400 con «No pude consultarlo. Intenta de nuevo.», también con canales de dos tipos a la vez. Un id ajeno o un miembro inactivo, 404 con el mismo texto; el rol que no puede, 403 con «Tu rol no permite ver esto.».
+Why        — Ignorar un filtro daría una cifra de más cosas de las pedidas sin avisar, que es lo que la spec prohíbe. `resolver` y los atajos nunca arman esas combinaciones, así que solo lo ve quien fabrica la petición a mano.
+
+## 2026-12-28 — El cursor de «Ver más» lleva una huella de la consulta y no va firmado  (feature: redzy-preguntar, task: T011)
+
+Contexto   — La paginación necesita un cursor opaco que no sirva para otra consulta ni para otra cuenta.
+Opciones   — (a) firmarlo con una llave; (b) huella (sha256) de la cuenta y la consulta, más la posición; (c) guardar el estado en el servidor.
+Decisión   — (b). En Contactos lleva además el total de la primera página, porque su servicio solo lo da ahí.
+Why        — Quien altere el cursor solo cambia su propia página o su propio total: los servicios siguen filtrando por cuenta y rol. Firmarlo no protege nada más y agrega una llave que mantener.

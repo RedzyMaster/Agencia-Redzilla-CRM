@@ -27,6 +27,15 @@ describe('docker-compose.prod.yml · administrador (X3)', () => {
     expect(api).toContain('ADMIN_LOGIN_PER_MINUTE: ${ADMIN_LOGIN_PER_MINUTE:-5}');
   });
 
+  it('X6 · la web recibe el mismo interruptor que la API, apagado si no se define: sin él seguiría mostrando el administrador en la dirección de clientes', () => {
+    expect(web).toContain('ADMIN_AUDIENCE_ENFORCED: ${ADMIN_AUDIENCE_ENFORCED:-false}');
+    // Va en el entorno del contenedor (se lee al atender cada petición), no como argumento de compilación.
+    const desde = web.indexOf('environment:');
+    expect(desde).toBeGreaterThan(web.indexOf('args:'));
+    expect(web.indexOf('ADMIN_AUDIENCE_ENFORCED: ${ADMIN_AUDIENCE_ENFORCED:-false}')).toBeGreaterThan(desde);
+    expect(web.filter((l) => l.startsWith('ADMIN_AUDIENCE_ENFORCED'))).toHaveLength(1);
+  });
+
   it('admin.<dominio> llega a la web y a la API con certificado', () => {
     expect(router(web, 'redzilla-admin-web')).toEqual([...seguro('Host(`admin.${DOMAIN}`)', 1, 'redzilla-web'), SIN_CORS].sort());
     expect(router(api, 'redzilla-admin-api')).toEqual([...seguro(`Host(\`admin.\${DOMAIN}\`) ${RUTAS_API}`, 20, 'redzilla-api'), SIN_CORS].sort());

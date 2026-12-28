@@ -224,3 +224,15 @@ Recogidas de los informes; van aquí para que no dependan de la memoria de quien
 - controls: pruebas ✅ · compilación ✅ · seguridad ✅ (permisos por rol barridos; el servicio no consulta la base: los cuatro servicios que usa filtran por la cuenta en curso) · trazabilidad ✅ (A6, A13, A15, A17, A22, A24).
 - sin comprobar: la inyección en Nest (T013) y cualquier cosa contra base de datos.
 - decisiones tomadas al construir, ya en el §3 del plan: el asesor se resuelve a sí mismo sin aclaración; nombres compuestos por comienzo en palabras enteras; el exacto de dos palabras gana; etiquetas que solo difieren en mayúsculas o tildes; correo en rótulos repetidos; más de 20 canales de un tipo.
+
+## T018 — 2026-12-28
+- status: complete
+- commits: 9c24168f (tarea), 4237ad8e (arreglo de la ronda 1), 477ee914 (la imagen no inicia el arrastre del navegador; detalle L52 de la revisión de T016).
+- sin prueba en rojo: el proyecto no tiene pruebas unitarias de pantalla y las piezas todavía no se montan; su comprobación de terminado es lint, compilación y exportaciones.
+- green: `tsc --noEmit` 0 y `eslint src/features/redzy` 0 (quien orquesta); `next build` termina en 0 y el CSS compilado trae `.redzy-flota`, `.redzy-punto`, `.redzy-sello` y su `@supports`, sin restos de `.flota` (quien orquesta).
+- files: `frontend/src/features/redzy/components/{logo,escenario,cabecera,trabajando}-redzy.tsx`, `frontend/src/features/redzy/index.ts`, bloque nuevo al final de `frontend/src/app/globals.css`.
+- risk: nivel 1, un revisor con contexto nuevo.
+- review: ronda 1 changes-needed (L32 bloqueante: el módulo CSS llegaba vacío a la compilación y nada se animaba; L33 y L34 should-fix: color del texto del sello; L35–L37); ronda 2 pass, 0 hallazgos. Barrido del revisor sobre los 16.777.216 colores de marca posibles: 0 por debajo de 4,5 a 1, mínimo 4,54 a 1; el rojo por defecto queda con letra blanca, como en el boceto.
+- controls: pruebas: no aplica (ver arriba) · compilación ✅ · seguridad: no aplica (piezas visuales sin datos) · trazabilidad ✅ (A31, A41, A45, A47).
+- **sin comprobar:** nadie lo ha visto en un navegador, ni con lector de pantalla, ni en un navegador sin color relativo. Queda para T020 (montaje), T023 (tema, marca, movimiento) y T025 (capturas junto al boceto).
+- lección: el primer `.module.css` del proyecto no funciona con la regla de turbopack de `next.config.ts`; aquí los estilos propios van en `globals.css` con prefijo, como `login-flota`.

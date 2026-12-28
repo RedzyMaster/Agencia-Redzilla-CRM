@@ -30,3 +30,43 @@ slug: redzy-preguntar
 - risk: nivel 0 (documentos e integración).
 - controls: pruebas ✅ · compilación: no ejecutada (no hay código nuevo) · seguridad: no aplica · trazabilidad ✅ (regla 5).
 - entorno: `backend/.env` de prueba creado en esta carpeta, ignorado por git, sin apuntar a ninguna base real. No existe `.rsc/skill-registry.json`: las habilidades se eligen por nombre (`nestjs`, `nestjs-testing`, `nextjs`, `react`).
+
+## T005 — 2026-12-28
+- status: complete
+- commit: c1991ca1 (base f0989649)
+- red: `audit.service.spec.ts`, 6 de 30 fallan con el esbozo que devolvía 0 («expected vi.fn() to be called 1 times, but got 0 times» y «expected +0 to be 137»).
+- green: `audit.service.spec.ts` 30 de 30; `src/modules/audit` 4 archivos, 55 pruebas.
+- files: `backend/src/modules/audit/audit.service.ts`, `backend/src/modules/audit/audit.service.spec.ts`.
+- firma final: `countForAccount(accountId: string, f: Omit<AuditFilters, 'cursor' | 'take'>): Promise<number>`. La lista y el conteo salen del mismo `where` (`dondeDeLaCuenta`).
+- risk: nivel 1 (`rsc risk`), un revisor con contexto nuevo.
+- review: ronda 1 de 3. 1 reportado → 1 único → 0 confirmados como defecto. Veredicto: pass. El único hallazgo (acepta también `kind`) queda como intencional: la firma va pareja con la de la lista y el contrato del plan ya lo dice.
+- controls: pruebas ✅ · compilación ✅ (`tsc -p tsconfig.build.json` y `oxlint --type-aware` sobre los dos archivos, sin salida) · seguridad ✅ (la consulta filtra por `accountId`; sin entradas nuevas del navegador) · trazabilidad ✅ (A14).
+- para T011: `from` y `to` son inclusivos; para una ventana `[from, to)` se pasa `to` menos un milisegundo. Nunca pasar `kind: PLATFORM`.
+- sin base real: la comprobación con datos le toca a T006.
+
+## T002 — 2026-12-28
+- status: complete
+- commit: f0ffd84d (base c382f332)
+- red: `analytics.service.spec.ts` contra el código original, 8 de 23 fallan por la afirmación (consultas con la ventana de 30 días en vez del rango; `[30, 3000]` en vez de `[3, 300]`; `exports` vacío).
+- green: `analytics.service.spec.ts` + `analytics.service.hoy.spec.ts`, 25 de 25. Junto con fechas, seguimientos y Redzy: 191 en hora local y 98 con `TZ=UTC` y con `TZ=Asia/Tokyo`.
+- files: `analytics.service.ts`, `analytics.module.ts`, `analytics.service.spec.ts` (en `backend/src/modules/analytics/`).
+- firmas finales: `export interface RangoExplicito { from: Date; to: Date }`; `overview(period: InformePeriodo | RangoExplicito = '30d')`; `team(period: InformePeriodo | RangoExplicito = '30d')`. `AnalyticsModule` exporta `AnalyticsService`.
+- forma: `overview` → `period {key, days, from, to}`, `currency`, `kpis { newContacts {value, change}, conversations {value, change}, firstResponseMinutes {value, previous}, wonValue {value, count, change}, conversionRate {value} }`, `goal`, `pipeline`, `funnel[] {stageId, name, kind, color, count, value}`, `daily[]`, `sources[]`, `ai | null {resolvedWithoutHuman, handedOff, usage}`, `redzy | null {tasksDone}`. `team` → filas `{userId, name, avatarUrl, presence, attentionScore, conversations, firstResponseMinutes, wonCount, wonValue, slaBreaches}`.
+- risk: nivel 1, un revisor con contexto nuevo.
+- review: ronda 1 de 3. 2 reportados → 2 únicos → 0 confirmados como defecto de la tarea. Veredicto: pass. Los dos quedan como intencionales: `goal` con rango mide el mes de `to` (Redzy no lee `goal`), y `days` cuenta de más en una semana con retroceso de hora (solo mueve `usage`, que Redzy no muestra).
+- controls: pruebas ✅ · compilación ✅ (`tsc -p tsconfig.build.json`, salida 0) · seguridad ✅ (toda consulta de datos filtra por la cuenta; el asesor sigue limitado) · trazabilidad ✅ (A5, A8, A12, A16, A18).
+- para T011: con rango no usar `goal` ni `pipeline` (son fotos de ahora) ni `usage`. `team` no excluye chats silenciosos y solo lista miembros activos con rol asesor o gerente: sus sumas pueden no cuadrar con `overview`; ya era así.
+
+## T003 — 2026-12-28
+- status: complete
+- commits: 27ba2109 (base c1991ca1) y el arreglo de la ronda de revisión, `♻️ refactor(bandeja): prefiltro con margen y piezas compartidas…`.
+- red: `inbox.service.lista-filtrada.spec.ts` con el esbozo `{ total: 0, items: [] }`: 27 de 28 fallan por la afirmación; la que pasaba en vacío se endureció y también falló. En la ronda de arreglo: 1 de 29 falla (se esperaba `gte: 04:55Z` y llegaba `05:00Z`).
+- green: archivo nuevo 29 de 29; `src/modules/inbox` completo, 81 archivos y 949 pruebas.
+- files: `backend/src/modules/inbox/inbox.service.ts`, `backend/src/modules/inbox/inbox.service.lista-filtrada.spec.ts`.
+- firma final: `export interface ListFilteredParams { view?: InboxView; inbound?: { from: Date; to: Date }; channelId?: string; assigneeId?: string; tagId?: string; order: 'waiting' | 'recent'; take: number; skip: number }` y `listFiltered(params: ListFilteredParams): Promise<{ total: number; items }>`. Las filas tienen la forma de las de `list()`.
+- ayudantes que quedaron (los usa T004): `includeDeFila`, `MARGEN_ULTIMO_MENSAJE_MS` (5 minutos), `private filtrosPorIds({ channelId?, assigneeId?, personId?, tagId? })`, `private async filasDeBandeja(scope, rows)`.
+- risk: nivel 1, un revisor con contexto nuevo.
+- review: ronda 1 de 3. 2 reportados → 2 únicos → veredicto pass. Los dos se atendieron: el prefiltro por `lastMessageAt` lleva 5 minutos de margen (L2, corregido), y el armado de filas y los filtros por ids se comparten con `list()` (L3, corregido). El arreglo no pasó por una segunda ronda de revisión; lo cubren las 949 pruebas de la Bandeja y la revisión de cierre.
+- controls: pruebas ✅ · compilación ✅ (`tsc -p tsconfig.build.json`, salida 0) · seguridad ✅ (`accountId` en la consulta y dentro de la subconsulta de mensajes; el asesor va en un `AND` aparte) · trazabilidad ✅ (A4, A5, A13, A29, A30).
+- límite conocido: si un mensaje antiguo llega con horas de retraso, `lastMessageAt` puede retroceder más de 5 minutos y el chat faltar en el borde de la ventana hasta su siguiente mensaje. La causa está en la recepción, fuera de esta entrega.
+- sin medir: el rendimiento de la consulta de mensajes; le toca a T006 con base real.

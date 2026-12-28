@@ -206,8 +206,9 @@ InboxService.activityInWindow({ from, to, channelId?, assigneeId?, tagId? }) -> 
   - unanswered: de esas, las que tienen un chat con awaitingSince y sin resolver.
   - businessOnly: personas con mensaje saliente del negocio en la ventana (tipo distinto de NOTE, clientId que no empieza por «bc:») y ningún mensaje del cliente en ella.
 
-AuditService.countForAccount(accountId, { actorId?, type?, from?, to? }) -> number
-  - mismas exclusiones que listForAccount.
+AuditService.countForAccount(accountId, { actorId?, kind?, type?, from?, to? }) -> number
+  - mismos filtros y mismas exclusiones que listForAccount (salen del mismo `where`). `from` y `to` son inclusivos, como en la lista.
+  - quien llama nunca pasa `kind: PLATFORM`.
 ```
 
 ```text
@@ -408,7 +409,7 @@ Nivel de riesgo calculado con `npx @ericrisco/rsc risk` sobre las rutas esperada
 - Produce: `resolver(propuesta: ConsultaPropuesta) -> ConsultaResuelta | { clarify: string, options: { label: string, query: ConsultaResuelta }[] } | { denied: string } | { outOfRange: string }`.
 
 **T011 — Interfaces**
-- Consume: `listFiltered` y `activityInWindow` con las firmas de T003 y T004; `InboxService.counts()`; `AnalyticsService.overview(range)` y `team(range)` con la forma del §3 (T002); `IdentityService.list({ tagIds?: string[], statuses?: string[], search?: string, take: number, cursor?: string }) -> { items, nextCursor, total }` (`total` solo en la primera página); `TasksService.counts() -> { overdue, today, upcoming }` y `TasksService.list({ bucket: 'overdue' | 'today' | 'upcoming' })`; `AuditService.listForAccount(accountId, { actorId?, type?, from?, to?, cursor?, take? }) -> { items: { id, at, text, actor: { name } }[], nextCursor }` y `countForAccount` (T005); las funciones de `redzy-respuestas.ts` (T008).
+- Consume: `listFiltered` y `activityInWindow` con las firmas de T003 y T004; `InboxService.counts()`; `AnalyticsService.overview(range)` y `team(range)` con la forma del §3 (T002); `IdentityService.list({ tagIds?: string[], statuses?: string[], search?: string, take: number, cursor?: string }) -> { items, nextCursor, total }` (`total` solo en la primera página); `TasksService.counts() -> { overdue, today, upcoming }` y `TasksService.list({ bucket: 'overdue' | 'today' | 'upcoming' })`; `AuditService.listForAccount(accountId, { actorId?, type?, from?, to?, cursor?, take? }) -> { items: { id, at, text, actor: { name } }[], nextCursor }` y `countForAccount(accountId, { actorId?, type?, from?, to? }) -> Promise<number>` (T005). En las dos, `to` es inclusivo: para una ventana `[from, to)` se les pasa `to` menos un milisegundo. Se les pasa siempre el `accountId` de `TenantContext.current()`; las funciones de `redzy-respuestas.ts` (T008).
 - Produce: `ejecutar(q: ConsultaResuelta, cursor?: string) -> RespuestaRedzy`. Enlace a la Bandeja: `/bandeja?vista=<sin-responder|no-leidas|vencidas|sin-asignar|requiere-asesor>&responsable=<ids>&etiqueta=<ids>&canal=<ids>`, sin los parámetros vacíos.
 
 **T012 — Interfaces**

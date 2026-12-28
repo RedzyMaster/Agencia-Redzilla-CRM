@@ -715,3 +715,24 @@ Opciones   — Responder: (a) la IA entiende la frase y la plataforma calcula y 
 Decisión   — (a), (c), (f), (h) y (j).
 Why        — (a) no manda datos de clientes a la IA, no inventa cifras y gasta un solo uso por pregunta. (c) conserva la charla al abrir un chat y la borra al cambiar de persona o de cuenta; hoy lo escrito se queda al cambiar de cuenta. (f) responde al instante y no gasta el tope de la cuenta. (h) evita una migración, que es ruta siempre humana; si el rendimiento no alcanza, se detiene y se pregunta. (j) porque partirlo daría PR que no se notan al probar.
 Pendiente  — Llave de IA real para la tanda de 60 frases. Aparte de esta entrega: Seguimientos cuenta «hoy» con la hora del servidor; y en computador el botón de Redzy entra apagado.
+
+## 2026-12-28 — La medianoche de hoy, exacta también el día del cambio de hora  (feature: redzy-preguntar, task: T001)
+
+Contexto   — El contrato de `rangoFlexible` pedía a la vez «medianoche local» e «idéntico al hoy de Informes». Chocaban porque `startOfDayInZone` no era exacta el día del cambio de hora, pasado el salto (Madrid, 28 de marzo y 31 de octubre de 2027: una hora de diferencia).
+Opciones   — (a) que Redzy use la medianoche real y difiera de Informes esos días; (b) que Redzy copie el inicio inexacto de Informes; (c) corregir `startOfDayInZone` para todos.
+Decisión   — (c). `startOfDayInZone` aplica la misma corrección que ya tenía `endOfDayInZone`.
+Why        — Informes, el tope diario de IA, seguimientos y Redzy quedan iguales y correctos. Solo cambia algo en zonas con cambio de hora, esos dos días al año; en Bogotá no cambia nada.
+
+## 2026-12-28 — Lista de la Bandeja para Redzy: prefiltro con margen y piezas compartidas  (feature: redzy-preguntar, task: T003)
+
+Contexto   — El revisor de T003 señaló que el prefiltro por `lastMessageAt` puede dejar fuera un chat en el borde de la ventana, porque la recepción puede hacer retroceder ese dato si dos mensajes se procesan al revés; y que el armado de filas estaba copiado de `list()`.
+Opciones   — Prefiltro: (a) quitarlo; (b) cambiar la recepción de mensajes para que el dato no retroceda; (c) dejarlo con un margen de 5 minutos. Copia: (d) dejarla con una prueba que avise; (e) sacar las piezas a ayudantes privados que usen los dos métodos.
+Decisión   — (c) y (e).
+Why        — (a) obliga a mirar todos los chats de la cuenta en cada pregunta. (b) toca la recepción de mensajes, fuera de esta entrega. (c) cubre el desorden real, de segundos, sin costo: la condición exacta sigue siendo la de los mensajes. (e) hace imposible que la lista de Redzy y la de la Bandeja se separen.
+
+## 2026-12-28 — El total de la auditoría acepta los mismos filtros que su lista  (feature: redzy-preguntar, task: T005)
+
+Contexto   — El contrato de `countForAccount` no nombraba el filtro `kind`; la implementación lo acepta porque comparte el `where` con `listForAccount`.
+Opciones   — (a) quitar `kind` del conteo; (b) dejarlo y alinear el contrato.
+Decisión   — (b). Redzy nunca pasa `kind: PLATFORM`.
+Why        — Una sola construcción del filtro para la lista y el conteo: no pueden dar cifras distintas.

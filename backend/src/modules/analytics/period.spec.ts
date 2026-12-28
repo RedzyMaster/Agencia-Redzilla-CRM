@@ -182,3 +182,30 @@ describe('rangoFlexible en los cambios de hora', () => {
     expect(rango(HOY, 'America/Santiago', ahora)).toEqual(['2027-04-04T04:00:00.000Z', ahora]);
   });
 });
+
+describe('rangoFlexible donde el cambio de hora cruza las 12 horas de desfase', () => {
+  // Norfolk está en UTC+11 y pasa a UTC+12 el domingo 4 oct 2026 a las 02:00: el 4 dura 23 horas
+  const NORFOLK = 'Pacific/Norfolk';
+
+  it('la víspera del cambio es un día completo, no un rango vacío', () => {
+    expect(rango(entre('2026-10-03', '2026-10-03'), NORFOLK)).toEqual(['2026-10-02T13:00:00.000Z', '2026-10-03T13:00:00.000Z']);
+  });
+
+  it('el día del cambio empieza en su propia medianoche, no en la del día anterior', () => {
+    expect(rango(entre('2026-10-04', '2026-10-04'), NORFOLK)).toEqual(['2026-10-03T13:00:00.000Z', '2026-10-04T12:00:00.000Z']);
+  });
+
+  it('«ayer» del 5 de octubre es solo el 4', () => {
+    expect(rango(AYER, NORFOLK, '2026-10-05T03:00:00.000Z')).toEqual(['2026-10-03T13:00:00.000Z', '2026-10-04T12:00:00.000Z']);
+  });
+
+  it('un día cualquiera, ya en UTC+12', () => {
+    expect(rango(entre('2026-10-10', '2026-10-10'), NORFOLK)).toEqual(['2026-10-09T12:00:00.000Z', '2026-10-10T12:00:00.000Z']);
+  });
+
+  // Samoa saltó del 29 al 31 de diciembre de 2011: el 30 no existió
+  it('un día que la zona se saltó queda vacío, sin tomar el anterior', () => {
+    expect(rango(entre('2011-12-30', '2011-12-30'), 'Pacific/Apia')).toEqual(['2011-12-30T10:00:00.000Z', '2011-12-30T10:00:00.000Z']);
+    expect(rango(entre('2011-12-31', '2011-12-31'), 'Pacific/Apia')).toEqual(['2011-12-30T10:00:00.000Z', '2011-12-31T10:00:00.000Z']);
+  });
+});

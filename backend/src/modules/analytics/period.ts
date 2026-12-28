@@ -59,10 +59,13 @@ function diaLocal(timeZone: string, instante: Date): number {
 
 /** Primer instante de un día del calendario en la zona de la cuenta. */
 function inicioDelDia(timeZone: string, dia: number): Date {
-  // Un instante de ese día: su mediodía en UTC, corregido donde la zona está a tantas horas que ya es otro día.
-  let dentro = dia * DAY + DAY / 2;
-  dentro += (dia - diaLocal(timeZone, new Date(dentro))) * DAY;
-  return startOfDayInZone(timeZone, new Date(dentro));
+  // Hace falta un instante que, por su fecha local, caiga en ese día. Es el mediodía en UTC, salvo donde la zona va
+  // 12 horas o más por delante y ahí ya es el día siguiente: entonces es la medianoche en UTC.
+  // Si tampoco cae en ese día, la zona se lo saltó y se deja el mediodía: empieza donde el siguiente y queda vacío.
+  const mediodia = new Date(dia * DAY + DAY / 2);
+  const medianocheUtc = new Date(dia * DAY);
+  const usarMedianoche = diaLocal(timeZone, mediodia) > dia && diaLocal(timeZone, medianocheUtc) === dia;
+  return startOfDayInZone(timeZone, usarMedianoche ? medianocheUtc : mediodia);
 }
 
 /**

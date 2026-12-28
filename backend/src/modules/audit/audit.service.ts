@@ -91,23 +91,9 @@ export class AuditService {
    */
   async listForAccount(accountId: string, f: AuditFilters): Promise<{ items: AuditItem[]; nextCursor: string | null }> {
     const take = Math.min(Math.max(f.take ?? 30, 1), 100);
-    // G3: lo que hace el equipo de Redzy es del panel interno; las anotaciones viejas traen cuenta y no deben verse aquí.
-    const and: Prisma.AuditLogWhereInput[] = [{ NOT: { action: { in: ACCIONES_DEL_EQUIPO } } }];
-    const prefijos = f.type ? prefijosDe(f.type) : null;
-    if (prefijos) {
-      and.push({ OR: prefijos.map((p) => ({ action: { startsWith: p } })) });
-      const fuera = excluidosDe(f.type!).filter((p) => !prefijos.includes(p));
-      if (fuera.length) and.push({ NOT: { OR: fuera.map((p) => ({ action: { startsWith: p } })) } });
-    }
     const cur = f.cursor ? decodificar(f.cursor) : null;
-    if (cur) and.push({ OR: [{ createdAt: { lt: cur.at } }, { createdAt: cur.at, id: { lt: cur.id } }] });
-    const where: Prisma.AuditLogWhereInput = {
-      accountId,
-      actorKind: f.kind ? f.kind : { not: 'PLATFORM' },
-      ...(f.actorId ? { actorId: f.actorId } : {}),
-      ...(f.from || f.to ? { createdAt: { ...(f.from ? { gte: f.from } : {}), ...(f.to ? { lte: f.to } : {}) } } : {}),
-      ...(and.length ? { AND: and } : {}),
-    };
+    const despues: Prisma.AuditLogWhereInput[] = cur ? [{ OR: [{ createdAt: { lt: cur.at } }, { createdAt: cur.at, id: { lt: cur.id } }] }] : [];
+    const where = this.dondeDeLaCuenta(accountId, f, despues);
     const filas = await this.prisma.auditLog.findMany({ where, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: take + 1 });
     const pagina = filas.slice(0, take);
     const ids = [...new Set(pagina.map((r) => r.actorId).filter((x): x is string => !!x))];
@@ -135,6 +121,31 @@ export class AuditService {
     });
     const ultimo = pagina.at(-1);
     return { items, nextCursor: filas.length > take && ultimo ? codificar(ultimo.createdAt, ultimo.id) : null };
+  }
+
+  /** Cuántas anotaciones listaría `listForAccount` con los mismos filtros, sin paginar. */
+  countForAccount(accountId: string, f: Omit<AuditFilters, 'cursor' | 'take'>): Promise<number> {
+    return this.prisma.auditLog.count({ where: this.dondeDeLaCuenta(accountId, f) });
+  }
+
+  /** El «where» de la auditoría de una cuenta, común a la lista y al conteo para que no se separen. `extra` suma condiciones (el cursor). */
+  private dondeDeLaCuenta(accountId: string, f: Omit<AuditFilters, 'cursor' | 'take'>, extra: Prisma.AuditLogWhereInput[] = []): Prisma.AuditLogWhereInput {
+    // G3: lo que hace el equipo de Redzy es del panel interno; las anotaciones viejas traen cuenta y no deben verse aquí.
+    const and: Prisma.AuditLogWhereInput[] = [{ NOT: { action: { in: ACCIONES_DEL_EQUIPO } } }];
+    const prefijos = f.type ? prefijosDe(f.type) : null;
+    if (prefijos) {
+      and.push({ OR: prefijos.map((p) => ({ action: { startsWith: p } })) });
+      const fuera = excluidosDe(f.type!).filter((p) => !prefijos.includes(p));
+      if (fuera.length) and.push({ NOT: { OR: fuera.map((p) => ({ action: { startsWith: p } })) } });
+    }
+    and.push(...extra);
+    return {
+      accountId,
+      actorKind: f.kind ? f.kind : { not: 'PLATFORM' },
+      ...(f.actorId ? { actorId: f.actorId } : {}),
+      ...(f.from || f.to ? { createdAt: { ...(f.from ? { gte: f.from } : {}), ...(f.to ? { lte: f.to } : {}) } } : {}),
+      AND: and,
+    };
   }
 
   /**

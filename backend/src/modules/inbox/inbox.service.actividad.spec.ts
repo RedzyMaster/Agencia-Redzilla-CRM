@@ -45,8 +45,8 @@ function coincide(fila: Fila, where: Fila): boolean {
 
 let secuencia = 0;
 
-const delCliente = (m: Fila = {}): Fila => ({ accountId: 'acc-1', direction: 'INBOUND', type: 'TEXT', imported: false, clientId: null, createdAt: DENTRO, ...m });
-const delNegocio = (m: Fila = {}): Fila => delCliente({ direction: 'OUTBOUND', ...m });
+const delCliente = (m: Fila = {}): Fila => ({ accountId: 'acc-1', direction: 'INBOUND', type: 'TEXT', status: 'RECEIVED', imported: false, clientId: null, createdAt: DENTRO, ...m });
+const delNegocio = (m: Fila = {}): Fila => delCliente({ direction: 'OUTBOUND', status: 'SENT', ...m });
 
 function chat(personId: string, messages: Fila[], extra: Fila = {}): Fila {
   const { blockedAt = null, tags = [], ...resto } = extra;
@@ -84,13 +84,18 @@ function setup(chats: Fila[] = [], f: { archivedIds?: string[] } = {}) {
 /** Todas las condiciones de un `where`, aplanando los `AND` anidados. */
 const condiciones = (where: Fila): Fila[] => (where.AND ? (where.AND as Fila[]).flatMap(condiciones) : [where]);
 
-const ENTRANTE = { messages: { some: { accountId: 'acc-1', direction: 'INBOUND', type: { not: 'NOTE' }, imported: false, createdAt: { gte: DESDE, lt: HASTA } } } };
+const MENSAJE_DEL_CLIENTE = { accountId: 'acc-1', direction: 'INBOUND', type: { notIn: ['NOTE', 'CALL'] }, createdAt: { gte: DESDE, lt: HASTA } };
+const ENTRANTE = { messages: { some: { ...MENSAJE_DEL_CLIENTE, imported: false } } };
+/** Para decidir que alguien «no escribió», lo importado sí cuenta. */
+const ENTRANTE_AMPLIO = { messages: { some: MENSAJE_DEL_CLIENTE } };
 const SALIENTE = {
   messages: {
     some: {
       accountId: 'acc-1',
       direction: 'OUTBOUND',
-      type: { not: 'NOTE' },
+      type: { notIn: ['NOTE', 'CALL'] },
+      imported: false,
+      status: { notIn: ['FAILED', 'PENDING'] },
       createdAt: { gte: DESDE, lt: HASTA },
       OR: [{ clientId: null }, { clientId: { not: { startsWith: 'bc:' } } }],
     },
@@ -99,11 +104,13 @@ const SALIENTE = {
 const PREFILTRO = { lastMessageAt: { gte: new Date('2026-12-27T04:55:00.000Z') } };
 
 describe('activityInWindow: condiciones de cada cifra', () => {
-  it('pide las tres cifras con la ventana exacta, el prefiltro con margen y la visibilidad de la Bandeja', async () => {
+  it('pide las cifras con la ventana exacta, el prefiltro con margen y la visibilidad de la Bandeja', async () => {
     const { pedir, groupBy } = setup([], { archivedIds: ['a1'] });
     await pedir();
-    expect(groupBy).toHaveBeenCalledTimes(3);
-    const [escribieron, sinRespuesta, negocio] = groupBy.mock.calls.map(([args]) => condiciones(args.where));
+    expect(groupBy).toHaveBeenCalledTimes(4);
+    const [escribieron, sinRespuesta, negocio, amplio] = groupBy.mock.calls.map(([args]) => condiciones(args.where));
+    // El conjunto de quienes escribieron, para descartar «solo negocio»: también lo archivado y lo importado.
+    expect(amplio).toEqual([{ accountId: 'acc-1' }, { person: { blockedAt: null } }, { hiddenAt: null }, PREFILTRO, ENTRANTE_AMPLIO]);
     for (const c of [escribieron, sinRespuesta, negocio]) {
       expect(c).toContainEqual({ accountId: 'acc-1' });
       expect(c).toContainEqual({ person: { blockedAt: null } });
@@ -155,6 +162,47 @@ describe('activityInWindow: condiciones de cada cifra', () => {
       chat('p3', [delNegocio({ clientId: 'abc-123' })]),
     ]);
     expect((await pedir()).businessOnly).toBe(2);
+  });
+});
+
+describe('activityInWindow: qué cuenta como escribir', () => {
+  it('el negocio solo «escribió» si el mensaje salió: ni fallido ni pendiente', async () => {
+    const { pedir } = setup([
+      chat('p1', [delNegocio({ status: 'FAILED' })]),
+      chat('p2', [delNegocio({ status: 'PENDING' })]),
+      chat('p3', [delNegocio({ status: 'SENT' })]),
+    ]);
+    expect((await pedir()).businessOnly).toBe(1);
+  });
+
+  it('el historial importado del negocio no es «el negocio le escribió»', async () => {
+    const { pedir } = setup([chat('p1', [delNegocio({ imported: true })]), chat('p2', [delCliente({ imported: true }), delNegocio({ imported: true })])]);
+    expect(await pedir()).toEqual({ wrote: 0, unanswered: 0, businessOnly: 0 });
+  });
+
+  it('quien escribió en lo importado y recibió respuesta en vivo no es «solo negocio»', async () => {
+    const { pedir } = setup([chat('p1', [delCliente({ imported: true }), delNegocio()])]);
+    expect(await pedir()).toEqual({ wrote: 0, unanswered: 0, businessOnly: 0 });
+  });
+
+  it('quien escribió en un chat archivado no es «solo negocio», y el archivado sigue sin contar como escrito', async () => {
+    const { pedir } = setup([chat('p1', [delCliente()], { id: 'a1' }), chat('p1', [delNegocio()], { channelId: 'ch2' })], { archivedIds: ['a1'] });
+    expect(await pedir()).toEqual({ wrote: 0, unanswered: 0, businessOnly: 0 });
+  });
+
+  it('una llamada entrante no es escribir', async () => {
+    const { pedir } = setup([chat('p1', [delCliente({ type: 'CALL' })], { awaitingSince: DENTRO })]);
+    expect(await pedir()).toEqual({ wrote: 0, unanswered: 0, businessOnly: 0 });
+  });
+
+  it('quien solo llamó y recibió un mensaje del negocio sí es «solo negocio»', async () => {
+    const { pedir } = setup([chat('p1', [delCliente({ type: 'CALL' }), delNegocio()])]);
+    expect(await pedir()).toEqual({ wrote: 0, unanswered: 0, businessOnly: 1 });
+  });
+
+  it('una llamada saliente no es «el negocio le escribió»', async () => {
+    const { pedir } = setup([chat('p1', [delNegocio({ type: 'CALL' })])]);
+    expect(await pedir()).toEqual({ wrote: 0, unanswered: 0, businessOnly: 0 });
   });
 });
 
@@ -244,7 +292,6 @@ describe('activityInWindow: alcance, filtros y cuenta', () => {
   it('toda consulta va con la cuenta en curso, también sobre los mensajes', async () => {
     const { pedir, groupBy, queryRaw } = setup([], { archivedIds: ['a1'] });
     await pedir({ channelId: 'ch1' });
-    // Con filtros hay una consulta más: quién escribió en cualquiera de sus chats visibles.
     expect(groupBy).toHaveBeenCalledTimes(4);
     for (const [args] of groupBy.mock.calls) {
       const c = condiciones(args.where);

@@ -137,10 +137,10 @@ describe('listFiltered: la misma visibilidad que la Bandeja', () => {
 
 describe('listFiltered: ventana de mensajes del cliente', () => {
   const conMensaje = {
-    messages: { some: { accountId: 'acc-1', direction: 'INBOUND', type: { not: 'NOTE' }, imported: false, createdAt: { gte: DESDE, lt: HASTA } } },
+    messages: { some: { accountId: 'acc-1', direction: 'INBOUND', type: { notIn: ['NOTE', 'CALL'] }, imported: false, createdAt: { gte: DESDE, lt: HASTA } } },
   };
 
-  it('prefiltra por el último mensaje y exige un mensaje del cliente en [from, to), sin notas ni importados', async () => {
+  it('prefiltra por el último mensaje y exige un mensaje del cliente en [from, to), sin notas, llamadas ni importados', async () => {
     const { pedir, count, findMany } = setup();
     await pedir({ inbound: { from: DESDE, to: HASTA } });
     for (const [args] of [count.mock.calls[0], findMany.mock.calls[0]]) {

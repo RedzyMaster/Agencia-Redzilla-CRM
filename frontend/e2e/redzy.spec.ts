@@ -167,6 +167,26 @@ test.describe("Redzy · pedir y aprobar", () => {
     await expect(panel(app).getByTestId("redzy-item")).toHaveCount(0);
   });
 
+  test("A39 · una propuesta nueva deja cerrada la anterior: solo se puede aprobar la última", async ({ app }) => {
+    const aprobadas: string[] = [];
+    app.on("request", (r) => {
+      if (r.url().endsWith("/api/redzy/ejecutar")) aprobadas.push((r.postDataJSON() as { action: { type: string } }).action.type);
+    });
+    await abrirRedzy(app);
+    await pedir(app, "Programa un mensaje para María Fernanda: «Hola, ¿sigues interesada?»");
+    await expect(panel(app).getByTestId("redzy-item")).toHaveCount(1);
+    await pedir(app, "Etiqueta como interesados a los que preguntaron por precio");
+
+    await expect(panel(app).getByTestId("redzy-item-cerrado")).toContainText("Programar un mensaje para María Fernanda");
+    await expect(panel(app).getByTestId("redzy-item")).toHaveCount(1);
+    await expect(panel(app).getByTestId("redzy-item")).toContainText("Etiquetar con «Interesado»");
+    await expect(panel(app).getByRole("button", { name: "Sí, hazlo" })).toHaveCount(1);
+    expect(aprobadas).toEqual([]);
+    await panel(app).getByRole("button", { name: "Sí, hazlo" }).click();
+    await expect(turnos(app, "redzy").getByText(/Listo: etiqueté a \d+ contactos/)).toBeVisible();
+    expect(aprobadas).toEqual(["TAG_CONTACTS"]);
+  });
+
   test("si no entiende, pregunta y no propone nada", async ({ app }) => {
     await abrirRedzy(app);
     await pedir(app, "blablá");

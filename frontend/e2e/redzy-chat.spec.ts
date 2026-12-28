@@ -248,6 +248,7 @@ test.describe("Redzy · mientras busca", () => {
   test("A34 A46 · «Trabajando…» sale en menos de 400 ms; Redzy saluda, trabaja y atiende", async ({ app }) => {
     await abrirRedzy(app);
     await expect(escenario(app)).toHaveAttribute("data-pose", "saluda");
+    await expect(escenario(app).locator("img")).toHaveAttribute("src", /saluda/);
     const espera = await retener(app, "pedir");
     // Se mide dentro de la página: del clic en enviar a que la señal entra en pantalla.
     await app.evaluate(() => {
@@ -269,6 +270,7 @@ test.describe("Redzy · mientras busca", () => {
     });
     expect(ms).toBeLessThan(400);
     await expect(escenario(app)).toHaveAttribute("data-pose", "trabaja");
+    await expect(escenario(app).locator("img")).toHaveAttribute("src", /trabaja/);
     await expect(escenario(app)).toContainText("Trabajando…");
 
     const llega = llegada(app, "pedir");
@@ -277,6 +279,7 @@ test.describe("Redzy · mientras busca", () => {
     await expect(respuesta(app)).toBeVisible();
     await expect(trabajando(app)).toHaveCount(0);
     await expect(escenario(app)).toHaveAttribute("data-pose", "atiende");
+    await expect(escenario(app).locator("img")).toHaveAttribute("src", /atiende/);
     await expect(escenario(app)).toContainText("Listo para ayudarte");
   });
 
@@ -297,6 +300,29 @@ test.describe("Redzy · mientras busca", () => {
     await expect(respuesta(app)).toBeVisible();
     expect(espera.cuerpos).toHaveLength(1);
     await expect(dePersona(app)).toHaveCount(1);
+  });
+
+  test("A42 · mientras no responde, los atajos de una respuesta anterior no lanzan otra consulta", async ({ app }) => {
+    await abrirRedzy(app);
+    await preguntar(app, "dígame las conversaciones de hoy");
+    const atajo = hilo(app).getByTestId("redzy-atajo").first();
+    await expect(atajo).toBeVisible();
+    const consultas: string[] = [];
+    app.on("request", (r) => {
+      if (r.url().endsWith("/api/redzy/consultar")) consultas.push(r.url());
+    });
+    const espera = await retener(app, "pedir");
+    await escribir(app, "el informe de hoy");
+    await expect(trabajando(app)).toBeVisible();
+    // Se toca aunque la pantalla lo apague o lo quite: lo que importa es que no salga nada.
+    if (await atajo.isVisible()) await atajo.click({ force: true });
+    await app.waitForTimeout(500);
+    expect(consultas).toEqual([]);
+    const llega = llegada(app, "pedir");
+    espera.soltar();
+    await llega;
+    expect(espera.cuerpos).toHaveLength(1);
+    await expect(dePersona(app)).toHaveCount(2);
   });
 });
 

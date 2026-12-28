@@ -122,6 +122,14 @@ test.describe("Redzy · cerrar sesión y sesión vencida", () => {
     await entraOtraPersona(app, "asesor");
     await chatVacio(app, previa);
     await expect(panel(app).getByText("¡Hola, Camilo!")).toBeVisible();
+
+    // Quien la tuvo, al volver a entrar, tampoco la recupera: se borró, no solo se escondió.
+    await cerrarPanel(app);
+    await app.route("**/api/auth/refresh", (r) => r.fulfill({ status: 401, json: { message: "sin sesión" } }));
+    await delMenu(app, "Cerrar sesión");
+    await expect(app).toHaveURL(/\/login/);
+    await entraOtraPersona(app, "gerente");
+    await chatVacio(app, previa);
   });
 
   test("A37 · si la sesión vence, la persona que ingresa después encuentra el chat vacío", async ({ app }) => {
@@ -153,6 +161,11 @@ test.describe("Redzy · cambiar de cuenta", () => {
     await panel(app).getByRole("textbox", { name: "Tarea para Redzy" }).fill("¿y ayer?");
     await panel(app).getByRole("button", { name: "Enviar a Redzy" }).click();
     expect((await envio).postDataJSON()).toEqual({ text: "¿y ayer?" });
+
+    // Al volver a la cuenta de antes tampoco reaparece: se borró al cambiar.
+    await cerrarPanel(app);
+    await cambiarDeCuenta(app, otra, propia);
+    await chatVacio(app, previa);
   });
 
   test("A38 · una respuesta que llega después de cambiar de cuenta se descarta", async ({ app }) => {
@@ -181,6 +194,10 @@ test.describe("Redzy · cambiar de cuenta", () => {
     await abrirPanel(app);
     await expect(turnos(app)).toHaveCount(0);
     await expect(panel(app)).not.toContainText(answer.sentence);
+
+    await cerrarPanel(app);
+    await cambiarDeCuenta(app, otra, propia);
+    await chatVacio(app, { sentence: answer.sentence, nombres: [] });
   });
 });
 

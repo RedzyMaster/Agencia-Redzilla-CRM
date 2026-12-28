@@ -203,6 +203,8 @@ Repaso del 2026-12-28, después de la aprobación. No hizo falta preguntar nada:
 
 Cruce de artefactos del 2026-12-28 (`analysis/redzy-preguntar.md`): se agregaron A42 a A47 para conductas que ya estaban en «Behaviour» o en «What it must respect» y no tenían criterio (no enviar mientras busca, reintentar, dos preguntas, reducir movimiento, imagen según el momento, contraste con marca clara); A34 lleva el tope de 400 ms de la regla 14; A37 incluye la sesión vencida; se fijaron los nombres de las cifras del periodo y una sola redacción para «les escribió el negocio».
 
+Construcción, 2026-12-28: la revisión independiente de la tarea que cuenta la actividad mostró que tres frases podían salir falsas (mensajes que no salieron, historial importado, chats archivados). Se corrigió y se agregaron cuatro suposiciones sobre qué cuenta cada cifra.
+
 Qué se hizo con cada punto de la lista de abajo: las suposiciones se validaron (siguen en pie: la persona responsable aprobó la spec con ellas, y tres se comprobaron en el código); las dos decisiones diferidas se dejaron como están; no había preguntas abiertas.
 
 ## Points to clarify
@@ -227,5 +229,9 @@ Qué se hizo con cada punto de la lista de abajo: las suposiciones se validaron 
 - **suposición tomada** — «les escribió el negocio» son las personas a quienes el negocio les escribió en el periodo sin que ellas hayan escrito en él, sin contar difusiones. *Base:* la plataforma no guarda quién empezó cada chat; esto sí se sabe con exactitud. *Riesgo:* si se quiere otra cuenta, cambia la frase.
 - **suposición tomada** — «qué hizo el equipo» trae lo que hoy registra la auditoría: etiquetas, contactos, embudo, difusiones, canales, plantillas, automatizaciones, equipo, integraciones, Redzy y cuenta. No trae quién respondió un chat ni quién cerró un seguimiento. *Base:* eso es lo que la plataforma anota hoy. *Riesgo:* si se espera lo otro, hay que empezar a anotarlo en otra entrega.
 - **suposición tomada** — las pestañas del panel pasan a llamarse «Conversación» y «Lo que hizo Redzy», el saludo y los ejemplos cambian por los del boceto, y «Pedirle otra cosa» y «Ver lo que hice» desaparecen porque la caja de escribir y la pestaña «Lo que hizo Redzy» están siempre a la mano. *Base:* el boceto aprobado.
+- **suposición tomada** — «siguen sin respuesta» se cuenta por chat: de quienes escribieron en el periodo, los que tienen ese mismo chat esperando. *Base:* así coincide con la lista que se muestra debajo y con «Ya respondidas». *Riesgo:* quien escribió hoy por un canal ya atendido y espera hace días por otro no cuenta aquí; sí sale en «Sin responder».
+- **suposición tomada** — una llamada no cuenta como «te escribieron». *Base:* la frase dice escribir. *Riesgo:* si se quiere contar todo contacto del cliente, cambia la frase.
+- **suposición tomada** — al asesor no se le muestra la nota «a N les escribió el negocio…». *Base:* solo ve sus chats; no puede saberse si la persona le escribió a otro asesor, y la frase podría ser falsa.
+- **suposición tomada** — un mensaje que no salió (fallido o pendiente) y el historial importado no cuentan como «les escribió el negocio». *Base:* la persona no recibió nada nuevo del negocio en el periodo.
 - **decisión diferida** — resumir lo que dice un chat; va en una entrega posterior.
 - **decisión diferida** — movimiento 3D y voz de Redzy; van en la entrega 2, con su propia spec.

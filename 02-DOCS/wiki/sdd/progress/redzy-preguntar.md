@@ -19,6 +19,9 @@ slug: redzy-preguntar
 - **blocking · T024 · nivel 1** — Llave de IA real para la tanda de 66 frases. *Pregunta:* ¿qué llave y qué modelo se usan? *Opciones:* (a) la llave de desarrollo que la persona indique; (b) la de la plataforma en producción, con su permiso. *Recomendación:* (a). *Efecto:* sin ella T024 queda **no ejecutada** y el PR no se abre.
 - **review-after · entrega** — Un solo PR de unas 3.000 líneas. *Base:* la persona pidió PR solo con cambio que se note. Se le confirma antes de abrirlo.
 - **review-after · plan** — El diseño técnico se aprobó en autopiloto, no punto por punto. La persona lo revisa después.
+- **review-after · T004 · nivel 1** — «Siguen sin respuesta» se cuenta por chat, no por persona. *Evidencia:* `decisions.md`, 2026-12-28.
+- **review-after · T004 · nivel 1** — Una llamada no cuenta como «te escribieron».
+- **review-after · T004/T011 · nivel 1** — Al asesor no se le muestra la nota «a N les escribió el negocio…».
 
 ## Bitácora
 
@@ -82,3 +85,9 @@ slug: redzy-preguntar
 - `vitest run src/modules/redzy`: 2 archivos, 172 pruebas; `tsc -p tsconfig.build.json`: 0.
 - hueco de orden encontrado antes de confirmar: `redzy.service.ts` seguía enviando `propuestaSchema` al gateway. Confirmar solo los esquemas habría dejado la rama enviando 27 opcionales a Anthropic hasta T012. Se adelanta a esta tarea que `pedir` envíe el plano y que la IA de prueba lo devuelva; no se responden consultas todavía. T009 y T012 ya no tienen que hacer ese cambio.
 - sin comprobar: la API real. Queda atado a T024, que debe pasar por el proveedor de Anthropic.
+
+## T001, T004 y T007 — 2026-12-28 (ronda de arreglo)
+- T001 (commit c382f332): revisión con contexto nuevo, ronda 1 de 3: changes-needed, 1 should-fix y 1 nit. El should-fix (Norfolk) se reprodujo sobre el commit. El nit (fechas imposibles en RANGE) lo cubre la validación de T007, que ya tiene los casos `2027-02-31`, `2027-13-01` y texto.
+- T004 (commit cdcfe27a): revisión ronda 1 de 3: changes-needed, 4 should-fix, 1 nit, 2 preguntas (L6 a L12). Los cuatro should-fix se comprobaron leyendo el código. Decisiones en `decisions.md`.
+- T007 (sin confirmar): el servicio ya envía el esquema plano (468 pruebas de `redzy` y `ai` según el ayudante; sin afirmaciones quitadas, comprobado con `git diff`). Falta alinear las indicaciones y tolerar omisiones.
+- status de las tres: in-progress.

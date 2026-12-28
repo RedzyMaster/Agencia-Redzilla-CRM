@@ -40,6 +40,7 @@ branch: feat/redzy-asistente
 
 - **IA:** una sola llamada por pregunta escrita o dictada, tarea `SUMMARIZE` sin `humanAttended` (cuenta para el tope diario, igual que hoy). La IA devuelve una propuesta de una **lista cerrada**; nunca fechas calculadas ni cifras. A la IA le llegan solo: la frase de la persona, el catálogo que ya se manda hoy (nombres de etiquetas, etapas y plantillas), la fecha y la consulta anterior entendida. **Nunca** resultados: ni nombres, teléfonos o mensajes de clientes, ni listas, ni cifras.
 - **Esquema que se envía a la IA:** nunca `propuestaSchema` directo. Se envía `propuestaParaIASchema`, plano: campos obligatorios que admiten `null`, sin uniones anidadas. Topes medidos sobre lo que genera `zodOutputFormat` (los de Claude 5.5 y anteriores, que incluyen `claude-haiku-5-5`): **como máximo 24 campos opcionales y 16 campos con unión**; el esquema plano debe quedar con margen (≤ 20 y ≤ 14). La respuesta de la IA se pasa a la forma estricta y se valida con `propuestaSchema` antes de usarla.
+- **Indicaciones y esquema dicen lo mismo:** el texto que pide la forma del JSON en `redzy.prompts.ts` describe los seis campos del esquema plano (`message`, `needsClarification`, `actions`, `query`, `unsupported`, `extra`), con `null` donde no aplique. El esquema plano tolera que falten `query`, `unsupported` o `extra` (valen `null`, `false`, `false`): los proveedores que no obligan el esquema pueden omitirlos.
 - **Consulta anterior, formato exacto:** una línea en las indicaciones, `Consulta anterior: <JSON>`, con `type`, `period`, `state`, `advisorName`, `tagName`, `channel`, `status` y `bucket` (los que haya). El campo `search` **nunca** va en esa línea.
 - **Sin IA:** preguntas sugeridas, atajos, opciones de una aclaración y «Ver más» van por `POST /redzy/consultar`, que no llama a la IA. «Reintentar» repite el mismo camino de lo que falló: `pedir` si fue una pregunta escrita, `consultar` si fue un atajo.
 - **Límites:** texto 2–600 caracteres; listas de 10 por página; periodo máximo 366 días; `pedir` 20 por minuto (el de hoy), `consultar` 60 por minuto.
@@ -200,13 +201,15 @@ AnalyticsService.team(p: InformePeriodo | { from: Date, to: Date })
 InboxService.listFiltered({ view?, inbound?: { from, to }, channelId?, assigneeId?, tagId?, order: waiting|recent, take: 1..50, skip }) -> { total, items }
   - mismas reglas que list(): alcance del asesor, bloqueados, ocultos y archivados por la persona.
   - invariante: con solo view, total === counts()[view].
-  - inbound: existe un mensaje del cliente (INBOUND, tipo distinto de NOTE, no importado) con fecha en [from, to). Se filtra antes por lastMessageAt >= from, que ya tiene índice.
+  - inbound: existe un mensaje del cliente (INBOUND, tipo distinto de NOTE y de CALL, no importado) con fecha en [from, to). Se filtra antes por lastMessageAt >= from − 5 min, que ya tiene índice. Una llamada no es escribir.
   - order waiting: awaitingSince más antiguo primero; los que no esperan, después, por lastMessageAt descendente.
 
 InboxService.activityInWindow({ from, to, channelId?, assigneeId?, tagId? }) -> { wrote, unanswered, businessOnly }   // personas distintas
-  - wrote: personas con un chat visible con mensaje del cliente en la ventana (incluye chats ya resueltos).
-  - unanswered: de esas, las que tienen un chat con awaitingSince y sin resolver.
-  - businessOnly: personas con mensaje saliente del negocio en la ventana (tipo distinto de NOTE, clientId que no empieza por «bc:») y ningún mensaje del cliente en ella.
+  - wrote: personas con un chat visible con mensaje del cliente en la ventana, con la misma condición de `inbound` de listFiltered (incluye chats ya resueltos).
+  - unanswered: de esas, las que tienen ESE MISMO chat con awaitingSince y sin resolver. Va por chat a propósito: así la cifra coincide con la lista que se muestra debajo y con la resta «Ya respondidas».
+  - businessOnly: personas con un chat visible con mensaje saliente del negocio en la ventana que sí salió (tipo distinto de NOTE y de CALL, no importado, estado distinto de FAILED y de PENDING, clientId que no empieza por «bc:») y que no escribieron en la ventana.
+  - «no escribieron» se decide con el conjunto más amplio que quien pregunta puede ver: cualquier mensaje del cliente en la ventana (también importado) en cualquiera de sus chats no ocultos ni bloqueados, incluidos los que archivó. Nunca se mira un chat de otro asesor.
+  - a un asesor no se le muestra la nota de businessOnly: no puede saber si la persona le escribió a otro asesor (lo decide quien arma la respuesta).
 
 AuditService.countForAccount(accountId, { actorId?, kind?, type?, from?, to? }) -> number
   - mismos filtros y mismas exclusiones que listForAccount (salen del mismo `where`). `from` y `to` son inclusivos, como en la lista.

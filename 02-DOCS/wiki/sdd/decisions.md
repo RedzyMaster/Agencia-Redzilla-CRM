@@ -743,3 +743,24 @@ Contexto   — Con las consultas, `propuestaSchema` pasa de 9 a 27 campos opcion
 Opciones   — (a) recortar campos opcionales del esquema estricto; (b) volver obligatorios solo los tres campos nuevos (queda justo en 24, sin margen); (c) un esquema plano aparte para la IA, con campos obligatorios que admiten `null`, convertido y validado después con el estricto.
 Decisión   — (c), con una prueba que mide opcionales y uniones del esquema generado y falla por encima de 20 y 14.
 Why        — (a) rompe la lista cerrada que pide la spec. (b) deja sin margen a las entregas siguientes. (c) mantiene la validación estricta y pone una alarma donde la IA de prueba no ve nada. Los proveedores compatibles con OpenAI no tienen ese tope: reciben el esquema dentro de las instrucciones.
+
+## 2026-12-28 — Qué cuenta cada cifra de la actividad del periodo  (feature: redzy-preguntar, task: T004)
+
+Contexto   — El revisor de T004 ejecutó casos reales contra el servicio: un saliente fallido contaba como «le escribió el negocio»; quien escribió según el historial importado o en un chat archivado salía como «no ha escrito»; «siguen sin respuesta» iba por chat y el diseño lo decía por persona; una llamada contaba como «te escribieron». Los cuatro primeros se comprobaron leyendo `inbox.service.ts` y dónde se marca `imported` (`whatsapp-coexistencia.ts`, `inbox.service.ts:2451`).
+Opciones   — «Sin respuesta»: (a) por persona, como decía el diseño; (b) por chat. Llamadas: (c) cuentan; (d) no. Asesor: (e) restar mirando chats de otros asesores; (f) no mostrarle la nota.
+Decisión   — Salientes: solo los que salieron (ni `FAILED` ni `PENDING`), sin importados ni difusiones. «No escribió» se decide con todo lo que quien pregunta puede ver, también importado y archivado. (b), (d) y (f).
+Why        — (b) hace que la cifra coincida con la lista de debajo y con la resta; la redacción por persona del diseño era de quien orquesta y estrechó mal el encargo. (d) porque la frase dice escribir. (f) porque (e) revelaría a un asesor que la persona le escribió a otro. Las tres van a la cola para revisión de la persona responsable.
+
+## 2026-12-28 — Las indicaciones a la IA describen el esquema plano, y el plano tolera omisiones  (feature: redzy-preguntar, task: T007)
+
+Contexto   — Al adelantar que el servicio envíe el esquema plano, `redzy.prompts.ts:15` siguió pidiendo solo tres campos. Los proveedores compatibles con OpenAI (toda la cadena por defecto) no obligan el esquema: reciben dos instrucciones contradictorias y `safeParse` falla si faltan los campos nuevos. No se probó con ningún modelo real.
+Opciones   — (a) solo cambiar el texto; (b) solo tolerar omisiones; (c) las dos.
+Decisión   — (c).
+Why        — (a) sigue dependiendo de que un modelo sin esquema obligado obedezca. (b) deja una instrucción falsa. Las acciones de hoy no pueden depender de eso.
+
+## 2026-12-28 — Días del calendario sin sumar 24 horas fijas  (feature: redzy-preguntar, task: T001)
+
+Contexto   — El revisor de T001 comparó 419 zonas: `inicioDelDia` falla solo en `Pacific/Norfolk` (pasa de UTC+11 a UTC+12), donde el rango de un día sale vacío y «ayer» abarca dos. Reproducido sobre el commit c382f332.
+Opciones   — (a) aceptarlo por ser una zona; (b) corregirlo.
+Decisión   — (b), con prueba para Norfolk y un barrido de todas las zonas en la comprobación del ayudante.
+Why        — El contrato dice correcto en cambios de hora y las cuentas se venden fuera de Colombia. Aparte y sin tocar: `rangoDelPeriodo` calcula el periodo anterior restando 24 horas (ya era así).

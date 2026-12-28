@@ -282,3 +282,14 @@ Recogidas de los informes; van aquí para que no dependan de la memoria de quien
 - T009: tercer y último arreglo en 7ad58c61: 71 de las 76 frases de encargo dan lo de antes y 5 cambian a propósito; 886 pruebas de IA; 465 alteraciones detectadas (informe del ayudante). Ronda 3 encargada a un revisor nuevo en Sonnet.
 - T011: 2e42dd12. 565 pruebas de Redzy (en dos zonas, corridas de quien orquesta), `tsc` 0, `oxlint` 0; las pruebas anteriores de `resolver` sin cambios en sus afirmaciones. Ronda 1 encargada a un revisor nuevo en Sonnet. Límites que dejó anotados el ayudante, sin comprobar contra base real: `AnalyticsService.team` ordena por ventas sin desempate (con empates, «Ver más» de Equipo podría repetir u omitir a alguien; es de Informes); las páginas por salto de Conversaciones pueden correrse si entran o salen chats entre una página y la siguiente.
 - A partir de aquí las revisiones nuevas van en Sonnet: la persona responsable cambió la sesión a ese modelo y no pidió otro.
+
+## T009 — 2026-12-28
+- status: complete
+- commits: 800ae9dd (tarea), 41c87faf, 7ad58c61 y 869a2fba (arreglos tras las revisiones).
+- red: tarea, 42 de 47; arreglos, 71, 61, 35 y 8 pruebas rojas antes de tocar el código.
+- green: `vitest run src/modules/ai`, 24 archivos y 896 pruebas; `src/modules/redzy`, 565; `tsc -p tsconfig.build.json`, 0; `oxlint`, 0. Corridas de quien orquesta.
+- files: `backend/src/modules/ai/providers/mock-redzy.ts` y su spec.
+- risk: nivel 1, un revisor con contexto nuevo.
+- review: ronda 1 changes-needed (5 should-fix, 2 detalles); ronda 2 changes-needed (2 should-fix, 1 detalle); ronda 3 (Sonnet) changes-needed (2 should-fix, 3 detalles, 1 pregunta). Tope de rondas gastado: las 3 correcciones se aplicaron y los 3 puntos que quedan se escribieron como límites (decisión en `decisions.md`). **La última corrección, 869a2fba, no la vio un revisor aparte.**
+- controls: pruebas ✅ · compilación ✅ · seguridad: no aplica (IA de mentira, solo cuentas internas) · trazabilidad ✅ (A9, A19, A20, A21, A23, A25, A44).
+- límites escritos en la cabecera del archivo: órdenes en «usted»; «un seguimiento» dentro de una pregunta propone crearlo (pide «sí»); «configura el canal» pide más datos; «el informe de camilo» en minúscula da el informe general. Para T015 y T020: usar en las pruebas de A25 frases que sí dan «no lo hago» (borra, exporta, cambia la contraseña).

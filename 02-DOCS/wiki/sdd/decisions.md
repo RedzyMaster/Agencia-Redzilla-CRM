@@ -806,3 +806,10 @@ Contexto   — La paginación necesita un cursor opaco que no sirva para otra co
 Opciones   — (a) firmarlo con una llave; (b) huella (sha256) de la cuenta y la consulta, más la posición; (c) guardar el estado en el servidor.
 Decisión   — (b). En Contactos lleva además el total de la primera página, porque su servicio solo lo da ahí.
 Why        — Quien altere el cursor solo cambia su propia página o su propio total: los servicios siguen filtrando por cuenta y rol. Firmarlo no protege nada más y agrega una llave que mantener.
+
+## 2026-12-28 — La IA de prueba se cierra con sus límites escritos, sin cuarta ronda  (feature: redzy-preguntar, task: T009)
+
+Contexto   — La tercera y última revisión de la IA de prueba encontró dos listas de palabras incompletas (órdenes de mover con «pasar», e infinitivos como «agregar» o «poner»), tres detalles y una pregunta. El tope de revisiones estaba gastado.
+Opciones   — (a) aparcar la tarea como bloqueo y preguntar; (b) aplicar las correcciones que el revisor ya había probado y escribir los límites que quedan; (c) una cuarta ronda.
+Decisión   — (b). La corrección se hizo con pruebas rojas primero (8 rojas, luego 896 en verde) y la comprobó quien orquesta, no un revisor aparte.
+Why        — Esa IA solo atiende cuentas internas del equipo y sirve a las pruebas y demostraciones: un cliente nunca la usa (`ai-gateway.service.ts`, sin llaves en el servidor). El español libre no se agota con listas; lo que no reconoce pide aclaración. Aparcarla habría detenido el resto del trabajo por un punto sin efecto en el producto.

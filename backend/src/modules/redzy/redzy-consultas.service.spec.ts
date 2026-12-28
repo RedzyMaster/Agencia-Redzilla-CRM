@@ -368,7 +368,7 @@ const milisegundoAntes = (d: Date) => new Date(d.getTime() - 1);
 const RECHAZO = 'No pude consultarlo. Intenta de nuevo.';
 
 const chat = (id: string, name: string, awaitingSince: Date | null = null) => ({ id, status: 'OPEN', awaitingSince, person: { name } });
-const fila = (userId: string, name: string, conversations = 1) => ({ userId, name, conversations, firstResponseMinutes: 5, wonCount: 0 });
+const fila = (userId: string, name: string, conversations = 1, wonValue = 0) => ({ userId, name, conversations, firstResponseMinutes: 5, wonCount: 0, wonValue });
 const tarea = (id: string, dueAt: string, name: string) => ({ id, title: `Llamar ${id}`, dueAt: new Date(dueAt), person: { id: `p-${id}`, name } });
 const cambio = (id: string) => ({ id, at: '2026-12-15T14:00:00.000Z', text: 'Creó la etiqueta VIP', actor: { name: 'Camilo Ruiz' } });
 const informe = () => ({
@@ -437,7 +437,9 @@ const codigo = (datos: unknown) => Buffer.from(JSON.stringify(datos)).toString('
 const leer = (cursor: string) => JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8')) as unknown[];
 /** Diez chats de doce: hay segunda página. */
 const doce = () => ({ total: 12, items: Array.from({ length: 10 }, (_, i) => ({ ...chat(`c${i}`, `P${i}`), de: 'yo' })) });
-const muchosAsesores = () => Array.from({ length: 12 }, (_, i) => fila(`m${i}`, `Asesor ${i}`));
+const muchosAsesores = () => Array.from({ length: 12 }, (_, i) => fila(`m${i}`, `Asesor ${i}`, 1, 100 - i));
+/** La huella que el servicio le pone al cursor de una consulta; las pruebas que la usan comprueban antes que se acepta. */
+const huellaComo = (q: ConsultaResuelta) => createHash('sha256').update(JSON.stringify(['acc-1', Object.fromEntries(Object.entries(q).sort(([a], [b]) => a.localeCompare(b)))])).digest('base64url').slice(0, 16);
 
 describe('ejecutar', () => {
   beforeEach(() => {
@@ -566,10 +568,10 @@ describe('ejecutar', () => {
       expect(cifras(r)).toStrictEqual({ 'Resueltos por la IA': 6, 'Pasados a un asesor': 1, 'Tareas de Redzy': 2 });
     });
 
-    it('actividad del equipo: la auditoría de la cuenta, solo personas, con «to» un milisegundo antes', async () => {
+    it('actividad del equipo: la auditoría de la cuenta, sin filtrar por origen, con «to» un milisegundo antes', async () => {
       const { ejecutar, audit } = preparar();
       const r = await ejecutar({ type: 'TEAM_ACTIVITY', period: { kind: 'YESTERDAY' }, assigneeId: 'u2' }, undefined, 'ADMIN', 'acc-7');
-      const filtro = { actorId: 'u2', kind: 'USER', from: AYER, to: milisegundoAntes(MEDIANOCHE) };
+      const filtro = { actorId: 'u2', from: AYER, to: milisegundoAntes(MEDIANOCHE) };
       expect(audit.countForAccount.mock.calls).toStrictEqual([['acc-7', filtro]]);
       expect(audit.listForAccount.mock.calls).toStrictEqual([['acc-7', { ...filtro, cursor: undefined, take: 10 }]]);
       expect(r.sentence).toBe('Ayer Camilo Ruiz hizo 1 cambio.');
@@ -671,6 +673,34 @@ describe('ejecutar', () => {
     });
   });
 
+  describe('qué filtros admite cada tema', () => {
+    const VALORES: Required<Omit<ConsultaResuelta, 'type'>> = { period: HOY, state: 'UNREAD', assigneeId: 'u2', tagId: 't1', channelIds: ['w1'], status: 'NEW', search: 'ana', bucket: 'TODAY' };
+    const ADMITE: Record<ConsultaResuelta['type'], string[]> = {
+      CONVERSATIONS: ['period', 'state', 'assigneeId', 'tagId', 'channelIds'],
+      REPORT: ['period'],
+      TEAM: ['period', 'assigneeId'],
+      CONTACTS: ['tagId', 'status', 'search'],
+      FOLLOWUPS: ['bucket'],
+      AI_ACTIVITY: ['period'],
+      TEAM_ACTIVITY: ['period', 'assigneeId'],
+      DAY_SUMMARY: [],
+    };
+    const campos = Object.keys(consultaResueltaSchema.shape).filter((c) => c !== 'type') as (keyof typeof VALORES)[];
+    const casos = consultaResueltaSchema.shape.type.options.flatMap((type) => campos.map((campo) => ({ type, campo, admitido: ADMITE[type].includes(campo) })));
+
+    it('la tabla de la prueba cubre todos los campos del esquema', () => {
+      expect(Object.keys(VALORES).sort()).toStrictEqual([...campos].sort());
+    });
+
+    it.each(casos)('$type con $campo · admitido: $admitido', async ({ type, campo, admitido }) => {
+      const { ejecutar, sinDatos } = preparar();
+      const r = ejecutar({ type, [campo]: VALORES[campo] });
+      if (admitido) return await expect(r).resolves.toMatchObject({ query: { type } });
+      await expect(r).rejects.toMatchObject({ status: 400, message: RECHAZO });
+      sinDatos();
+    });
+  });
+
   describe('consultas que resolver no arma', () => {
     it('canales de dos tipos distintos: la frase solo podría nombrar uno', async () => {
       const { ejecutar, sinDatos } = preparar();
@@ -719,6 +749,43 @@ describe('ejecutar', () => {
       const q: ConsultaResuelta = { type: 'CONVERSATIONS' };
       const segunda = await ejecutar(q, siguiente(await ejecutar(q)));
       expect(!!segunda.list?.more).toBe(hayTercera);
+    });
+
+    it('con estado y periodo: la página siguiente sigue en la vista y la ventana', async () => {
+      const { ejecutar, inbox } = preparar();
+      inbox.listFiltered.mockResolvedValue(doce());
+      const q: ConsultaResuelta = { type: 'CONVERSATIONS', state: 'UNANSWERED', period: { kind: 'YESTERDAY' } };
+      await ejecutar(q, siguiente(await ejecutar(q)));
+      expect(inbox.listFiltered.mock.calls[1][0]).toMatchObject({ view: 'unanswered', inbound: AYER_ENTERO, skip: 10 });
+    });
+
+    it('equipo con empates: el orden no depende de cómo lleguen, y «Ver más» no repite ni pierde a nadie', async () => {
+      const { ejecutar, analytics } = preparar();
+      // Primero el que más vendió; los demás empatan en ventas. Dos se llaman igual: decide el id.
+      const todos = [fila('z', 'Zoe', 1, 50), fila('b2', 'Beto', 1), fila('b1', 'Beto', 1), ...Array.from({ length: 9 }, (_, i) => fila(`a${i}`, `Ana ${i}`, 1)), fila('e', 'Álvaro', 1)];
+      analytics.team.mockResolvedValueOnce(todos).mockResolvedValueOnce([...todos.slice(3), ...todos.slice(0, 3)]);
+      const primera = await ejecutar({ type: 'TEAM' });
+      const segunda = await ejecutar({ type: 'TEAM' }, siguiente(primera));
+      const claves = [...primera.list!.items, ...segunda.list!.items].map((i) => i.key);
+      expect(claves).toStrictEqual(['z', 'e', 'a0', 'a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'a7', 'a8', 'b1', 'b2']);
+    });
+
+    it.each<[ConsultaResuelta, string]>([
+      [{ type: 'FOLLOWUPS' }, 'los tres grupos'],
+      [{ type: 'FOLLOWUPS', bucket: 'OVERDUE' }, 'un grupo pedido'],
+    ])('seguimientos, %j (%s): dos páginas, el más vencido primero, sin repetir ni saltar', async (q) => {
+      const { ejecutar, tasks } = preparar();
+      // Los tres primeros vencen a la misma hora: el orden no puede depender de cómo lleguen.
+      const vencidos = Array.from({ length: 12 }, (_, i) => tarea(`t${String(i).padStart(2, '0')}`, i < 3 ? '2026-12-01T15:00:00Z' : `2026-12-${String(i).padStart(2, '0')}T15:00:00Z`, `P${i}`));
+      tasks.counts.mockResolvedValue({ overdue: 12, today: 0, upcoming: 0 });
+      let vuelta = 0;
+      tasks.list.mockImplementation(async (p) => (p.bucket !== 'overdue' ? [] : vuelta++ % 2 ? [...vencidos] : [...vencidos].reverse()) as never);
+      const primera = await ejecutar(q);
+      const segunda = await ejecutar(q, siguiente(primera));
+      expect([...primera.list!.items, ...segunda.list!.items].map((i) => i.key)).toStrictEqual(vencidos.map((t) => t.id));
+      expect(primera.list?.items).toHaveLength(10);
+      expect(segunda.list?.more).toBeUndefined();
+      expect(segunda.list?.total).toBe(12);
     });
 
     it('con 10 justos no hay «Ver más»', async () => {
@@ -818,13 +885,14 @@ describe('ejecutar', () => {
       sinDatos();
     });
 
-    it.each<ConsultaResuelta>([{ type: 'REPORT' }, { type: 'FOLLOWUPS' }, { type: 'AI_ACTIVITY' }, { type: 'DAY_SUMMARY' }, { type: 'CONVERSATIONS', state: 'UNANSWERED' }])(
+    it.each<ConsultaResuelta>([{ type: 'REPORT' }, { type: 'AI_ACTIVITY' }, { type: 'DAY_SUMMARY' }, { type: 'CONVERSATIONS', state: 'UNANSWERED' }])(
       'lo que no tiene «Ver más» no admite cursor, aunque traiga la huella buena: %o',
       async (q) => {
         const { ejecutar, sinDatos } = preparar();
-        const llaves = Object.fromEntries(Object.entries(q).sort(([a], [b]) => a.localeCompare(b)));
-        const huella = createHash('sha256').update(JSON.stringify(['acc-1', llaves])).digest('base64url').slice(0, 16);
-        await expect(ejecutar(q, codigo([huella, '10']))).rejects.toMatchObject({ status: 400, message: RECHAZO });
+        // Control: una huella armada así se acepta donde sí hay «Ver más»; el rechazo de abajo no es por la huella.
+        await expect(ejecutar({ type: 'TEAM' }, codigo([huellaComo({ type: 'TEAM' }), '10']))).resolves.toMatchObject({ query: { type: 'TEAM' } });
+        vi.clearAllMocks();
+        await expect(ejecutar(q, codigo([huellaComo(q), '10']))).rejects.toMatchObject({ status: 400, message: RECHAZO });
         sinDatos();
       },
     );

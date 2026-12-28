@@ -21,8 +21,14 @@ export const periodoSchema = z.discriminatedUnion('kind', [
 
 const nombre = z.string().trim().min(1).max(60);
 const periodo = periodoSchema.optional();
-/** Una búsqueda vacía no es un filtro: aquí no vale. */
-const busqueda = z.string().trim().min(1).max(80).optional();
+/** Una búsqueda vacía, o de solo «@», no es un filtro (Contactos la ignora y saldrían todos): aquí no vale. */
+const busqueda = z
+  .string()
+  .trim()
+  .min(1)
+  .max(80)
+  .refine((texto) => !/^[@\s]+$/.test(texto))
+  .optional();
 
 /**
  * La consulta que la IA PROPONE, en nombres (nunca ids): lista cerrada y cada tipo admite solo sus campos, para no

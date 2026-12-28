@@ -191,6 +191,13 @@ describe('consultaResueltaSchema', () => {
     }
   });
 
+  it('una búsqueda de solo «@» no filtra nada: se rechaza', () => {
+    for (const search of ['@', '@@', ' @ ', '@ @']) {
+      rechaza(consultaResueltaSchema, { type: 'CONTACTS', search }, { type: 'CONTACTS', search: '@ana' });
+      rechaza(consultaPropuestaSchema, { type: 'CONTACTS', search }, { type: 'CONTACTS', search: 'ana@correo.co' });
+    }
+  });
+
   it('acepta los topes justos', () => {
     acepta(consultaResueltaSchema, { type: 'CONTACTS', assigneeId: 'a'.repeat(64), channelIds: Array.from({ length: 20 }, (_, i) => `c${i}`) });
   });

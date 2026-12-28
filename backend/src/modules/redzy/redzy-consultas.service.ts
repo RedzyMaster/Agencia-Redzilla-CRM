@@ -74,7 +74,7 @@ function formaDelCursor(q: ConsultaResuelta, huella: string) {
   if (q.type === 'CONTACTS') return z.tuple([marca, id, z.number().int().min(0)]);
   if (q.type === 'TEAM_ACTIVITY') return z.tuple([marca, id]);
   // Los pendientes sin periodo enlazan a la Bandeja: no paginan aquí.
-  if (q.type === 'TEAM' || (q.type === 'CONVERSATIONS' && !(q.state && !q.period))) return z.tuple([marca, salto]);
+  if (q.type === 'TEAM' || q.type === 'FOLLOWUPS' || (q.type === 'CONVERSATIONS' && !(q.state && !q.period))) return z.tuple([marca, salto]);
   return null;
 }
 
@@ -207,7 +207,10 @@ export class RedzyConsultasService {
       case 'AI_ACTIVITY':
         return respuestaDeActividadDeIA(c, await this.analytics.overview(rango));
       case 'TEAM': {
-        const miembros = (await this.analytics.team(rango)).filter((m) => !q.assigneeId || m.userId === q.assigneeId);
+        const miembros = (await this.analytics.team(rango))
+          .filter((m) => !q.assigneeId || m.userId === q.assigneeId)
+          // Con desempate: cada página se corta por posición y los empatados no pueden cambiar de sitio.
+          .sort((a, b) => b.wonValue - a.wonValue || a.name.localeCompare(b.name, 'es') || a.userId.localeCompare(b.userId));
         return respuestaDeEquipo(c, { miembros, desde: Number(desde?.posicion ?? 0) });
       }
       case 'CONTACTS': {
@@ -217,12 +220,12 @@ export class RedzyConsultasService {
       case 'FOLLOWUPS': {
         const tramos = q.bucket ? [TRAMOS[q.bucket]] : Object.values(TRAMOS);
         const [conteos, ...listas] = await Promise.all([this.tasks.counts(), ...tramos.map((bucket) => this.tasks.list({ bucket }))]);
-        return respuestaDeSeguimientos(c, { conteos, tareas: listas.flat() });
+        return respuestaDeSeguimientos(c, { conteos, tareas: listas.flat(), desde: Number(desde?.posicion ?? 0) });
       }
       case 'TEAM_ACTIVITY': {
         const { accountId } = TenantContext.current();
-        // Solo lo hecho por personas; la ventana es `[from, to)` y la auditoría incluye su `to`.
-        const filtro = { actorId: q.assigneeId, kind: 'USER' as const, from: rango.from, to: new Date(rango.to.getTime() - 1) };
+        // Lo mismo que la pantalla de auditoría, sea cual sea el origen. La ventana es `[from, to)` y la auditoría incluye su `to`.
+        const filtro = { actorId: q.assigneeId, from: rango.from, to: new Date(rango.to.getTime() - 1) };
         const [total, { items, nextCursor }] = await Promise.all([
           this.audit.countForAccount(accountId, filtro),
           this.audit.listForAccount(accountId, { ...filtro, cursor: desde?.posicion, take: POR_PAGINA }),

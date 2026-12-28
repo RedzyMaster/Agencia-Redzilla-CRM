@@ -526,11 +526,18 @@ describe('seguimientos (A21)', () => {
     expect(respuestaDeSeguimientos(ctx({ type: 'FOLLOWUPS', bucket: 'UPCOMING' }), { conteos: { ...ninguno, upcoming: 1 }, tareas: [] }).sentence).toBe('Tienes 1 seguimiento próximo.');
   });
 
-  it('más de 10: «Ver todos en Seguimientos»', () => {
+  it('más de 10: «Ver más» dentro del chat, sin enlace a la pantalla', () => {
     const muchas = Array.from({ length: 11 }, (_, i) => tarea(String(i), '2026-12-10T15:00:00Z'));
     const r = respuestaDeSeguimientos(ctx({ type: 'FOLLOWUPS' }), { conteos: { overdue: 11, today: 0, upcoming: 0 }, tareas: muchas });
     expect(r.list?.items).toHaveLength(10);
-    expect(r.list?.more).toEqual({ kind: 'link', label: 'Ver todos en Seguimientos', href: '/seguimientos' });
+    expect(r.list?.more).toEqual({ kind: 'page', cursor: '10' });
+  });
+
+  it('dos que vencen a la misma hora van por id, lleguen como lleguen', () => {
+    const iguales = ['b', 'a'].map((id) => tarea(id, '2026-12-10T15:00:00Z'));
+    for (const tareas of [iguales, [...iguales].reverse()]) {
+      expect(respuestaDeSeguimientos(ctx({ type: 'FOLLOWUPS' }), { conteos, tareas }).list?.items.map((i) => i.key)).toEqual(['a', 'b']);
+    }
   });
 });
 
@@ -585,17 +592,23 @@ describe('actividad del equipo (A14)', () => {
 
   it('cambios con quién y cuándo, y «Ver más»', () => {
     const r = liso(respuestaDeActividadDelEquipo(ctx(q), { total: 11, items: [item], cursor: 'x' }));
-    expect(r.sentence).toBe('Hoy el equipo hizo 11 cambios.');
+    expect(r.sentence).toBe('Hoy hubo 11 cambios.');
     expect(r.list).toEqual({ title: 'Cambios', total: 11, items: [{ key: 'a1', kind: 'change', title: 'Creó una etiqueta', detail: 'Laura · 15 de diciembre, 10:30 a. m.' }], more: { kind: 'page', cursor: 'x' } });
   });
 
   it('singular, responsable y cero', () => {
-    expect(respuestaDeActividadDelEquipo(ctx(q), { total: 1, items: [item] }).sentence).toBe('Hoy el equipo hizo 1 cambio.');
+    expect(respuestaDeActividadDelEquipo(ctx(q), { total: 1, items: [item] }).sentence).toBe('Hoy hubo 1 cambio.');
     expect(respuestaDeActividadDelEquipo(ctx(q, { nombres: { asesor: 'Laura' } }), { total: 2, items: [item] }).sentence).toBe('Hoy Laura hizo 2 cambios.');
     const vacio = respuestaDeActividadDelEquipo(ctx(q), { total: 0, items: [] });
-    expect(vacio.sentence).toBe('Hoy el equipo no hizo cambios.');
+    expect(vacio.sentence).toBe('Hoy no hubo cambios.');
     expect(vacio.list).toBeUndefined();
     expect(respuestaDeActividadDelEquipo(ctx(q, { nombres: { asesor: 'Laura' } }), { total: 0, items: [] }).sentence).toBe('Hoy Laura no hizo cambios.');
+  });
+
+  it('un periodo cerrado usa la misma forma que uno abierto', () => {
+    const ayer: ConsultaResuelta = { type: 'TEAM_ACTIVITY', period: { kind: 'YESTERDAY' } };
+    const frase = (total: number, asesor?: string) => respuestaDeActividadDelEquipo(ctx(ayer, { nombres: { asesor } }), { total, items: [] }).sentence;
+    expect([frase(2), frase(0), frase(2, 'Laura'), frase(0, 'Laura')]).toEqual(['Ayer hubo 2 cambios.', 'Ayer no hubo cambios.', 'Ayer Laura hizo 2 cambios.', 'Ayer Laura no hizo cambios.']);
   });
 });
 

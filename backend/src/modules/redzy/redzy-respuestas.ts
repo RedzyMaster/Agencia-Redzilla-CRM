@@ -432,11 +432,15 @@ export function respuestaDeActividadDeIA(c: Contexto, d: DatosDeActividadDeIA): 
 
 export function respuestaDeActividadDelEquipo(c: Contexto, d: DatosDeActividadDelEquipo): RespuestaRedzy {
   const { inicio, periodLabel } = periodoDe(c);
-  const quien = c.nombres?.asesor ?? 'el equipo';
+  // La auditoría también anota lo automático: sin una persona, los cambios no se le atribuyen a nadie.
+  const persona = c.nombres?.asesor;
+  const cambios = cuantos(d.total, 'cambio', 'cambios');
+  const hecho = persona ? `${persona} hizo ${cambios}` : `hubo ${cambios}`;
+  const nada = persona ? `${persona} no hizo cambios` : 'no hubo cambios';
   const items: Lista['items'] = d.items.map((x) => ({ key: x.id, kind: 'change', title: x.text, detail: `${x.actor.name} · ${fechaYHora(x.at, c.timezone, c.ahora)}` }));
   return {
     query: c.query,
-    sentence: d.total ? `${inicio} ${quien} hizo ${cuantos(d.total, 'cambio', 'cambios')}.` : `${inicio} ${quien} no hizo cambios.`,
+    sentence: `${inicio} ${d.total ? hecho : nada}.`,
     periodLabel,
     figures: [],
     ...(items.length ? { list: { title: 'Cambios', items, total: d.total, ...(d.cursor ? { more: { kind: 'page' as const, cursor: d.cursor } } : {}) } } : {}),
@@ -483,8 +487,8 @@ export function respuestaDeSeguimientos(c: Contexto, d: DatosDeSeguimientos): Re
     const [vencidos, deHoy, proximos] = pedidos.map((t) => cuantos(d.conteos[t.clave], t.uno, t.varios));
     sentence = total ? `Tienes ${seguimientos}: ${vencidos}, ${deHoy} y ${proximos}.` : 'No tienes seguimientos pendientes.';
   }
-  // El más vencido primero.
-  const { items } = pagina([...d.tareas].sort((a, b) => new Date(a.dueAt).getTime() - new Date(b.dueAt).getTime()), d.desde);
+  // El más vencido primero; a la misma hora, por id, para que cada página corte igual.
+  const { items, more } = pagina([...d.tareas].sort((a, b) => new Date(a.dueAt).getTime() - new Date(b.dueAt).getTime() || a.id.localeCompare(b.id)), d.desde);
   const filas: Lista['items'] = items.map((t) => ({
     key: t.id,
     kind: 'followup',
@@ -492,7 +496,6 @@ export function respuestaDeSeguimientos(c: Contexto, d: DatosDeSeguimientos): Re
     detail: `${t.person?.name ? `${t.title} · ` : ''}${fechaYHora(t.dueAt, c.timezone, c.ahora)}`,
     ...(t.person ? { href: `/contactos/${t.person.id}` } : {}),
   }));
-  const more: Lista['more'] = total > POR_PAGINA ? { kind: 'link', label: 'Ver todos en Seguimientos', href: '/seguimientos' } : undefined;
   return {
     query: c.query,
     sentence,

@@ -59,6 +59,14 @@ export function destinoSeguro(next: string | null | undefined, porDefecto: strin
   }
 }
 
+/**
+ * X6 · El interruptor ADMIN_AUDIENCE_ENFORCED tal como lo lee la API: solo el texto «true» lo enciende. Así la web y la API nunca
+ * discrepan: con «false» (el valor por defecto del despliegue), vacío o sin definir, está apagado.
+ */
+export function interruptorEncendido(valor: string | undefined): boolean {
+  return valor === "true";
+}
+
 /** Páginas de la app de clientes que no existen en la dirección del administrador (se vuelve a su ingreso). */
 const SOLO_CLIENTES = ["/registro", "/invitacion", "/clave", "/ingreso"];
 

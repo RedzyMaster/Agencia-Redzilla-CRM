@@ -4,8 +4,8 @@
  * y la del administrador no atiende lo de clientes. Con el interruptor apagado todo sigue como antes.
  * Se revisa en celular (375 px) y en computador (1366 px).
  */
-import { expect, test, type Page } from "@playwright/test";
-import { decidirRuta, origenAdmin, origenDelTiempoReal } from "../src/lib/modo-admin";
+import { expect, request as nuevaPeticion, test, type Page } from "@playwright/test";
+import { decidirRuta, interruptorEncendido, origenAdmin, origenDelTiempoReal } from "../src/lib/modo-admin";
 import { sesionDe } from "./fixtures";
 import { codigoDeLaAplicacion, ingresarOperador, porLaDireccionDelAdmin as porElAdmin, reiniciarSegundoFactor } from "./segundo-factor";
 import { USUARIOS } from "./usuarios";
@@ -77,6 +77,45 @@ test.describe("decisión por dirección", () => {
   });
 });
 
+test("solo el texto «true» enciende el interruptor en la web, igual que en la API", () => {
+  expect(interruptorEncendido("true")).toBe(true);
+  // «false» es el valor por defecto del despliegue: con él la web tiene que quedar apagada, como la API.
+  for (const apagado of ["false", "", undefined, "TRUE", "1", "si", " true"]) expect(interruptorEncendido(apagado), String(apagado)).toBe(false);
+});
+
+test.describe("lista de sitios permitidos (CSP) por dirección", () => {
+  const conexiones = async (admin: boolean, host: string) => {
+    const api = admin ? await porElAdmin() : await nuevaPeticion.newContext({ baseURL: CLIENTES, extraHTTPHeaders: { host } });
+    const csp = (await api.get("/login")).headers()["content-security-policy"] ?? "";
+    await api.dispose();
+    return (csp.split(";").find((d) => d.trim().startsWith("connect-src")) ?? "").trim().split(/\s+/);
+  };
+  // En estas pruebas el tiempo real vive donde la API (NEXT_PUBLIC_SOCKET_URL apunta a ella).
+  const tiempoReal = new URL(API).origin;
+  const delAdmin = origenAdmin(tiempoReal);
+
+  test("las páginas de clientes pueden conectar su tiempo real a la dirección de clientes y a ninguna del administrador", async () => {
+    const permitidos = await conexiones(false, `localhost:${PUERTO}`);
+    expect(permitidos).toContain(tiempoReal);
+    expect(permitidos).toContain(tiempoReal.replace(/^http/, "ws"));
+    expect(permitidos.filter((o) => o.includes("admin."))).toEqual([]);
+  });
+
+  test("las del administrador, solo a la suya", async () => {
+    const permitidos = await conexiones(true, HOST_ADMIN);
+    expect(permitidos).toContain(delAdmin);
+    expect(permitidos).toContain(delAdmin.replace(/^http/, "ws"));
+    expect(permitidos).not.toContain(tiempoReal);
+    expect(permitidos).not.toContain(tiempoReal.replace(/^http/, "ws"));
+  });
+
+  test("un nombre parecido (administrador.…) no recibe los permisos del administrador", async () => {
+    const permitidos = await conexiones(false, `administrador.localhost:${PUERTO}`);
+    expect(permitidos).toContain(tiempoReal);
+    expect(permitidos.filter((o) => o.includes("admin."))).toEqual([]);
+  });
+});
+
 test.describe("página «no existe»", () => {
   test("una dirección que no existe responde 404 con una página en español, sin desbordar y con un botón de 44 px", async ({ page }, info) => {
     const res = await page.goto(`${CLIENTES}/una-pagina-que-no-existe`);
@@ -89,6 +128,23 @@ test.describe("página «no existe»", () => {
     expect(caja.height).toBeGreaterThanOrEqual(44);
     await sinDesbordar(page);
     await page.screenshot({ path: `${CAPTURAS}/${info.project.name}-no-existe.png` });
+  });
+});
+
+test.describe("quien no tiene a dónde entrar", () => {
+  test("al cambiar su contraseña llega a la pantalla neutra, nunca a «no existe»", async ({ page }) => {
+    // La sesión que recibe un operador sin cuenta propia (con el interruptor encendido su sesión de clientes no lleva poderes)
+    // o cualquier persona sin una membresía activa: sin cuentas, sin agencias y sin ser del equipo.
+    const sesion = JSON.parse(sesionDe("gerente")) as { user: Record<string, unknown> };
+    const sinNada = JSON.stringify({ ...sesion, user: { ...sesion.user, isPlatformAdmin: false, accounts: [], agencies: [] } });
+    for (const ruta of ["**/api/auth/password/reset", "**/api/auth/refresh"]) await page.route(ruta, (r) => r.fulfill({ status: 200, contentType: "application/json", body: sinNada }));
+    await page.goto(`${CLIENTES}/clave/nueva#una-llave-de-prueba`);
+    await page.getByLabel("Contraseña nueva").fill("Una-clave-larga-2026");
+    await page.getByRole("button", { name: "Guardar y entrar" }).click();
+    await expect(page.getByTestId("pantalla-sin-cuenta")).toBeVisible({ timeout: 20_000 });
+    await expect(page).toHaveURL(/\/sin-cuenta$/);
+    await expect(page.getByRole("heading", { name: "Esta página no existe" })).toHaveCount(0);
+    await sinDesbordar(page);
   });
 });
 

@@ -516,3 +516,12 @@ Lo que T020 y T021 deben respetar para que estas pruebas pasen:
 - review: ronda 1 changes-needed (1 should-fix: el aislamiento entre cuentas no se comprobaba en pendientes, informe ni cambios del equipo; 4 detalles); ronda 2 pass, con las alteraciones que antes sobrevivían ahora detectadas.
 - controls: pruebas ✅ · lint ✅ · seguridad ✅ (cuentas propias que la prueba borra; ninguna frase sale de la máquina) · trazabilidad ✅ (A5, A6, A7, A15, A17, A20, A22, A26, A27, A30).
 - a sabiendas: si la corrida cruza la medianoche de Bogotá, las pruebas de «hoy» pueden fallar una vez; se vuelve a correr.
+
+## T012 — 2026-12-28
+- status: complete
+- commits: la tarea y sus arreglos de cada ronda; los últimos, a67abeee (la IA no redacta) y bcb951b0 (detalles de la ronda 3).
+- green: pruebas de `src/modules/redzy` y `src/modules/ai`, 1705 de 1705; las cuatro pruebas de servidor de Redzy contra la base de pruebas, 89 pasan y 8 se omiten; `tsc -p tsconfig.build.json` y `oxlint --type-aware`, 0.
+- risk: nivel 1, un revisor con contexto nuevo por ronda.
+- review: ronda 1 changes-needed; ronda 2 changes-needed (el texto de la IA podía afirmar cosas falsas); ronda 3 pass con 3 detalles. Los 3 y el tope de largo del texto de la IA se corrigieron sin revisor aparte (las tres rondas ya se usaron).
+- controls: pruebas ✅ · compilación ✅ · lint ✅ · seguridad ✅ (nada que escriba la IA se muestra como hecho de la cuenta) · trazabilidad ✅ (A22, A31, A44 y el §0).
+- sin comprobar: con un proveedor de IA real (T024).

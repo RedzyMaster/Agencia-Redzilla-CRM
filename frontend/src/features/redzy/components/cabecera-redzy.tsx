@@ -18,7 +18,7 @@ export function CabeceraRedzy({ pose, estado, acciones, className }: { pose: Pos
   return (
     <div data-testid="redzy-escenario" data-pose={pose} className={cn("relative flex min-h-[68px] flex-none items-center gap-2.5 overflow-hidden pt-2.5 pr-1.5 pb-7 pl-3.5", FONDO_ESCENARIO, className)}>
       <span className="grid size-[46px] shrink-0 place-items-center rounded-full border-2 border-brand bg-[#232327]">
-        <Image src={`/redzy/${pose}.webp`} alt="" width={38} height={38} loading="eager" className="size-[38px] object-contain" />
+        <Image src={`/redzy/${pose}.webp`} alt="" draggable={false} width={38} height={38} loading="eager" className="size-[38px] object-contain" />
       </span>
       <div className="flex min-w-0 flex-1 flex-col items-start gap-[5px]">
         <LogoRedzy />

@@ -22,7 +22,7 @@ Fuera: cambiar tiempos guardados, asignar al llegar el mensaje, base de datos.
 - [x] Botón «Ocupado» a 375 y 1366 px — `frontend/e2e/ocupado.spec.ts`
 - [x] Regla explicada en «Tiempos de respuesta» — mismo archivo
 - [x] Aviso de chat asignado — `push.listener.spec.ts` (sin probar en un teléfono real)
-- [ ] Controles de la constitución y PR a `desarrollo`
+- [x] Controles (ver `../sdd/verifications/j3-asignacion-de-chats-2026-12-29.md`) y PR a `desarrollo`
 
 ## Evidence
 - Antes del cambio: 6 de 10 casos del reparto fallaban; la entrega pareja y «ocupado/desconectado no reciben» ya pasaban.
@@ -31,4 +31,4 @@ Fuera: cambiar tiempos guardados, asignar al llegar el mensaje, base de datos.
 - Capturas en `j3-capturas/`.
 
 ## Next
-Controles completos y PR.
+Revisión y fusión del PR por la persona responsable.

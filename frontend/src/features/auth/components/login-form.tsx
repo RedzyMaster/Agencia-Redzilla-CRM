@@ -5,7 +5,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ENTRADA_ESCALA_KEY, marcarEntradaSinChat } from "@/features/shell/entrada";
 import { aplicarModoCompacto } from "@/features/shell/modo-compacto";
@@ -17,6 +17,7 @@ import { inboxService } from "@/features/inbox/api/inbox.service";
 import { ApiError } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
 import { authService } from "../api/auth.service";
+import { useBotonALaVista } from "../teclado";
 import { mensajeDeError } from "../mensaje-de-error";
 import { destinoDeEntrada } from "../google";
 import { destinoConPasos } from "../destino-con-pasos";
@@ -68,6 +69,8 @@ export function LoginForm() {
   const avisoGoogle = useAvisoDeGoogle(); // A8 · si Google devolvió un problema (negó el permiso, falló…)
   const avisoFacebook = useAvisoDeFacebook(); // A9 · lo mismo con Facebook
   const form = useForm<Values>({ resolver: zodResolver(schema), defaultValues: { email: "", password: "" } });
+  const formulario = useRef<HTMLFormElement>(null);
+  useBotonALaVista(formulario);
 
   useEffect(
     () => () => {
@@ -141,7 +144,9 @@ export function LoginForm() {
       } catch (e) {
         // Si el servidor no responde (error 5xx) se avisa con claridad, en vez del mensaje genérico.
         // El límite de intentos y la falta de conexión llegan en inglés: se traducen. Lo que escribe esta pantalla se deja igual.
-        setError(e instanceof ApiError || e instanceof TypeError ? mensajeDeError(e) : (e as Error).message);
+        // En el ingreso cualquier 5xx es «no responde», también un 503 de mantenimiento, que llega en inglés.
+        const caido = e instanceof ApiError && e.status >= 500;
+        setError(caido ? "No pudimos conectar con el servidor. Intenta de nuevo en un momento." : e instanceof ApiError || e instanceof TypeError ? mensajeDeError(e) : (e as Error).message);
         sacudir();
         marcarError();
       }
@@ -182,7 +187,7 @@ export function LoginForm() {
 
   return (
     <>
-    <form onSubmit={onSubmit} className={cn("space-y-2 text-left", sacude && "login-sacude-form")} noValidate>
+    <form ref={formulario} onSubmit={onSubmit} className={cn("space-y-2 text-left", sacude && "login-sacude-form")} noValidate>
       <div className={CAMPO} style={{ animationDelay: "240ms" }}>
         <Field label="Correo">
           <div className="relative">
@@ -197,7 +202,7 @@ export function LoginForm() {
         <Field label="Contraseña">
           <div className="relative">
             <Lock className={ICONO} strokeWidth={1.75} />
-            <Input type={verClave ? "text" : "password"} autoComplete="current-password" placeholder="Tu contraseña" className={cn(ENTRADA, "pr-10 pl-10", animClave && "login-clave-cambia")}
+            <Input type={verClave ? "text" : "password"} autoComplete="current-password" autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="Tu contraseña" className={cn(ENTRADA, "pr-10 pl-10 [&::-ms-reveal]:hidden", animClave && "login-clave-cambia")}
               onKeyUp={(e) => setMayus(e.getModifierState("CapsLock"))}
               {...form.register("password", { onBlur: () => setMayus(false) })}
             />

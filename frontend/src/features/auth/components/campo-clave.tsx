@@ -10,7 +10,7 @@ export function CampoClave({ className, ...props }: Omit<ComponentProps<"input">
   const [ver, setVer] = useState(false);
   return (
     <div className="relative">
-      <Input {...props} type={ver ? "text" : "password"} autoCapitalize="none" autoCorrect="off" spellCheck={false} className={cn(className, "pr-12")} />
+      <Input {...props} type={ver ? "text" : "password"} autoCapitalize="none" autoCorrect="off" spellCheck={false} className={cn(className, "pr-12 [&::-ms-reveal]:hidden")} />
       <button
         type="button"
         // Así el campo no pierde el foco y en el celular el teclado no se cierra.

@@ -108,7 +108,7 @@ export default function LoginPage() {
       {/* Fondo hecho con código: manchas que se desplazan despacio · [E-10] cambia de tono según la hora */}
       <FondoDiaNoche />
       {/* [O-2] Canales en línea (solo borde), en blanco al 69 %, centrados en el espacio de arriba, con el sello de socio de Meta */}
-      <div className="login-pie login-pop max-sm:[@media(max-height:500px)]:hidden relative z-10 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 self-center px-2 py-3 text-white/[.69] lg:py-0" style={{ animationDelay: "900ms" }}>
+      <div className="login-pie login-pop max-sm:[@media(max-height:500px)]:hidden max-sm:[body[data-teclado]_&]:hidden relative z-10 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 self-center px-2 py-3 text-white/[.69] lg:py-0" style={{ animationDelay: "900ms" }}>
         <ul className="flex flex-wrap items-center justify-center gap-4" aria-label="Canales disponibles">
           {[
             { n: "WhatsApp", i: <LogoWhatsapp className="size-6" /> },
@@ -195,7 +195,7 @@ export default function LoginPage() {
               ¡Bienvenido a tu <span className="text-(--acento)">CRM!</span>
             </h1>
             {/* J1 · Con el teclado abierto en el celular se guarda, para que «Ingresar» siga a la vista */}
-            <p className="login-chat mt-2 mb-3 text-sm text-zinc-600 max-sm:[@media(max-height:500px)]:hidden" style={{ animationDelay: "160ms" }}>
+            <p className="login-chat mt-2 mb-3 text-sm text-zinc-600 max-sm:[@media(max-height:500px)]:hidden max-sm:[body[data-teclado]_&]:hidden" style={{ animationDelay: "160ms" }}>
               Lleva tu negocio al siguiente nivel con inteligencia artificial y un soporte humano de calidad.
               <strong className="mt-2 block font-bold italic">Tu CRM de Confianza</strong>
             </p>

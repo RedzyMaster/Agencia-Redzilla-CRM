@@ -17,17 +17,21 @@ test("no se ofrece entrar por enlace al correo", async ({ page }) => {
 });
 
 test("el ingreso solo habla de WhatsApp: sin otros canales, sin API, sin «Plan Pro» ni «demo»", async ({ page }) => {
+  // El reloj se adelanta a mano para ver todo lo que rota, no solo lo de los primeros segundos.
+  await page.clock.install();
   await page.goto("/login");
-  await expect(page.getByRole("list", { name: "Canales disponibles" }).getByRole("listitem")).toHaveCount(1);
+  const canales = page.getByRole("list", { name: "Canales disponibles" }).getByRole("listitem");
+  await expect(canales).toHaveCount(1);
+  await expect(canales).toHaveAttribute("title", "WhatsApp");
   // Incluye lo que rota y lo que solo sale en computador: está todo en el documento aunque no se vea.
   const texto = () => page.locator("main").evaluate((e) => `${e.textContent} ${[...e.querySelectorAll("[aria-label],[title]")].map((n) => `${n.getAttribute("aria-label")} ${n.getAttribute("title")}`).join(" ")}`);
   const prohibido = /Instagram|Messenger|TikTok|Gmail|\bWeb\b|tu web|\bAPI\b|Plan Pro|USD|\bdemo\b/i;
   // El recuadro «Demo» de desarrollo se queda (decisión de la persona responsable): no cuenta aquí.
   await page.evaluate(() => document.querySelector("[data-solo-desarrollo]")?.remove());
-  // Los avisos y las frases rotan: se mira durante una vuelta completa de tres frases.
-  for (let i = 0; i < 4; i++) {
+  // Cada aviso flotante tarda hasta 16 pasos de 4,2 s en mostrar sus tres textos.
+  for (let i = 0; i < 16; i++) {
     expect(await texto()).not.toMatch(prohibido);
-    await page.waitForTimeout(5600);
+    await page.clock.runFor(4200);
   }
 });
 
@@ -53,6 +57,45 @@ test("sin conexión, el aviso sale en español", async ({ page }) => {
   expect(await aviso.evaluate((e) => e.scrollHeight <= e.clientHeight + 1)).toBe(true);
 });
 
+test("si el servidor está caído (503), el aviso sale en español", async ({ page }) => {
+  await page.route("**/api/auth/login", (r) => r.fulfill({ status: 503, json: { statusCode: 503, message: "Service Unavailable" } }));
+  await page.goto("/login");
+  await page.getByPlaceholder("Correo de Acceso").first().fill("alguien@negocio.test");
+  await page.getByPlaceholder("Tu contraseña").fill("ClaveSegura-2026");
+  await page.getByRole("button", { name: "Ingresar" }).click();
+  await expect(page.locator("form").getByRole("alert")).toHaveText("No pudimos conectar con el servidor. Intenta de nuevo en un momento.");
+});
+
+test("la contraseña del ingreso no pasa por el corrector del navegador", async ({ page }) => {
+  await page.goto("/login");
+  const clave = page.getByPlaceholder("Tu contraseña");
+  await expect(clave).toHaveAttribute("spellcheck", "false");
+  await expect(clave).toHaveAttribute("autocapitalize", "none");
+});
+
+/** Como un teléfono de verdad: el teclado tapa la pantalla (baja la vista) sin encoger la página. */
+async function abrirTeclado(page: Page) {
+  await page.evaluate(() => {
+    Object.defineProperty(window.visualViewport!, "height", { configurable: true, get: () => 460 });
+    window.visualViewport!.dispatchEvent(new Event("resize"));
+  });
+}
+
+for (const [ruta, campo, boton] of [
+  ["/login", "Tu contraseña", "Ingresar"],
+  ["/registro", "Mínimo", "Crear cuenta"],
+] as const) {
+  test(`en celular, con el teclado encima de la página, «${boton}» queda a la vista`, async ({ page, isMobile }) => {
+    test.skip(!isMobile, "Solo aplica al celular");
+    await page.goto(ruta);
+    await quieta(page);
+    if (ruta === "/login") await page.getByPlaceholder(campo).focus();
+    else await page.getByLabel("Contraseña", { exact: true }).focus();
+    await abrirTeclado(page);
+    await expect.poll(async () => (await page.getByRole("button", { name: boton }).boundingBox())!.y + (await page.getByRole("button", { name: boton }).boundingBox())!.height).toBeLessThanOrEqual(460);
+  });
+}
+
 for (const [ruta, campo] of [
   ["/registro", "Contraseña"],
   ["/registro/verificar#enlace-de-prueba-000000000000000", "Contraseña"],
@@ -70,6 +113,8 @@ for (const [ruta, campo] of [
       expect(Math.min(caja!.width, caja!.height)).toBeGreaterThanOrEqual(43.5);
     }
     await ojo.click();
+    // El campo no pierde el foco: en el celular el teclado no se cierra.
+    await expect(clave).toBeFocused();
     await expect(clave).toHaveAttribute("type", "text");
     await expect(clave).toHaveValue("ClaveSegura-2026");
     await page.getByRole("button", { name: "Ocultar contraseña" }).click();
@@ -97,12 +142,23 @@ test("en celular, «Recupera tu acceso» sube desde abajo, se ve entera y se cie
   await expect(ventana.getByRole("button", { name: "Enviar instrucciones" })).toBeInViewport({ ratio: 1 });
   await expect(ventana.getByLabel("Correo de tu cuenta")).toBeInViewport({ ratio: 1 });
   // Que nada la tape (el pie de la página y el botón de ayuda quedaban encima).
-  await ventana.getByRole("button", { name: "Enviar instrucciones" }).click({ trial: true, timeout: 5000 });
+  const enviar = ventana.getByRole("button", { name: "Enviar instrucciones" });
+  await enviar.click({ trial: true, timeout: 5000 });
+  // Ni siquiera por un borde: se mira el centro y las cuatro esquinas.
+  await expect
+    .poll(() =>
+      enviar.evaluate((b) => {
+        const c = b.getBoundingClientRect();
+        const puntos = [[0.5, 0.5], [0.04, 0.2], [0.96, 0.2], [0.04, 0.8], [0.96, 0.8]] as const;
+        return puntos.filter(([x, y]) => !b.contains(document.elementFromPoint(c.left + c.width * x, c.top + c.height * y))).length;
+      }),
+    )
+    .toBe(0);
   await ventana.getByRole("button", { name: "Cerrar" }).click();
   await expect(ventana).toBeHidden();
 });
 
-test("correo ya registrado: la pantalla responde igual y el aviso le llega a su dueño", async ({ page }, info) => {
+test("correo ya registrado: la pantalla responde igual que con uno nuevo", async ({ page }, info) => {
   test.skip(!["escritorio-1366", "movil-375"].includes(info.project.name), "Recorrido en 1366 y 375 px");
   await page.goto("/registro");
   await page.getByLabel("Nombre del negocio").fill("Otra Tienda");

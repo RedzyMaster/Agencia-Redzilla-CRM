@@ -232,3 +232,38 @@ test("con «Ayuda» encendida los botones flotantes no tapan la barra de una dif
   const [boton, columna] = [(await siguiente.boundingBox())!, (await ayuda.boundingBox())!];
   expect(boton.x + boton.width).toBeLessThanOrEqual(columna.x);
 });
+
+test("las plantillas tienen su propia pestaña, fuera de Canales", async ({ app }) => {
+  await abrir(app, "/ajustes?tab=canales");
+  await expect(app.getByText("Canales conectados")).toBeVisible();
+  await expect(app.getByRole("heading", { name: "Plantillas de WhatsApp" })).toHaveCount(0);
+  await app.getByRole("main").getByRole("button", { name: "Plantillas", exact: true }).click();
+  await expect(app).toHaveURL(/\/ajustes\?tab=plantillas$/);
+  await expect(app.getByRole("heading", { name: "Plantillas de WhatsApp" })).toBeVisible();
+  expect(await desplazamientoHorizontal(app)).toBeLessThanOrEqual(0);
+});
+
+test("las etiquetas del sistema llevan chispas y las propias un punto", async ({ app }) => {
+  await abrir(app, "/ajustes?tab=etiquetas");
+  const sistema = app.getByRole("region", { name: "Etiquetas del sistema" }).getByRole("listitem");
+  await expect(sistema.first()).toBeVisible();
+  await expect(sistema.first().locator("svg.lucide-sparkles")).toHaveCount(1);
+  await expect(app.getByRole("region", { name: "Tus etiquetas" }).locator("svg.lucide-sparkles")).toHaveCount(0);
+});
+
+test("el menú va por módulos sin rayas, con Difusiones junto a Bandeja y Contactos, y dice el plan", async ({ app }, info) => {
+  test.skip(info.project.name.startsWith("movil"), "El menú lateral es del computador");
+  await abrir(app, "/inicio");
+  const menu = app.getByRole("complementary");
+  const trabajo = menu.locator('[data-modulo="trabajo"]');
+  for (const nombre of ["Bandeja", "Contactos", "Difusiones"]) await expect(trabajo.getByRole("link", { name: nombre })).toBeVisible();
+  await expect(menu.getByRole("separator")).toHaveCount(0);
+  await expect(menu.getByRole("link", { name: /Suscripción/ })).toContainText("Plan Básico Activo");
+});
+
+test("en el celular el menú «Más» también dice el plan", async ({ app }, info) => {
+  test.skip(!info.project.name.startsWith("movil"), "El menú «Más» es del celular");
+  await abrir(app, "/inicio");
+  await app.getByRole("button", { name: "Más" }).click();
+  await expect(app.getByRole("menuitem", { name: "Plan Básico Activo" })).toBeVisible();
+});

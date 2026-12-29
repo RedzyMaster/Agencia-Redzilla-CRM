@@ -11,8 +11,9 @@ import { AccountTab } from "./tabs/cuenta-tab";
 import { PipelineTab } from "./tabs/embudo-tab";
 import { TeamTab } from "./tabs/equipo-tab";
 import { TagsTab } from "./tabs/etiquetas-tab";
+import { PlantillasCard } from "./plantillas-card";
 
-const TABS = ["cuenta", "equipo", "canales", "etiquetas", "embudo", "api", "auditoria"] as const;
+const TABS = ["cuenta", "equipo", "canales", "plantillas", "etiquetas", "embudo", "api", "auditoria"] as const;
 type Tab = (typeof TABS)[number];
 
 export function SettingsPage({ tabInicial }: { tabInicial?: string }) {
@@ -42,13 +43,14 @@ export function SettingsPage({ tabInicial }: { tabInicial?: string }) {
           ...(basico ? [] : [{ value: "cuenta" as const, label: "Cuenta y marca" }]),
           { value: "equipo", label: "Equipo" },
           { value: "canales", label: "Canales" },
+          { value: "plantillas", label: "Plantillas" },
           { value: "etiquetas", label: "Etiquetas" },
           ...(basico ? [] : [{ value: "embudo" as const, label: "Embudo" }]),
           ...(veApi && !basico ? [{ value: "api" as const, label: "API y webhooks" }] : []),
           ...(veApi ? [{ value: "auditoria" as const, label: "Auditoría" }] : []),
         ]}
       />
-      {tabVisible === "cuenta" ? <AccountTab /> : tabVisible === "equipo" ? <TeamTab /> : tabVisible === "canales" ? <ChannelsTab /> : tabVisible === "etiquetas" ? <TagsTab /> : tabVisible === "api" ? <ApiWebhooksTab /> : tabVisible === "auditoria" ? <AuditoriaTab /> : <PipelineTab />}
+      {tabVisible === "cuenta" ? <AccountTab /> : tabVisible === "equipo" ? <TeamTab /> : tabVisible === "canales" ? <ChannelsTab /> : tabVisible === "plantillas" ? <PlantillasCard /> : tabVisible === "etiquetas" ? <TagsTab /> : tabVisible === "api" ? <ApiWebhooksTab /> : tabVisible === "auditoria" ? <AuditoriaTab /> : <PipelineTab />}
     </PageContainer>
   );
 }

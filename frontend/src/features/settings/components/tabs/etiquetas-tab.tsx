@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Plus, Trash2 } from "lucide-react";
+import { Plus, Sparkles, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, Input, Select } from "@/components/ui/primitives";
 import { useTags } from "@/features/contacts/hooks/use-contacts";
@@ -41,7 +41,8 @@ export function TagsTab() {
             <ul className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
               {grupo.lista.map((t) => (
                 <li key={t.id} className="flex items-center gap-2 rounded-xl border border-border px-3 py-2">
-                  <span className="size-3 shrink-0 rounded-full" style={{ background: t.color }} />
+                  {/* Las del sistema llevan las chispas, igual que en el chat. */}
+                  {t.systemKey ? <Sparkles aria-hidden className="size-4 shrink-0" style={{ color: t.color }} /> : <span aria-hidden className="size-3 shrink-0 rounded-full" style={{ background: t.color }} />}
                   <span className="min-w-0 flex-1 text-sm font-medium break-words">{t.name}</span>
                   <span className="text-[11px] text-muted">{t.category}</span>
                   {esDeFabrica(t) ? null : (

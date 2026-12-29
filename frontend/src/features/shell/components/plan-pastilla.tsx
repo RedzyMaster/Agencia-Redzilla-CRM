@@ -3,8 +3,9 @@
 import Link from "next/link";
 import { Clock, Lock, ShieldCheck, Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useActiveAccount } from "@/features/auth/store/session.store";
 import { useEstadoDelPlan } from "../hooks/use-estado-del-plan";
-import { ESTILO_DEL_PLAN, PALABRA_DEL_PLAN } from "./plan-estado";
+import { ESTILO_DEL_PLAN, PALABRA_DEL_PLAN, textoDelPlan } from "./plan-estado";
 
 export const ICONO_DEL_PLAN = { demo: Sparkles, activo: ShieldCheck, vence: Clock, suspendido: Lock } as const;
 
@@ -15,6 +16,7 @@ export const ICONO_DEL_PLAN = { demo: Sparkles, activo: ShieldCheck, vence: Cloc
 export function PlanPastilla({ compacto = false, className }: { compacto?: boolean; className?: string }) {
   const { estado } = useEstadoDelPlan();
   const Icono = ICONO_DEL_PLAN[estado];
+  const texto = textoDelPlan(estado, useActiveAccount()?.plan);
   return (
     <Link
       href="/suscripcion"
@@ -23,7 +25,7 @@ export function PlanPastilla({ compacto = false, className }: { compacto?: boole
       className={cn("flex h-10 w-full items-center justify-center gap-2 rounded-lg border-2 text-[13.5px] font-medium transition hover:bg-white/5", ESTILO_DEL_PLAN[estado], className)}
     >
       <Icono className="size-[18px] shrink-0" aria-hidden />
-      {compacto ? null : `Plan ${PALABRA_DEL_PLAN[estado]}`}
+      {compacto ? null : <span className="min-w-0 truncate">{texto}</span>}
     </Link>
   );
 }

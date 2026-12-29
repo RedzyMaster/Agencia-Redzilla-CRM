@@ -6,13 +6,13 @@ tags: [sdd, spec, ingreso]
 timestamp: 2026-12-29T17:00:00Z
 topic: sdd
 slug: j1-ingreso-registro
-status: draft
+status: approved
 branch: feat/j1-basico
 ---
 
 # Spec — J1 · Ingreso (login) y registro
 
-> Escrita a partir del encargo y las respuestas de la persona responsable (2026-12-29), después de programar.
+> Escrita a partir del encargo y las respuestas de la persona responsable (2026-12-29), después de programar. Aprobada por la persona responsable el 2026-12-29.
 
 ## Qué puede hacer la persona
 Crear su cuenta, verificar el correo, entrar, reenviar el correo, recuperar la contraseña y entrar con Google o con Facebook.

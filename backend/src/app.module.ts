@@ -52,7 +52,7 @@ import { RedzyModule } from './modules/redzy/redzy.module.js';
     EventEmitterModule.forRoot({ wildcard: false }),
     ScheduleModule.forRoot(),
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 300 }]),
-    BullModule.forRoot({ connection: { url: env().REDIS_URL }, prefix: 'redzy' }),
+    BullModule.forRoot({ connection: { url: env().REDIS_URL }, prefix: env().QUEUE_PREFIX }),
     InfrastructureModule,
     AuditModule,
     EventsModule,

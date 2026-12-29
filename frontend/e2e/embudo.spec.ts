@@ -8,7 +8,7 @@ import { abrir, expect, test } from "./fixtures";
 const tarjetas = (page: Page) => page.locator("[data-card]");
 const conChat = (page: Page) => tarjetas(page).filter({ hasNotText: /Sin chat vinculado/ });
 /** Un clic en la tarjeta (en una parte neutra: no el nombre ni un botón) abre la hoja de vida a la derecha; desde allí, «Chat» abre el chat al lado. */
-const abrirFichaDe = (tarjeta: ReturnType<typeof conChat>) => tarjeta.locator("[data-card-cuerpo], .font-display, .tabular").first().click();
+const abrirFichaDe = (tarjeta: ReturnType<typeof conChat>) => tarjeta.locator("[data-card-cuerpo]").first().click({ position: { x: 24, y: 6 } }); // por la orilla izquierda, lejos de etiquetas y botones
 const abrirChatDe = async (tarjeta: ReturnType<typeof conChat>) => {
   await abrirFichaDe(tarjeta);
   await tarjeta.page().locator("[data-panel-ficha]").getByRole("button", { name: "Chat", exact: true }).click();
@@ -59,22 +59,25 @@ async function abrirEmbudo(page: Page) {
 test.describe("Embudo de ventas", () => {
   test.use({ rol: "propietario" });
 
-  test("cada tarjeta muestra canal, bandera y lo mismo que las demás; no hay nada de IA; las columnas se tiñen con su color", async ({ app }) => {
+  test("cada tarjeta muestra canal, celular o @usuario y lo mismo que las demás; no hay nada de IA; las columnas van en gris, sin color", async ({ app }) => {
     await abrirEmbudo(app);
     const tarjeta = conChat(app).first();
-    await expect(tarjeta.getByLabel(/WhatsApp|Instagram|Messenger|Telegram|TikTok|Chat web/).first()).toBeVisible(); // el icono del canal va sobre el avatar
+    await expect(tarjeta.getByLabel(/WhatsApp|Instagram|Messenger|Telegram|TikTok|Chat web/)).toHaveCount(0); // el canal ya no va sobre el avatar: se sabe por la línea de arriba
     await expect(app.getByLabel(/Redzy atendiendo|Sin IA/)).toHaveCount(0); // ya no hay icono de IA
     await expect(app.getByLabel(/Atención de (la IA|Redzy)/)).toHaveCount(0); // ni filtro de IA
-    // Todas las tarjetas traen bandera (o el globo si no se sabe el país), el valor y el tiempo en la etapa.
+    // Ninguna tarjeta trae bandera; todas traen el tiempo en la etapa.
     for (const t of await tarjetas(app).all()) {
-      await expect(t.getByRole("img", { name: /^País/ })).toHaveCount(1);
+      await expect(t.getByRole("img", { name: /^País/ })).toHaveCount(0);
       await expect(t.getByText(/Hoy|\d+ d/).first()).toBeVisible();
     }
-    // El color de la columna tiñe el fondo, y se conserva el borde de color y la línea que separa el título.
+    // Sin franja de color arriba; los iconos de cada columna llevan su propio color.
     const col = app.locator("[data-columna]").first();
     await expect(col).toBeVisible();
-    expect(await col.evaluate((el) => getComputedStyle(el.firstElementChild!).backgroundImage)).toContain("gradient");
-    expect(await col.evaluate((el) => getComputedStyle(el.firstElementChild!).borderTopWidth)).toBe("3px"); // se conserva el borde de color de arriba
+    expect(await col.evaluate((el) => getComputedStyle(el.firstElementChild!).borderTopWidth)).toBe("0px");
+    await expect(col.locator("svg").first()).toBeVisible(); // icono antes del título
+    // La cabecera va en blanco y el cuerpo en gris; el colapsar está siempre a la vista.
+    expect(await col.evaluate((el) => getComputedStyle(el.firstElementChild!).backgroundColor)).not.toBe(await col.evaluate((el) => getComputedStyle(el.lastElementChild!).backgroundColor));
+    await expect(col.getByRole("button", { name: /^Contraer la columna/ })).toBeVisible();
   });
 
   test("un clic rápido en la tarjeta abre el chat en un panel al lado y se cierra sin salir del embudo", async ({ app }) => {
@@ -102,15 +105,17 @@ test.describe("Embudo de ventas", () => {
     const origen = tarjetas(app).first();
     const caja = (await origen.boundingBox())!;
     const columnas = app.locator("[data-columna]");
-    // La columna de «Proceso de cierre» (o la siguiente abierta) está a la derecha: se suelta dentro de ella.
-    const destino = (await columnas.nth(1).boundingBox())!; // la segunda columna (abierta, no pide motivo)
+    // Se suelta en otra columna abierta (que no pide motivo): la segunda, o la primera si la tarjeta ya está en la segunda.
+    const deOrigen = await origen.evaluate((e) => e.closest("[data-columna]")?.getAttribute("data-columna"));
+    const nombres = await columnas.evaluateAll((el) => el.map((e) => e.getAttribute("data-columna")));
+    const destino = (await columnas.nth(nombres[1] === deOrigen ? 0 : 1).boundingBox())!;
     await app.mouse.move(caja.x + caja.width / 2, caja.y + caja.height / 2);
     await app.mouse.down();
     await app.mouse.move(caja.x + caja.width / 2 + 20, caja.y + caja.height / 2 + 20, { steps: 4 });
     await app.mouse.move(destino.x + destino.width / 2, destino.y + 200, { steps: 12 });
     await app.mouse.up();
     await expect.poll(() => movimientos.length).toBeGreaterThan(0);
-    await expect.poll(() => notas(app)).toBeGreaterThan(0); // suena al dejar la tarjeta en otra columna
+    expect(await notas(app)).toBe(0); // ya no suena nada al mover una tarjeta
   });
 
   test("no hay filtro de canales (cada embudo ya es de una línea) y el de asesores deja elegir varios, con su foto", async ({ app }) => {
@@ -324,7 +329,7 @@ test.describe("Embudo de ventas", () => {
     await app.mouse.move(destino.x + destino.width / 2, destino.y + 12, { steps: 15 });
     await app.mouse.up();
     await expect.poll(columnas).not.toEqual(antes);
-    await expect.poll(() => notas(app)).toBeGreaterThan(0); // suena al soltar la columna
+    expect(await notas(app)).toBe(0); // ni al soltar una columna
     const nuevo = await columnas();
     expect(nuevo.indexOf(antes[0]!)).toBeGreaterThan(0);
     await app.reload();
@@ -360,27 +365,13 @@ test.describe("Embudo de ventas", () => {
     await app.keyboard.press("Escape");
   });
 
-  test("un número sin embudo en el filtro «Línea» no muestra tablero", async ({ app, isMobile }) => {
-    test.skip(isMobile, "la barra de pestañas se prueba en escritorio");
-    await abrir(app, "/pipeline");
-    const selector = app.getByLabel("Línea");
-    await expect(selector).toBeVisible();
-    const sin = await selector.locator("option").evaluateAll((o) => (o as HTMLOptionElement[]).filter((e) => /sin embudo/.test(e.text)).map((e) => e.value));
-    test.skip(!sin.length, "todos los números ya tienen embudo");
-    await selector.selectOption(sin[0]);
-    await expect(app.getByText("Este número todavía no tiene embudo").first()).toBeVisible();
-    await expect(app.locator("[data-columna]")).toHaveCount(0);
-    await selector.selectOption("");
-    await expect(app.locator("[data-columna]").first()).toBeVisible();
-  });
-
   test("la tarjeta no muestra el último mensaje en ninguna vista; la normal trae los avisos de seguimiento", async ({ app }) => {
     await abrirEmbudo(app);
-    // Ni la compacta (por defecto) ni la normal enseñan quién escribió lo último.
-    await expect(app.getByText(/Nota interna:|Redzy respondió|Sistema:/)).toHaveCount(0);
-    await app.getByRole("button", { name: /vista compacta/ }).click();
+    // Ni la normal (por defecto) ni la compacta enseñan quién escribió lo último.
     await expect(app.getByText(/Nota interna:|Redzy respondió|Sistema:/)).toHaveCount(0);
     await expect(app.getByText(/Tarea vencida|Sin respuesta/).first()).toBeVisible();
+    await app.getByRole("button", { name: /vista compacta/ }).click();
+    await expect(app.getByText(/Nota interna:|Redzy respondió|Sistema:/)).toHaveCount(0);
     await app.getByRole("button", { name: /vista compacta/ }).click();
   });
 
@@ -401,26 +392,71 @@ test.describe("Embudo de ventas", () => {
     await app.keyboard.press("Escape");
     await expect(barra).toHaveCount(0);
     // Marcar de uno en uno.
+    // Sin casilla al pasar el ratón: la tarjeta solo se arrastra; de una en una se marca con el teclado (Espacio).
     await columna.locator("[data-card]").first().hover();
-    await columna.getByRole("checkbox", { name: /^Marcar a / }).first().check();
+    await expect(columna.getByRole("checkbox", { name: /^Marcar a / })).toHaveCount(0);
+    await columna.locator("[data-card]").first().focus();
+    await app.keyboard.press(" ");
     await expect(barra.getByRole("status")).toContainText("1 marcado");
     await barra.getByRole("button", { name: "Quitar la selección" }).click();
     await expect(barra).toHaveCount(0);
+  });
+
+  test("los totales de las columnas van completos (sin «M»), no hay selector de línea y el botón dice «Compacta»", async ({ app, isMobile }) => {
+    test.skip(isMobile, "se prueba en escritorio");
+    await abrirEmbudo(app);
+    await expect(app.locator("[data-columna]").first()).toBeVisible();
+    const totales = await app.locator("[data-columna]").evaluateAll((els) => els.map((e) => e.textContent ?? ""));
+    for (const t of totales) expect(t).not.toMatch(/\d\s?M\b/);
+    await expect(app.getByRole("button", { name: /vista compacta/ })).toContainText("Compacta");
+    // «Compacta» y las vistas (tablero / lista) van en la misma fila que el buscador, pegadas a la derecha.
+    const fila = await app.locator("#buscar-embudo").evaluate((e) => e.getBoundingClientRect().top + e.getBoundingClientRect().height / 2);
+    const cajaCompacta = (await app.getByRole("button", { name: /vista compacta/ }).boundingBox())!;
+    expect(Math.abs(cajaCompacta.y + cajaCompacta.height / 2 - fila)).toBeLessThan(8);
+    const cajaBuscar = (await app.locator("#buscar-embudo").boundingBox())!;
+    expect(cajaCompacta.x).toBeGreaterThan(cajaBuscar.x + cajaBuscar.width);
+    // Ya no hay selector de línea ni título grande: arriba van las pestañas, el buscador y los botones.
+    await expect(app.getByLabel("Línea", { exact: true })).toHaveCount(0);
+    await expect(app.getByRole("heading", { name: "Embudo de ventas" })).toHaveClass(/sr-only/); // existe para lectores de pantalla, no se ve
+  });
+
+  test("la tarjeta no trae valor en dinero ni franja lateral; la elegida se pinta de color y el resumen del cliente va en la tarjeta", async ({ app, isMobile }) => {
+    test.skip(isMobile, "se prueba en escritorio");
+    await abrirEmbudo(app);
+    const tarjeta = tarjetas(app).first();
+    await expect(tarjeta.getByText(/\$\s?\d/)).toHaveCount(0);
+    expect(await tarjeta.evaluate((e) => getComputedStyle(e).borderLeftWidth)).toBe("1px");
+    await expect(app.locator("[data-card][data-activa]")).toHaveCount(0);
+    await tarjeta.click({ position: { x: 40, y: 30 } });
+    const activa = app.locator("[data-card][data-activa]");
+    await expect(activa).toHaveCount(1);
+    expect(await activa.evaluate((e) => getComputedStyle(e).color)).toBe("rgb(255, 255, 255)");
+  });
+
+  test("las tarjetas con avisos llevan arriba una franja de urgencia que sale sola; la vista compacta no la trae", async ({ app, isMobile }) => {
+    test.skip(isMobile, "se prueba en escritorio");
+    await abrirEmbudo(app);
+    const franja = app.locator("[data-card] [data-urgencia]");
+    await expect(franja.first()).toBeVisible();
+    await expect(franja.filter({ hasText: /Urgente|Atención/i }).first()).toBeVisible();
+    await app.getByRole("button", { name: /vista compacta/ }).click();
+    await expect(franja).toHaveCount(0);
+    await app.getByRole("button", { name: /vista compacta/ }).click();
   });
 
   test("la vista compacta achica las tarjetas y se recuerda; una columna se contrae y se vuelve a expandir", async ({ app, isMobile }) => {
     test.skip(isMobile, "se prueba en escritorio");
     await abrirEmbudo(app);
     const tarjeta = tarjetas(app).first();
-    // La compacta viene puesta por defecto; la vista normal es más alta.
-    await expect(app.getByRole("button", { name: "Desactivar vista compacta" })).toBeVisible();
-    const baja = (await tarjeta.boundingBox())!.height;
-    await app.getByRole("button", { name: /vista compacta/ }).click();
-    await expect.poll(async () => (await tarjetas(app).first().boundingBox())!.height).toBeGreaterThan(baja + 20);
-    await app.reload();
+    // De fábrica entra apagada (tarjetas normales); la compacta es más baja y se recuerda al recargar.
     await expect(app.getByRole("button", { name: "Activar vista compacta" })).toBeVisible();
+    const alta = (await tarjeta.boundingBox())!.height;
     await app.getByRole("button", { name: /vista compacta/ }).click();
+    await expect.poll(async () => (await tarjetas(app).first().boundingBox())!.height).toBeLessThan(alta - 20);
+    await app.reload();
     await expect(app.getByRole("button", { name: "Desactivar vista compacta" })).toBeVisible();
+    await app.getByRole("button", { name: /vista compacta/ }).click();
+    await expect(app.getByRole("button", { name: "Activar vista compacta" })).toBeVisible();
 
     const nombre = (await app.locator("[data-columna]").first().getAttribute("data-columna"))!;
     await app.getByRole("button", { name: `Contraer la columna ${nombre}` }).click();
@@ -449,9 +485,9 @@ test.describe("Embudo de ventas", () => {
     expect(JSON.parse(envios[0]!)).toEqual({ name: nombre, color: "#12ab34", probability: 40 });
   });
 
-  test("el título del embudo dice cuántos contactos hay", async ({ app }) => {
+  test("arriba no hay título grande ni dinero ni porcentajes", async ({ app }) => {
     await abrirEmbudo(app);
-    await expect(app.getByText(/\d+ contactos? · .* abiertos · .* esperado/)).toBeVisible();
+    await expect(app.getByText(/abiertos|esperado/)).toHaveCount(0);
     await expect(app.getByRole("region", { name: "Resumen del embudo" })).toHaveCount(0);
     await expect(app.getByRole("button", { name: /^Vistas/ })).toHaveCount(0);
   });
@@ -520,37 +556,12 @@ test.describe("Embudo de ventas", () => {
     await expect(app.getByRole("toolbar", { name: "Acciones para los contactos marcados" })).toHaveCount(0);
   });
 
-  test("los sonidos del embudo vienen activos, se apagan y se recuerdan; los totales de columna van en negrita", async ({ app, isMobile }) => {
+  test("la barra de arriba no trae botón de sonido; los totales de columna van en negrita", async ({ app, isMobile }) => {
     test.skip(isMobile, "se prueba en escritorio");
     await abrirEmbudo(app);
-    const boton = app.getByRole("button", { name: "Sonidos del embudo" });
-    await expect(boton).toHaveAttribute("aria-pressed", "true"); // viene activo
-    await boton.click();
-    await app.reload();
-    await expect(app.getByRole("button", { name: "Sonidos del embudo" })).toHaveAttribute("aria-pressed", "false");
-    await app.getByRole("button", { name: "Sonidos del embudo" }).click();
+    await expect(app.getByRole("button", { name: "Sonidos del embudo" })).toHaveCount(0);
     const peso = await app.locator("[data-columna] b").first().evaluate((el) => Number(getComputedStyle(el).fontWeight));
     expect(peso).toBeGreaterThanOrEqual(700);
-  });
-
-  test("el filtro de línea deja ver solo el embudo de un número", async ({ app, isMobile }) => {
-    test.skip(isMobile, "la barra de pestañas se prueba en escritorio");
-    await abrir(app, "/pipeline");
-    const nombre = `Linea ${Date.now() % 100000}`;
-    await crearEmbudo(app, nombre);
-    const selector = app.getByLabel("Línea");
-    await expect(selector).toBeVisible();
-    const total = await app.getByRole("tab").count();
-    const valor = await selector.locator("option").evaluateAll((o) => (o as HTMLOptionElement[]).filter((e) => e.value && e.value !== "sin" && !/sin embudo/.test(e.text)).map((e) => e.value));
-    expect(valor.length).toBeGreaterThan(0);
-    await selector.selectOption(valor[valor.length - 1]);
-    await expect(app.getByRole("tab")).toHaveCount(1);
-    await selector.selectOption("");
-    await expect(app.getByRole("tab")).toHaveCount(total);
-    await app.getByRole("tab", { name: nombre }).click({ button: "right" });
-    await app.getByRole("menuitem", { name: "Eliminar embudo" }).click();
-    await app.getByRole("dialog").getByRole("button", { name: "Eliminar", exact: true }).click();
-    await expect(app.getByRole("tab", { name: nombre })).toHaveCount(0);
   });
 
   test("la tarjeta muestra canal y asesor; las etiquetas se despliegan; el menú ⋮ trae las opciones", async ({ app }) => {
@@ -700,11 +711,12 @@ test.describe("Embudo de ventas", () => {
       json.pipeline.kind = "FREE";
       json.columns[0].stage.flow = true;
       json.columns[0].stage.probability = 0;
+      // Una tarjeta en la primera columna, sin depender de los datos locales.
+      json.columns[0].cards = json.columns.flatMap((c: { cards: unknown[] }) => c.cards).slice(0, 1);
       await route.fulfill({ response: res, json });
     });
     await abrirEmbudo(app);
     const col = app.locator("[data-columna]").first();
-    await expect(col.getByText("columna libre")).toBeVisible();
     await expect(col.getByText(/esperado/)).toHaveCount(0);
     await expect(col.getByText(/\$\s?\d/)).toHaveCount(0); // ni totales ni valores en las tarjetas
     await expect(app.getByText(/abiertos · .* esperado/)).toHaveCount(0);
@@ -843,7 +855,7 @@ test.describe("Embudo de ventas", () => {
     }
   });
 
-  test("la rueda del ratón fuera de las columnas mueve el tablero de lado; sobre una columna no", async ({ app, isMobile }) => {
+  test("la rueda del ratón mueve el tablero de lado, también sobre una columna que no puede bajar; el fondo se arrastra", async ({ app, isMobile }) => {
     test.skip(isMobile, "la rueda es de escritorio");
     await abrirEmbudo(app);
     const franja = app.locator("[data-franja-tablero]");
@@ -865,11 +877,19 @@ test.describe("Embudo de ventas", () => {
     await app.mouse.wheel(0, -200);
     await expect.poll(posicion).toBeLessThan(tras);
     const antes = await posicion();
+    // Sobre una columna con pocas tarjetas (nada que bajar), la rueda también mueve el tablero.
     const dentro = (await columnas.nth(1).boundingBox())!;
     await app.mouse.move(dentro.x + dentro.width / 2, dentro.y + 200);
     await app.mouse.wheel(0, 300);
-    await app.waitForTimeout(300);
-    expect(await posicion()).toBe(antes);
+    await expect.poll(posicion).toBeGreaterThan(antes);
+    // El fondo se agarra y se arrastra con el ratón.
+    const caja = (await franja.boundingBox())!;
+    const antesDelArrastre = await posicion();
+    await app.mouse.move(caja.x + 3, caja.y + 4);
+    await app.mouse.down();
+    await app.mouse.move(caja.x + 123, caja.y + 4, { steps: 6 });
+    await app.mouse.up();
+    expect(await posicion()).toBeLessThan(antesDelArrastre);
   });
 
   test("la flecha de arriba a la derecha oculta el chat y la hoja de vida a la vez; ya no hay botón rojo para ocultar el chat", async ({ app, isMobile }) => {
@@ -897,5 +917,30 @@ test.describe("Embudo de ventas", () => {
     await expect(chat).toHaveCount(0); // salen deslizándose y después desaparecen
     await expect(ficha).toHaveCount(0);
     await expect(flecha).toHaveCount(0);
+  });
+});
+
+test.describe("Embudo: columnas (propietario)", () => {
+  test.use({ rol: "propietario" });
+
+  test("el ⋮ rojo de cada columna trae «Personalizar»; al pie va «Agregar contacto»; al final hay un hueco centrado para agregar columna", async ({ app, isMobile }) => {
+    test.skip(isMobile, "se prueba en escritorio");
+    await abrir(app, "/pipeline");
+    const columna = app.locator("[data-columna]").first();
+    await expect(columna).toBeVisible();
+    const nombre = (await columna.getAttribute("data-columna"))!;
+    // El «+» rojo de la cabecera ya no está: arriba va el lápiz y abajo, el botón de la columna.
+    await expect(columna.getByRole("button", { name: `Añadir a ${nombre}` })).toHaveCount(1);
+    await expect(columna.getByRole("button", { name: `Añadir a ${nombre}` })).toContainText("Agregar contacto");
+    await expect(columna.getByRole("button", { name: /^Editar la columna/ })).toHaveCount(0); // sin lápiz: todo va en el ⋮
+    await columna.getByRole("button", { name: `Opciones de la columna ${nombre}` }).click();
+    await app.getByRole("menuitem", { name: "Personalizar columna…" }).click();
+    await expect(app.getByRole("dialog").getByLabel("Nombre de la columna")).toHaveValue(nombre);
+    await app.keyboard.press("Escape");
+    await app.locator("[data-franja-tablero]").evaluate((e) => (e.scrollLeft = e.scrollWidth));
+    const hueco = app.getByRole("button", { name: "Agregar columna" });
+    await expect(hueco).toBeVisible();
+    expect((await hueco.boundingBox())!.height).toBeGreaterThan(200); // un hueco alto, no un botoncito
+    expect(await hueco.evaluate((e) => getComputedStyle(e).justifyContent + "/" + getComputedStyle(e).alignItems)).toBe("center/center");
   });
 });

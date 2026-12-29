@@ -3,10 +3,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import { LayoutGrid, List, Plus, Rows3, Volume2, VolumeX } from "lucide-react";
+import { LayoutGrid, List, Plus, Rows3 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge, Segmented, Skeleton } from "@/components/ui/primitives";
-import { PageHeader } from "@/components/layout/page-header";
 import { useActiveAccount } from "@/features/auth/store/session.store";
 import { useMemberMap } from "@/features/team";
 import { formatMoney, timeAgo } from "@/lib/format";
@@ -53,13 +52,8 @@ export function PipelinePage() {
   const { data: pipelines } = usePipelines();
   const [crearPedido, setCrearPedido] = useState(0);
   // Vista compacta: se recuerda en este navegador.
-  const [compactaTxt, guardarCompacta] = useAjusteLocal("redzy.embudo.compacta", "1");
+  const [compactaTxt, guardarCompacta] = useAjusteLocal("redzy.embudo.compacta", "0");
   const compacta = compactaTxt === "1";
-  // Sonidos del embudo (activos por defecto).
-  const [sonidoTxt, guardarSonido] = useAjusteLocal("redzy.embudo.sonido", "1");
-  const conSonido = sonidoTxt === "1";
-  // Filtro «Línea»: si ese número no tiene embudo, no se muestra ningún tablero.
-  const [linea, setLinea] = useState("");
   const members = useMemberMap();
 
   const embudoActivo = pipelines?.find((p) => p.id === embudoElegido) ?? pipelines?.find((p) => p.isDefault) ?? pipelines?.[0];
@@ -67,9 +61,6 @@ export function PipelinePage() {
   const query = useMemo(() => consultaDeFiltros({ ...filtros, search: buscado }, embudoActivo?.id), [filtros, buscado, embudoActivo?.id]);
   const { data: board, isPending } = useBoard(query);
   const list = useQuery({ queryKey: ["pipeline", account?.id, "list", embudoActivo?.id, tab, filtros.asesores], queryFn: () => pipelineService.list({ pipelineId: embudoActivo?.id, status: tab, ownerId: filtros.asesores.length ? filtros.asesores.join(",") : undefined }), enabled: view === "list" && !!embudoActivo });
-  const total = board?.columns.reduce((s, c) => s + c.count, 0) ?? 0;
-  const openTotal = board?.columns.filter((c) => c.stage.kind === "OPEN").reduce((s, c) => s + c.total, 0) ?? 0;
-  const lineaSinEmbudo = !!pipelines && !!linea && !pipelines.some((p) => (linea === "sin" ? !p.channelId : p.channelId === linea));
   // Atajos de teclado (solo sin escribir en un campo ni tener un cuadro abierto): «/» busca, «N» añade a la primera columna abierta, «C» alterna la vista compacta.
   const primeraAbierta = board?.columns.find((c) => c.stage.kind === "OPEN")?.stage;
   const puedeAnadir = account?.role !== "VIEWER";
@@ -92,7 +83,6 @@ export function PipelinePage() {
     window.addEventListener("keydown", alPulsar);
     return () => window.removeEventListener("keydown", alPulsar);
   }, [view, primeraAbierta, puedeAnadir, compacta, guardarCompacta]);
-  const expected = board?.columns.reduce((s, c) => s + (c.stage.kind === "OPEN" ? c.expected : 0), 0) ?? 0;
 
   // Los filtros y el embudo elegido viven en la dirección: así, al volver desde un contacto, todo sigue como estaba.
   const consultaDeUrl = useMemo(() => {
@@ -122,48 +112,39 @@ export function PipelinePage() {
 
   return (
     <div className={cn("flex h-full flex-col transition-[padding] duration-300 ease-out", conChat && conFicha && "lg:pr-[min(700px,50vw)]", conChat && !conFicha && "lg:pr-[min(760px,56vw)]", !conChat && conFicha && "lg:pr-[min(600px,42vw)]")}>
-      <div className="px-4 pt-6 pb-4 md:px-8 md:pt-8">
-        <PageHeader
-          title="Embudo de ventas"
-          description={board && !lineaSinEmbudo ? `${total} ${total === 1 ? "contacto" : "contactos"}${board.pipeline.kind === "FREE" ? "" : ` · ${formatMoney(openTotal, account?.currency)} abiertos · ${formatMoney(expected, account?.currency)} esperado`}` : undefined}
-          actions={
-            <>
-              {view === "board" ? (
-                <button
-                  type="button"
-                  onClick={() => guardarCompacta(compacta ? "0" : "1")}
-                  title={compacta ? "Volver a las tarjetas completas (C)" : "Tarjetas compactas: caben más en la pantalla (C)"}
-                  className={cn("inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border px-3 text-[13px] font-semibold transition", compacta ? "border-brand bg-brand-soft text-brand" : "border-border-input bg-surface hover:bg-surface-2")}
-                >
-                  <Rows3 className="size-4" /> <span className="hidden sm:inline">{compacta ? "Desactivar vista compacta" : "Activar vista compacta"}</span><span className="sr-only sm:hidden">{compacta ? "Desactivar vista compacta" : "Activar vista compacta"}</span>
-                </button>
-              ) : null}
-              {view === "board" ? (
-                <button
-                  type="button"
-                  aria-pressed={conSonido}
-                  aria-label="Sonidos del embudo"
-                  onClick={() => guardarSonido(conSonido ? "0" : "1")}
-                  title={conSonido ? "Sonidos activados al mover tarjetas y columnas, y al ganar una venta" : "Activar los sonidos al mover tarjetas y columnas"}
-                  className={cn("grid size-9 cursor-pointer place-items-center rounded-lg border transition", conSonido ? "border-brand bg-brand-soft text-brand" : "border-border-input bg-surface text-muted hover:bg-surface-2")}
-                >
-                  {conSonido ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}
-                </button>
-              ) : null}
-              <Segmented
-                value={view}
-                onChange={setView}
-                options={[
-                  { value: "board", label: <LayoutGrid className="size-4" /> },
-                  { value: "list", label: <List className="size-4" /> },
-                ]}
-              />
-            </>
-          }
-        />
-        <div className="mt-4 space-y-3">
-          {pipelines ? <SelectorDeEmbudos pipelines={pipelines} activoId={embudoActivo?.id ?? ""} onElegir={setEmbudoElegido} crearPedido={crearPedido} linea={linea} onLinea={setLinea} /> : null}
-          <BarraDeFiltros filtros={filtros} onCambiar={setFiltros} />
+      {/* La parte de arriba (título, embudos, búsqueda y filtros) va en blanco, separada del tablero gris. */}
+      <div className="border-b border-border bg-surface px-4 pt-5 pb-4 shadow-[0_6px_14px_-12px_rgb(0_0_0/0.25)] md:px-8 md:pt-6">
+        <h1 className="sr-only">Embudo de ventas</h1>
+        <div className="space-y-3">
+          {pipelines ? <SelectorDeEmbudos pipelines={pipelines} activoId={embudoActivo?.id ?? ""} onElegir={setEmbudoElegido} crearPedido={crearPedido} /> : null}
+          <BarraDeFiltros
+            filtros={filtros}
+            onCambiar={setFiltros}
+            derecha={
+              <>
+                {view === "board" ? (
+                  <button
+                    type="button"
+                    onClick={() => guardarCompacta(compacta ? "0" : "1")}
+                    aria-pressed={compacta}
+                    title={compacta ? "Volver a las tarjetas completas (C)" : "Tarjetas compactas: caben más en la pantalla (C)"}
+                    className={cn("inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border px-3 text-[13px] font-semibold transition", compacta ? "border-brand bg-brand-soft text-brand" : "border-border-input bg-surface hover:bg-surface-2")}
+                  >
+                    <Rows3 className="size-4" /> <span aria-hidden className="hidden sm:inline">Compacta</span>
+                    <span className="sr-only">{compacta ? "Desactivar vista compacta" : "Activar vista compacta"}</span>
+                  </button>
+                ) : null}
+                <Segmented
+                  value={view}
+                  onChange={setView}
+                  options={[
+                    { value: "board", label: <LayoutGrid className="size-4" /> },
+                    { value: "list", label: <List className="size-4" /> },
+                  ]}
+                />
+              </>
+            }
+          />
           {view === "list" ? (
             <Segmented
               value={tab}
@@ -192,18 +173,6 @@ export function PipelinePage() {
                 ) : (
                   <p className="text-sm text-muted">Pídele a un administrador que cree uno.</p>
                 )}
-              </div>
-            </div>
-          ) : lineaSinEmbudo ? (
-            <div className="mx-4 grid place-items-center rounded-2xl border border-dashed border-border px-6 py-16 text-center md:mx-8">
-              <div className="max-w-sm space-y-3">
-                <p className="font-display text-lg font-bold">Este número todavía no tiene embudo</p>
-                <p className="text-sm text-muted">Cada número tiene su propio embudo. Crea el de este número para empezar a organizar sus contactos.</p>
-                {account?.role === "OWNER" || account?.role === "ADMIN" ? (
-                  <Button variant="primary" onClick={() => setCrearPedido((n) => n + 1)}>
-                    <Plus /> Crear embudo para este número
-                  </Button>
-                ) : null}
               </div>
             </div>
           ) : view === "board" ? (

@@ -32,7 +32,7 @@ export function callMissedNotice(conversationId: string, label: string): PushPay
 export function slaNotice(conversationId: string, label: string): PushPayload {
   return {
     title: 'Respuesta vencida',
-    body: `La conversación con ${label} pasó a otro asesor por no responder a tiempo.`,
+    body: `Se venció el tiempo para responder a ${label}.`,
     url: url(conversationId),
     tag: `sla-${conversationId}`,
     conversationId,

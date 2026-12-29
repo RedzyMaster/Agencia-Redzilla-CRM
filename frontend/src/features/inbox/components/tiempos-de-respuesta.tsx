@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { Hourglass, Minus, Plus, Timer, UserRoundPlus } from "lucide-react";
+import { Hourglass, Minus, Plus, Timer, UserRoundPlus, UsersRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton, Switch } from "@/components/ui/primitives";
 import { useAccountSettings, useSettingsMutations } from "@/features/settings/hooks/use-settings";
@@ -24,7 +24,7 @@ function Contador({ valor, min, max, paso, unidad, etiqueta, onChange }: { valor
         max={max}
         value={valor}
         onChange={(e) => poner(Number(e.target.value) || min)}
-        className="h-8 w-14 rounded-lg border border-border-input bg-surface text-center text-[14px] font-bold tabular-nums outline-none focus-visible:border-brand focus-visible:ring-2 focus-visible:ring-brand/25 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+        className="h-8 w-14 rounded-lg border border-border-input bg-surface text-center text-[14px] max-md:h-11 max-md:text-base font-bold tabular-nums outline-none focus-visible:border-brand focus-visible:ring-2 focus-visible:ring-brand/25 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
       />
       <Button variant="secondary" size="icon-sm" aria-label={`Más ${etiqueta}`} disabled={valor >= max} onClick={() => poner(valor + paso)} className="border border-border-input">
         <Plus />
@@ -72,13 +72,22 @@ function Formulario({ cuenta }: { cuenta: AccountSettings }) {
 
   return (
     <div className="space-y-3">
+      <Tarjeta icono={<UsersRound />} titulo="Quién recibe los chats" explicacion="Se reparten cuando Redzy pasa el chat a una persona o cuando se vence el tiempo de respuesta.">
+        <ul className="list-disc space-y-1 pl-5 text-[12px] leading-snug">
+          <li>Recibe un asesor o gerente conectado que no esté «Ocupado».</li>
+          <li>Primero quien tenga menos chats abiertos; si empatan, por turnos. Quien suele responder tarde queda de último.</li>
+          <li>Si la cuenta no tiene asesores ni gerentes, recibe el dueño o el administrador.</li>
+          <li>Si nadie está disponible, el chat queda «Sin asignar» y alguien del equipo lo toma a mano.</li>
+        </ul>
+      </Tarjeta>
+
       <div className={cn("flex items-center gap-3 rounded-xl border-2 px-3 py-2.5 transition", activo ? "border-brand/40 bg-brand-soft/50" : "border-border-input bg-surface-2/60")}>
         <span className="min-w-0 flex-1">
           <span className="block text-[13.5px] font-semibold">{activo ? "Tiempos activados" : "Tiempos desactivados"}</span>
           <span className="block text-[12px] leading-snug text-muted">
             {activo ? (
               <>
-                Si un cliente espera más que este tiempo sin respuesta, el chat pasa a <strong className="font-semibold text-foreground">Vencidas</strong> y se le asigna a otro asesor conectado.
+                Si un cliente espera más que este tiempo sin respuesta, el chat pasa a <strong className="font-semibold text-foreground">Vencidas</strong> y se le asigna a otra persona disponible.
               </>
             ) : (
               "No corre ningún reloj: no se reasigna ningún chat y «Vencidas» queda vacía. Tus tiempos se guardan."
@@ -108,7 +117,7 @@ function Formulario({ cuenta }: { cuenta: AccountSettings }) {
                 type="button"
                 aria-pressed={conPlazo === o.id}
                 onClick={() => setConPlazo(o.id)}
-                className={cn("h-8 cursor-pointer rounded-lg border-2 px-3 text-[13px] font-semibold transition", conPlazo === o.id ? "border-brand bg-brand-soft text-brand" : "border-border-input bg-surface text-muted hover:border-foreground/40")}
+                className={cn("h-8 cursor-pointer rounded-lg border-2 px-3 text-[13px] font-semibold transition max-md:h-11", conPlazo === o.id ? "border-brand bg-brand-soft text-brand" : "border-border-input bg-surface text-muted hover:border-foreground/40")}
               >
                 {o.texto}
               </button>
@@ -123,15 +132,18 @@ function Formulario({ cuenta }: { cuenta: AccountSettings }) {
         </div>
       </div>
 
-      <Button
-        variant="primary"
-        className="w-full"
-        disabled={!cambio}
-        loading={updateAccount.isPending}
-        onClick={() => updateAccount.mutate({ slaEnabled: activo, slaNewLeadMinutes: nuevos, slaOngoingMinutes: encurso, slaResolutionHours: conPlazo ? resolver : null })}
-      >
-        {cambio ? "Guardar tiempos" : "Tiempos guardados"}
-      </Button>
+      {/* Fijo abajo del panel: «Guardar» queda a la vista con la explicación arriba y con el teclado abierto. */}
+      <div className="sticky -bottom-3 z-10 -mx-3 -mb-3 bg-surface px-3 pt-2 pb-3 max-md:-mx-4 max-md:px-4">
+        <Button
+          variant="primary"
+          className="w-full disabled:bg-surface-2 disabled:text-muted disabled:opacity-100"
+          disabled={!cambio}
+          loading={updateAccount.isPending}
+          onClick={() => updateAccount.mutate({ slaEnabled: activo, slaNewLeadMinutes: nuevos, slaOngoingMinutes: encurso, slaResolutionHours: conPlazo ? resolver : null })}
+        >
+          {cambio ? "Guardar tiempos" : "Tiempos guardados"}
+        </Button>
+      </div>
     </div>
   );
 }

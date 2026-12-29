@@ -8,7 +8,7 @@ function montar(o: { operador?: boolean; miembro?: { id: string; isActive: boole
   const entradas = [...(o.entradas ?? [0])];
   const prisma = {
     user: { findUnique: vi.fn(async () => ({ id: 'u1', isPlatformAdmin: o.operador ?? true })) },
-    membership: { findUnique: vi.fn(async () => o.miembro ?? null), update: vi.fn(async () => undefined) },
+    membership: { findUnique: vi.fn(async () => o.miembro ?? null), updateMany: vi.fn(async () => ({ count: 1 })) },
     account: { findUnique: vi.fn(async () => ({ planVenceEl: null })) },
     // Cada consulta devuelve la entrada anotada (o nada): `entradas` dice, consulta por consulta, si sigue vigente.
     auditLog: { findMany: vi.fn(async (_q: unknown) => ((entradas.length > 1 ? entradas.shift()! : entradas[0]!) ? [{ action: 'account.entered', createdAt: new Date() }] : [])) },
@@ -65,7 +65,7 @@ describe('RealtimeGateway · entrar a una cuenta con motivo (G3)', () => {
     await unirse(c);
     expect(salas(c)).toEqual(['user:u1']);
     expect(c.client.data.accountId).toBeUndefined();
-    expect(c.prisma.membership.update).not.toHaveBeenCalled();
+    expect(c.prisma.membership.updateMany).not.toHaveBeenCalled();
     expect(c.realtime.toAccount).not.toHaveBeenCalled();
   });
 
@@ -73,7 +73,7 @@ describe('RealtimeGateway · entrar a una cuenta con motivo (G3)', () => {
     const c = montar({ operador: false, miembro: { id: 'm1', isActive: true }, entradas: [0] });
     await unirse(c);
     expect(salas(c)).toContain('account:a1');
-    expect(c.prisma.membership.update).toHaveBeenCalled();
+    expect(c.prisma.membership.updateMany).toHaveBeenCalled();
     c.g.handleDisconnect(c.client as never).catch(() => undefined);
   });
 
@@ -131,7 +131,7 @@ describe('RealtimeGateway · entrar a una cuenta con motivo (G3)', () => {
   it('el operador con membresía inactiva no figura «en línea» en esa membresía', async () => {
     const c = montar({ miembro: { id: 'm1', isActive: false }, entradas: [1] });
     await unirse(c);
-    expect(c.prisma.membership.update).not.toHaveBeenCalled();
+    expect(c.prisma.membership.updateMany).not.toHaveBeenCalled();
   });
 
   it('X5 · el operador en sesión de soporte recibe lo de la cuenta pero no publica que está viendo ni escribiendo', async () => {
@@ -151,7 +151,7 @@ describe('RealtimeGateway · entrar a una cuenta con motivo (G3)', () => {
     // Última pestaña: es justo cuando un miembro avisaría «desconectado».
     await c.g.handleDisconnect({ ...c.client, nsp: { in: () => ({ fetchSockets: async () => [] }) } } as never);
     expect(c.realtime.toAccount).not.toHaveBeenCalled();
-    expect(c.prisma.membership.update).not.toHaveBeenCalled();
+    expect(c.prisma.membership.updateMany).not.toHaveBeenCalled();
   });
 
   it('X5 · el operador que es miembro activo de su propia cuenta no es sesión de soporte: publica como cualquiera', async () => {

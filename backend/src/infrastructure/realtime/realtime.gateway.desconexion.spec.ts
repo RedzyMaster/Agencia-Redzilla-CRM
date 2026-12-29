@@ -4,7 +4,7 @@ import { CallsService } from '../../modules/calls/calls.service.js';
 /** El cierre de un socket debe avisar dentro del servidor, y las llamadas deben estar escuchando ese aviso (AC3). */
 function gateway(sockets: unknown[] = []) {
   const emitter = { emit: vi.fn() };
-  const prisma = { membership: { update: vi.fn(async () => undefined) } };
+  const prisma = { membership: { updateMany: vi.fn(async () => ({ count: 1 })) } };
   const realtime = { toAccount: vi.fn() };
   const g = new RealtimeGateway({} as never, prisma as never, realtime as never, emitter as never);
   const client = { data: { userId: 'u1', accountId: 'a1' }, nsp: { in: () => ({ fetchSockets: async () => sockets }) } };

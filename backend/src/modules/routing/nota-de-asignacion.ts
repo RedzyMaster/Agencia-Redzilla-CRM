@@ -28,7 +28,10 @@ export function textoDeAsignacion(d: DatosDeAsignacion): string | null {
     return antes ? `🔁 ${quien} cambió el chat de ${antes} a ${despues}.` : `👤 ${quien} asignó el chat a ${despues}.`;
   }
 
-  // Cambios automáticos: solo cuando de verdad pasa de una persona a otra.
+  // J3 · Por demora, un chat que no tenía dueño no «pasa»: se asigna.
+  if (d.motivo === 'SLA_BREACH' && !antes && despues) return `⏱️ El chat se asignó a ${despues} por demora en responder.`;
+
+  // Los demás cambios automáticos: solo cuando de verdad pasa de una persona a otra.
   if (!antes || !despues) return null;
   if (d.motivo === 'SLA_BREACH') return `⏱️ El chat pasó de ${antes} a ${despues} por demora en responder.`;
   if (d.motivo === 'COVERAGE') return `🔁 El chat pasó de ${antes} a ${despues} por cobertura.`;

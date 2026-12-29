@@ -26,6 +26,7 @@ import { FiltrosRapidos } from "./filtros-rapidos";
 import { BotonAdministrarEtiquetas, FilaDeFavoritos, SeccionDeAsesores, SeccionDeCanales, SeccionDeEtapas, SeccionDeEtiquetas, SeccionDeEtiquetasDelSistema } from "./secciones-de-filtros";
 import { BarraDeLote, BarraSuperiorDeLote } from "./barra-de-lote";
 import { MenuConfiguracion } from "./menu-configuracion";
+import { AvisoOcupado } from "./estado-ocupado";
 import { ConversationItem } from "./conversation-item";
 
 export function ConversationList({ activeId }: { activeId?: string }) {
@@ -270,6 +271,7 @@ export function ConversationList({ activeId }: { activeId?: string }) {
             ) : null}
           </div>
         </div>
+        <AvisoOcupado />
         <div className="relative">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted" />
           <Input ref={campoDeBusqueda} value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Nombre, @usuario, teléfono o mensaje" className="h-9 bg-surface-2 pl-9 shadow-none" />

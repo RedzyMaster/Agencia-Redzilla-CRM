@@ -93,13 +93,7 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection {
           client.data.soporte = porOperador;
           if (porOperador) this.vigilarEntradaDelOperador(client, user.id, accountId);
           // Quien entra como operador no figura «en línea» en una membresía que no está activa.
-          if (member && !porOperador) {
-            await this.prisma.membership.update({
-              where: { id: member.id },
-              data: { presence: 'ONLINE', lastSeenAt: new Date() },
-            });
-            this.realtime.toAccount(accountId, 'presence.updated', { userId: user.id, presence: 'ONLINE' });
-          }
+          if (member && !porOperador) await this.anotarPresencia(accountId, user.id, 'ONLINE');
         }
       }
     } catch (err) {
@@ -138,10 +132,18 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection {
     if (sockets.length > 0) return;
     this.publishPresence(accountId, this.presence.leave(accountId, userId));
     // Desconectarse no libera conversaciones (regla del PDF): solo cambia la presencia.
-    await this.prisma.membership
-      .update({ where: { accountId_userId: { accountId, userId } }, data: { presence: 'OFFLINE', lastSeenAt: new Date() } })
-      .catch(() => undefined);
-    this.realtime.toAccount(accountId, 'presence.updated', { userId, presence: 'OFFLINE' });
+    await this.anotarPresencia(accountId, userId, 'OFFLINE').catch(() => undefined);
+  }
+
+  /** J3 · Conectarse o desconectarse no borra «Ocupado»: ese estado solo lo pone y lo quita la persona. */
+  private async anotarPresencia(accountId: string, userId: string, presence: 'ONLINE' | 'OFFLINE') {
+    const lastSeenAt = new Date();
+    const { count } = await this.prisma.membership.updateMany({
+      where: { accountId, userId, presence: { not: 'BUSY' } },
+      data: { presence, lastSeenAt },
+    });
+    if (count > 0) this.realtime.toAccount(accountId, 'presence.updated', { userId, presence });
+    else await this.prisma.membership.updateMany({ where: { accountId, userId }, data: { lastSeenAt } });
   }
 
   /**

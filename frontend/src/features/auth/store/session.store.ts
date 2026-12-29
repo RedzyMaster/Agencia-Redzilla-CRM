@@ -30,7 +30,7 @@ interface SessionState {
 
 /** J5 · La cuenta que pide la dirección (`?cuenta=`): la trae un aviso al celular de quien tiene varias. */
 function cuentaDeLaDireccion() {
-  return typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("cuenta") : null;
+  return typeof window !== "undefined" ? new URLSearchParams(window.location?.search).get("cuenta") : null;
 }
 
 function readStoredAccount() {

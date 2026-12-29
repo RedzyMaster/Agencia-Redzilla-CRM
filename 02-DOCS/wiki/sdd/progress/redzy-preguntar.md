@@ -540,3 +540,13 @@ Lo que T020 y T021 deben respetar para que estas pruebas pasen:
 - red: en `escritorio-1440`, contra la pantalla anterior, fallan por lo mismo que T015. La prueba de la propuesta reemplazada no se ha corrido: se corre al terminar T021.
 - files: `frontend/e2e/redzy.spec.ts`, `frontend/e2e/redzy-deshacer.spec.ts`.
 - review: ronda 1 changes-needed (faltaba exigir que una propuesta vieja no se pueda aprobar), ronda 2 changes-needed (la prueba nueva tenía las frases en mal orden), ronda 3 pass.
+
+## T028 — 2026-12-28
+- status: complete
+- red: `inbox.service.sin-responder.spec.ts` (6 casos) y `test/sin-responder.e2e-spec.ts` fallaron sin el cambio; tras la revisión, 4 pruebas nuevas en rojo antes de corregir (cuenta vencida, respuesta de la IA, paso a asesor sin reloj, plazo vencido al nacer)
+- green: pruebas del servidor 5460 de 5460; 12 archivos de pruebas con base real relacionados: 140 en verde, 8 saltadas, y `cuenta-bloqueada` en verde con `BOLD_SANDBOX=true` puesto fuera (sin esa variable falla la firma del aviso de pago)
+- files: bandeja, tablero, paso a asesor (`routing.service.ts`), pruebas; spec (A52, A53), plan (fila T028), decisiones
+- risk: tier 1 — 1 revisor
+- review: 6 hallazgos (1 blocker, 3 should-fix, 1 question, 1 nit), ledger L144–L149, todos corregidos. Comprobados con la prueba en rojo, sin verificador aparte; sin segunda ronda de revisión sobre las correcciones
+- controls: pruebas ✅ compilación ✅ estilo ✅ (0 errores) trazabilidad ✅ (A52 y «Behaviour») seguridad: consultas acotadas a la cuenta; `pnpm audit --prod` del servidor da 21 avisos (7 altos) que ya estaban: este cambio no toca dependencias
+- no ejecutado: la batería completa de pruebas con base real (se cortó a los 10 minutos) y las de pantalla con este cambio; quedan para T026

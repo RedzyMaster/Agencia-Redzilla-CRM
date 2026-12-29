@@ -276,7 +276,7 @@ export class AnalyticsService {
           AND o."stageEnteredAt" < now() - (s."staleDays" || ' days')::interval
           ${scope.role === 'ADVISOR' ? Prisma.sql`AND o."ownerId" = ${scope.userId}` : Prisma.empty}
         ORDER BY o."stageEnteredAt" ASC LIMIT 10`.catch(() => []),
-      this.prisma.conversation.count({ where: { accountId, ...mine, awaitingSince: { not: null }, status: 'OPEN' } }),
+      this.prisma.conversation.count({ where: { accountId, ...mine, awaitingSince: { not: null }, status: { not: 'RESOLVED' }, person: { blockedAt: null } } }),
     ]);
     return { overdueConversations, unassigned, overdueTasks, todayTasks, staleOpportunities: staleOpps, unansweredCount: unanswered };
   }

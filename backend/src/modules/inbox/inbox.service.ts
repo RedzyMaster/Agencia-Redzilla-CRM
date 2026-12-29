@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, ForbiddenException, HttpException, Injectable, Logger, NotFoundException, PayloadTooLargeException, UnprocessableEntityException } from '@nestjs/common';
 import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
+import { estaBloqueada } from '../tenancy/cuenta-bloqueada.js';
 import { RealtimeService } from '../../infrastructure/realtime/realtime.service.js';
 import { EventsService } from '../events/events.service.js';
 import { ChannelsService } from '../channels/channels.service.js';
@@ -1787,6 +1788,8 @@ export class InboxService {
     });
 
     const humanHandling = conversation.status === 'OPEN' && conversation.assigneeId;
+    // El cliente queda «sin responder» si la IA no le va a contestar, tenga o no responsable. Una llamada no se contesta escribiendo.
+    const esperaRespuesta = !blocked && (Boolean(humanHandling) || (!options.esLlamada && !(await this.laIaContesta(msg.accountId, conversation))));
     const updated = await this.prisma.conversation.update({
       where: { id: conversation.id },
       data: {
@@ -1797,7 +1800,7 @@ export class InboxService {
         // Si la persona escribe, un chat eliminado vuelve a la bandeja (como en WhatsApp).
         hiddenAt: null,
         lastMessagePreview: (msg.body ?? vistaPreviaDelTipo(msg.type, msg.payload)).slice(0, 140),
-        awaitingSince: humanHandling && !blocked ? (conversation.awaitingSince ?? now) : conversation.awaitingSince,
+        awaitingSince: esperaRespuesta ? (conversation.awaitingSince ?? now) : conversation.awaitingSince,
         referral: conversation.referral ?? (msg.referral as Prisma.InputJsonValue | undefined),
       },
       include: conversationInclude,
@@ -1959,6 +1962,15 @@ export class InboxService {
   /** Cuándo escribió por última vez la persona en cualquiera de sus chats (para saber si respondió después de entrar a una secuencia). */
   async lastInboundOfPerson(accountId: string, personId: string): Promise<Date | null> {
     return (await this.prisma.conversation.aggregate({ where: { accountId, personId }, _max: { lastInboundAt: true } }))._max.lastInboundAt;
+  }
+
+  /** ¿La IA responde sola este chat? No, si está pausada en él, apagada en la cuenta, solo propone o la cuenta está vencida. */
+  private async laIaContesta(accountId: string, chat: { status: string; aiEnabled: boolean; aiState: string }): Promise<boolean> {
+    if (chat.status !== 'BOT' || !chat.aiEnabled || chat.aiState !== 'ATTENDING') return false;
+    if (await estaBloqueada(this.prisma, accountId)) return false;
+    const cfg = await this.prisma.aiAgentConfig.findUnique({ where: { accountId }, select: { enabled: true, autoReply: true, trainingMode: true } });
+    // Sin ajustes guardados valen los de fábrica: encendida y respondiendo sola.
+    return !cfg || (cfg.enabled && cfg.autoReply && !cfg.trainingMode);
   }
 
   /**
@@ -2378,7 +2390,8 @@ export class InboxService {
 
   async sendAsAi(accountId: string, conversationId: string, body: string, aiModel: string) {
     const message = await this.deliver(accountId, conversationId, { senderType: 'AI', type: 'TEXT', body, aiModel });
-    await this.prisma.conversation.update({ where: { id: conversationId }, data: { unreadCount: 0 } });
+    // La IA contestó: el cliente ya no espera. Si el envío falló, sigue esperando.
+    await this.prisma.conversation.update({ where: { id: conversationId }, data: { unreadCount: 0, ...(message.status === 'FAILED' ? {} : { awaitingSince: null, slaDueAt: null }) } });
     await this.events.publish(accountId, 'message.sent', { conversationId, messageId: message.id, senderType: 'AI' });
     await this.emitConversation(accountId, conversationId);
     return message;

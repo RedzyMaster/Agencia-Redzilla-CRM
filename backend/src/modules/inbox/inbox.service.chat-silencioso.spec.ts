@@ -129,6 +129,9 @@ function montar(inicial: { conversaciones?: Fila[]; mensajes?: Fila[] } = {}) {
       findFirst: vi.fn(async ({ where }: Fila) => (where.accountId === 'acc-1' && where.id.startsWith('p') ? { id: where.id } : null)),
     },
     channelConnection: { findFirst: vi.fn(async ({ where }: Fila) => (where.accountId === 'acc-1' ? { id: where.id } : null)) },
+    // Sin ajustes guardados: la IA de la cuenta está encendida y responde sola.
+    aiAgentConfig: { findUnique: vi.fn(async () => null) },
+    account: { findUnique: vi.fn(async () => ({ planVenceEl: null })) },
   };
   const prisma = {
     ...raiz,

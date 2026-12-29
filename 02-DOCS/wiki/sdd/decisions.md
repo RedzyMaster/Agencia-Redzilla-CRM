@@ -858,3 +858,17 @@ Contexto   — La revisión halló que una aclaración de Redzy dejaba lo pendie
 Decisión   — La pregunta que está esperando respuesta lleva «Cancelar»: suelta solo lo pendiente, el hilo queda y lo siguiente va solo. El panel se monta de nuevo cuando cambia la persona o la cuenta, y entre una acción y otra se corta si cambiaron. Vaciar el hilo sigue siendo de T022.
 Why        — Es la misma salida que ya tiene una propuesta, y montar de nuevo cubre también lo que se agregue después al panel sin tener que acordarse de borrarlo.
 
+
+## 2026-12-28 — «Sin responder» ya no exige responsable  (feature: redzy-preguntar, task: T028)
+
+Context   — el cliente que escribía a un chat sin responsable con la IA pausada, apagada o solo proponiendo no salía en «Sin responder»; en los chats de la IA pausados tampoco salía en «Sin asignar».
+Options    — dejarlo · marcar la espera cuando la IA no va a contestar · cambiar el estado del chat al pausar la IA.
+Decision   — al entrar el mensaje se marca la espera si ya es de una persona o la IA no contesta sola; el estado del chat no cambia. El tablero cuenta todo lo no resuelto, como la Bandeja. No se recalculan los chats que ya estaban.
+Why        — lo decidió la persona responsable («que cuente»); no tocar el estado evita mover chats entre vistas o romper el turno de la IA. El plazo de respuesta (SLA) sigue igual: solo corre con responsable.
+
+## 2026-12-28 — Cuándo deja de esperar el cliente y desde cuándo corre el plazo  (feature: redzy-preguntar, task: T028)
+
+Context   — la revisión reprodujo que la espera marcada no se borraba al contestar la IA, y que al pasar el chat a un asesor el plazo nacía vencido.
+Options    — no marcar nunca los chats de la IA · marcar todo mensaje y borrar al contestar · marcar solo lo que la IA no va a contestar y borrar cuando contesta.
+Decision   — lo tercero: la respuesta enviada de la IA borra la espera (si el envío falla, sigue); pasar a un asesor la marca aunque los tiempos de respuesta estén apagados; el plazo corre desde que arranca el reloj. Un mensaje automático de un flujo o secuencia no cuenta como respuesta, igual que en los chats de una persona. Una cuenta vencida cuenta como «la IA no contesta».
+Why        — marcar todo haría aparecer unos segundos cada chat que la IA está contestando y contaría como sin responder lo que contesta un flujo.

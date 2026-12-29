@@ -149,6 +149,8 @@ Para el aspecto, capturas de la pantalla real en celular y computador puestas ju
 - Cerrar el panel o ir a otra pantalla no borra la conversación; cerrar sesión o cambiar de cuenta sí.
 - Más de 10 resultados: «Ver todos» o «Ver más», según el caso.
 - Una acción propuesta se aprueba o se cancela dentro del chat; «Cancelar» descarta solo esa propuesta.
+- Cuando Redzy pregunta un dato que falta, «Cancelar» suelta la pregunta y la conversación sigue.
+- Un chat queda «sin responder» cuando el cliente escribe y ya lo atiende una persona, o la IA no le va a contestar (pausada en ese chat, apagada en la cuenta o solo proponiendo), tenga o no responsable. Cuenta igual en la Bandeja, en el tablero y para Redzy. Deja de estarlo cuando una persona o la IA le contesta; un mensaje automático de un flujo no cuenta como respuesta. El plazo de respuesta de un asesor corre desde que arranca su reloj, no desde una espera anterior sin nadie a cargo.
 - Sin datos: lo dice («Hoy no ha escrito nadie»), no pide más información.
 - Pregunta ambigua: hace una sola pregunta concreta con opciones.
 - Fuera de lo que sabe: «Eso todavía no lo hago», con ejemplos de lo que sí. Lo mismo si la pregunta pide un filtro que ese tema no tiene: no responde a medias.
@@ -208,6 +210,8 @@ Para el aspecto, capturas de la pantalla real en celular y computador puestas ju
 - **A49** — Given un canal recién conectado cuyo historial importado trae mensajes de hoy de dos personas, y ningún mensaje nuevo, When pregunta por las conversaciones de hoy, Then no lee que no ha escrito nadie: lee que no hay mensajes nuevos y que hay dos personas en el historial importado.
 - **A50** — Given una persona que solo llamó hoy y otra a la que hoy solo se le intentó escribir y el mensaje falló, When pregunta por las conversaciones de hoy, Then ninguna de las dos cuenta en «Te escribieron» ni en «Les escribió el negocio».
 - **A51** — Given hoy solo escribió una persona, por WhatsApp, When pregunta por las conversaciones de hoy por Instagram, Then lee «Hoy no ha escrito nadie por Instagram.», y no «Hoy no ha escrito nadie.».
+- **A52** — Given un chat sin responsable en el que la IA no va a contestar, When el cliente escribe, Then cuenta como «sin responder» en la Bandeja, en el tablero y para Redzy; y un chat que la IA está atendiendo no cuenta.
+- **A53** — Given Redzy preguntó un dato que falta, When toca «Cancelar», Then la pregunta queda sin efecto, la conversación sigue a la vista y lo siguiente que escriba no se une a ella.
 
 ## Clarifications
 
@@ -221,6 +225,7 @@ Repaso del 2026-12-28, después de la aprobación. No hizo falta preguntar nada:
 - ¿Periodo máximo? → 12 meses; el que termina en el futuro se corta en hoy.
 - ¿Y al cambiar de cuenta? → El chat se limpia, igual que al cerrar sesión. *Por qué:* hoy lo escrito se queda en pantalla al cambiar de cuenta.
 - ¿Las preguntas sugeridas gastan IA? → No: solo lo escrito o dictado.
+- ¿Un chat sin responsable en el que la IA no va a contestar cuenta como «sin responder»? → Sí, lo decidió la persona responsable. Cuenta desde el siguiente mensaje del cliente; los que ya estaban no se recalculan. *Por qué:* es un cliente al que nadie ha contestado.
 - Fuera de alcance, para que nadie lo agregue: avisos por iniciativa de Redzy y cambios al botón que lo abre.
 
 Cruce de artefactos del 2026-12-28 (`analysis/redzy-preguntar.md`): se agregaron A42 a A47 para conductas que ya estaban en «Behaviour» o en «What it must respect» y no tenían criterio (no enviar mientras busca, reintentar, dos preguntas, reducir movimiento, imagen según el momento, contraste con marca clara); A34 lleva el tope de 400 ms de la regla 14; A37 incluye la sesión vencida; se fijaron los nombres de las cifras del periodo y una sola redacción para «les escribió el negocio».

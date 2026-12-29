@@ -128,6 +128,8 @@ export class RoutingService {
     await this.inbox.updateForSystem(accountId, conversationId, {
       status: 'OPEN',
       aiState: 'HANDED_OFF',
+      // El cliente queda esperando a una persona, corran o no los tiempos de respuesta.
+      awaitingSince: conversation.awaitingSince ?? new Date(),
       summary: input.summary ?? conversation.summary ?? undefined,
     });
     await this.inbox.addSystemNote(
@@ -167,7 +169,8 @@ export class RoutingService {
     const awaitingSince = conversation.awaitingSince ?? new Date();
     if (conversation.slaDueAt && conversation.awaitingSince) return; // ya corre
     const minutes = isNewLead ? account.slaNewLeadMinutes : account.slaOngoingMinutes;
-    const slaDueAt = new Date(awaitingSince.getTime() + minutes * 60_000);
+    // Desde que arranca el reloj: una espera de antes, sin nadie a cargo, no se le cobra a quien acaba de recibir el chat.
+    const slaDueAt = new Date(Date.now() + minutes * 60_000);
     await this.inbox.updateForSystem(accountId, conversationId, { awaitingSince, slaDueAt });
     await this.slaQueue.add(
       'check',

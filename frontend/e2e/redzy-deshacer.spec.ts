@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { abrir, desplazamientoHorizontal, expect, sesionDe, test, type Rol } from "./fixtures";
+import { abrir, desplazamientoHorizontal, expect, sesionDe, test, tocarAsentado, type Rol } from "./fixtures";
 import { aguantarElLimite, llegada } from "./redzy-limite";
 
 /**
@@ -18,7 +18,7 @@ const dichoPorLaPersona = (page: Page) => panel(page).locator('[data-testid="red
 
 async function abrirRedzy(page: Page, ruta = "/inicio") {
   await abrir(page, ruta);
-  await botonDeRedzy(page).click();
+  await tocarAsentado(botonDeRedzy(page));
   await expect(panel(page)).toBeVisible();
   // El panel es un chat: sin su pestaña «Conversación» nada de lo que sigue tiene sentido.
   await expect(panel(page).getByRole("tab", { name: "Conversación" })).toBeVisible();
@@ -139,7 +139,7 @@ test.describe("Redzy · «Lo que hizo Redzy»", () => {
     const titulo = unico("e2e lista deshacer");
     await abrir(app, "/inicio");
     await hacerSeguimiento(app, "gerente", titulo);
-    await botonDeRedzy(app).click();
+    await tocarAsentado(botonDeRedzy(app));
     await panel(app).getByRole("tab", { name: "Lo que hizo Redzy" }).click();
     const fila = panel(app).getByTestId("redzy-accion").filter({ hasText: titulo }).first();
     await expect(fila).toBeVisible();
@@ -204,7 +204,7 @@ test.describe("Redzy · quién puede deshacer y otra cuenta", () => {
       const titulo = unico("e2e asesor deshacer");
       await abrir(app, "/inicio");
       await hacerSeguimiento(app, "asesor", titulo);
-      await botonDeRedzy(app).click();
+      await tocarAsentado(botonDeRedzy(app));
       await panel(app).getByRole("tab", { name: "Lo que hizo Redzy" }).click();
       const fila = panel(app).getByTestId("redzy-accion").filter({ hasText: titulo }).first();
       await expect(fila.getByRole("button", { name: "Deshacer" })).toBeVisible();

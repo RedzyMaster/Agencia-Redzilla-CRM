@@ -1,6 +1,6 @@
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import { auditar } from "./auditoria-celular";
-import { abrir, desplazamientoHorizontal, expect, sesionDe, test, type Rol } from "./fixtures";
+import { abrir, desplazamientoHorizontal, expect, sesionDe, test, tocarAsentado, type Rol } from "./fixtures";
 import { aguantarElLimite, llegada } from "./redzy-limite";
 
 /**
@@ -37,7 +37,7 @@ const quieto = (l: Locator) => l.evaluate((el) => Promise.all(el.getAnimations({
 
 async function abrirPanel(page: Page) {
   const boton = enCelular(page) ? page.getByTestId("redzy-en-barra").or(page.getByTestId("redzy-en-chat")) : page.getByRole("button", { name: "Redzy, tu asistente" }).first();
-  await boton.click();
+  await tocarAsentado(boton);
   await expect(panel(page)).toBeVisible();
   await expect(hilo(page)).toBeVisible();
 }
@@ -397,9 +397,10 @@ test.describe("Redzy · el hilo", () => {
     await abrirRedzy(app);
     const registro = panel(app).getByRole("log", { name: "Conversación con Redzy" });
     await expect(registro).toHaveAttribute("aria-live", "polite");
+    await registro.evaluate((nodo) => ((nodo as HTMLElement).dataset.marca = "antes"));
     const plan = await preguntar(app, "¿Cómo va el día?");
     await expect(registro).toContainText(plan.answer!.sentence);
-    await expect(registro).toHaveAttribute("aria-live", "polite");
+    await expect(registro).toHaveAttribute("data-marca", "antes");
   });
 
   test("la respuesta dice primero la frase y debajo el periodo, como en el boceto", async ({ app }) => {
@@ -408,6 +409,43 @@ test.describe("Redzy · el hilo", () => {
     expect(periodLabel).toBeTruthy();
     const globo = respuesta(app).locator(":scope > div").first();
     await expect.poll(async () => (await globo.innerText()).replace(/\s+/g, " ").trim()).toBe(`${sentence} Periodo: ${periodLabel}`);
+  });
+
+  test("A43 · al reintentar la última pregunta, la respuesta queda a la vista (las respuestas se simulan)", async ({ app }) => {
+    const conLista = (frase: string) => ({
+      kind: "answer",
+      message: frase,
+      needsClarification: false,
+      items: [],
+      answer: { query: { type: "CONTACTS" }, sentence: frase, figures: [], chips: [], list: { title: "Contactos", total: 8, items: Array.from({ length: 8 }, (_, i) => ({ key: `${frase}-${i}`, kind: "contact", title: `Persona ${i}` })) } },
+    });
+    let veces = 0;
+    await app.route("**/api/redzy/pedir", (r) => {
+      if (++veces === 3) return r.fulfill({ status: 500, json: { message: "caída" } });
+      return r.fulfill({ json: conLista(`Respuesta a ${(r.request().postDataJSON() as { text: string }).text}`) });
+    });
+    await abrirRedzy(app);
+    for (const frase of ["la primera", "la segunda"]) {
+      await escribir(app, frase);
+      await expect(respuesta(app)).toContainText(`Respuesta a ${frase}`);
+    }
+    await escribir(app, "la tercera");
+    await panel(app).getByRole("button", { name: "Reintentar" }).click();
+    await expect(turnos(app).last()).toContainText("Respuesta a la tercera");
+    // A la vista: entera, o desde su comienzo si es más alta que la zona.
+    await expect
+      .poll(() =>
+        turnos(app)
+          .last()
+          .evaluate((turno) => {
+            let zona = turno.parentElement!;
+            while (!/(auto|scroll)/.test(getComputedStyle(zona).overflowY)) zona = zona.parentElement!;
+            const t = turno.getBoundingClientRect();
+            const z = zona.getBoundingClientRect();
+            return t.bottom <= z.bottom + 1 || t.top - z.top <= 16;
+          }),
+      )
+      .toBe(true);
   });
 
   test("A43 · al reintentar una pregunta de más arriba la vista se queda en ella, no salta a lo último (las respuestas se simulan)", async ({ app }) => {

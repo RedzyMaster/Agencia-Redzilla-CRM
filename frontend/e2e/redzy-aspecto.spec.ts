@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { auditar } from "./auditoria-celular";
-import { abrir, desplazamientoHorizontal, expect, sesionDe, test } from "./fixtures";
+import { abrir, desplazamientoHorizontal, expect, sesionDe, test, tocarAsentado } from "./fixtures";
 
 /**
  * Redzy · aspecto del chat (redzy-preguntar): tema oscuro, color de marca claro, «reducir movimiento» y celular.
@@ -16,7 +16,7 @@ const quieto = (l: Locator) => l.evaluate((el) => Promise.all(el.getAnimations({
 
 async function abrirRedzy(page: Page) {
   await abrir(page, "/inicio");
-  await (enCelular(page) ? page.getByTestId("redzy-en-barra") : page.getByRole("button", { name: "Redzy, tu asistente" }).first()).click();
+  await tocarAsentado(enCelular(page) ? page.getByTestId("redzy-en-barra") : page.getByRole("button", { name: "Redzy, tu asistente" }).first());
   await expect(panel(page)).toBeVisible();
   await expect(hilo(page)).toBeVisible();
   await quieto(panel(page));

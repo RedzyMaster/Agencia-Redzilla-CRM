@@ -550,3 +550,13 @@ Lo que T020 y T021 deben respetar para que estas pruebas pasen:
 - review: 6 hallazgos (1 blocker, 3 should-fix, 1 question, 1 nit), ledger L144–L149, todos corregidos. Comprobados con la prueba en rojo, sin verificador aparte; sin segunda ronda de revisión sobre las correcciones
 - controls: pruebas ✅ compilación ✅ estilo ✅ (0 errores) trazabilidad ✅ (A52 y «Behaviour») seguridad: consultas acotadas a la cuenta; `pnpm audit --prod` del servidor da 21 avisos (7 altos) que ya estaban: este cambio no toca dependencias
 - no ejecutado: la batería completa de pruebas con base real (se cortó a los 10 minutos) y las de pantalla con este cambio; quedan para T026
+
+## T020 y T021 — 2026-12-28
+- status: complete (queda el hallazgo L153 para comprobar con T022)
+- red: pruebas de pantalla escritas antes de construir (T015, `63e54469`); «al reintentar la última pregunta» vista en rojo antes de corregir
+- green: en computador y celular, `redzy-chat` 26 (+4 saltadas) y 30, `redzy-preguntas` 15 y 15, `redzy` 23 (+2 saltadas) y 25, `redzy-deshacer` 9 y 9
+- risk: tier 1 — 1 revisor por ronda
+- review: ronda 1, L137–L143 corregidos; ronda 2, L150–L152 corregidos, L153 abierto
+- controls: pruebas ✅ compilación ✅ (tipos, `next build`) estilo ✅ (ESLint) trazabilidad ✅ (A37–A39, A43, A53) seguridad: sin dependencias nuevas
+- en rojo a propósito: `redzy-privacidad` 4 (vaciar el chat al salir o cambiar de cuenta, T022) y `redzy-aspecto` A47 en ambos anchos (el botón «Sí, hazlo» no contrasta con un color de marca claro, T023)
+- no ejecutado: anchos 1024 y 375; quedan para T026

@@ -1,6 +1,6 @@
 import { createHmac } from "node:crypto";
 import type { APIRequestContext, Page } from "@playwright/test";
-import { abrir, expect, sesionDe, test, type Rol } from "./fixtures";
+import { abrir, expect, sesionDe, test, tocarAsentado, type Rol } from "./fixtures";
 import { aguantarElLimite, llegada } from "./redzy-limite";
 
 /**
@@ -34,7 +34,7 @@ const filas = (page: Page) => respuesta(page).getByTestId("redzy-fila");
 
 async function abrirRedzy(page: Page) {
   await abrir(page, "/inicio");
-  await (enCelular(page) ? page.getByTestId("redzy-en-barra") : page.getByRole("button", { name: "Redzy, tu asistente" }).first()).click();
+  await tocarAsentado(enCelular(page) ? page.getByTestId("redzy-en-barra") : page.getByRole("button", { name: "Redzy, tu asistente" }).first());
   await expect(panel(page)).toBeVisible();
   await expect(hilo(page)).toBeVisible();
 }

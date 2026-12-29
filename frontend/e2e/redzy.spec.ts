@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { abrir, desplazamientoHorizontal, expect, sesionDe, test, type Rol } from "./fixtures";
+import { abrir, desplazamientoHorizontal, expect, sesionDe, test, tocarAsentado, type Rol } from "./fixtures";
 import { aguantarElLimite, llegada, sinElLimite } from "./redzy-limite";
 
 /**
@@ -16,7 +16,7 @@ const turnos = (page: Page, de: "persona" | "redzy") => panel(page).locator(`[da
 
 async function abrirRedzy(page: Page, ruta = "/inicio") {
   await abrir(page, ruta);
-  await botonDeRedzy(page).click();
+  await tocarAsentado(botonDeRedzy(page));
   await expect(panel(page)).toBeVisible();
   // El panel es un chat: sin su pestaña «Conversación» nada de lo que sigue tiene sentido.
   await expect(panel(page).getByRole("tab", { name: "Conversación" })).toBeVisible();

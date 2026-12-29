@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { abrir, expect, sesionDe, test, USUARIOS, type Rol } from "./fixtures";
+import { abrir, expect, sesionDe, test, tocarAsentado, USUARIOS, type Rol } from "./fixtures";
 
 /**
  * Redzy · privacidad del chat (redzy-preguntar): la conversación es de una persona en una cuenta. Todo pasa en la misma
@@ -34,7 +34,7 @@ async function abrirPanel(page: Page) {
       await expect(boton.or(ayuda).first()).toBeVisible();
       // Al ingresar, «Ayuda» entra apagada y con ella el botón de Redzy del computador.
       if ((await ayuda.count()) && !(await ayuda.isChecked())) await ayuda.click();
-      await boton.click();
+      await tocarAsentado(boton);
     }
   }
   await expect(panel(page)).toBeVisible();
@@ -301,6 +301,8 @@ test.describe("Redzy · lo que el panel recuerda es de una cuenta", () => {
     const { propia, otra } = await conDosCuentas(app);
     await simularPedidos(app);
     const { soltar } = await retenerEjecuciones(app);
+    // La hora detenida: el aviso no se vence solo, así que si apareciera en la otra cuenta se vería.
+    await app.clock.setFixedTime(Date.now());
     await cambiarMientrasSeHace(app, "una tarea", soltar, propia, otra);
     await abrirPanel(app);
     await expect(avisoDeshacer(app)).toHaveCount(0);

@@ -156,7 +156,7 @@ export class PipelineService {
     const chatDe = (o: { conversationId: string | null; personId: string }) => (pipeline.channelId ? chatsDePersona.get(o.personId) ?? null : o.conversationId ?? chatsDePersona.get(o.personId) ?? null);
     const convIds = [...new Set(opportunities.map((o) => chatDe(o)).filter((x): x is string => !!x))];
     const convRows = convIds.length
-      ? await this.prisma.conversation.findMany({ where: { id: { in: convIds } }, select: { id: true, assigneeId: true, lastMessageAt: true, lastInboundAt: true, aiEnabled: true, aiState: true, channel: { select: { type: true, name: true } } } })
+      ? await this.prisma.conversation.findMany({ where: { id: { in: convIds } }, select: { id: true, assigneeId: true, lastMessageAt: true, lastInboundAt: true, aiEnabled: true, aiState: true, summary: true, channel: { select: { type: true, name: true } } } })
       : [];
     const convById = new Map(convRows.map((c) => [c.id, c]));
     // Último mensaje de cada chat (quién lo escribió y cuándo) y la próxima tarea abierta de cada oportunidad.
@@ -192,7 +192,7 @@ export class PipelineService {
             daysInStage,
             isStale: stage.kind === 'OPEN' && daysInStage > stage.staleDays,
             waUsername: usernameByPerson.get(o.personId) ?? null,
-            conversation: conv ? { id: conv.id, channelType: conv.channel.type, channelName: conv.channel.name, assigneeId: conv.assigneeId, lastMessageAt: conv.lastMessageAt, lastInboundAt: conv.lastInboundAt, aiEnabled: conv.aiEnabled, aiState: conv.aiState } : null,
+            conversation: conv ? { id: conv.id, channelType: conv.channel.type, channelName: conv.channel.name, assigneeId: conv.assigneeId, lastMessageAt: conv.lastMessageAt, lastInboundAt: conv.lastInboundAt, aiEnabled: conv.aiEnabled, aiState: conv.aiState, summary: conv.summary } : null,
             lastMessage: chatId && ultimos.has(chatId) ? { type: ultimos.get(chatId)!.type, preview: (ultimos.get(chatId)!.body ?? '').slice(0, 160), direction: ultimos.get(chatId)!.direction, senderType: ultimos.get(chatId)!.senderType, senderUserId: ultimos.get(chatId)!.senderUserId, createdAt: ultimos.get(chatId)!.createdAt } : null,
             nextTask: (() => { const t = proximaTarea(o); return t ? { title: t.title, dueAt: t.dueAt } : null; })(),
             favorite: !!(chatId && favoriteIds.has(chatId)),

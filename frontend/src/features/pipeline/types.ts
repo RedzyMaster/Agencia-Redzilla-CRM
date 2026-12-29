@@ -60,7 +60,7 @@ export interface BoardCard extends Opportunity {
   /** Usuario de WhatsApp (sin @), si la persona lo tiene. */
   waUsername: string | null;
   /** El chat vinculado: canal, asesor asignado y últimas actividades. */
-  conversation: { id: string; channelType: CanalDelChat; channelName: string; assigneeId: string | null; lastMessageAt: string; lastInboundAt: string | null; aiEnabled: boolean; aiState: AiState } | null;
+  conversation: { id: string; channelType: CanalDelChat; channelName: string; assigneeId: string | null; lastMessageAt: string; lastInboundAt: string | null; aiEnabled: boolean; aiState: AiState; /** El resumen que Redzy hizo de este cliente, si ya lo hizo. */ summary: string | null } | null;
   /** Lo último que se escribió en el chat: quién (cliente, IA o asesor) y cuándo. */
   lastMessage: { type: string; preview: string; direction: "INBOUND" | "OUTBOUND"; senderType: "CONTACT" | "USER" | "AI" | "SYSTEM"; senderUserId: string | null; createdAt: string } | null;
   /** La tarea abierta que vence primero, si hay. */

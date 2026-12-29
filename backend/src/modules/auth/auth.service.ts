@@ -28,6 +28,8 @@ export function conTelefono<T extends { id: string }>(cuentas: T[], lineas: Map<
 }
 
 
+import { esVersionBasica } from '../tenancy/version-basica.js';
+
 @Injectable()
 export class AuthService {
   constructor(
@@ -227,7 +229,9 @@ export class AuthService {
     // X7 · Con las audiencias exigidas, una sesión de la app de clientes (solo contraseña) no lleva poderes de operador.
     const esOperador = user.isPlatformAdmin && !(audiencia === 'cliente' && env().ADMIN_AUDIENCE_ENFORCED);
     // El operador entra a todas las cuentas como propietario; una agencia, a las suyas como administradora.
-    const agencyIds = user.agencyMemberships.map((a) => a.agency.id);
+    // X5 · Quien es del equipo de la plataforma no entra a cuentas por su membresía de agencia (AccountGuard lo rechaza): sin poderes de
+    // operador en esta sesión no se le listan, para que la app no le abra una cuenta que el servidor no le va a servir.
+    const agencyIds = user.isPlatformAdmin ? [] : user.agencyMemberships.map((a) => a.agency.id);
     if (esOperador || agencyIds.length) {
       const extra = await this.prisma.account.findMany({
         where: {
@@ -253,7 +257,8 @@ export class AuthService {
       whatsapp: user.whatsapp,
       tienePassword: user.passwordHash !== null,
       conGoogle: user.identities.some((i) => i.provider === 'google'),
-      accounts: conTelefono(accounts, lineas).map((a) => ({ ...a, grupoSoporteUrl: grupos.get(a.id) ?? null })),
+      // R1 · `basico`: la web esconde lo que el plan no incluye.
+      accounts: conTelefono(accounts, lineas).map((a) => ({ ...a, grupoSoporteUrl: grupos.get(a.id) ?? null, basico: esVersionBasica(a.plan) })),
       agencies: user.agencyMemberships.map((a) => a.agency),
     };
   }

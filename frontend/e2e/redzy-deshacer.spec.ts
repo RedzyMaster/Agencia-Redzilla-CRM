@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
-import { abrir, desplazamientoHorizontal, expect, sesionDe, test, type Rol } from "./fixtures";
+import { abrir, desplazamientoHorizontal, expect, sesionDe, test, tocarAsentado, type Rol } from "./fixtures";
+import { aguantarElLimite, llegada } from "./redzy-limite";
 
 /**
  * D2 · Registro y deshacer de Redzy. Cada acción queda anotada en «Lo que hizo Redzy» con quién la aprobó; tras hacerla sale un
@@ -12,15 +13,25 @@ const enCelular = (page: Page) => ancho(page) < 768;
 const panel = (page: Page) => page.getByRole("dialog", { name: "Redzy" });
 const botonDeRedzy = (page: Page) => (enCelular(page) ? page.getByTestId("redzy-en-barra") : page.getByRole("button", { name: "Redzy, tu asistente" }));
 
+/** Lo que la persona dijo en el hilo. */
+const dichoPorLaPersona = (page: Page) => panel(page).locator('[data-testid="redzy-turno"][data-de="persona"]');
+
 async function abrirRedzy(page: Page, ruta = "/inicio") {
   await abrir(page, ruta);
-  await botonDeRedzy(page).click();
+  await tocarAsentado(botonDeRedzy(page));
   await expect(panel(page)).toBeVisible();
+  // El panel es un chat: sin su pestaña «Conversación» nada de lo que sigue tiene sentido.
+  await expect(panel(page).getByRole("tab", { name: "Conversación" })).toBeVisible();
 }
+/** Pide algo y espera lo que contesta el servidor. */
 async function pedir(page: Page, frase: string) {
+  const contesta = llegada(page);
   await panel(page).getByRole("textbox", { name: "Tarea para Redzy" }).fill(frase);
   await panel(page).getByRole("button", { name: "Enviar a Redzy" }).click();
+  await contesta;
 }
+
+test.beforeEach(async ({ app }) => aguantarElLimite(app));
 const cabeceras = (rol: Rol) => {
   const sesion = JSON.parse(sesionDe(rol));
   return { authorization: `Bearer ${sesion.accessToken}`, "x-account-id": sesion.user.accounts[0].id, "content-type": "application/json" };
@@ -34,7 +45,7 @@ async function hacerSeguimiento(page: Page, rol: Rol, titulo: string) {
 const unico = (t: string) => `${t} ${Date.now()}${Math.floor(Math.random() * 1000)}`;
 
 test.describe("Redzy · el aviso «Deshacer» tras cada acción", () => {
-  test("sale abajo con «Deshacer», cabe, no tapa el botón principal y deshace con un toque", async ({ app }) => {
+  test("sale abajo con «Deshacer», cabe, no tapa la caja de escribir y deshace con un toque", async ({ app }) => {
     const frase = unico("Crea un seguimiento e2e aviso");
     await abrirRedzy(app);
     await pedir(app, frase);
@@ -54,10 +65,11 @@ test.describe("Redzy · el aviso «Deshacer» tras cada acción", () => {
     const tam = (await deshacer.boundingBox())!;
     expect(tam.height).toBeGreaterThanOrEqual(44);
     expect(tam.width).toBeGreaterThanOrEqual(44);
-    // No tapa el botón principal ni lo deja fuera de la pantalla.
-    const principal = (await panel(app).getByRole("button", { name: "Pedirle otra cosa" }).boundingBox())!;
-    expect(principal.y + principal.height).toBeLessThanOrEqual(alto(app));
-    expect(caja.y + caja.height).toBeLessThanOrEqual(principal.y + 1);
+    // No tapa la caja de escribir ni el botón de enviar, ni los deja fuera de la pantalla.
+    const escribir = (await panel(app).getByRole("textbox", { name: "Tarea para Redzy" }).boundingBox())!;
+    const enviar = (await panel(app).getByRole("button", { name: "Enviar a Redzy" }).boundingBox())!;
+    expect(enviar.y + enviar.height).toBeLessThanOrEqual(alto(app));
+    expect(caja.y + caja.height).toBeLessThanOrEqual(escribir.y + 1);
 
     await deshacer.click();
     await expect(app.getByText("Listo: lo deshice.")).toBeVisible();
@@ -77,7 +89,7 @@ test.describe("Redzy · el aviso «Deshacer» tras cada acción", () => {
     await expect(aviso).toBeVisible();
     await app.clock.fastForward(11_000);
     await expect(aviso).toBeHidden();
-    await panel(app).getByRole("button", { name: "Ver lo que hice" }).click();
+    await panel(app).getByRole("tab", { name: "Lo que hizo Redzy" }).click();
     const fila = panel(app).getByTestId("redzy-accion").first();
     await expect(fila).toContainText("Creó el seguimiento");
     await expect(fila.getByRole("button", { name: "Deshacer" })).toBeVisible();
@@ -85,14 +97,16 @@ test.describe("Redzy · el aviso «Deshacer» tras cada acción", () => {
 
   test("pasados los 10 s no reaparece al volver de pestaña, aunque no se haya deshecho nada", async ({ app }) => {
     await app.clock.install();
+    const frase = unico("Crea un seguimiento e2e vuelta tarde");
     await abrirRedzy(app);
-    await pedir(app, unico("Crea un seguimiento e2e vuelta tarde"));
+    await pedir(app, frase);
     await panel(app).getByRole("button", { name: "Sí, hazlo" }).click();
     await expect(panel(app).getByTestId("redzy-aviso-deshacer")).toBeVisible();
     await panel(app).getByRole("tab", { name: "Lo que hizo Redzy" }).click();
     await app.clock.fastForward(11_000);
-    await panel(app).getByRole("tab", { name: "Pedirle algo" }).click();
-    await expect(panel(app).getByRole("button", { name: "Pedirle otra cosa" })).toBeVisible();
+    await panel(app).getByRole("tab", { name: "Conversación" }).click();
+    // De vuelta en la conversación, que sigue ahí.
+    await expect(dichoPorLaPersona(app)).toContainText(frase);
     await expect(panel(app).getByTestId("redzy-aviso-deshacer")).toHaveCount(0);
   });
 
@@ -106,7 +120,7 @@ test.describe("Redzy · el aviso «Deshacer» tras cada acción", () => {
 });
 
 test.describe("Redzy · «Lo que hizo Redzy»", () => {
-  test("si se deshace desde la lista y se vuelve a «Pedirle algo», el aviso no ofrece de nuevo lo ya deshecho ni reinicia su cuenta", async ({ app }) => {
+  test("si se deshace desde la lista y se vuelve a «Conversación», el aviso no ofrece de nuevo lo ya deshecho ni reinicia su cuenta", async ({ app }) => {
     const frase = unico("Crea un seguimiento e2e ida y vuelta");
     await abrirRedzy(app);
     await pedir(app, frase);
@@ -116,8 +130,8 @@ test.describe("Redzy · «Lo que hizo Redzy»", () => {
     const fila = panel(app).getByTestId("redzy-accion").filter({ hasText: "Creó el seguimiento" }).first();
     await fila.getByRole("button", { name: "Deshacer" }).click();
     await expect(fila).toHaveAttribute("data-estado", "UNDONE");
-    await panel(app).getByRole("tab", { name: "Pedirle algo" }).click();
-    await expect(panel(app).getByRole("button", { name: "Pedirle otra cosa" })).toBeVisible();
+    await panel(app).getByRole("tab", { name: "Conversación" }).click();
+    await expect(dichoPorLaPersona(app)).toContainText(frase);
     await expect(panel(app).getByTestId("redzy-aviso-deshacer")).toHaveCount(0);
   });
 
@@ -125,7 +139,7 @@ test.describe("Redzy · «Lo que hizo Redzy»", () => {
     const titulo = unico("e2e lista deshacer");
     await abrir(app, "/inicio");
     await hacerSeguimiento(app, "gerente", titulo);
-    await botonDeRedzy(app).click();
+    await tocarAsentado(botonDeRedzy(app));
     await panel(app).getByRole("tab", { name: "Lo que hizo Redzy" }).click();
     const fila = panel(app).getByTestId("redzy-accion").filter({ hasText: titulo }).first();
     await expect(fila).toBeVisible();
@@ -148,14 +162,14 @@ test.describe("Redzy · «Lo que hizo Redzy»", () => {
 
   test("la pestaña y todo lo táctil miden al menos 44 px y la lista vacía o llena cabe", async ({ app }) => {
     await abrirRedzy(app);
-    for (const nombre of ["Pedirle algo", "Lo que hizo Redzy"]) {
+    for (const nombre of ["Conversación", "Lo que hizo Redzy"]) {
       const c = (await panel(app).getByRole("tab", { name: nombre }).boundingBox())!;
-      expect(c.height).toBeGreaterThanOrEqual(44);
+      expect(Math.round(c.height)).toBeGreaterThanOrEqual(44); // 43,99999 es 44 px
       expect(c.x + c.width).toBeLessThanOrEqual(ancho(app));
     }
     await panel(app).getByRole("tab", { name: "Lo que hizo Redzy" }).click();
     expect(await desplazamientoHorizontal(app)).toBeLessThanOrEqual(0);
-    await panel(app).getByRole("tab", { name: "Pedirle algo" }).click();
+    await panel(app).getByRole("tab", { name: "Conversación" }).click();
     await expect(panel(app).getByRole("textbox", { name: "Tarea para Redzy" })).toBeVisible();
   });
 });
@@ -190,7 +204,7 @@ test.describe("Redzy · quién puede deshacer y otra cuenta", () => {
       const titulo = unico("e2e asesor deshacer");
       await abrir(app, "/inicio");
       await hacerSeguimiento(app, "asesor", titulo);
-      await botonDeRedzy(app).click();
+      await tocarAsentado(botonDeRedzy(app));
       await panel(app).getByRole("tab", { name: "Lo que hizo Redzy" }).click();
       const fila = panel(app).getByTestId("redzy-accion").filter({ hasText: titulo }).first();
       await expect(fila.getByRole("button", { name: "Deshacer" })).toBeVisible();

@@ -9,6 +9,10 @@ export interface TenantScope {
   isPlatformAdmin: boolean;
   /** La cuenta venció sin pago (A4): solo pasan las rutas marcadas con @PermitidoBloqueada. Lo llena AccountGuard. */
   bloqueada?: boolean;
+  /** R1 · La cuenta ve la versión recortada (Básico y prueba). Lo llena AccountGuard. */
+  basico?: boolean;
+  /** X5 · El operador está en una cuenta ajena (sesión de soporte): `escritura` dice si tiene el permiso vigente. Lo llena AccountGuard. */
+  soporte?: { escritura: boolean };
 }
 
 interface Store {

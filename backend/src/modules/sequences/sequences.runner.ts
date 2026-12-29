@@ -97,10 +97,15 @@ export class SequencesRunner {
   private async sweepTags(accountIds?: string[], sequenceIds?: string[]) {
     const sequences = await this.prisma.sequence.findMany({
       where: { isActive: true, tagId: { not: null }, activatedAt: { not: null }, ...(sequenceIds ? { id: { in: sequenceIds } } : {}), ...(accountIds ? { accountId: { in: accountIds } } : {}) },
-      select: { id: true, accountId: true, tagId: true, activatedAt: true, tagScanAt: true },
+      select: { id: true, accountId: true, tagId: true },
     });
     for (const s of sequences) {
-      const rows = await this.tags.personIdsTaggedSince(s.accountId, s.tagId!, s.tagScanAt ?? s.activatedAt!, TAG_PAGE);
+      if (await this.tenancy.tieneVersionBasica(s.accountId)) continue;
+      // La marca se vuelve a leer después de mirar el plan: si la cuenta cambió de plan a mitad de la vuelta, la de arriba ya es vieja.
+      const marca = await this.prisma.sequence.findUnique({ where: { id: s.id }, select: { activatedAt: true, tagScanAt: true } });
+      const desde = marca?.tagScanAt ?? marca?.activatedAt;
+      if (!desde) continue;
+      const rows = await this.tags.personIdsTaggedSince(s.accountId, s.tagId!, desde, TAG_PAGE);
       if (!rows.length) continue;
       const ids = [...new Set(rows.map((r) => r.personId))];
       const before = await this.prisma.sequenceEnrollment.findMany({ where: { sequenceId: s.id, personId: { in: ids } }, select: { personId: true } });
@@ -136,7 +141,8 @@ export class SequencesRunner {
       return false;
     }
     // Revisión de «cuenta bloqueada»: se pausa (no se saca a nadie) y se reintenta más tarde.
-    if (!(await this.tenancy.canSendAutomatically(accountId))) {
+    // R1 · Un plan sin secuencias las deja igual, en pausa.
+    if (!(await this.tenancy.canSendAutomatically(accountId)) || (await this.tenancy.tieneVersionBasica(accountId))) {
       await this.prisma.sequenceEnrollment.updateMany({ where: { id, status: 'ACTIVE' }, data: { nextRunAt: new Date(now.getTime() + PAUSE_MS) } });
       return false;
     }

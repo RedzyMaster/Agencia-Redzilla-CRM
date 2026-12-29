@@ -1,5 +1,6 @@
 "use client";
 
+import { useActiveAccount } from "@/features/auth/store/session.store";
 import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
 import { Clock, FileText, MessageCircleDashed, Workflow, Film, FolderOpen, Zap, Image as ImageIcon, Lock, MapPin, Mic, Music, Paperclip, Plus, SendHorizontal, Sparkles, StickyNote, X } from "lucide-react";
 import { toast } from "sonner";
@@ -115,6 +116,7 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
   const windowClosed = useVentanaCerrada(conversation.window);
   const nuncaEscribio = aunNoTeEscribio(conversation.window);
   const [flujo, setFlujo] = useState(false);
+  const basico = useActiveAccount()?.basico;
   const firstName = conversation.person.name?.split(" ")[0] ?? "";
 
   // La propuesta de la IA (modo entrenamiento o «Sugerir»). Si hay cuadro de texto y está vacío, se pone una sola vez;
@@ -596,8 +598,8 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
             <MessageCircleDashed className="mt-0.5 size-5 shrink-0 text-info" />
             <p className="min-w-0">
               <strong className="block text-[14px] font-semibold">Aún no te ha escrito.</strong>
-              <span className="sm:hidden">Empieza con una plantilla o un flujo.</span>
-              <span className="max-sm:hidden">En este chat todavía no hay mensajes suyos. WhatsApp solo permite escribirle primero con una plantilla aprobada: envíala tú o inicia un flujo que la envíe.</span>
+              <span className="sm:hidden">{basico ? "Empieza con una plantilla." : "Empieza con una plantilla o un flujo."}</span>
+              <span className="max-sm:hidden">En este chat todavía no hay mensajes suyos. WhatsApp solo permite escribirle primero con una plantilla aprobada: envíala tú{basico ? "" : " o inicia un flujo que la envíe"}.</span>
             </p>
           </div>
           <div className="flex gap-2 max-sm:flex-col">
@@ -607,9 +609,11 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
               </span>
               Elegir plantilla
             </Button>
-            <Button size="sm" variant="secondary" className="max-sm:h-11 max-sm:w-full" onClick={() => setFlujo(true)}>
-              <Workflow /> Iniciar con un flujo
-            </Button>
+            {basico ? null : (
+              <Button size="sm" variant="secondary" className="max-sm:h-11 max-sm:w-full" onClick={() => setFlujo(true)}>
+                <Workflow /> Iniciar con un flujo
+              </Button>
+            )}
           </div>
           {enCelular ? <div className="mt-2 flex justify-end [&_button]:size-11">{botonNota}</div> : null}
         </div>

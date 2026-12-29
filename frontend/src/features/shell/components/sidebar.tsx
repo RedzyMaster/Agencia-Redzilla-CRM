@@ -21,7 +21,7 @@ import { EVENTO_COMPACTAR_BANDEJA } from "../modo-compacto";
 import { colorDeCuenta } from "../color-de-cuenta";
 import { usePantallaAncha } from "../hooks/use-pantalla-ancha";
 import { useMenu } from "../hooks/use-menu";
-import { PLATFORM_NAV, type NavItem } from "../navigation";
+import type { NavItem } from "../navigation";
 import { useVista } from "../store/vista.store";
 import { PerfilMenu } from "./perfil-menu";
 import { PlanPastilla } from "./plan-pastilla";
@@ -164,13 +164,11 @@ export function Sidebar({ onOpenPalette }: { onOpenPalette: () => void }) {
       )}
     </>
   ) : null;
-  const separador = <div className="mx-2 my-2.5 border-t border-white/[0.16]" role="separator" />;
-
   // [Visual 2] La franja de color se desliza hasta la sección activa (se mide el enlace activo y se mueve el indicador).
   const navRef = useRef<HTMLElement>(null);
   const indicadorRef = useRef<HTMLDivElement>(null);
   const yaMedido = useRef(false);
-  const claveMenu = grupos.map((g) => g.items.map((i) => i.href).join(",")).join("|") + (user.isPlatformAdmin ? "|plataforma" : "");
+  const claveMenu = grupos.map((g) => g.items.map((i) => i.href).join(",")).join("|");
   const medirIndicador = useCallback(() => {
     const nav = navRef.current;
     const indicador = indicadorRef.current;
@@ -184,6 +182,9 @@ export function Sidebar({ onOpenPalette }: { onOpenPalette: () => void }) {
     if (!yaMedido.current) indicador.style.transition = "none";
     indicador.style.opacity = "1";
     indicador.style.height = `${activo.offsetHeight}px`;
+    // El enlace va dentro de su módulo: la franja toma también su posición y ancho.
+    indicador.style.left = `${activo.offsetLeft}px`;
+    indicador.style.width = `${activo.offsetWidth}px`;
     indicador.style.transform = `translateY(${activo.offsetTop}px)`;
     if (!yaMedido.current) {
       void indicador.offsetHeight;
@@ -290,30 +291,20 @@ export function Sidebar({ onOpenPalette }: { onOpenPalette: () => void }) {
         )}
       </button>
 
-      <nav ref={navRef} className="scroll-thin relative mt-3 flex-1 space-y-0.5 overflow-y-auto px-3">
+      <nav ref={navRef} className={cn("scroll-thin relative mt-3 flex-1 space-y-2 overflow-y-auto", compacto ? "px-2" : "px-3")}>
         {/* [Visual 2] franja de color de marca que se desliza entre secciones. */}
-        <div ref={indicadorRef} aria-hidden className="pointer-events-none absolute inset-x-3 top-0 z-0 rounded-lg bg-brand opacity-0 transition-[transform,height,opacity] duration-300 ease-out" />
-        {/* Bloques separados por una línea, sin títulos. */}
+        <div ref={indicadorRef} aria-hidden className="pointer-events-none absolute left-0 top-0 z-0 rounded-lg bg-brand opacity-0 transition-[transform,height,opacity] duration-300 ease-out" />
+        {/* Cada bloque es un módulo con su propio fondo: se agrupan sin rayas. */}
         {account
-          ? grupos.map((g, k) => (
-              <div key={g.id} className="space-y-0.5">
-                {k > 0 ? separador : null}
+          ? grupos.map((g) => (
+              <div key={g.id} data-modulo={g.id} className="space-y-0.5 rounded-xl bg-white/[0.05] p-1">
                 {g.items.map((item) => (
                   <NavLink key={item.href} item={item} compacto={compacto} badge={item.badge ? badges[item.badge] : undefined} />
                 ))}
               </div>
             ))
           : null}
-        {user.isPlatformAdmin ? (
-          <div className="space-y-0.5">
-            {separador}
-            {PLATFORM_NAV.map((item) => (
-              <NavLink key={item.href} item={item} compacto={compacto} />
-            ))}
-          </div>
-        ) : null}
-        {/* El tema va al final de los bloques, después de Consumo IA. */}
-        {separador}
+        {/* El tema va al final de los bloques. */}
         <TemaSwitch compacto={compacto} />
       </nav>
 

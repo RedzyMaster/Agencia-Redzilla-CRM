@@ -15,7 +15,7 @@ import {
 } from '../pipeline/pipeline.service.js';
 import { RemindersService } from '../reminders/reminders.service.js';
 import { TasksService } from '../tasks/tasks.service.js';
-import { ROLES_POR_ACCION } from './redzy.schemas.js';
+import { accionFueraDelPlan, ROLES_POR_ACCION } from './redzy.schemas.js';
 
 /** Cuánto tiempo después se puede deshacer una acción de Redzy (decisión de la persona responsable, 2026-12-17). */
 export const DIAS_PARA_DESHACER = 7;
@@ -187,6 +187,7 @@ export class RedzyRegistroService {
     const motivo = this.motivoSinDeshacer(fila, scope);
     if (motivo !== null) {
       if (
+        (scope.basico && accionFueraDelPlan({ type: fila.type })) ||
         !(ROLES_POR_ACCION[fila.type] ?? []).includes(scope.role) ||
         (fila.approvedById !== scope.userId && !esDueno(scope.role))
       )
@@ -262,9 +263,12 @@ export class RedzyRegistroService {
       approvedById: string;
       createdAt: Date;
     },
-    scope: { role: string; userId: string },
+    scope: { role: string; userId: string; basico?: boolean },
   ): string | null {
     if (f.status !== 'DONE') return 'Esa acción ya se deshizo';
+    // Lo que el plan oculta tampoco se toca deshaciendo.
+    const fueraDelPlan = scope.basico ? accionFueraDelPlan({ type: f.type }) : null;
+    if (fueraDelPlan) return fueraDelPlan;
     if (!f.reversible) return 'Esta acción no se puede deshacer';
     if (!(ROLES_POR_ACCION[f.type] ?? []).includes(scope.role as never))
       return 'Tu cargo no puede deshacer esto';

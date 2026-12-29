@@ -1,5 +1,6 @@
 "use client";
 
+import { useActiveAccount } from "@/features/auth/store/session.store";
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -7,7 +8,7 @@ import { useSession } from "@/features/auth/store/session.store";
 import { Isotype } from "@/components/brand/brand";
 import { cn } from "@/lib/utils";
 import { useMenu } from "../hooks/use-menu";
-import { GRUPO_PLATAFORMA, type GrupoMenu, type NavItem } from "../navigation";
+import type { GrupoMenu, NavItem } from "../navigation";
 import { UserMenu } from "./user-menu";
 import { BotonAyuda, IconoDeAyuda, VERDE_DE_AYUDA } from "./boton-ayuda";
 import { useRedzy } from "@/features/redzy";
@@ -27,6 +28,7 @@ const celda = "relative flex h-16 flex-col items-center justify-center gap-0.5";
 export function MobileNav() {
   const pathname = usePathname();
   const user = useSession((s) => s.user);
+  const basico = useActiveAccount()?.basico;
   const { grupos: visibles, ajustes, badges, role } = useMenu();
   // Redzy ocupa el puesto de Resumen (D1). El observador no puede pedirle tareas: conserva Resumen en la barra.
   const conRedzy = role !== "VIEWER";
@@ -45,11 +47,9 @@ export function MobileNav() {
     const enBarra = new Set([conRedzy ? undefined : resumen, bandeja, contactos].filter(Boolean).map((i) => (i as NavItem).href));
     // Lo que no cabe en la barra (Difusiones, Embudo, Seguimientos, Flujos, Agente IA, Informes…) y Configuración, dentro del menú «Más».
     const grupos: GrupoMenu[] = visibles.map((g) => ({ ...g, items: g.items.filter((i) => !enBarra.has(i.href)) })).filter((g) => g.items.length > 0);
-    // Solo el equipo de la plataforma ve Empresas, Consumo IA e IA de la plataforma.
-    if (user?.isPlatformAdmin) grupos.push(GRUPO_PLATAFORMA);
     if (ajustes) grupos.push({ id: "ajustes", titulo: "Configuración", items: [ajustes] });
     return { resumen, bandeja, contactos, grupos };
-  }, [visibles, ajustes, user?.isPlatformAdmin, conRedzy]);
+  }, [visibles, ajustes, conRedzy]);
 
   // Dentro de una conversación la barra inferior le quita espacio a la escritura; se vuelve con «Volver».
   if (estaEnUnChat(pathname)) return null;
@@ -79,7 +79,7 @@ export function MobileNav() {
       <div className="grid grid-cols-5 items-center">
         {/* Más: abre las demás secciones y el menú de la persona (estado, avisos, tema, cerrar sesión). */}
         {user ? (
-          <UserMenu align="start" aria-label="Más secciones y perfil" dataTour="pipeline" grupos={grupos} onOpenChange={setPerfilAbierto} triggerClassName={cn(celda, "transition-colors", perfilAbierto ? "text-foreground" : "text-muted")}>
+          <UserMenu align="start" aria-label="Más secciones y perfil" dataTour={basico ? undefined : "pipeline"} grupos={grupos} onOpenChange={setPerfilAbierto} triggerClassName={cn(celda, "transition-colors", perfilAbierto ? "text-foreground" : "text-muted")}>
             {/* El isotipo de Redzilla en el gris de los demás íconos del menú. */}
             {perfilAbierto ? (
               <Isotype variant="red" size={26} />

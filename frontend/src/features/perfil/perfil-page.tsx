@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useState } from "react";
 import { KeyRound, Mail, MessageCircle, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Aviso, Card, CardHeader } from "@/components/ui/primitives";
+import { Aviso, Card, CardHeader, Input } from "@/components/ui/primitives";
+import { useSettingsMutations } from "@/features/settings/hooks/use-settings";
 import { PageContainer, PageHeader } from "@/components/layout/page-header";
 import { authService } from "@/features/auth/api/auth.service";
 import { IconoGoogle } from "@/features/auth/components/canal-icons";
@@ -26,6 +27,25 @@ function Fila({ icono, titulo, estado, children }: { icono: React.ReactNode; tit
       </div>
       {children}
     </li>
+  );
+}
+
+function NombreDelNegocio({ actual }: { actual: string }) {
+  const { updateAccount } = useSettingsMutations();
+  const [nombre, setNombre] = useState(actual);
+  return (
+    <form
+      className="flex flex-col gap-2 sm:flex-row"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (nombre.trim().length >= 2) updateAccount.mutate({ name: nombre.trim() });
+      }}
+    >
+      <Input aria-label="Nombre del negocio" value={nombre} maxLength={80} onChange={(e) => setNombre(e.target.value)} />
+      <Button type="submit" variant="secondary" className="min-h-11 shrink-0" disabled={nombre.trim().length < 2} loading={updateAccount.isPending}>
+        Guardar nombre
+      </Button>
+    </form>
   );
 }
 
@@ -70,14 +90,21 @@ export function PerfilPage() {
             {cuenta ? (
               <div>
                 <dt className="text-[13px] text-muted">Negocio</dt>
-                <dd className="font-medium break-words">{cuenta.name}</dd>
-                <dd className="mt-0.5 text-[13px] text-muted">
+                {cuenta.basico && (cuenta.role === "OWNER" || cuenta.role === "ADMIN") ? null : <dd className="font-medium break-words">{cuenta.name}</dd>}
+                {/* R1 · En el Básico no está «Cuenta y marca»: el nombre se cambia aquí. */}
+                {cuenta.basico ? (
+                  cuenta.role === "OWNER" || cuenta.role === "ADMIN" ? (
+                    <dd className="mt-1">
+                      <NombreDelNegocio key={cuenta.name} actual={cuenta.name} />
+                    </dd>
+                  ) : null
+                ) : <dd className="mt-0.5 text-[13px] text-muted">
                   Para cambiar el nombre del negocio, ve a{" "}
                   <Link href="/ajustes" className="inline-flex min-h-11 items-center font-semibold text-brand underline-offset-2 hover:underline md:min-h-0">
                     Ajustes
                   </Link>
                   .
-                </dd>
+                </dd>}
               </div>
             ) : null}
           </dl>

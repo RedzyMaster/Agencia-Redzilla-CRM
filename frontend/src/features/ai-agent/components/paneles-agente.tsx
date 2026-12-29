@@ -1,5 +1,6 @@
 "use client";
 
+import { useActiveAccount } from "@/features/auth/store/session.store";
 import { Brain, FlaskConical, MessageCircle, Plus, ShieldCheck, Sparkles, Trash2, Wallet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge, Card, CardHeader, Field, Input, Select, Switch, TagChip, Textarea } from "@/components/ui/primitives";
@@ -102,6 +103,7 @@ export function PanelResumen({ ctx, ir }: { ctx: ContextoAgente; ir: (p: Pestana
 
 /** Atención al cliente: lo que sabe, cómo habla, qué pregunta y una prueba sin enviar mensajes reales. */
 export function PanelAtencion({ ctx, probar, mensaje, setMensaje }: { ctx: ContextoAgente; probar: { mutate: (m: string) => void; isPending: boolean; data?: PreviewResult }; mensaje: string; setMensaje: (m: string) => void }) {
+  const basico = useActiveAccount()?.basico;
   const { v, set, canEdit } = ctx;
   return (
     <div className="grid gap-6 lg:grid-cols-[1.5fr_1fr]">
@@ -182,13 +184,13 @@ export function PanelAtencion({ ctx, probar, mensaje, setMensaje }: { ctx: Conte
                 Puntaje <b>{probar.data.score}</b> · {probar.data.handoff ? <Badge tone="brand">Pasa a asesor: {probar.data.handoffReason}</Badge> : <Badge>Sigue Redzy</Badge>}
               </p>
               <p className="text-muted">{probar.data.summary}</p>
-              <details data-testid="probar-avanzado" className="text-[11px] text-muted">
+              {basico ? null : <details data-testid="probar-avanzado" className="text-[11px] text-muted">
                 <summary className="flex min-h-11 cursor-pointer items-center">Avanzado</summary>
                 <p>
                   {probar.data.model}
                   {probar.data.isFallback ? " (respaldo)" : ""} · {formatUsd(probar.data.costUsd, 5)}
                 </p>
-              </details>
+              </details>}
             </div>
           ) : null}
         </div>
@@ -224,11 +226,12 @@ export function PanelAprendizaje() {
 
 /** Consumo: el porcentaje de la IA de hoy, en simple; el tope en dólares, los modelos y los tokens quedan en «Avanzado». */
 export function PanelConsumo({ ctx, usage }: { ctx: ContextoAgente; usage?: UsageReport }) {
+  const basico = useActiveAccount()?.basico;
   const { cfg, v, set, canEdit } = ctx;
   return (
     <div className="space-y-6">
       <ConsumoIa />
-      <Avanzado testId="avanzado-consumo" ayuda="Tope en dólares y detalle por modelo">
+      {basico ? null : <Avanzado testId="avanzado-consumo" ayuda="Tope en dólares y detalle por modelo">
         <div className="grid gap-6 lg:grid-cols-2">
           <Card className="h-fit">
             <CardHeader title="Tope mensual en dólares" description="Para quien ya fijó un tope de gasto. Al llegar, las conversaciones pasan a un asesor." />
@@ -276,7 +279,7 @@ export function PanelConsumo({ ctx, usage }: { ctx: ContextoAgente; usage?: Usag
             </Card>
           ) : null}
         </div>
-      </Avanzado>
+      </Avanzado>}
 
       <Card className="flex items-start gap-3 p-4 text-[13px] text-muted">
         <ShieldCheck className="mt-0.5 size-4 shrink-0 text-success" />

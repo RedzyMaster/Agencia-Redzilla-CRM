@@ -27,7 +27,7 @@ function setup(opts: { startedAt?: Date; lastInbound?: Date | null; windowOpen?:
     sendTemplateForSystem: vi.fn(async () => opts.template ?? { sent: true }),
   };
   const identity = { sendability: vi.fn(async () => [{ personId: 'p1', optedOut: !!opts.optedOut, blocked: !!opts.blocked, hasIdentifier: true }]) };
-  const tenancy = { canSendAutomatically: vi.fn(async () => opts.canSend ?? true) };
+  const tenancy = { canSendAutomatically: vi.fn(async () => opts.canSend ?? true), tieneVersionBasica: vi.fn(async () => false) };
   const runner = new SequencesRunner(prisma as never, {} as never, inbox as never, identity as never, {} as never, tenancy as never);
   const last = () => updates.at(-1)!;
   return { runner, inbox, updates, last, prisma };
@@ -120,5 +120,24 @@ describe('SequencesRunner.onMessage', () => {
     const runner = new SequencesRunner({ sequenceEnrollment: { updateMany } } as never, {} as never, {} as never, {} as never, {} as never, {} as never);
     await runner.onMessage({ accountId: 'a1', payload: { personId: 'p1' } } as never);
     expect(updateMany).toHaveBeenCalledWith({ where: { accountId: 'a1', personId: 'p1', status: 'ACTIVE' }, data: expect.objectContaining({ status: 'STOPPED', stopReason: 'REPLIED' }) });
+  });
+});
+
+describe('SequencesRunner · etiquetas y cambio de plan (R1)', () => {
+  it('si el plan cambia a mitad de la vuelta, busca etiquetas desde la marca nueva y no desde la que leyó al empezar', async () => {
+    const vieja = new Date(NOW.getTime() - 30 * DAY);
+    const nueva = new Date(NOW.getTime() - DAY);
+    const prisma = {
+      sequence: {
+        findMany: vi.fn(async () => [{ id: 's1', accountId: 'a1', tagId: 't1', activatedAt: vieja, tagScanAt: vieja }]),
+        findUnique: vi.fn(async () => ({ activatedAt: vieja, tagScanAt: nueva })),
+      },
+      sequenceEnrollment: { findMany: vi.fn(async () => []) },
+    };
+    const tags = { personIdsTaggedSince: vi.fn(async () => []) };
+    const tenancy = { tieneVersionBasica: vi.fn(async () => false) };
+    const runner = new SequencesRunner(prisma as never, {} as never, {} as never, {} as never, tags as never, tenancy as never);
+    await runner.tick(NOW);
+    expect(tags.personIdsTaggedSince).toHaveBeenCalledWith('a1', 't1', nueva, expect.any(Number));
   });
 });

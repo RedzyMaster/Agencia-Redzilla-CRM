@@ -21,6 +21,7 @@ import { Aprende } from "./aprende";
  */
 export function AyudaPage() {
   const cuenta = useActiveAccount();
+  const basico = cuenta?.basico;
   const numeroSoporte = useNumeroSoporte();
   const [bienvenida, setBienvenida] = useState(false);
   const iniciarTour = useTour((s) => s.iniciar);
@@ -52,7 +53,7 @@ export function AyudaPage() {
       </Card>
 
       <Card>
-        <CardHeader title="Bienvenida y tour" description={tourVisto ? "Redzy te da la bienvenida otra vez. Ya hiciste el tour: puedes repetirlo cuando quieras." : "Redzy te da la bienvenida otra vez y te señala Bandeja, Contactos, Embudo, Redzy y Ayuda."} />
+        <CardHeader title="Bienvenida y tour" description={tourVisto ? "Redzy te da la bienvenida otra vez. Ya hiciste el tour: puedes repetirlo cuando quieras." : basico ? "Redzy te da la bienvenida otra vez y te señala Bandeja, Contactos, Redzy y Ayuda." : "Redzy te da la bienvenida otra vez y te señala Bandeja, Contactos, Embudo, Redzy y Ayuda."} />
         <div className="flex flex-col gap-3 px-5 py-4 sm:flex-row">
           <Button size="lg" className="h-12 w-full sm:w-fit" onClick={() => setBienvenida(true)}>
             <Sparkles /> Ver la bienvenida otra vez

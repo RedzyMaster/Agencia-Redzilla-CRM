@@ -5,7 +5,9 @@ import { RealtimeService } from '../../infrastructure/realtime/realtime.service.
 import { EventsService } from '../events/events.service.js';
 import { TenantContext, isAdvisorScoped } from '../../common/context/tenant-context.js';
 import { IDENTITY_MERGING, IdentityService, type IdentityMergingEvent } from '../identity/identity.service.js';
+import { TenancyService } from '../tenancy/tenancy.service.js';
 import { UsersService } from '../users/users.service.js';
+import { endOfDayInZone } from '../../common/time/dia-en-zona.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 
 export interface CreateTaskInput {
@@ -70,6 +72,8 @@ function resumenDeCambios(tarea: Record<string, unknown>, data: Cambios) {
 }
 
 /** Seguimientos y «siguiente acción» de cada conversación (inspirado en Pipedrive). */
+import { cuentasEnVersionBasica } from '../tenancy/version-basica.js';
+
 @Injectable()
 export class TasksService {
   constructor(
@@ -78,16 +82,22 @@ export class TasksService {
     private readonly events: EventsService,
     private readonly identity: IdentityService,
     private readonly users: UsersService,
+    private readonly tenancy: TenancyService,
   ) {}
 
-  async list(params: { bucket?: 'overdue' | 'today' | 'upcoming' | 'open' | 'done' | 'all'; mine?: boolean; personId?: string; from?: string; to?: string }) {
+  /** Hasta dónde llega «hoy»: la medianoche de la zona horaria de la cuenta, no la del servidor. */
+  private async finDeHoy(): Promise<Date> {
+    return endOfDayInZone(await this.tenancy.zonaHorariaActual());
+  }
+
+  /** Con `skip` o `take` se pide una página, en orden fijo (vencimiento y, en el empate, id); sin ellos, la lista de la pantalla. */
+  async list(params: { bucket?: 'overdue' | 'today' | 'upcoming' | 'open' | 'done' | 'all'; mine?: boolean; personId?: string; from?: string; to?: string; skip?: number; take?: number }) {
     const scope = TenantContext.current();
     const where: Prisma.TaskWhereInput = { accountId: scope.accountId };
     if (isAdvisorScoped(scope) || params.mine) where.assigneeId = scope.userId;
     if (params.personId) where.personId = params.personId;
-    const start = new Date();
-    start.setHours(0, 0, 0, 0);
-    const end = new Date(start.getTime() + 86_400_000);
+    // Solo «de hoy» y «próximos» necesitan saber dónde termina el día.
+    const end = params.bucket === 'today' || params.bucket === 'upcoming' ? await this.finDeHoy() : undefined;
     switch (params.bucket) {
       case 'overdue':
         Object.assign(where, { status: 'OPEN', dueAt: { lt: new Date() } });
@@ -108,11 +118,13 @@ export class TasksService {
       default:
         if (params.from || params.to) where.dueAt = { gte: params.from ? new Date(params.from) : undefined, lt: params.to ? new Date(params.to) : undefined };
     }
+    const porPaginas = params.skip !== undefined || params.take !== undefined;
     const tareas = await this.prisma.task.findMany({
       where,
       // De lo cerrado solo se traen 200: las últimas en cerrarse, para que lo recién hecho siempre aparezca.
-      orderBy: params.bucket === 'done' ? { completedAt: 'desc' } : { dueAt: 'asc' },
-      take: params.bucket === 'open' ? 500 : 200,
+      orderBy: porPaginas ? [{ dueAt: 'asc' }, { id: 'asc' }] : params.bucket === 'done' ? { completedAt: 'desc' } : { dueAt: 'asc' },
+      take: params.take ?? (params.bucket === 'open' ? 500 : 200),
+      ...(params.skip !== undefined && { skip: params.skip }),
       include: { person: { select: { id: true, name: true } } },
     });
     // La foto y el canal del contacto son cosa de identidad: se le piden a su servicio.
@@ -134,8 +146,7 @@ export class TasksService {
     const scope = TenantContext.current();
     const base: Prisma.TaskWhereInput = { accountId: scope.accountId, status: 'OPEN' };
     if (isAdvisorScoped(scope)) base.assigneeId = scope.userId;
-    const end = new Date();
-    end.setHours(24, 0, 0, 0);
+    const end = await this.finDeHoy();
     const [overdue, today, upcoming] = await Promise.all([
       this.prisma.task.count({ where: { ...base, dueAt: { lt: new Date() } } }),
       this.prisma.task.count({ where: { ...base, dueAt: { gte: new Date(), lt: end } } }),
@@ -190,8 +201,12 @@ export class TasksService {
   }
 
   /** Recordatorios que ya llegaron a su hora y todavía no avisaron (los más antiguos primero). */
-  dueReminders(now: Date, take: number) {
-    return this.prisma.task.findMany({ where: { isReminder: true, status: 'OPEN', remindedAt: null, dueAt: { lte: now } }, orderBy: { dueAt: 'asc' }, take });
+  async dueReminders(now: Date, take: number) {
+    const where = { isReminder: true, status: 'OPEN' as const, remindedAt: null, dueAt: { lte: now } };
+    // R1 · Sin seguimientos en el plan no se avisa. Se apartan en la consulta para que no tapen los avisos de las demás cuentas.
+    const conAviso = await this.prisma.task.groupBy({ by: ['accountId'], where });
+    const sinSeguimientos = await cuentasEnVersionBasica(this.prisma, conAviso.map((c) => c.accountId));
+    return this.prisma.task.findMany({ where: { ...where, accountId: { notIn: sinSeguimientos } }, orderBy: { dueAt: 'asc' }, take });
   }
 
   /** Toma un recordatorio para avisarlo: si otro servidor lo tomó antes, devuelve falso. */

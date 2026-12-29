@@ -16,15 +16,18 @@ import { CommandPalette } from "./command-palette";
 import { BarraSuperior } from "./barra-superior";
 import { EncabezadoMovil } from "./contador-de-prueba";
 import { AvisoDePrueba } from "./aviso-de-prueba";
+import { AvisoDeGracia } from "./aviso-de-gracia";
 import { useEstadoDelPlan } from "../hooks/use-estado-del-plan";
 import { ENTRADA_ESCALA_KEY } from "../entrada";
 import { PushBootstrap } from "@/features/push";
 import { PantallaBloqueada } from "./pantalla-bloqueada";
+import { fueraDelBasico } from "../navigation";
 import { BienvenidaDePrimerIngreso } from "@/features/bienvenida/components/ventana-de-bienvenida";
 import { useBienvenidaPendiente } from "@/features/bienvenida/hooks/use-bienvenida-pendiente";
 import { PedirWhatsappDueno, useWhatsappPendiente } from "@/features/perfil/components/pedir-whatsapp-dueno";
 import { PanelRedzy } from "@/features/redzy";
 import { TourRedzy } from "@/features/bienvenida/components/tour-redzy";
+import { AvisoDeSoporte } from "@/features/admin-tenants/components/aviso-de-soporte";
 
 /** Aplica el color de la marca blanca de la cuenta activa (cambia color y logo, nunca la estructura). */
 function BrandingStyle() {
@@ -92,6 +95,12 @@ export function AppShell({ children }: { children: ReactNode }) {
     if (sinCuenta) router.replace("/sin-cuenta");
   }, [sinCuenta, router]);
 
+  // R1 · A lo que el plan no incluye no se llega ni escribiendo la dirección.
+  const fueraDelPlan = Boolean(cuentaActiva?.basico) && fueraDelBasico(pathname);
+  useEffect(() => {
+    if (fueraDelPlan) router.replace("/inicio");
+  }, [fueraDelPlan, router]);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
@@ -127,12 +136,16 @@ export function AppShell({ children }: { children: ReactNode }) {
       <div className="flex min-w-0 flex-1 flex-col md:bg-sidebar">
         <BarraSuperior />
         {bloqueada || estaEnUnChat(pathname) ? null : <EncabezadoMovil />}
-        <main className={cn("relative flex min-w-0 flex-1 flex-col overflow-y-auto bg-background md:rounded-tl-[28px] md:pb-0", estaEnUnChat(pathname) ? "pb-0" : "pb-16")}>{bloqueoVisible ? <PantallaBloqueada /> : (
+        {/* X5 · En la cuenta de otro, el aviso no se va en ninguna pantalla: va fijo arriba, fuera de lo que se desplaza, así que no tapa títulos ni la barra de escribir. Con él, la esquina curva pasa del contenido al aviso. */}
+        <AvisoDeSoporte />
+        <main className={cn("relative flex min-w-0 flex-1 flex-col overflow-y-auto bg-background md:rounded-tl-[28px] md:pb-0 md:peer-data-[modo]:rounded-tl-none", estaEnUnChat(pathname) ? "pb-0" : "pb-16")}>
+          {bloqueoVisible ? <PantallaBloqueada /> : (
             <>
               {/* U5: la franja de instalar/avisos va arriba del contenido, no sale en el primer ingreso y en celular se esconde dentro de un chat (la caja de escribir necesita el alto). El registro del dispositivo corre siempre. */}
               {bloqueada ? null : <PushBootstrap mostrarAviso={Boolean(vistaAlEntrar)} enChat={estaEnUnChat(pathname)} />}
               {estaEnUnChat(pathname) ? null : <AvisoDePrueba />}
-              {children}
+              {estaEnUnChat(pathname) ? null : <AvisoDeGracia />}
+              {fueraDelPlan ? null : children}
             </>
           )}
         </main>

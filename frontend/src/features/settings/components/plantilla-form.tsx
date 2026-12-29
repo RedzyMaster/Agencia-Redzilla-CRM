@@ -1,5 +1,6 @@
 "use client";
 
+import { useActiveAccount } from "@/features/auth/store/session.store";
 import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Eye, Plus, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
@@ -114,6 +115,7 @@ function Formulario({ template, accounts, alTerminar, alCancelar, alCambiar }: {
   const formulario = useRef<HTMLFormElement>(null);
   const vistaPrevia = useRef<HTMLElement>(null);
   const { crear, editar } = useTemplateMutations();
+  const basico = useActiveAccount()?.basico;
   const guardando = crear.isPending || editar.isPending;
 
   const cambiar = (cambios: Partial<Borrador>) => setB((actual) => ({ ...actual, ...cambios }));
@@ -308,7 +310,7 @@ function Formulario({ template, accounts, alTerminar, alCancelar, alCambiar }: {
           </fieldset>
           {teniaFijo && !b.fijo ? (
             <p role="status" className="mt-2 rounded-xl bg-warning/10 px-3 py-2 text-[12px] text-warning">
-              Al guardar se quita el archivo fijo. Las automatizaciones y los recordatorios que usen esta plantilla dejarán de enviarla.
+              Al guardar se quita el archivo fijo. {basico ? "Los mensajes programados" : "Las automatizaciones y los recordatorios"} que usen esta plantilla dejarán de enviarla.
             </p>
           ) : null}
           {errorDeArchivo ? <p role="alert" className="mt-1 text-[12px] text-danger">{errorDeArchivo}</p> : aviso("file")}

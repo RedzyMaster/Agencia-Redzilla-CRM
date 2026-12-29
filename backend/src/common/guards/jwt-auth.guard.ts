@@ -3,6 +3,7 @@ import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { env } from '../../config/env.js';
+import { llegoPorElAdmin, pudoLlegarPorElAdmin } from '../direccion-admin.js';
 import { IS_PUBLIC, PERSONA_PROPIA, PLATFORM_ADMIN, ROLES, SESION_ADMIN, type AuthUser } from '../decorators/auth.decorators.js';
 
 /** X3 · A quién sirve un token: la app de clientes o el ingreso propio del administrador. */
@@ -42,13 +43,20 @@ export class JwtAuthGuard implements CanActivate {
       throw new UnauthorizedException('Tu sesión venció');
     }
 
+    const aud: Audiencia = payload.aud === 'admin' ? 'admin' : 'cliente';
+    // X6 · Cada sesión en su dirección: con el interruptor encendido, la del administrador solo vale si la petición llegó por
+    // admin.<dominio>, y la de clientes no vale si pudo llegar por ahí. Se decide por la dirección, antes de consultar a la persona.
+    if (env().ADMIN_AUDIENCE_ENFORCED) {
+      if (aud === 'admin' && !llegoPorElAdmin(req.headers, env().NODE_ENV)) throw new ForbiddenException('La sesión del administrador solo vale en su dirección');
+      if (aud !== 'admin' && pudoLlegarPorElAdmin(req.headers)) throw new ForbiddenException('Esta dirección es solo del administrador de la plataforma');
+    }
+
     const user = await this.prisma.user.findUnique({
       where: { id: payload.sub },
       select: { id: true, email: true, name: true, isPlatformAdmin: true, lockedUntil: true, totpActivadoAt: true },
     });
     if (!user) throw new UnauthorizedException('Tu sesión venció');
 
-    const aud: Audiencia = payload.aud === 'admin' ? 'admin' : 'cliente';
     const esRutaOperador = Boolean(this.reflector.getAllAndOverride<boolean>(PLATFORM_ADMIN, targets));
     const esRutaSesionAdmin = Boolean(this.reflector.getAllAndOverride<boolean>(SESION_ADMIN, targets));
     const esRutaPersona = Boolean(this.reflector.getAllAndOverride<boolean>(PERSONA_PROPIA, targets));
@@ -68,7 +76,7 @@ export class JwtAuthGuard implements CanActivate {
     // X7 · Con las audiencias exigidas, una sesión de la app de clientes (contraseña, Google…) no lleva poderes de operador:
     // tampoco para entrar a cuentas ajenas. Los poderes solo viajan en la sesión que pasó por el código.
     const conPoderes = user.isPlatformAdmin && (aud === 'admin' || !env().ADMIN_AUDIENCE_ENFORCED);
-    const authUser: AuthUser = { id: user.id, email: user.email, name: user.name, isPlatformAdmin: conPoderes };
+    const authUser: AuthUser = { id: user.id, email: user.email, name: user.name, isPlatformAdmin: conPoderes, esDelEquipoDeLaPlataforma: user.isPlatformAdmin };
     req.user = authUser;
 
     if (esRutaOperador && !user.isPlatformAdmin) {

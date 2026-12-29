@@ -15,6 +15,7 @@ function setup(fallo: Error) {
     findForSystem: vi.fn(async () => ({ id: 'c1', personId: 'p1', status: 'OPEN', aiEnabled: false, aiState: 'PAUSED' })),
     recentMessages: vi.fn(async () => [{ type: 'TEXT', direction: 'INBOUND', body: 'Hola' }]),
     updateForSystem: vi.fn(),
+    marcarSinResponder: vi.fn(async () => {}),
   };
   const prisma = { account: { findUniqueOrThrow: vi.fn(async () => ({ name: 'Redzilla' })) } };
   const tags = { catalog: vi.fn(async () => []) };
@@ -61,7 +62,7 @@ describe('El chat de una cuenta sin IA', () => {
     const inbox = {
       findForSystem: vi.fn(async () => DE_LA_IA),
       recentMessages: vi.fn(async () => [{ type: 'TEXT', direction: 'INBOUND', body: 'Hola' }]),
-      sendAsAi: vi.fn(),
+      sendAsAi: vi.fn(), marcarSinResponder: vi.fn(async () => {}),
     };
     const routing = { handoff: vi.fn() };
     const prisma = { account: { findUniqueOrThrow: vi.fn(async () => ({ name: 'Redzilla' })) } };

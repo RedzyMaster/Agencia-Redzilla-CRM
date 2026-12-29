@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { ForbiddenException, BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { TenantContext } from '../../common/context/tenant-context.js';
 import { checkPublicUrl } from '../../common/http/safe-post.js';
 import { CryptoService } from '../../infrastructure/crypto/crypto.service.js';
@@ -103,7 +103,8 @@ export class WebhooksAdminService {
 
   /** Manda un evento de prueba firmado y devuelve lo que respondió el destino. Queda en el registro de entregas. */
   async test(id: string) {
-    const { accountId } = TenantContext.current();
+    const { accountId, basico } = TenantContext.current();
+    if (basico) throw new ForbiddenException('La API y los webhooks no están incluidos en tu plan');
     const sub = await this.prisma.webhookSubscription.findFirst({ where: { id, accountId } });
     if (!sub) throw new NotFoundException('Webhook no encontrado');
     const event: DomainEventEnvelope = {

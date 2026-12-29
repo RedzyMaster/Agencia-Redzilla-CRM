@@ -4,11 +4,32 @@ import { TenantContext } from '../../common/context/tenant-context.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import { noEsChatSilencioso, noEsChatSilenciosoSql } from '../inbox/silent-chat.js';
 import { env } from '../../config/env.js';
+import { endOfDayInZone } from '../../common/time/dia-en-zona.js';
 import { rangoDelPeriodo, type InformePeriodo, type RangoDePeriodo } from './period.js';
 
 function pctChange(current: number, previous: number) {
   if (!previous) return current ? 100 : 0;
   return Math.round(((current - previous) / previous) * 100);
+}
+
+/** Rango explícito: desde `from` (incluido) hasta `to` (excluido). */
+export interface RangoExplicito {
+  from: Date;
+  to: Date;
+}
+
+/** El rango ya resuelto: el de un periodo del tablero o uno explícito (`period: 'range'`). */
+type RangoResuelto = Omit<RangoDePeriodo, 'period'> & { period: InformePeriodo | 'range' };
+
+/**
+ * Un rango explícito se compara con el tramo del mismo largo que termina donde él empieza.
+ * Sus días (para el tope de la IA incluida) se redondean hacia arriba y son al menos 1.
+ */
+function resolverRango(periodo: InformePeriodo | RangoExplicito, timezone: string): RangoResuelto {
+  if (typeof periodo === 'string') return rangoDelPeriodo(periodo, timezone);
+  const { from, to } = periodo;
+  const largo = to.getTime() - from.getTime();
+  return { period: 'range', days: Math.max(1, Math.ceil(largo / 86_400_000)), from, to, prevFrom: new Date(from.getTime() - largo), prevTo: from };
 }
 
 /**
@@ -19,7 +40,7 @@ function pctChange(current: number, previous: number) {
 export class AnalyticsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async overview(period: InformePeriodo = '30d') {
+  async overview(period: InformePeriodo | RangoExplicito = '30d') {
     const scope = TenantContext.current();
     const { accountId } = scope;
     // El asesor ve solo lo suyo: el filtro se aplica aquí, en el servidor, nunca en la pantalla.
@@ -34,7 +55,7 @@ export class AnalyticsService {
       where: { id: accountId },
       select: { monthlySalesGoal: true, currency: true, timezone: true, plan: true },
     });
-    const r = rangoDelPeriodo(period, account.timezone);
+    const r = resolverRango(period, account.timezone);
     const { from, to, prevFrom, prevTo } = r;
     const monthStart = new Date(to.getFullYear(), to.getMonth(), 1);
 
@@ -100,7 +121,15 @@ export class AnalyticsService {
         AND ${noEsChatSilenciosoSql}
       GROUP BY 1 ORDER BY 2 DESC LIMIT 8`;
 
+    // Lo que la IA fue marcando en los chats (etiquetas del sistema): cuántos clientes en el periodo. Así se mide la intención de compra sin Embudo.
+    const marcas = await this.prisma.tag.findMany({
+      where: { accountId, systemKey: { not: null } },
+      orderBy: { createdAt: 'asc' },
+      select: { id: true, name: true, color: true, _count: { select: { persons: { where: { createdAt: win(from, to), person: { mergedIntoId: null, ...personMine } } } } } },
+    });
+
     return {
+      signals: marcas.map((t) => ({ tagId: t.id, name: t.name, color: t.color, people: t._count.persons })),
       period: { key: r.period, days: r.days, from, to },
       currency: account.currency,
       kpis: {
@@ -133,7 +162,7 @@ export class AnalyticsService {
    * «Resuelto sin humano»: chat que ya se resolvió, donde la IA respondió y nunca entró un asesor (ni respondió uno ni se pasó a humano).
    * El uso se da como porcentaje de la IA incluida del plan (llamadas del periodo contra el tope diario × los días): sin dólares ni tokens.
    */
-  private async aiBlock(accountId: string, plan: string, r: RangoDePeriodo) {
+  private async aiBlock(accountId: string, plan: string, r: RangoResuelto) {
     const { from, to } = r;
     const [resolved, handedOff, callsUsed, capRow, ownKeySteps] = await Promise.all([
       this.prisma.conversation.count({
@@ -169,17 +198,17 @@ export class AnalyticsService {
   }
 
   /** Tareas hechas por Redzy: una por cada acción del registro de D2 aprobada en el periodo. Las deshechas no cuentan. */
-  private async redzyBlock(accountId: string, { from, to }: RangoDePeriodo) {
+  private async redzyBlock(accountId: string, { from, to }: RangoExplicito) {
     const tasksDone = await this.prisma.redzyAction.count({ where: { accountId, status: 'DONE', createdAt: { gte: from, lt: to } } });
     return { tasksDone };
   }
 
   /** Rendimiento del equipo: tiempos, conversaciones, ventas y puntaje de atención por asesor. El asesor solo se ve a sí mismo. */
-  async team(period: InformePeriodo = '30d') {
+  async team(period: InformePeriodo | RangoExplicito = '30d') {
     const scope = TenantContext.current();
     const { accountId } = scope;
     const account = await this.prisma.account.findUniqueOrThrow({ where: { id: accountId }, select: { timezone: true } });
-    const { from, to } = rangoDelPeriodo(period, account.timezone);
+    const { from, to } = resolverRango(period, account.timezone);
     const members = await this.prisma.membership.findMany({
       where: { accountId, isActive: true, role: { in: ['ADVISOR', 'MANAGER'] }, ...(scope.role === 'ADVISOR' ? { userId: scope.userId } : {}) },
       include: { user: { select: { id: true, name: true, avatarUrl: true } } },
@@ -217,9 +246,9 @@ export class AnalyticsService {
     const { accountId } = scope;
     const mine = scope.role === 'ADVISOR' ? { assigneeId: scope.userId } : {};
     const now = new Date();
-    const endOfDay = new Date(now);
-    endOfDay.setHours(23, 59, 59, 999);
-    const sla = await this.prisma.account.findUnique({ where: { id: accountId }, select: { slaEnabled: true } });
+    const sla = await this.prisma.account.findUnique({ where: { id: accountId }, select: { slaEnabled: true, timezone: true } });
+    // «Hoy» termina a la medianoche de la zona horaria de la cuenta, no a la del servidor.
+    const endOfDay = endOfDayInZone(sla?.timezone ?? 'America/Bogota', now);
     const slaEncendido = sla?.slaEnabled !== false;
     const [overdueConversations, unassigned, overdueTasks, todayTasks, staleOpps, unanswered] = await Promise.all([
       slaEncendido
@@ -236,26 +265,28 @@ export class AnalyticsService {
             select: { id: true, lastMessageAt: true, person: { select: { name: true } } },
             take: 10,
           }),
-      this.prisma.task.findMany({
+      // R1 · Sin seguimientos en el plan no hay avisos de vencidos ni de hoy.
+      scope.basico ? Promise.resolve([]) : this.prisma.task.findMany({
         where: { accountId, status: 'OPEN', dueAt: { lt: now }, ...(scope.role === 'ADVISOR' ? { assigneeId: scope.userId } : {}) },
         orderBy: { dueAt: 'asc' },
         take: 10,
         include: { person: { select: { name: true } } },
       }),
-      this.prisma.task.findMany({
-        where: { accountId, status: 'OPEN', dueAt: { gte: now, lte: endOfDay }, ...(scope.role === 'ADVISOR' ? { assigneeId: scope.userId } : {}) },
+      scope.basico ? Promise.resolve([]) : this.prisma.task.findMany({
+        where: { accountId, status: 'OPEN', dueAt: { gte: now, lt: endOfDay }, ...(scope.role === 'ADVISOR' ? { assigneeId: scope.userId } : {}) },
         orderBy: { dueAt: 'asc' },
         take: 10,
         include: { person: { select: { name: true } } },
       }),
-      this.prisma.$queryRaw<{ id: string; title: string; days: number; stage: string }[]>`
+      // Sin Embudo en el plan no hay aviso de oportunidades estancadas.
+      scope.basico ? Promise.resolve([]) : this.prisma.$queryRaw<{ id: string; title: string; days: number; stage: string }[]>`
         SELECT o.id, o.title, EXTRACT(DAY FROM now() - o."stageEnteredAt")::int AS days, s.name AS stage
         FROM "Opportunity" o JOIN "Stage" s ON s.id = o."stageId"
         WHERE o."accountId" = ${accountId} AND s.kind = 'OPEN' AND o."closedAt" IS NULL
           AND o."stageEnteredAt" < now() - (s."staleDays" || ' days')::interval
           ${scope.role === 'ADVISOR' ? Prisma.sql`AND o."ownerId" = ${scope.userId}` : Prisma.empty}
         ORDER BY o."stageEnteredAt" ASC LIMIT 10`.catch(() => []),
-      this.prisma.conversation.count({ where: { accountId, ...mine, awaitingSince: { not: null }, status: 'OPEN' } }),
+      this.prisma.conversation.count({ where: { accountId, ...mine, awaitingSince: { not: null }, status: { not: 'RESOLVED' }, person: { blockedAt: null } } }),
     ]);
     return { overdueConversations, unassigned, overdueTasks, todayTasks, staleOpportunities: staleOpps, unansweredCount: unanswered };
   }

@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 import type { InformePeriodo, Overview, TeamRow } from "../api/analytics.service";
 import { useOverview, useTeamStats } from "../hooks/use-analytics";
 import { FunnelBars, KpiCard, VolumeChart } from "./widgets";
+import { SenalesDeLaIa } from "./senales-de-la-ia";
 
 const PERIODOS: { value: InformePeriodo; label: string; corto: string }[] = [
   { value: "today", label: "Hoy", corto: "hoy" },
@@ -57,7 +58,7 @@ function SelectorDePeriodo({ value, onChange }: { value: InformePeriodo; onChang
 }
 
 /** Un asesor en una tarjeta: nada de tablas anchas, se lee igual en celular y en computador. */
-function TarjetaDeAsesor({ r, currency }: { r: TeamRow; currency: string }) {
+function TarjetaDeAsesor({ r, currency, basico }: { r: TeamRow; currency: string; basico?: boolean }) {
   const bien = r.attentionScore >= 60;
   return (
     <li className="rounded-xl border border-border/70 p-3.5" data-testid="tarjeta-asesor">
@@ -77,8 +78,8 @@ function TarjetaDeAsesor({ r, currency }: { r: TeamRow; currency: string }) {
       <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2.5 text-sm">
         <Dato label="Conversaciones" value={r.conversations} />
         <Dato label="Tiempo de respuesta" value={r.firstResponseMinutes != null ? `${r.firstResponseMinutes} min` : "—"} />
-        <Dato label="Ventas" value={r.wonCount} />
-        <Dato label="Valor vendido" value={formatMoney(r.wonValue, currency, true)} fuerte />
+        {basico ? null : <Dato label="Ventas" value={r.wonCount} />}
+        {basico ? null : <Dato label="Valor vendido" value={formatMoney(r.wonValue, currency, true)} fuerte />}
         <Dato label="Reasignaciones" value={r.slaBreaches ? <Badge tone="danger">{r.slaBreaches}</Badge> : 0} />
       </dl>
     </li>
@@ -163,12 +164,14 @@ export function ReportsPage() {
   const { data: team } = useTeamStats(period);
   const currency = account?.currency ?? "COP";
   const corto = PERIODOS.find((p) => p.value === period)?.corto ?? "";
+  // R1 · Sin Embudo en el plan no hay ventas que informar.
+  const basico = account?.basico;
 
   return (
     <PageContainer className="space-y-6">
       <PageHeader
         title="Informes"
-        description="Cada cifra se compara con el periodo anterior. Ventas reales, no las conversiones que reporta cada red."
+        description={basico ? "Cada cifra se compara con el periodo anterior." : "Cada cifra se compara con el periodo anterior. Ventas reales, no las conversiones que reporta cada red."}
         actions={<SelectorDePeriodo value={period} onChange={setPeriod} />}
         className="[&>div:last-child]:w-full sm:[&>div:last-child]:w-auto"
       />
@@ -178,35 +181,43 @@ export function ReportsPage() {
         <div className={cn("space-y-6 transition-opacity", isPlaceholderData && "opacity-60")} aria-busy={isPlaceholderData}>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4" data-testid="cifras">
             <KpiCard label="Chats atendidos" value={o.kpis.conversations.value} change={o.kpis.conversations.change} hint="Conversaciones nuevas del periodo." />
-            <KpiCard label="Ventas" value={formatMoney(o.kpis.wonValue.value, currency, true)} change={o.kpis.wonValue.change} hint={`${o.kpis.wonValue.count} ventas ganadas en ${corto}.`} />
+            {basico ? (
+              <KpiCard label="Contactos nuevos" value={o.kpis.newContacts.value} change={o.kpis.newContacts.change} />
+            ) : (
+              <KpiCard label="Ventas" value={formatMoney(o.kpis.wonValue.value, currency, true)} change={o.kpis.wonValue.change} hint={`${o.kpis.wonValue.count} ventas ganadas en ${corto}.`} />
+            )}
             <KpiCard label="Tiempo de respuesta" value={o.kpis.firstResponseMinutes.value != null ? `${o.kpis.firstResponseMinutes.value} min` : "—"} hint="Primera respuesta de una persona." />
-            {o.ai ? <KpiCard label="Resueltos por la IA" value={o.ai.resolvedWithoutHuman} hint="Chats ya resueltos que atendió solo la IA." /> : <KpiCard label="Contactos nuevos" value={o.kpis.newContacts.value} change={o.kpis.newContacts.change} />}
+            {o.ai ? <KpiCard label="Resueltos por la IA" value={o.ai.resolvedWithoutHuman} hint="Chats ya resueltos que atendió solo la IA." /> : basico ? null : <KpiCard label="Contactos nuevos" value={o.kpis.newContacts.value} change={o.kpis.newContacts.change} />}
           </div>
 
           <div className="grid gap-6 lg:grid-cols-2">
-            <Card>
-              <CardHeader title="¿Dónde se pierde la venta?" description={`Oportunidades que entraron en ${corto}, por la etapa en que están hoy`} />
-              <div className="px-5 py-4">
-                <FunnelBars data={o.funnel} currency={currency} />
-              </div>
-            </Card>
+            {basico ? (
+              <SenalesDeLaIa data={o.signals} periodo={corto} />
+            ) : (
+              <Card>
+                <CardHeader title="¿Dónde se pierde la venta?" description={`Oportunidades que entraron en ${corto}, por la etapa en que están hoy`} />
+                <div className="px-5 py-4">
+                  <FunnelBars data={o.funnel} currency={currency} />
+                </div>
+              </Card>
+            )}
             <BloqueIaYRedzy o={o} />
           </div>
 
           <Card>
             <CardHeader
               title="¿Quién atiende bien?"
-              description="Respuesta, ventas y puntaje de atención"
+              description={basico ? "Respuesta y puntaje de atención" : "Respuesta, ventas y puntaje de atención"}
               action={
                 team?.length ? (
-                  <Button size="sm" variant="ghost" className="min-h-11" onClick={() => download(`equipo-${period}.csv`, toCsv(team as unknown as Record<string, unknown>[]))}>
+                  <Button size="sm" variant="ghost" className="min-h-11" onClick={() => download(`equipo-${period}.csv`, toCsv((basico ? team.map((fila) => Object.fromEntries(Object.entries(fila).filter(([clave]) => clave !== "wonCount" && clave !== "wonValue"))) : team) as unknown as Record<string, unknown>[]))}>
                     <Download /> CSV
                   </Button>
                 ) : null
               }
             />
             <ul className="grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-3" data-testid="equipo">
-              {team?.length ? team.map((r) => <TarjetaDeAsesor key={r.userId} r={r} currency={currency} />) : <li className="px-1 py-2 text-sm text-muted">Aún no hay asesores con actividad.</li>}
+              {team?.length ? team.map((r) => <TarjetaDeAsesor key={r.userId} r={r} currency={currency} basico={basico} />) : <li className="px-1 py-2 text-sm text-muted">Aún no hay asesores con actividad.</li>}
             </ul>
           </Card>
 

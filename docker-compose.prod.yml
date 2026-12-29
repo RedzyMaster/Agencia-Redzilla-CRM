@@ -103,6 +103,7 @@ services:
       ALLOW_UNSIGNED_WEBHOOKS: "false"
       ENABLE_DEV_TOOLS: "false"
       # X3 · Administrador en admin.<dominio>. «true»: las rutas de operador solo aceptan la sesión del ingreso propio.
+      # X6 · Y el administrador vive solo en esa dirección: su ingreso y su sesión no responden en la de clientes, ni lo de clientes en la suya.
       # Apagado es la vuelta atrás: los operadores entran como antes.
       ADMIN_AUDIENCE_ENFORCED: ${ADMIN_AUDIENCE_ENFORCED:-false}
       ADMIN_LOGIN_PER_MINUTE: ${ADMIN_LOGIN_PER_MINUTE:-5}
@@ -149,6 +150,10 @@ services:
         NEXT_PUBLIC_SOPORTE_WHATSAPP: ${NEXT_PUBLIC_SOPORTE_WHATSAPP:-}
         NEXT_PUBLIC_LLAMADA_URL: ${NEXT_PUBLIC_LLAMADA_URL:-}
     restart: unless-stopped
+    environment:
+      # X6 · El mismo interruptor que recibe la API. «true»: la dirección de clientes deja de mostrar el administrador y
+      # la portada de admin.<dominio> lleva a él. La web lo lee al atender cada petición: no hace falta recompilarla.
+      ADMIN_AUDIENCE_ENFORCED: ${ADMIN_AUDIENCE_ENFORCED:-false}
     depends_on:
       - redzilla-backend
     networks:

@@ -17,6 +17,8 @@ export interface EnrollResult {
 }
 
 /** Crear, editar y encender secuencias, e inscribir contactos. El envío lo hace `SequencesRunner`. */
+import { enVersionBasica } from '../tenancy/version-basica.js';
+
 @Injectable()
 export class SequencesService {
   constructor(
@@ -113,6 +115,7 @@ export class SequencesService {
 
   /** Inscribe a mano (o por etiqueta o flujo). Se salta a quien pidió no recibir más, a los bloqueados y a quien ya está dentro. */
   async enroll(accountId: string, sequenceId: string, personIds: string[], source: SequenceEnrollSource): Promise<EnrollResult> {
+    if (await enVersionBasica(this.prisma, accountId)) throw new ConflictException('Las secuencias no están incluidas en tu plan');
     const sequence = await this.prisma.sequence.findFirst({ where: { id: sequenceId, accountId }, include: { steps: { orderBy: { position: 'asc' }, take: 1 } } });
     if (!sequence) throw new NotFoundException('Secuencia no encontrada');
     if (!sequence.isActive) throw new ConflictException('La secuencia está apagada: enciéndela para inscribir contactos');

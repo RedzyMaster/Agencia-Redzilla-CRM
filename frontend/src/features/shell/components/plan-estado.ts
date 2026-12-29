@@ -3,6 +3,10 @@ import type { EstadoDelPlan } from "../estado-del-plan";
 /** Una sola palabra por estado: sencillo de leer de un vistazo. */
 export const PALABRA_DEL_PLAN: Record<EstadoDelPlan, string> = { demo: "Demo", activo: "Activo", vence: "Vence", suspendido: "Suspendido" };
 
+/** Con un plan pago se dice cuál es: «Plan Básico Activo». En la prueba basta «Plan Demo». */
+export const textoDelPlan = (estado: EstadoDelPlan, plan?: string | null) =>
+  estado === "demo" || !plan ? `Plan ${PALABRA_DEL_PLAN[estado]}` : `Plan ${plan} ${PALABRA_DEL_PLAN[estado]}`;
+
 /** Semáforo: rojo de la marca en demo, verde al día, amarillo cerca de la renovación, rojo suspendido (borde y texto, sin fondo). */
 /** Solo el color del texto (los nombres de clase van completos para que Tailwind los encuentre). */
 export const TEXTO_DEL_PLAN: Record<EstadoDelPlan, string> = { demo: "text-brand", activo: "text-emerald-500", vence: "text-amber-400", suspendido: "text-red-500" };

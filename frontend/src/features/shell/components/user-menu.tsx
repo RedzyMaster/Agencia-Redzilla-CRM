@@ -4,16 +4,17 @@ import { useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { useTheme } from "next-themes";
-import { BellRing, LogOut, Moon, Sun, User } from "lucide-react";
+import { BellRing, LogOut, Moon, ShieldCheck, Sun, User } from "lucide-react";
 import { DropdownContent, DropdownItem, DropdownLabel, DropdownMenu, DropdownSeparator, DropdownTrigger } from "@/components/ui/overlays";
-import { useSession } from "@/features/auth/store/session.store";
+import { useActiveAccount, useSession } from "@/features/auth/store/session.store";
+import { INICIO_ADMIN } from "@/features/admin-shell/navigation";
 import { PushSettingsDialog } from "@/features/push";
 import { cambiarTema } from "../cambiar-tema";
 import { useCerrarSesion } from "../hooks/use-cerrar-sesion";
 import { useEstadoDelPlan } from "../hooks/use-estado-del-plan";
 import type { GrupoMenu } from "../navigation";
 import { ICONO_DEL_PLAN } from "./plan-pastilla";
-import { PALABRA_DEL_PLAN, TEXTO_DEL_PLAN, TEXTO_FORZADO_DEL_PLAN } from "./plan-estado";
+import { textoDelPlan, TEXTO_DEL_PLAN, TEXTO_FORZADO_DEL_PLAN } from "./plan-estado";
 
 /**
  * Menú de Perfil en el celular: las demás secciones, cómo está el plan, las notificaciones, el tema y cerrar sesión.
@@ -41,6 +42,7 @@ export function UserMenu({
 }) {
   const user = useSession((s) => s.user);
   const { estado } = useEstadoDelPlan();
+  const plan = useActiveAccount()?.plan;
   const { theme, setTheme } = useTheme();
   const router = useRouter();
   const cerrarSesion = useCerrarSesion();
@@ -80,7 +82,7 @@ export function UserMenu({
           {/* Cómo está el plan: Demo, Activo, Vence o Suspendido. Lleva a Suscripción. */}
           <DropdownItem onSelect={() => router.push("/suscripcion")} className={TEXTO_DEL_PLAN[estado]}>
             <IconoPlan className={cn("!size-4", TEXTO_FORZADO_DEL_PLAN[estado])} />
-            Plan {PALABRA_DEL_PLAN[estado]}
+            {textoDelPlan(estado, plan)}
           </DropdownItem>
           <DropdownSeparator />
           <DropdownItem onSelect={() => setPushOpen(true)}>
@@ -91,6 +93,13 @@ export function UserMenu({
             {theme === "dark" ? <Sun /> : <Moon />}
             Tema {theme === "dark" ? "claro" : "oscuro"}
           </DropdownItem>
+          {/* X4 · El operador que entró a la cuenta de un cliente vuelve a su entorno. Un cliente nunca lo ve. */}
+          {user.isPlatformAdmin ? (
+            <DropdownItem onSelect={() => router.push(INICIO_ADMIN)} className="min-h-11">
+              <ShieldCheck />
+              Volver al administrador
+            </DropdownItem>
+          ) : null}
           <DropdownItem onSelect={cerrarSesion} className="text-danger">
             <LogOut className="!text-danger" />
             Cerrar sesión

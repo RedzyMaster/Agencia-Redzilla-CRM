@@ -15,6 +15,7 @@ function setup(despuesDePensar: Record<string, unknown>) {
     findForSystem,
     recentMessages: vi.fn(async () => [{ type: 'TEXT', direction: 'INBOUND', body: 'Hola' }]),
     sendAsAi: vi.fn(async () => ({ id: 'm1' })),
+    marcarSinResponder: vi.fn(async () => {}),
     updateForSystem: vi.fn(),
   };
   const routing = { handoff: vi.fn() };

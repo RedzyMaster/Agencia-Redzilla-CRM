@@ -1,21 +1,14 @@
 import {
   Bot,
-  Building2,
   CalendarCheck,
-  Coins,
-  KeyRound,
   Contact,
   Gauge,
-  Headset,
   Inbox,
   KanbanSquare,
   LineChart,
   ListOrdered,
   Megaphone,
-  ScrollText,
-  Settings,
-  ShieldCheck,
-  Workflow,
+  Settings,  Workflow,
   type LucideIcon,
 } from "lucide-react";
 import type { AccountRole } from "@/features/auth/types";
@@ -32,11 +25,18 @@ export interface NavItem {
 
 export interface PermisosDeMenu {
   difusiones: boolean;
+  /** R1 · Versión recortada: sin lo que está en `RUTAS_FUERA_DEL_BASICO`. */
+  basico?: boolean;
 }
+
+/** R1 · Secciones que el plan Básico (y la prueba) no muestra: ni en el menú, ni en el buscador, ni escribiendo la dirección. */
+const RUTAS_FUERA_DEL_BASICO = ["/pipeline", "/seguimientos", "/automatizaciones", "/secuencias"];
+
+export const fueraDelBasico = (ruta: string) => RUTAS_FUERA_DEL_BASICO.some((r) => ruta === r || ruta.startsWith(`${r}/`));
 
 /** Las entradas que esta persona puede ver: por cargo y, donde se pide, por permiso. */
 export function entradasVisibles(items: NavItem[], role: AccountRole | undefined, permisos: PermisosDeMenu): NavItem[] {
-  return items.filter((i) => (!i.roles || (!!role && i.roles.includes(role))) && (!i.permiso || permisos[i.permiso]));
+  return items.filter((i) => (!i.roles || (!!role && i.roles.includes(role))) && (!i.permiso || permisos[i.permiso]) && !(permisos.basico && fueraDelBasico(i.href)));
 }
 
 /** Un bloque del menú con su título (en el menú de solo íconos va solo una raya entre bloques). */
@@ -46,11 +46,12 @@ export interface GrupoMenu {
   items: NavItem[];
 }
 
-/** Menú corto (Hick-Hyman): cinco entradas de trabajo diario; el resto va en bloques por propósito. */
+/** Menú corto (Hick-Hyman): el trabajo diario primero; el resto va en bloques por propósito. */
 export const PRIMARY_NAV: NavItem[] = [
   { href: "/inicio", label: "Resumen", icon: Gauge },
   { href: "/bandeja", label: "Bandeja", icon: Inbox, badge: "inbox" },
   { href: "/contactos", label: "Contactos", icon: Contact },
+  { href: "/difusiones", label: "Difusiones", icon: Megaphone, roles: ["OWNER", "ADMIN", "MANAGER", "ADVISOR"], permiso: "difusiones" },
   { href: "/pipeline", label: "Embudo", icon: KanbanSquare },
   { href: "/seguimientos", label: "Seguimientos", icon: CalendarCheck, badge: "tasks" },
 ];
@@ -61,7 +62,7 @@ const INFORMES: NavItem = { href: "/informes", label: "Informes", icon: LineChar
 export const AJUSTES_NAV: NavItem = { href: "/ajustes", label: "Configuración", icon: Settings, roles: ["OWNER", "ADMIN"] };
 
 /**
- * Todos los bloques del menú, en orden. En la barra lateral van separados por una línea, sin títulos; los títulos
+ * Todos los bloques del menú, en orden. En la barra lateral cada bloque es un módulo con su propio fondo, sin títulos ni rayas; los títulos
  * solo se leen en el menú «Más» del celular. Aquí se define; la barra lateral, el celular y el buscador leen de este mismo lugar.
  */
 export const GRUPOS_MENU: GrupoMenu[] = [
@@ -73,7 +74,6 @@ export const GRUPOS_MENU: GrupoMenu[] = [
     items: [
       { href: "/automatizaciones", label: "Flujos", icon: Workflow, roles: ["OWNER", "ADMIN", "MANAGER"] },
       { href: "/secuencias", label: "Secuencias", icon: ListOrdered, roles: ["OWNER", "ADMIN", "MANAGER"] },
-      { href: "/difusiones", label: "Difusiones", icon: Megaphone, roles: ["OWNER", "ADMIN", "MANAGER", "ADVISOR"], permiso: "difusiones" },
       { href: "/agente-ia", label: "Redzy", icon: Bot, roles: ["OWNER", "ADMIN", "MANAGER", "ADVISOR"] },
       INFORMES,
     ],
@@ -101,22 +101,10 @@ export function contadoresDelMenu(role: AccountRole | undefined, inbox?: { mine:
   return { inbox: inbox ? (role === "ADVISOR" ? inbox.mine : inbox.unanswered) : 0, tasks: tareas?.overdue ?? 0 };
 }
 
-export const PLATFORM_NAV: NavItem[] = [
-  { href: "/admin/empresas", label: "Empresas", icon: Building2 },
-  { href: "/admin/consumo-ia", label: "Consumo IA", icon: Coins },
-  { href: "/admin/ia-plataforma", label: "IA de la plataforma", icon: KeyRound },
-  { href: "/admin/soporte", label: "Soporte", icon: Headset },
-  { href: "/admin/auditoria", label: "Auditoría", icon: ScrollText },
-  { href: "/admin/operadores", label: "Operadores", icon: ShieldCheck },
-];
-
 /** Nombre de la sección donde está la persona (para la barra de arriba); `undefined` si la ruta no es del menú. */
 export function tituloDeRuta(pathname: string): string | undefined {
   if (pathname === "/perfil") return "Perfil";
   if (pathname === "/suscripcion" || pathname.startsWith("/suscripcion/")) return "Suscripción";
-  const todas = [...PRIMARY_NAV, ...SECONDARY_NAV, ...PLATFORM_NAV];
+  const todas = [...PRIMARY_NAV, ...SECONDARY_NAV];
   return todas.find((i) => pathname === i.href || pathname.startsWith(`${i.href}/`))?.label;
 }
-
-/** El bloque del administrador de la plataforma: el celular lo suma al menú «Perfil» (solo si `isPlatformAdmin`). */
-export const GRUPO_PLATAFORMA: GrupoMenu = { id: "plataforma", titulo: "Administrador", items: PLATFORM_NAV };

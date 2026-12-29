@@ -1,5 +1,5 @@
 import type { NextConfig } from "next";
-import { CABECERAS_DE_SEGURIDAD } from "./cabeceras";
+import { CABECERAS_DE_SEGURIDAD, CABECERAS_DE_SEGURIDAD_DEL_ADMIN, HOST_DEL_ADMIN } from "./cabeceras";
 
 const API_URL = process.env.API_URL ?? "http://localhost:4000";
 
@@ -27,7 +27,9 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       // S6 · Todo menos /api, que pone las suyas. Va primero: la regla de /sw.js de abajo gana con su CSP.
-      { source: "/((?!api(?:/|$)).*)", headers: CABECERAS_DE_SEGURIDAD },
+      { source: "/((?!api(?:/|$)).*)", missing: [{ type: "host", value: HOST_DEL_ADMIN }], headers: CABECERAS_DE_SEGURIDAD },
+      // X6 · La dirección del administrador conecta su tiempo real a sí misma: solo sus páginas llevan ese permiso.
+      { source: "/((?!api(?:/|$)).*)", has: [{ type: "host", value: HOST_DEL_ADMIN }], headers: CABECERAS_DE_SEGURIDAD_DEL_ADMIN },
       {
         source: "/sw.js",
         headers: [

@@ -63,7 +63,9 @@ function Card({ card, overlay, acciones, abierta, libre }: { card: BoardCard; ov
   const marcado = acciones.marcados.has(card.id);
   const compacta = acciones.compacta;
   const hayMarcados = acciones.marcados.size > 0;
-  const { avisos, nivel } = avisosDeTarjeta(card, abierta);
+  // R1 · En el Básico no hay seguimientos: ni «Sin tarea» ni «Tarea vencida».
+  const sinTareas = useActiveAccount()?.basico;
+  const { avisos, nivel } = avisosDeTarjeta(card, abierta, undefined, sinTareas);
   // Con aviso (vista normal) la tarjeta se enmarca en un tono pastel con la etiqueta arriba y el contenido en un panel blanco.
   const marco = !compacta && abierta;
   const motivo = avisos.filter((x) => x.tono !== "gris");

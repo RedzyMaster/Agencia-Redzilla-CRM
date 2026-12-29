@@ -20,13 +20,15 @@ async function intentar(opts: { aud?: 'admin' | 'cliente' | null; esOperador?: b
   const marcas = opts.marcas ?? {};
   const reflector = { getAllAndOverride: vi.fn((clave: string) => marcas[clave]) } as unknown as Reflector;
   const prisma = { user: { findUnique: vi.fn(async () => ({ id: 'u1', email: 'a@b.co', name: 'A', isPlatformAdmin: opts.esOperador ?? false, lockedUntil: null, totpActivadoAt: opts.sinSegundoFactor ? null : new Date() })) } };
-  const req: { headers: Record<string, string>; user?: unknown } = { headers: opts.sinToken ? {} : { authorization: `Bearer ${token}` } };
+  // X6 · Con el interruptor encendido cada sesión llega por su dirección: la del administrador, por admin.<dominio>.
+  const host = opts.aud === 'admin' ? 'admin.redzy.test' : 'redzy.test';
+  const req: { headers: Record<string, string>; user?: unknown } = { headers: opts.sinToken ? { host } : { host, authorization: `Bearer ${token}` } };
   const ctx = { switchToHttp: () => ({ getRequest: () => req }), getHandler: () => 'h', getClass: () => 'c' } as unknown as ExecutionContext;
   const guard = new JwtAuthGuard(reflector, jwt, prisma as never);
-  usuarioDeLaPeticion = () => req.user as { isPlatformAdmin: boolean } | undefined;
+  usuarioDeLaPeticion = () => req.user as { isPlatformAdmin: boolean; esDelEquipoDeLaPlataforma?: boolean } | undefined;
   return guard.canActivate(ctx).then(() => true as const, (e: unknown) => e);
 }
-let usuarioDeLaPeticion: () => { isPlatformAdmin: boolean } | undefined;
+let usuarioDeLaPeticion: () => { isPlatformAdmin: boolean; esDelEquipoDeLaPlataforma?: boolean } | undefined;
 
 describe('JwtAuthGuard · audiencia del token (X3)', () => {
   beforeEach(() => {
@@ -35,6 +37,13 @@ describe('JwtAuthGuard · audiencia del token (X3)', () => {
 
   it('X7 · un token de administrador sin segundo factor activado no vale', async () => {
     expect(await intentar({ aud: 'admin', esOperador: true, sinSegundoFactor: true, marcas: { [PLATFORM_ADMIN]: true } })).toBeInstanceOf(UnauthorizedException);
+  });
+
+  it('X5 · aunque la sesión de clientes no lleve poderes, queda dicho que la persona es del equipo; un cliente nunca lo es', async () => {
+    await intentar({ aud: 'cliente', esOperador: true, marcas: { [ROLES]: ['OWNER'] } });
+    expect(usuarioDeLaPeticion()).toMatchObject({ isPlatformAdmin: false, esDelEquipoDeLaPlataforma: true });
+    await intentar({ aud: 'cliente', esOperador: false, marcas: { [ROLES]: ['OWNER'] } });
+    expect(usuarioDeLaPeticion()).toMatchObject({ isPlatformAdmin: false, esDelEquipoDeLaPlataforma: false });
   });
 
   it('X7 · la sesión de clientes de un operador no lleva poderes de operador cuando la audiencia se exige', async () => {

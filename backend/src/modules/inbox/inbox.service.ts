@@ -1591,15 +1591,16 @@ export class InboxService {
   async setAi(conversationId: string, enabled: boolean) {
     const scope = TenantContext.current();
     const current = await this.get(conversationId);
-    // Devolver el chat a la IA es de verdad: vuelve a ser un chat de la IA (la IA solo contesta en ese estado) y ya no
-    // queda esperando a una persona. Un chat resuelto sigue resuelto.
+    // Devolver el chat a la IA es de verdad: vuelve a ser un chat de la IA (la IA solo contesta en ese estado) y deja de
+    // correr el plazo de un asesor. Lo que el cliente escribió sin respuesta sigue contando hasta que le contesten. Un
+    // chat resuelto sigue resuelto.
     const devolver = enabled && current.status !== 'RESOLVED';
     const updated = await this.prisma.conversation.update({
       where: { id: conversationId },
       data: {
         aiEnabled: enabled,
         aiState: enabled ? 'ATTENDING' : 'PAUSED',
-        ...(devolver ? { status: 'BOT' as const, awaitingSince: null, slaDueAt: null } : {}),
+        ...(devolver ? { status: 'BOT' as const, slaDueAt: null } : {}),
       },
       include: conversationInclude,
     });
@@ -1757,6 +1758,11 @@ export class InboxService {
       broadcastId = resultado.broadcastId;
     }
 
+    // Se decide antes de guardar el mensaje: si una de estas consultas falla, el reintento lo hace entero.
+    const humanHandling = conversation.status === 'OPEN' && conversation.assigneeId;
+    // El cliente queda «sin responder» si la IA no le va a contestar, tenga o no responsable. Una llamada no se contesta escribiendo.
+    const esperaRespuesta = !blocked && (Boolean(humanHandling) || (!options.esLlamada && !(await this.laIaContesta(msg.accountId, conversation))));
+
     const message = await this.prisma.message.create({
       data: {
         accountId: msg.accountId,
@@ -1787,9 +1793,6 @@ export class InboxService {
       include: { attachment: ADJUNTO_VISIBLE },
     });
 
-    const humanHandling = conversation.status === 'OPEN' && conversation.assigneeId;
-    // El cliente queda «sin responder» si la IA no le va a contestar, tenga o no responsable. Una llamada no se contesta escribiendo.
-    const esperaRespuesta = !blocked && (Boolean(humanHandling) || (!options.esLlamada && !(await this.laIaContesta(msg.accountId, conversation))));
     const updated = await this.prisma.conversation.update({
       where: { id: conversation.id },
       data: {
@@ -2392,9 +2395,25 @@ export class InboxService {
     const message = await this.deliver(accountId, conversationId, { senderType: 'AI', type: 'TEXT', body, aiModel });
     // La IA contestó: el cliente ya no espera. Si el envío falló, sigue esperando.
     await this.prisma.conversation.update({ where: { id: conversationId }, data: { unreadCount: 0, ...(message.status === 'FAILED' ? {} : { awaitingSince: null, slaDueAt: null }) } });
+    if (message.status === 'FAILED') await this.marcarSinResponder(accountId, conversationId);
     await this.events.publish(accountId, 'message.sent', { conversationId, messageId: message.id, senderType: 'AI' });
     await this.emitConversation(accountId, conversationId);
     return message;
+  }
+
+  /**
+   * La IA iba a contestar y al final no lo hizo (se le adelantó un flujo, la pausaron o el envío falló): si el cliente no
+   * tiene respuesta de una persona ni de la IA, queda esperando desde que escribió. Un mensaje automático no es respuesta.
+   */
+  async marcarSinResponder(accountId: string, conversationId: string): Promise<void> {
+    const ultimo = await this.prisma.message.findFirst({
+      where: { accountId, conversationId, type: { not: 'NOTE' }, OR: [{ direction: 'INBOUND' }, { senderType: { in: ['AI', 'USER'] }, status: { not: 'FAILED' } }] },
+      orderBy: { createdAt: 'desc' },
+      select: { direction: true, createdAt: true },
+    });
+    if (ultimo?.direction !== 'INBOUND') return;
+    const { count } = await this.prisma.conversation.updateMany({ where: { id: conversationId, accountId, awaitingSince: null }, data: { awaitingSince: ultimo.createdAt } });
+    if (count) await this.emitConversation(accountId, conversationId);
   }
 
   /** Nombre de quien hace una acción, para dejarlo escrito en el chat. */

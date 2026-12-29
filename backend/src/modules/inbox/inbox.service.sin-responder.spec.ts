@@ -34,6 +34,17 @@ async function esperaTrasEntrar(chat: Partial<typeof DE_LA_IA>, ajustes: Ajustes
 
 const DESDE = new Date(LLEGA);
 
+/** Un servicio cuyo último mensaje que cuenta (del cliente, o respuesta de una persona o de la IA) es el dado. */
+function conUltimo(ultimo: { direction: 'INBOUND' | 'OUTBOUND'; createdAt: Date } | null) {
+  const update = vi.fn().mockResolvedValue({});
+  const updateMany = vi.fn().mockResolvedValue({ count: 1 });
+  const findFirst = vi.fn().mockResolvedValue(ultimo);
+  const prisma = { conversation: { update, updateMany }, message: { findFirst } };
+  const service = new InboxService(prisma as never, { toAccount: vi.fn() } as never, { publish: vi.fn() } as never, {} as never, {} as never, {} as never);
+  (service as unknown as { emitConversation: unknown }).emitConversation = vi.fn();
+  return { service, update, updateMany, findFirst };
+}
+
 describe('Sin responder: quién queda esperando al entrar un mensaje', () => {
   it('no cuenta el chat que la IA está atendiendo', async () => {
     expect(await esperaTrasEntrar({})).toBeNull();
@@ -48,6 +59,7 @@ describe('Sin responder: quién queda esperando al entrar un mensaje', () => {
     ['la IA que no responde sola', {}, { enabled: true, autoReply: false, trainingMode: false }],
     ['la IA en entrenamiento, que solo propone', {}, { enabled: true, autoReply: true, trainingMode: true }],
     ['un chat de persona sin responsable', { status: 'OPEN', aiState: 'PAUSED' }, IA_CONTESTA],
+    ['un chat de persona que aún tiene a la IA activada', { status: 'OPEN' }, IA_CONTESTA],
     ['un chat de persona con responsable', { status: 'OPEN', aiState: 'PAUSED', assigneeId: 'u1' }, IA_CONTESTA],
   ] as const)('cuenta con %s', async (_caso, chat, ajustes) => {
     expect(await esperaTrasEntrar(chat, ajustes)).toEqual(DESDE);
@@ -58,16 +70,16 @@ describe('Sin responder: quién queda esperando al entrar un mensaje', () => {
   });
 
   it.each([
-    ['deja de esperar cuando la IA le contesta', 'SENT', { unreadCount: 0, awaitingSince: null, slaDueAt: null }],
-    ['sigue esperando si la respuesta de la IA no salió', 'FAILED', { unreadCount: 0 }],
-  ])('%s', async (_caso, estado, cambios) => {
-    const update = vi.fn().mockResolvedValue({});
-    const service = new InboxService({ conversation: { update } } as never, {} as never, { publish: vi.fn() } as never, {} as never, {} as never, {} as never);
+    ['deja de esperar cuando la IA le contesta', 'SENT', { unreadCount: 0, awaitingSince: null, slaDueAt: null }, 0],
+    ['sigue esperando si la respuesta de la IA no salió', 'FAILED', { unreadCount: 0 }, 1],
+  ] as const)('%s', async (_caso, estado, cambios, marcas) => {
+    const { service, update, updateMany } = conUltimo({ direction: 'INBOUND', createdAt: DESDE });
     const interno = service as unknown as { deliver: unknown; emitConversation: unknown };
     interno.deliver = vi.fn().mockResolvedValue({ id: 'm1', status: estado });
     interno.emitConversation = vi.fn();
     await service.sendAsAi('acc-1', 'c1', 'Hola', 'modelo');
-    expect(update.mock.calls[0][0].data).toEqual(cambios);
+    expect(update.mock.calls[0]![0].data).toEqual(cambios);
+    expect(updateMany).toHaveBeenCalledTimes(marcas);
   });
 
   it('conserva desde cuándo esperaba', async () => {
@@ -78,5 +90,36 @@ describe('Sin responder: quién queda esperando al entrar un mensaje', () => {
   it('no cuenta una llamada a un chat sin responsable ni a una persona bloqueada', async () => {
     expect(await esperaTrasEntrar({ aiState: 'PAUSED' }, IA_CONTESTA, { esLlamada: true })).toBeNull();
     expect(await esperaTrasEntrar({ aiState: 'PAUSED' }, IA_CONTESTA, { bloqueada: true })).toBeNull();
+  });
+});
+
+describe('Sin responder: la IA al final no contesta', () => {
+  it('queda esperando desde que escribió, sin mover la marca que ya tuviera', async () => {
+    const { service, updateMany } = conUltimo({ direction: 'INBOUND', createdAt: DESDE });
+    await service.marcarSinResponder('acc-1', 'c1');
+    expect(updateMany).toHaveBeenCalledWith({ where: { id: 'c1', accountId: 'acc-1', awaitingSince: null }, data: { awaitingSince: DESDE } });
+  });
+
+  it.each([
+    ['ya le contestaron', { direction: 'OUTBOUND' as const, createdAt: DESDE }],
+    ['no hay mensajes', null],
+  ])('no marca si %s', async (_caso, ultimo) => {
+    const { service, updateMany } = conUltimo(ultimo);
+    await service.marcarSinResponder('acc-1', 'c1');
+    expect(updateMany).not.toHaveBeenCalled();
+  });
+
+  it('si no se puede decidir quién espera, el mensaje no se guarda a medias: el reintento lo hace entero', async () => {
+    const create = vi.fn();
+    const prisma = {
+      person: { findUnique: vi.fn().mockResolvedValue({ blockedAt: null }) },
+      conversation: { findFirst: vi.fn().mockResolvedValue(DE_LA_IA), update: vi.fn() },
+      message: { create, findMany: vi.fn().mockResolvedValue([]) },
+      aiAgentConfig: { findUnique: vi.fn().mockRejectedValue(new Error('sin conexión')) },
+      account: { findUnique: vi.fn().mockResolvedValue({ planVenceEl: null }) },
+    };
+    const service = new InboxService(prisma as never, { toAccount: vi.fn() } as never, { publish: vi.fn() } as never, { touch: vi.fn() } as never, {} as never, {} as never);
+    await expect(service.ingestInbound(mensaje, 'p1')).rejects.toThrow('sin conexión');
+    expect(create).not.toHaveBeenCalled();
   });
 });

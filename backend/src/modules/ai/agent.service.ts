@@ -95,11 +95,15 @@ export class AgentService {
     if (await this.gateway.bloqueada(accountId)) return; // A4 · un turno agendado antes del vencimiento tampoco corre
     const conversation = await this.inbox.findForSystem(accountId, conversationId);
     if (!conversation) return;
-    if (mode === 'reply' && (conversation.status !== 'BOT' || !conversation.aiEnabled || conversation.aiState !== 'ATTENDING')) return;
+    // Toda salida sin contestar avisa a la bandeja: si nadie le ha respondido al cliente, cuenta como «sin responder» (A52).
+    if (mode === 'reply' && (conversation.status !== 'BOT' || !conversation.aiEnabled || conversation.aiState !== 'ATTENDING')) return this.inbox.marcarSinResponder(accountId, conversationId);
 
     const history = await this.inbox.recentMessages(accountId, conversationId, 30);
     const last = history.filter((m) => m.type !== 'NOTE').at(-1);
-    if (!last || last.direction !== 'INBOUND') return; // nada nuevo que responder
+    if (!last || last.direction !== 'INBOUND') {
+      if (mode === 'reply') await this.inbox.marcarSinResponder(accountId, conversationId);
+      return; // nada nuevo que responder
+    }
 
     const [cfg, account, catalog, lessons] = await Promise.all([
       this.gateway.config(accountId),
@@ -163,7 +167,7 @@ export class AgentService {
     if (mode === 'reply') {
       // La IA tardó en pensar: si mientras tanto una persona tomó el chat o respondió, lo que iba a decir se descarta.
       const ahora = await this.inbox.findForSystem(accountId, conversationId);
-      if (!ahora || ahora.status !== 'BOT' || !ahora.aiEnabled || ahora.aiState !== 'ATTENDING') return;
+      if (!ahora || ahora.status !== 'BOT' || !ahora.aiEnabled || ahora.aiState !== 'ATTENDING') return this.inbox.marcarSinResponder(accountId, conversationId);
       if (turn.reply.trim()) {
         // Modo entrenamiento: nada llega al cliente hasta que una persona envíe la propuesta (o la corrija).
         if (cfg.trainingMode) await this.suggestions.create(accountId, conversationId, { text: turn.reply.trim(), model, source: 'TRAINING' });

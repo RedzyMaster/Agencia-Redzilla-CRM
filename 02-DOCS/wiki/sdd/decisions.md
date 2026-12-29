@@ -872,3 +872,10 @@ Context   — la revisión reprodujo que la espera marcada no se borraba al cont
 Options    — no marcar nunca los chats de la IA · marcar todo mensaje y borrar al contestar · marcar solo lo que la IA no va a contestar y borrar cuando contesta.
 Decision   — lo tercero: la respuesta enviada de la IA borra la espera (si el envío falla, sigue); pasar a un asesor la marca aunque los tiempos de respuesta estén apagados; el plazo corre desde que arranca el reloj. Un mensaje automático de un flujo o secuencia no cuenta como respuesta, igual que en los chats de una persona. Una cuenta vencida cuenta como «la IA no contesta».
 Why        — marcar todo haría aparecer unos segundos cada chat que la IA está contestando y contaría como sin responder lo que contesta un flujo.
+
+## 2026-12-28 — «Sin responder» cuando la IA al final no contesta  (feature: redzy-preguntar, task: T028)
+
+Context   — una segunda revisión reprodujo cuatro salidas sin contestar que no quedaban marcadas: un flujo manda un mensaje antes del turno, la IA se pausa a mitad, el envío falla y «activar Redzy» borraba la espera.
+Options    — marcar todo mensaje y borrar al contestar · avisar a la bandeja desde cada salida sin contestar.
+Decision   — lo segundo (`InboxService.marcarSinResponder`): marca solo si lo último que cuenta es del cliente. Activar Redzy ya no borra la espera: la borra la respuesta.
+Why        — lo primero mostraría como «sin responder», durante unos segundos, cada chat que la IA está contestando (A52).

@@ -370,7 +370,7 @@ describe('Redzy preguntar · de punta a punta por HTTP (T014)', () => {
       const items = deHoyPedido.list!.items;
       expect(items.slice(0, 6).map((i) => [i.key, i.title, i.href])).toEqual(queEsperan.map((c) => [c.id, c.person.name, `/bandeja/${c.id}`]));
       expect(items.slice(0, 6).every((i) => i.detail?.startsWith('Espera hace '))).toBe(true);
-      expect(items.slice(6).map((i) => i.detail)).toEqual(['respondida', 'respondida', 'respondida', 'respondida']);
+      expect(items.slice(6).map((i) => i.detail)).toEqual(['Respondida', 'Respondida', 'Respondida', 'Respondida']);
     });
 
     it('«Ver más» sigue con los que faltan, sin repetir ni saltar ninguno (A30)', async () => {

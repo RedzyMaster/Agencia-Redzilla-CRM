@@ -21,13 +21,14 @@ function partir(valor: number | string): [string, string] {
   return corte < 0 ? [texto, ""] : [texto.slice(0, corte), texto.slice(corte + 1)];
 }
 
-/** Las cifras de la respuesta van en negrita dentro de la frase; otros números (un año, una hora) no. */
-function conCifrasEnNegrita(frase: string, cifras: RespuestaRedzy["figures"]) {
-  const valores = [...new Set(cifras.map((f) => partir(f.value)[0]).filter((v) => /\d/.test(v)))].sort((a, b) => b.length - a.length);
-  if (!valores.length) return frase;
-  const escapados = valores.map((v) => v.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
-  // El número suelto, no un trozo de otro: «2» no es parte de «12» ni de «2.000».
-  return frase.split(new RegExp(`(?<![\\d.,])(${escapados.join("|")})(?![\\d]|[.,]\\d)`)).map((trozo, i) => (i % 2 ? <strong key={i}>{trozo}</strong> : trozo));
+/** Lo que se cuenta va en negrita («8 personas», «3 siguen»). Una fecha, «últimos 7 días» o lo que va entre «», no. */
+const CUENTAS = /(?<![\d.,])(\d+ (?:personas?|chats?|conversaciones|conversación|ventas?|tareas?|cambios?|contactos?|seguimientos?)(?!\p{L})|\d+(?= siguen? ))/u;
+
+function conCuentasEnNegrita(frase: string) {
+  // Los nombres que puso la persona (una etiqueta, una búsqueda) van entre «»: no se tocan.
+  return frase.split(/(«[^»]*»)/).flatMap((parte, i) =>
+    i % 2 ? [parte] : parte.split(CUENTAS).map((trozo, j) => (j % 2 ? <strong key={`${i}-${j}`}>{trozo}</strong> : trozo)),
+  );
 }
 
 function Cifras({ cifras }: { cifras: RespuestaRedzy["figures"] }) {
@@ -95,7 +96,7 @@ export function RespuestaDeRedzy({ respuesta: r, cargandoMas, errorMas, alVerMas
   return (
     <div data-testid="redzy-respuesta" className="flex flex-col gap-2">
       <GloboRedzy>
-        {conCifrasEnNegrita(r.sentence, r.figures)}
+        {conCuentasEnNegrita(r.sentence)}
         {r.periodLabel ? <small className="mt-0.5 block text-xs text-muted">Periodo: {r.periodLabel}</small> : null}
       </GloboRedzy>
       {r.figures.length || lista || r.note || r.link ? (

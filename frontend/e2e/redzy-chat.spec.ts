@@ -741,8 +741,8 @@ test.describe("Redzy · como el boceto (las respuestas se simulan)", () => {
     },
   });
 
-  test("A31 · los atajos son de la última respuesta, sus cifras van en negrita y la lista dice su orden", async ({ app }) => {
-    await app.route("**/api/redzy/pedir", (r) => r.fulfill({ json: conAtajo(`Hay 2 chats sin responder (${(r.request().postDataJSON() as { text: string }).text}, año 2026).`) }));
+  test("T025 · los atajos son de la última respuesta, lo contado va en negrita y la lista dice su orden", async ({ app }) => {
+    await app.route("**/api/redzy/pedir", (r) => r.fulfill({ json: conAtajo(`En los últimos 7 días te escribieron 8 personas y 3 siguen sin respuesta en «VIP 2 chats» (${(r.request().postDataJSON() as { text: string }).text}, año 2026).`) }));
     await abrirRedzy(app);
     for (const frase of ["uno", "otro"]) {
       await escribir(app, frase);
@@ -750,9 +750,14 @@ test.describe("Redzy · como el boceto (las respuestas se simulan)", () => {
     }
     await expect(hilo(app).getByTestId("redzy-atajo")).toHaveCount(1);
     await expect(turnos(app).last().getByTestId("redzy-atajo")).toBeVisible();
-    // «2» es una cifra de la respuesta; el año no lo es.
-    await expect(respuesta(app).locator("strong")).toHaveText(["2"]);
+    // Se resalta lo contado; el periodo, el año y el nombre de la etiqueta no.
+    await expect(respuesta(app).locator("strong")).toHaveText(["8 personas", "3"]);
     await expect(respuesta(app).getByRole("heading")).toContainText("Sin responder · la que más espera, primero");
   });
-});
 
+  test("T025 · al abrir se ve también la tarea de ejemplo, sin deslizar", async ({ app }) => {
+    await abrirRedzy(app);
+    await quieto(panel(app));
+    await expect(panel(app).getByRole("button", { name: /Etiqueta como interesados/ })).toBeInViewport({ ratio: 1 });
+  });
+});

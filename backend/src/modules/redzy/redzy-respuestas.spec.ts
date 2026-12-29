@@ -154,12 +154,17 @@ describe('conversaciones de un periodo (A1, A3, A10, A48)', () => {
 
   it('los chats: nombre, cuánto espera o respondida, y enlace al chat', () => {
     const r = conv(hoy, { total: 5, chats: [chat('a', 'Luisa Gómez', 72), chat('b', 'Carlos Pérez', 25), chat('c', 'Ana', null), chat('d', null, 120, 'RESOLVED'), chat('e', 'Eva', 3 * 24 * 60)] });
-    expect(r.list?.title).toBe('Chats');
+    // Los que esperan salen primero: el título lo dice.
+    expect(r.list?.title).toBe('Chats · primero los que esperan');
     expect(r.list?.total).toBe(5);
     expect(r.list?.items[0]).toEqual({ key: 'a', kind: 'chat', title: 'Luisa Gómez', detail: 'Espera hace 1 h 12 min', href: '/bandeja/a' });
-    expect(r.list?.items.map((i) => i.detail)).toEqual(['Espera hace 1 h 12 min', 'Espera hace 25 min', 'respondida', 'respondida', 'Espera hace 3 días']);
+    expect(r.list?.items.map((i) => i.detail)).toEqual(['Espera hace 1 h 12 min', 'Espera hace 25 min', 'Respondida', 'Respondida', 'Espera hace 3 días']);
     expect(r.list?.items[3].title).toBe('Sin nombre');
     expect(r.list?.more).toBeUndefined();
+  });
+
+  it('si nadie espera, la lista no promete un orden', () => {
+    expect(conv(hoy, { total: 1, chats: [chat('c', 'Ana', null)] }).list?.title).toBe('Chats');
   });
 
   it('la lista de sin responder dice su orden, como el boceto', () => {
@@ -185,7 +190,7 @@ describe('«respondidas»: en consulta, las dos dependen de MOSTRAR_RESPONDIDAS'
     expect(MOSTRAR_RESPONDIDAS).toBe(true);
     const r = conv(hoy, { total: 1, chats: [chat('a', 'Ana', null)] });
     expect(r.figures.map((f) => f.label)).toEqual(['Te escribieron', 'Siguen sin respuesta', 'Ya respondidas']);
-    expect(r.list?.items[0].detail).toBe('respondida');
+    expect(r.list?.items[0].detail).toBe('Respondida');
   });
 });
 

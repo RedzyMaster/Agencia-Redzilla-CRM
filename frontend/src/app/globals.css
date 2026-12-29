@@ -7,6 +7,12 @@
  */
 
 @custom-variant dark (&:where(.dark, .dark *));
+/* Ventana baja para el saludo de Redzy: en celular por el alto de la pantalla; en computador el panel usa el 90 % de ella. */
+@custom-variant bajo {
+  @media (max-height: 780px), (min-width: 768px) and (max-height: 880px) {
+    @slot;
+  }
+}
 /* Etapas de la ficha: se escriben con su nombre si el contenedor es ancho, o si es un computador y el panel da para que no se monten. */
 @custom-variant con-nombres {
   @container (width >= 28rem) {

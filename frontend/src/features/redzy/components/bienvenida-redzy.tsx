@@ -21,7 +21,7 @@ export function BienvenidaRedzy({
 }) {
   const ejemplo = EJEMPLO_DE_TAREA[rol];
   return (
-    <div className="flex flex-col gap-3 px-3.5 py-4">
+    <div className="flex flex-col gap-3 px-3.5 py-4 bajo:gap-2 bajo:py-2.5">
       {saludo ? (
         <div>
           <p className="text-[15px] font-bold">{saludo}</p>
@@ -36,9 +36,9 @@ export function BienvenidaRedzy({
             type="button"
             data-testid="redzy-sugerida"
             onClick={() => alPreguntar(titulo, query)}
-            className="flex min-h-[86px] min-w-0 flex-col items-start rounded-[14px] border border-border bg-background px-3.5 py-3 text-left hover:bg-surface-2"
+            className="flex min-h-[86px] min-w-0 flex-col items-start rounded-[14px] border border-border bg-background px-3.5 py-3 text-left hover:bg-surface-2 bajo:min-h-[72px] bajo:py-2"
           >
-            <Icono aria-hidden className="mb-[7px] size-[22px] text-brand" />
+            <Icono aria-hidden className="mb-[7px] size-[22px] text-brand bajo:mb-1 bajo:size-5" />
             <strong className="text-[15px] leading-tight font-semibold break-words">{titulo}</strong>
             <span className="text-[13px] text-muted">{detalle}</span>
           </button>

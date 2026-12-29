@@ -300,7 +300,7 @@ function listaDeChats(c: Contexto, d: DatosDeConversaciones): { list?: Lista } {
   if (!d.total) return {};
   const { period, state, assigneeId, tagId, channelIds } = c.query;
   const items: Lista['items'] = d.chats.map((chat) => {
-    const detail = chat.awaitingSince && chat.status !== 'RESOLVED' ? espera(chat.awaitingSince, c.ahora) : MOSTRAR_RESPONDIDAS && !state ? 'respondida' : undefined;
+    const detail = chat.awaitingSince && chat.status !== 'RESOLVED' ? espera(chat.awaitingSince, c.ahora) : MOSTRAR_RESPONDIDAS && !state ? 'Respondida' : undefined;
     return { key: chat.id, kind: 'chat', title: chat.person?.name || 'Sin nombre', ...(detail ? { detail } : {}), href: `/bandeja/${chat.id}` };
   });
   let more: Lista['more'] = d.cursor ? { kind: 'page', cursor: d.cursor } : undefined;
@@ -310,8 +310,9 @@ function listaDeChats(c: Contexto, d: DatosDeConversaciones): { list?: Lista } {
     const parametros = [`vista=${ESTADOS_DE_CHAT[state].vista}`, ...porIds.filter(([, ids]) => ids.length).map(([k, ids]) => `${k}=${ids.map(encodeURIComponent).join(',')}`)];
     more = d.total > POR_PAGINA ? { kind: 'link', label: `Ver los ${d.total} en la Bandeja`, href: `/bandeja?${parametros.join('&')}` } : undefined;
   }
-  // Sin responder sale por tiempo de espera: se dice, para que se lea en ese orden.
-  const title = state === 'UNANSWERED' ? 'Sin responder · la que más espera, primero' : 'Chats';
+  // Los que esperan salen primero (el que más lleva, arriba): se dice, para que se lea en ese orden.
+  const hayEsperando = d.chats.some((chat) => chat.awaitingSince && chat.status !== 'RESOLVED');
+  const title = state === 'UNANSWERED' ? 'Sin responder · la que más espera, primero' : !state && hayEsperando ? 'Chats · primero los que esperan' : 'Chats';
   return { list: { title, items, total: d.total, ...(more ? { more } : {}) } };
 }
 

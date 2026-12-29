@@ -215,10 +215,15 @@ test.describe("«Ir a mi cuenta» en el menú del administrador", () => {
     const sesion = JSON.parse(sesionDe("operador")) as { user: { accounts: { id: string; porOperador?: boolean }[] } };
     const [primera, ...resto] = sesion.user.accounts;
     expect(primera, "el sembrado deja al operador ver al menos una cuenta").toBeTruthy();
-    // La misma cuenta, pero como propia (sin la marca «por ser del equipo»).
-    const propia = { ...primera! };
-    delete propia.porOperador;
-    sesion.user.accounts = [propia, ...resto];
+    // Como «propia» se le presta la cuenta del gerente. Las peticiones de la app de clientes van con la sesión del gerente:
+    // con la del operador el servidor respondería «falta el motivo» y la web lo devolvería al administrador.
+    const gerente = JSON.parse(sesionDe("gerente")) as { accessToken: string; user: { accounts: { id: string }[] } };
+    const propia = { ...gerente.user.accounts[0]! };
+    sesion.user.accounts = [propia, ...[primera!, ...resto].filter((a) => (a as { id: string }).id !== propia.id)];
+    await app.route(
+      (url) => url.pathname.startsWith("/api/") && !/^\/api\/(admin|admin-auth|auth)\//.test(url.pathname),
+      async (route) => route.continue({ headers: { ...(await route.request().allHeaders()), authorization: `Bearer ${gerente.accessToken}` } }),
+    );
     await app.route("**/api/auth/refresh", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(sesion) }));
     await abrir(app, "/admin/soporte");
     await abrirMenu(app);

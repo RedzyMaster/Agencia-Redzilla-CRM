@@ -17,8 +17,15 @@ async function sinDesbordes(page: Page) {
 /** El rótulo cabe: no se corta por dentro ni se sale de la pantalla. */
 async function cabe(rotulo: Locator) {
   const medidas = await rotulo.evaluate((el) => {
+    // En el celular la zona táctil se agranda con un ::before invisible que sobresale 6 px y contaría como texto cortado.
+    const sinZonaTactil = document.head.appendChild(document.createElement("style"));
+    sinZonaTactil.textContent = "[data-midiendo]::before, [data-midiendo]::after { display: none !important; }";
+    el.setAttribute("data-midiendo", "");
     const caja = el.getBoundingClientRect();
-    return { cortado: el.scrollWidth - el.clientWidth, izquierda: caja.left, derecha: caja.right, ancho: window.innerWidth };
+    const cortado = el.scrollWidth - el.clientWidth;
+    el.removeAttribute("data-midiendo");
+    sinZonaTactil.remove();
+    return { cortado, izquierda: caja.left, derecha: caja.right, ancho: window.innerWidth };
   });
   expect(medidas.cortado).toBeLessThanOrEqual(1);
   expect(medidas.izquierda).toBeGreaterThanOrEqual(0);

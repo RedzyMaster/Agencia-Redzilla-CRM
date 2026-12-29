@@ -18,14 +18,18 @@ const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 async function abrirChat(page: Page, ventanaAbierta = true) {
   await page.route(/\/api\/conversations\/[a-z0-9]+$/, async (route) => {
     if (route.request().method() !== "GET") return route.fallback();
-    const res = await route.fetch();
-    const json = await res.json();
-    if (json?.send) {
-      json.channel = { ...json.channel, type: "WHATSAPP" };
-      json.send = { canSend: ventanaAbierta, reason: ventanaAbierta ? null : "WINDOW_CLOSED" };
-      json.window = { applies: true, expiresAt: ventanaAbierta ? null : new Date(Date.now() - 3_600_000).toISOString(), isOpen: ventanaAbierta };
+    try {
+      const res = await route.fetch();
+      const json = await res.json();
+      if (json?.send) {
+        json.channel = { ...json.channel, type: "WHATSAPP" };
+        json.send = { canSend: ventanaAbierta, reason: ventanaAbierta ? null : "WINDOW_CLOSED" };
+        json.window = { applies: true, expiresAt: ventanaAbierta ? null : new Date(Date.now() - 3_600_000).toISOString(), isOpen: ventanaAbierta };
+      }
+      await route.fulfill({ response: res, json });
+    } catch {
+      // La página se cerró con una petición en vuelo (fin de la prueba).
     }
-    await route.fulfill({ response: res, json });
   });
   await page.route(/\/api\/conversations\/[a-z0-9]+\/messages(\?.*)?$/, async (route) => {
     if (route.request().method() !== "GET") return route.fallback();

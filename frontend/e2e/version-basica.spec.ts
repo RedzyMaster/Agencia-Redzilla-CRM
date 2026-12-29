@@ -167,3 +167,56 @@ test("Redzy no muestra proveedores, modelos ni dólares", async ({ app }) => {
   await expect(app.getByRole("tabpanel")).toBeVisible();
   await expect(app.getByTestId("avanzado-proveedores")).toHaveCount(0);
 });
+
+const SIN_AYUDA = () => window.localStorage.setItem("redzy.barra", JSON.stringify({ state: { activas: { notificaciones: true, compacto: true, ayuda: false } }, version: 3 }));
+
+test("la tarjeta rápida de un contacto no muestra estado de venta ni pendientes", async ({ app }) => {
+  test.skip(enCelular(app), "La tarjeta rápida sale al pasar el ratón: solo en computador");
+  await abrir(app, "/contactos");
+  await app.locator("tbody tr", { hasText: "Laura Gómez" }).getByText("Laura Gómez").hover();
+  const tarjeta = app.locator("[data-radix-popper-content-wrapper]");
+  await expect(tarjeta.getByText("Último mensaje")).toBeVisible();
+  await expect(tarjeta.getByText("Pendiente")).toHaveCount(0);
+  await expect(tarjeta.getByText(/^(Nuevo|Interesado|Cliente|Perdido)$/)).toHaveCount(0);
+});
+
+test("elegir contactos y exportar no ofrecen el embudo", async ({ app }) => {
+  await app.addInitScript(SIN_AYUDA);
+  await abrir(app, "/contactos");
+  await app.locator("tbody tr").first().getByRole("checkbox").check();
+  await expect(app.getByRole("button", { name: "Exportar", exact: true }).first()).toBeVisible();
+  await expect(app.getByRole("button", { name: /Embudo/ })).toHaveCount(0);
+  await app.getByRole("button", { name: "Exportar", exact: true }).first().click();
+  const ventana = app.getByRole("dialog");
+  await expect(ventana.getByLabel("Origen")).toBeVisible();
+  await expect(ventana.getByLabel("Embudo")).toHaveCount(0);
+});
+
+test("el historial de cambios no cuenta movimientos de venta", async ({ app }) => {
+  const cambio = (id: string, action: string, diff: object) => ({ id, action, diff, actorId: null, at: new Date().toISOString() });
+  await app.route("**/api/contacts/*/changes", (route) =>
+    route.fulfill({
+      json: [
+        cambio("1", "opportunity.moved", { from: "Nuevo", to: "Calificado" }),
+        cambio("2", "person.updated", { status: "CUSTOMER" }),
+        cambio("3", "person.updated", { status: "LOST", city: "Cali" }),
+      ],
+    }),
+  );
+  await abrir(app, "/contactos");
+  await app.locator("tbody tr", { hasText: "Laura Gómez" }).first().locator("td").nth(1).click();
+  const hoja = app.getByRole("dialog", { name: "Hoja de vida del contacto" });
+  await hoja.getByRole("tab", { name: /Cambios/ }).click();
+  await expect(hoja.getByText(/cambió la ciudad a «Cali»/)).toBeVisible();
+  await expect(hoja.getByText(/embudo|cambió el estado/i)).toHaveCount(0);
+});
+
+test("con «Ayuda» encendida los botones flotantes no tapan la barra de una difusión", async ({ app }) => {
+  test.skip(enCelular(app), "Los botones flotantes no salen en celular");
+  await abrir(app, "/difusiones/nueva");
+  const ayuda = app.getByTestId("ayuda-flotante");
+  await expect(ayuda).toBeVisible();
+  const siguiente = app.getByRole("button", { name: "Siguiente", exact: true });
+  const [boton, columna] = [(await siguiente.boundingBox())!, (await ayuda.boundingBox())!];
+  expect(boton.x + boton.width).toBeLessThanOrEqual(columna.x);
+});

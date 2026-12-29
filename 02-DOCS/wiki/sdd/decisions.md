@@ -684,6 +684,12 @@ Ajuste     — El mismo día, la persona responsable recortó más el primer pla
 Ajuste     — Las ventas en el Básico se miden con las etiquetas del sistema que pone la IA (Resumen e Informes muestran cuántos clientes marcó con cada una). No hay etiqueta de venta cerrada.
 Límite     — Toda cuenta sin otro plan nace «Básico», así que aplica a las que ya existen: antes de fusionar hay que contar en producción quién usa algo de esto. El asistente Redzy todavía puede proponer seguimientos y flujos (pasa a R3); el ingreso (botón «Correo» y publicidad) es de J1.
 
+## 2026-12-29 · R1 · Al volver a un plan completo, lo atrasado se cancela
+
+Opciones   — (a) enviar lo atrasado al subir, (b) cancelar lo atrasado y dejar flujos y secuencias encendidos, (c) además apagarlos.
+Decisión   — (b), elegida por la persona responsable.
+Why        — Quien baja al Básico y vuelve no debe disparar de golpe mensajes viejos. Sustituye a «vuelve solo» de la decisión de R1. Sin migración: las inscripciones quedan detenidas como «a mano» con el motivo guardado.
+
 ## 2026-12-22 — Redzy como asistente completo, por entregas  (feature: redzy-preguntar)
 
 Contexto   — Redzy no responde preguntas como «las conversaciones de hoy» y no dice cuando no sabe hacer algo. La persona responsable pide un asistente completo: estadísticas y las tareas que se hacen a mano.

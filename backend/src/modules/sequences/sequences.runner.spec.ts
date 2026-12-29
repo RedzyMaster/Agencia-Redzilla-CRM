@@ -122,3 +122,22 @@ describe('SequencesRunner.onMessage', () => {
     expect(updateMany).toHaveBeenCalledWith({ where: { accountId: 'a1', personId: 'p1', status: 'ACTIVE' }, data: expect.objectContaining({ status: 'STOPPED', stopReason: 'REPLIED' }) });
   });
 });
+
+describe('SequencesRunner · etiquetas y cambio de plan (R1)', () => {
+  it('si el plan cambia a mitad de la vuelta, busca etiquetas desde la marca nueva y no desde la que leyó al empezar', async () => {
+    const vieja = new Date(NOW.getTime() - 30 * DAY);
+    const nueva = new Date(NOW.getTime() - DAY);
+    const prisma = {
+      sequence: {
+        findMany: vi.fn(async () => [{ id: 's1', accountId: 'a1', tagId: 't1', activatedAt: vieja, tagScanAt: vieja }]),
+        findUnique: vi.fn(async () => ({ activatedAt: vieja, tagScanAt: nueva })),
+      },
+      sequenceEnrollment: { findMany: vi.fn(async () => []) },
+    };
+    const tags = { personIdsTaggedSince: vi.fn(async () => []) };
+    const tenancy = { tieneVersionBasica: vi.fn(async () => false) };
+    const runner = new SequencesRunner(prisma as never, {} as never, {} as never, {} as never, tags as never, tenancy as never);
+    await runner.tick(NOW);
+    expect(tags.personIdsTaggedSince).toHaveBeenCalledWith('a1', 't1', nueva, expect.any(Number));
+  });
+});

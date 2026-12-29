@@ -2,7 +2,7 @@
  * R1 · La versión recortada del plan Básico y de la prueba: sin seguimientos, flujos, secuencias, «Cuenta y marca», «API y
  * webhooks» ni canales distintos de WhatsApp. Es LA regla del servidor; la web la recibe en la sesión (`basico`).
  *
- * Nada se borra: lo encendido queda en pausa y vuelve solo cuando la cuenta cambia de plan.
+ * Nada se borra: lo encendido queda en pausa. Al volver a un plan completo, lo atrasado se cancela (`volver-de-plan.ts`).
  */
 
 /** El único interruptor: en `false`, todas las cuentas vuelven a ver y a usar todo. */

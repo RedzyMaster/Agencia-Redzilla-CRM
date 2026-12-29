@@ -28,6 +28,11 @@ interface SessionState {
   clear: () => void;
 }
 
+/** J5 · La cuenta que pide la dirección (`?cuenta=`): la trae un aviso al celular de quien tiene varias. */
+function cuentaDeLaDireccion() {
+  return typeof window !== "undefined" ? new URLSearchParams(window.location?.search).get("cuenta") : null;
+}
+
 function readStoredAccount() {
   try {
     return typeof window !== "undefined" ? window.localStorage.getItem(ACCOUNT_KEY) : null;
@@ -60,7 +65,10 @@ export const useSession = create<SessionState>((set, get) => ({
     // (la eligió con «Entrar» y motivo), nunca por haberse guardado de otra vez ni por ser la primera de la lista.
     const actual = get().activeAccountId;
     const guardada = readStoredAccount();
+    // J5 · Si se llegó desde un aviso, manda la cuenta del aviso: nada se llega a pedir con la anterior.
+    const delAviso = cuentaDeLaDireccion();
     const valid =
+      user.accounts.find((a) => a.id === delAviso && !a.porOperador) ??
       user.accounts.find((a) => a.id === actual) ?? user.accounts.find((a) => a.id === guardada && !a.porOperador);
     const primeraPropia = user.accounts.find((a) => !a.porOperador);
     set({ accessToken, user, status: "authenticated", activeAccountId: valid?.id ?? primeraPropia?.id ?? null });

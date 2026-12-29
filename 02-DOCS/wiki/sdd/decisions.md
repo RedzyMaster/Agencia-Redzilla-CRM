@@ -684,6 +684,14 @@ Ajuste     — El mismo día, la persona responsable recortó más el primer pla
 Ajuste     — Las ventas en el Básico se miden con las etiquetas del sistema que pone la IA (Resumen e Informes muestran cuántos clientes marcó con cada una). No hay etiqueta de venta cerrada.
 Límite     — Toda cuenta sin otro plan nace «Básico», así que aplica a las que ya existen: antes de fusionar hay que contar en producción quién usa algo de esto. El asistente Redzy todavía puede proponer seguimientos y flujos (pasa a R3); el ingreso (botón «Correo» y publicidad) es de J1.
 
+## 2026-12-29 — J3: cómo se reparten los chats  (feature: j3-asignacion-de-chats)
+
+Contexto   — El reparto pasa cuando Redzy entrega o vence el tiempo. Faltaba decidir quién participa, qué pasa sin nadie disponible, el estado «Ocupado» y el seguimiento que Redzy crea en planes que no ven Seguimientos.
+Opciones   — Momento: (a) al llegar el mensaje con interruptor, (b) como hoy. Dueño y administrador: (c) solo sin asesores ni gerentes, (d) siempre, (e) nunca. Sin nadie: (f) repartir al entrar alguien, (g) como hoy. «Ocupado»: (h) sí, (i) no. Seguimiento: (j) no crearlo si no se ve, (k) quitarlo a todos, (l) como hoy.
+Decisión   — (b), (c), (g), (h) y (j), de la persona responsable el 2026-12-29. Sin cambios en la base.
+Why        — No cambiar cuándo se reparte en cuentas que ya funcionan; que un negocio de una persona no quede sin dueño; no crear tareas que nadie puede ver.
+Límite     — Un chat que quedó sin asignar no se reparte solo después: alguien lo toma a mano. «Ocupado» no evita que un chat propio pase a otro si vence el tiempo.
+
 ## 2026-12-29 — J1: el ingreso del Básico habla solo de WhatsApp  (feature: j1-ingreso-registro)
 
 - Opciones: dejar los demás canales, cambiar solo el panel izquierdo, o hablar solo de WhatsApp en toda la pantalla. **Elegido:** solo WhatsApp, también la franja de arriba; «Plan Pro · $89 USD» pasa a un ejemplo en pesos y «demo» a «cita».
@@ -959,3 +967,11 @@ Queda — 6 avisos en herramientas de desarrollo (`tmp`, `effect`, `mysql2`, `mi
 
 ## 2026-12-29 — J1: con el teclado abierto se mira la vista visible  (feature: j1-ingreso-registro)
 La revisión mostró que el teclado del celular tapa la página sin encogerla. `features/auth/teclado.ts` usa `visualViewport` en ingreso y registro. Falta probarlo en un teléfono real.
+
+## 2026-12-29 — J5: cambiar de cuenta para quien administra varias  (feature: j5-cambiar-de-cuenta)
+
+Contexto   — Con dos o más cuentas solo se podía cambiar desde el computador, y los avisos al celular llegaban únicamente de la última cuenta abierta.
+Opciones   — Alcance: (a) solo cambiar, (b) además «Agregar otro negocio». Lugar en celular: (c) arriba en «Más», (d) otro sitio. Cobro: (e) cada cuenta paga su plan sin descuentos, (f) con descuento. Avisos: (g) de todas las cuentas diciendo cuál es, (h) como estaban.
+Decisión   — (a), (c), (e) y (g), de la persona responsable el 2026-12-29. Los avisos se resuelven al enviar: se manda a todos los equipos de la persona si sigue siendo miembro activo de esa cuenta; con varias cuentas el título dice «Cuenta: <nombre>» y el enlace lleva `cuenta=<id>`. Sin migración.
+Why        — La suscripción del navegador ya guardaba a la persona; bastaba buscar por persona y no por cuenta. Así no se toca la base.
+Límite     — Con varias cuentas el aviso no suma al número del ícono (sería una cuenta mezclada con otra). Si la sesión venció al tocar el aviso, el ingreso no recuerda a dónde iba (ya pasaba antes).

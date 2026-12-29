@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type DragEvent } from "react";
 import { ArrowDown, ArrowLeft, Archive, ArchiveRestore, BellOff, Bot, BotOff, ChevronDown, ChevronLeft, Eye, EyeOff, ChevronRight, Clock, Forward, Loader2, MoreVertical, Paperclip, Star, Tag, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ApiError } from "@/lib/api/client";
 import { Avatar, Badge, Skeleton } from "@/components/ui/primitives";
 import { DropdownItem } from "@/components/ui/overlays";
 import { botAtiende } from "../lib/resumen";
@@ -98,7 +99,8 @@ function OpcionesDeCaja() {
 }
 
 export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada = false, enPanel = false, onCerrar, hrefContacto }: { conversationId: string; volverHref?: string; archivada?: boolean; enPanel?: boolean; onCerrar?: () => void; hrefContacto?: string }) {
-  const { data: conversation, isPending } = useConversation(conversationId);
+  const { data: conversation, isPending, error } = useConversation(conversationId);
+  const variasCuentas = useSession((s) => (s.user?.accounts.length ?? 0) > 1);
   const { data: messages } = useMessages(conversationId);
   const actions = useConversationActions(conversationId);
   // Teléfonos: menos botones en la barra y el resto en el menú ⋮.
@@ -270,6 +272,19 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
   };
   const irAlUltimo = () => scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
   const hayMasAnteriores = !!messages && messages.length >= PAGINA_DE_MENSAJES && agotado !== conversationId;
+
+  // J5 · Un enlace viejo puede ser de otra cuenta: se dice en vez de quedar «cargando» para siempre.
+  if (!conversation && error instanceof ApiError && error.status === 404) {
+    return (
+      <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
+        <h2 className="font-display text-lg font-bold [overflow-wrap:anywhere]">{variasCuentas ? `Este chat no está en «${account?.name}»` : "Este chat ya no está disponible"}</h2>
+        <p className="max-w-sm text-sm text-muted">{variasCuentas ? "Puede ser de otra de tus cuentas, o ya no existe. Cambia de cuenta para buscarlo." : "Puede que se haya eliminado o que no tengas acceso."}</p>
+        <Button asChild size="lg" className="min-h-11">
+          <Link href={volverHref}>Volver a la bandeja</Link>
+        </Button>
+      </div>
+    );
+  }
 
   if (isPending || !conversation) {
     return (

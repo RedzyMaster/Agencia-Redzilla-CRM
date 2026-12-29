@@ -54,7 +54,7 @@ test.describe("Tiempos de respuesta (propietario)", () => {
     await abrir(app, "/bandeja");
     const abrirTiempos = async () => {
       const panel = await abrirAjustes(app);
-      if (!(await panel.getByRole("switch").isVisible())) await panel.getByRole("button", { name: /Tiempos de respuesta/ }).click();
+      if (!(await interruptor(panel).isVisible())) await panel.getByRole("button", { name: /Tiempos de respuesta/ }).click();
       return panel;
     };
     const interruptor = (panel: Awaited<ReturnType<typeof abrirAjustes>>) => panel.getByRole("switch", { name: "Activar los tiempos de respuesta" });

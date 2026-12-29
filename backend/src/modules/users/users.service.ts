@@ -233,12 +233,18 @@ export class UsersService {
     return { whatsapp };
   }
 
-  /** Asesores activos de la cuenta, para el reparto. */
-  advisorsForRouting(accountId: string) {
-    return this.prisma.membership.findMany({
-      where: { accountId, isActive: true, role: { in: ['ADVISOR', 'MANAGER'] } },
-      select: { userId: true, presence: true, attentionScore: true, role: true },
-    });
+  /**
+   * Quiénes entran en el reparto: asesores y gerentes. J3 · Solo si la cuenta no tiene ninguno, reciben el dueño y el
+   * administrador, para que un negocio de una sola persona no quede con chats sin dueño.
+   */
+  async advisorsForRouting(accountId: string) {
+    const conRol = (roles: AccountRole[]) =>
+      this.prisma.membership.findMany({
+        where: { accountId, isActive: true, role: { in: roles } },
+        select: { userId: true, presence: true, attentionScore: true, role: true },
+      });
+    const equipo = await conRol(['ADVISOR', 'MANAGER']);
+    return equipo.length ? equipo : conRol(['OWNER', 'ADMIN']);
   }
 
   /** Quién recibe lo que es de toda la cuenta y no de una persona (el recibo del pago): su propietario activo. Sin contexto de petición. */
@@ -262,6 +268,15 @@ export class UsersService {
       },
       select: { userId: true, role: true },
     });
+  }
+
+  /**
+   * J5 · Las cuentas donde una persona sigue activa, con su nombre. La usan los avisos al celular, que salen fuera de una petición:
+   * por eso recibe la persona y no usa el contexto.
+   */
+  async accountsOfUser(userId: string): Promise<{ accountId: string; name: string }[]> {
+    const rows = await this.prisma.membership.findMany({ where: { userId, isActive: true }, select: { accountId: true, account: { select: { name: true } } } });
+    return rows.map((m) => ({ accountId: m.accountId, name: m.account.name }));
   }
 
   async adjustAttentionScore(accountId: string, userId: string, delta: number) {

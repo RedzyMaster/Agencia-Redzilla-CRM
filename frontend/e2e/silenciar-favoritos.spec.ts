@@ -9,14 +9,21 @@ async function abrirPanel(page: import("@playwright/test").Page) {
   if (!(await panel.isVisible())) await tuerca(page).click();
   await expect(panel).toBeVisible();
   const entrar = panel.getByRole("button", { name: /^Avisos/ });
+  // Las preferencias tardan en cargar tras recargar: se espera a ver el botón o, si ya se entró, el título.
+  await expect(entrar.or(panel.getByRole("heading", { name: "Avisos" }))).toBeVisible();
   if (await entrar.isVisible()) await entrar.click();
   await expect(panel.getByRole("heading", { name: "Avisos" })).toBeVisible();
   return panel;
 }
+/** Cierra con Esc y espera a que se vaya: en celular la hoja tarda en bajar y mientras tanto sigue en pantalla. */
+async function cerrarPanel(page: import("@playwright/test").Page) {
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "Configuración de la bandeja" })).toBeHidden();
+}
 async function menuSilencio(page: import("@playwright/test").Page, nombre: RegExp) {
   const panel = await abrirPanel(page);
   await panel.getByRole("switch", { name: nombre }).click();
-  await page.keyboard.press("Escape");
+  await cerrarPanel(page);
 }
 /** Mira en el panel si todo está silenciado; con `esperado` además lo exige. */
 async function estaSilenciado(page: import("@playwright/test").Page, esperado?: boolean) {
@@ -26,7 +33,7 @@ async function estaSilenciado(page: import("@playwright/test").Page, esperado?: 
   if (esperado !== undefined) {
     await expect(esperado ? activo : panel.getByRole("switch", { name: /^Silenciar todo/ })).toBeVisible();
   }
-  await page.keyboard.press("Escape");
+  await cerrarPanel(page);
   return silenciado;
 }
 import { abrir, expect, test } from "./fixtures";
@@ -140,7 +147,7 @@ test.describe("Interruptor general", () => {
       await menuSilencio(app, /^Silenciar todo/);
       await expect(tuerca(app)).toBeVisible();
       await expect((await abrirPanel(app)).getByRole("switch", { name: /^Activar todo/ })).toHaveAttribute("aria-checked", "true");
-      await app.keyboard.press("Escape");
+      await cerrarPanel(app);
       await app.reload();
       await expect(tuerca(app)).toBeVisible();
       await estaSilenciado(app, true);

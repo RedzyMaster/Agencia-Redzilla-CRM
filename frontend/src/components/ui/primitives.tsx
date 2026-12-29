@@ -134,7 +134,7 @@ export function Switch({ checked, onCheckedChange, disabled, label }: { checked:
       onCheckedChange={onCheckedChange}
       disabled={disabled}
       aria-label={label}
-      className="relative inline-flex h-6 w-10 shrink-0 cursor-pointer items-center rounded-full bg-border transition data-[state=checked]:bg-brand disabled:opacity-50"
+      className="relative inline-flex h-6 w-10 shrink-0 cursor-pointer items-center rounded-full bg-border transition max-md:after:absolute max-md:after:-inset-x-0.5 max-md:after:-inset-y-2.5 data-[state=checked]:bg-brand disabled:opacity-50"
     >
       <SwitchPrimitive.Thumb className="block size-5 translate-x-0.5 rounded-full bg-white shadow transition-transform data-[state=checked]:translate-x-[18px]" />
     </SwitchPrimitive.Root>

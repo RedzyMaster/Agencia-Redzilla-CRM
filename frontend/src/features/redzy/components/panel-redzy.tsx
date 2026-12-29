@@ -87,15 +87,16 @@ function PanelDeUnDueno() {
   const conEscenario = vacio && !baja;
   const saludo = `¡Hola, ${nombre}!`;
 
-  // El tipo del último turno cambia cuando al reintentarlo llega su respuesta, sin que se agregue ninguno.
-  const tipoDelUltimo = ultimo?.de === "redzy" ? ultimo.tipo : undefined;
-
-  // Baja hasta lo último al abrir, al llegar un turno o su respuesta y al hacer algo.
-  useLayoutEffect(() => mostrarElUltimo(zona), [zona, turnos.length, tipoDelUltimo, ejecutando, pestana]);
-  // Y al empezar a buscar. Al terminar no: reintentar algo de más arriba no agrega turnos y la vista se queda en ello.
+  // Baja hasta lo último al abrir, al llegar un turno y al hacer algo.
+  useLayoutEffect(() => mostrarElUltimo(zona), [zona, turnos.length, ejecutando, pestana]);
+  // Y al empezar a buscar. Al terminar, solo si se buscaba la respuesta de abajo (reintentarla no agrega turnos):
+  // reintentar algo de más arriba deja la vista en ello.
+  const buscando = useRef<string | null>(null);
+  const idDelUltimo = ultimo?.id;
   useLayoutEffect(() => {
-    if (enVuelo) mostrarElUltimo(zona);
-  }, [zona, enVuelo]);
+    if (enVuelo || (buscando.current && buscando.current === idDelUltimo)) mostrarElUltimo(zona);
+    buscando.current = enVuelo?.id ?? null;
+  }, [zona, enVuelo, idDelUltimo]);
 
   function pararDictado() {
     dictando.current = false;

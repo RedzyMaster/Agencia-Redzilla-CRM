@@ -127,8 +127,8 @@ async function crearLote(request: APIRequestContext) {
       const telefono = `57301${String(Math.floor(Math.random() * 1e7)).padStart(7, "0")}`;
       await api(request, "POST", "/dev/simulate/inbound", { channelId: canal.id, phone: telefono, name: `Lote ${sello} ${String.fromCharCode(65 + i)}`, text: "Hola, quiero información" });
       const { personId, conversationId } = await fichaDe(request, telefono);
-      // La IA se apaga antes de que conteste (espera unos segundos). El servidor solo marca «sin responder» en un chat
-      // abierto y con responsable: se le contesta una vez y la persona vuelve a escribir.
+      // La IA se apaga antes de que conteste (espera unos segundos). Se le contesta una vez y la persona vuelve a escribir:
+      // queda el caso de todos los días, un chat abierto, con responsable y sin responder.
       await api(request, "PATCH", `/conversations/${conversationId}/ai`, { enabled: false });
       await api(request, "POST", `/conversations/${conversationId}/messages`, { type: "TEXT", body: "Claro, ya te cuento" });
       await api(request, "POST", "/dev/simulate/inbound", { channelId: canal.id, phone: telefono, text: "¿Sigues ahí?" });
@@ -422,6 +422,8 @@ test.describe("Redzy · el hilo", () => {
     let veces = 0;
     await app.route("**/api/redzy/pedir", (r) => {
       if (++veces === 3) return r.fulfill({ status: 500, json: { message: "caída" } });
+      // El primer reintento vuelve a fallar, con un aviso más largo que el anterior.
+      if (veces === 4) return r.fulfill({ status: 503, json: { message: `Redzy no está disponible. ${"Inténtalo de nuevo más tarde. ".repeat(6)}` } });
       return r.fulfill({ json: conLista(`Respuesta a ${(r.request().postDataJSON() as { text: string }).text}`) });
     });
     await abrirRedzy(app);
@@ -430,7 +432,11 @@ test.describe("Redzy · el hilo", () => {
       await expect(respuesta(app)).toContainText(`Respuesta a ${frase}`);
     }
     await escribir(app, "la tercera");
-    await panel(app).getByRole("button", { name: "Reintentar" }).click();
+    const reintentar = panel(app).getByRole("button", { name: "Reintentar" });
+    await reintentar.click();
+    await expect(turnos(app).last()).toContainText("Inténtalo de nuevo más tarde");
+    await expect(reintentar).toBeInViewport({ ratio: 1 });
+    await reintentar.click();
     await expect(turnos(app).last()).toContainText("Respuesta a la tercera");
     // A la vista: entera, o desde su comienzo si es más alta que la zona.
     await expect
@@ -442,7 +448,7 @@ test.describe("Redzy · el hilo", () => {
             while (!/(auto|scroll)/.test(getComputedStyle(zona).overflowY)) zona = zona.parentElement!;
             const t = turno.getBoundingClientRect();
             const z = zona.getBoundingClientRect();
-            return t.bottom <= z.bottom + 1 || t.top - z.top <= 16;
+            return (t.top >= z.top - 1 && t.bottom <= z.bottom + 1) || Math.abs(t.top - z.top) <= 16;
           }),
       )
       .toBe(true);

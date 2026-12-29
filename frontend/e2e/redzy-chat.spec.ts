@@ -742,7 +742,7 @@ test.describe("Redzy · como el boceto (las respuestas se simulan)", () => {
   });
 
   test("T025 · los atajos son de la última respuesta, lo contado va en negrita y la lista dice su orden", async ({ app }) => {
-    await app.route("**/api/redzy/pedir", (r) => r.fulfill({ json: conAtajo(`En los últimos 7 días te escribieron 8 personas y 3 siguen sin respuesta en «VIP 2 chats» (${(r.request().postDataJSON() as { text: string }).text}, año 2026). Encontré 4 con «7». Tienes 6 seguimientos: 1 vencido, 2 de hoy y 5 próximos. La IA pasó 9 a un asesor. En el historial hay 10 más. Aparte, a 11 les escribió el negocio. Del 12 al 13 de mayo.`) }));
+    await app.route("**/api/redzy/pedir", (r) => r.fulfill({ json: conAtajo(`En los últimos 7 días te escribieron 8 personas y 3 siguen sin respuesta en «VIP 2 chats» (${(r.request().postDataJSON() as { text: string }).text}, año 2026). Encontré 4 con «7». Tienes 6 seguimientos: 1 vencido, 2 de hoy y 5 próximos. La IA pasó 9 a un asesor. Hoy a Asesor 2 le escribió 1 persona. Del 12 al 13 de mayo.`) }));
     await abrirRedzy(app);
     for (const frase of ["uno", "otro"]) {
       await escribir(app, frase);
@@ -751,7 +751,7 @@ test.describe("Redzy · como el boceto (las respuestas se simulan)", () => {
     await expect(hilo(app).getByTestId("redzy-atajo")).toHaveCount(1);
     await expect(turnos(app).last().getByTestId("redzy-atajo")).toBeVisible();
     // Se resalta lo contado; el periodo, el año y el nombre de la etiqueta no.
-    await expect(respuesta(app).locator("strong")).toHaveText(["8 personas", "3", "4", "6 seguimientos", "1", "2", "5", "9", "10", "11"]);
+    await expect(respuesta(app).locator("strong")).toHaveText(["8 personas", "3", "4", "6 seguimientos", "1", "2", "5", "9", "1 persona"]);
     await expect(respuesta(app).getByRole("heading")).toContainText("Sin responder · la que más espera, primero");
   });
 

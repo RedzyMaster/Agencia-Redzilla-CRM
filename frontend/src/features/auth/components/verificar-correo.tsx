@@ -4,12 +4,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Field, Input } from "@/components/ui/primitives";
+import { Field } from "@/components/ui/primitives";
 import { authService } from "../api/auth.service";
 import { entrarACuentaNueva } from "../entrar-cuenta-nueva";
 import { mensajeDeError } from "../mensaje-de-error";
 import { useLlaveDelEnlace } from "../use-llave-del-enlace";
 import { AccesoMarco, BOTON_ACCESO, CAMPO_ACCESO, ENLACE_ACCESO } from "./acceso-marco";
+import { CampoClave } from "./campo-clave";
 
 /**
  * Pide la contraseña elegida: así nadie crea una cuenta con el correo de otra persona. Y como no verifica al abrir,
@@ -40,7 +41,7 @@ export function VerificarCorreo() {
     <AccesoMarco titulo="Verifica tu correo" subtitulo="Escribe la contraseña que elegiste y entras a tu cuenta.">
       <form onSubmit={verificar} noValidate className="space-y-3 text-left">
         <Field label="Contraseña">
-          <Input type="password" aria-label="Contraseña" autoComplete="current-password" enterKeyHint="go" value={clave} onChange={(e) => setClave(e.target.value)} className={CAMPO_ACCESO} />
+          <CampoClave aria-label="Contraseña" autoComplete="current-password" enterKeyHint="go" value={clave} onChange={(e) => setClave(e.target.value)} className={CAMPO_ACCESO} />
         </Field>
         {sinEnlace ? <p role="alert" className="text-sm text-danger">Este enlace está incompleto. Ábrelo desde el correo.</p> : null}
         {error ? <p role="alert" className="text-sm text-danger">{error}</p> : null}

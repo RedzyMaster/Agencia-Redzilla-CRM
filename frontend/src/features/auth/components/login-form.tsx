@@ -38,6 +38,9 @@ const DEMO_USERS = [
   { email: "operador@redzy.app", label: "Operador" },
 ];
 
+/** J1 · El acceso «Correo» (entrar con un enlace) queda oculto en el plan Básico: todavía no envía nada. */
+const ACCESO_CON_ENLACE: boolean = false;
+
 /** Amplía la zona táctil a 44 px sin cambiar cómo se ve. */
 const TOQUE = "relative after:absolute after:top-1/2 after:left-1/2 after:size-full after:min-h-11 after:min-w-11 after:-translate-x-1/2 after:-translate-y-1/2";
 
@@ -137,7 +140,8 @@ export function LoginForm() {
         router.replace((await destinoFinal) ?? destino);
       } catch (e) {
         // Si el servidor no responde (error 5xx) se avisa con claridad, en vez del mensaje genérico.
-        setError(e instanceof ApiError && e.status >= 500 ? "No pudimos conectar con el servidor. Intenta de nuevo en un momento." : (e as Error).message);
+        // El límite de intentos y la falta de conexión llegan en inglés: se traducen. Lo que escribe esta pantalla se deja igual.
+        setError(e instanceof ApiError || e instanceof TypeError ? mensajeDeError(e) : (e as Error).message);
         sacudir();
         marcarError();
       }
@@ -222,10 +226,10 @@ export function LoginForm() {
         </Field>
       </div>
       {/* [E-3] Enlace de recuperación · [M-4] el mensaje de error comparte este renglón, que no cambia de alto */}
-      <div className="flex h-9 items-start justify-between gap-3">
+      <div className="flex min-h-9 items-start justify-between gap-3">
         <div className="min-w-0 flex-1 text-left">
           {error ? (
-            <p role="alert" className="line-clamp-2 rounded-md bg-danger/10 px-2 py-1 text-[11px] leading-3.5 text-danger">
+            <p role="alert" className="rounded-md bg-danger/10 px-2 py-1 text-[11px] leading-3.5 text-danger">
               {error}
             </p>
           ) : null}
@@ -266,17 +270,17 @@ export function LoginForm() {
       </div>
       {/* [C-5] Otros accesos */}
       <div className="login-chat" style={{ animationDelay: "440ms" }}>
-        <div className="mb-3 flex items-center gap-3 text-xs text-zinc-400">
+        <div className="mb-3 flex items-center gap-3 text-xs text-zinc-500">
           <span className="h-px flex-1 bg-zinc-200" /> <span className="login-aviso max-w-[16rem] text-center">o ingresa con</span> <span className="h-px flex-1 bg-zinc-200" />
         </div>
         {/* A8 · Google ya entra de verdad: es un enlace que abre el selector de cuentas de Google */}
-        {/* Web: los tres accesos en una sola línea · celular: uno debajo del otro, como antes */}
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+        {/* Web: los accesos en una sola línea · celular: uno debajo del otro, como antes */}
+        <div className={cn("grid grid-cols-1 gap-2", ACCESO_CON_ENLACE ? "sm:grid-cols-3" : "sm:grid-cols-2")}>
         <BotonGoogle origen="login" compacto />
         {/* A9 · Facebook entra de verdad: otro enlace, a su pantalla de permiso */}
         <BotonFacebook origen="login" compacto />
           {/* [O-1] Acceso con enlace por correo */}
-          <button
+          {ACCESO_CON_ENLACE ? <button
             type="button"
             onClick={() => {
               setCorreoEnl(form.getValues("email"));
@@ -286,7 +290,7 @@ export function LoginForm() {
             className="inline-flex h-11 items-center justify-center gap-1.5 rounded-xl border border-zinc-200 bg-white text-[13px] font-semibold text-zinc-700 transition hover:border-(--acento) hover:text-(--acento)"
           >
             <Mail className="size-5" strokeWidth={1.75} /> Correo
-          </button>
+          </button> : null}
         </div>
         {avisoGoogle ?? avisoFacebook ? (
           <p role="alert" className="mt-2 rounded-md bg-danger/10 px-2 py-1.5 text-xs leading-4 break-words text-danger">
@@ -323,12 +327,13 @@ export function LoginForm() {
     </form>
 
       {/* [E-3] Ventana que se desliza desde abajo */}
-      <div aria-hidden={!recuperar && !enlace} className={cn("absolute inset-0 z-30 bg-black/35 transition-opacity duration-300", recuperar || enlace ? "opacity-100" : "pointer-events-none opacity-0")} onClick={() => { setRecuperar(false); setEnlace(false); }} />
+      <div aria-hidden={!recuperar && !enlace} className={cn("absolute inset-0 z-30 bg-black/35 max-sm:fixed transition-opacity duration-300", recuperar || enlace ? "opacity-100" : "pointer-events-none opacity-0")} onClick={() => { setRecuperar(false); setEnlace(false); }} />
       <div
         role="dialog"
         aria-label="Recuperar contraseña"
         aria-hidden={!recuperar}
-        className={cn("absolute inset-x-0 bottom-0 z-40 rounded-t-3xl bg-white p-6 text-left shadow-[0_-24px_60px_-24px_rgba(0,0,0,0.45)] transition-[transform,visibility] duration-300 ease-out", recuperar ? "translate-y-0" : "invisible pointer-events-none translate-y-full")}
+        // J1 · En el celular la ventana sale desde el borde de la pantalla: al final de la tarjeta quedaba fuera de la vista.
+        className={cn("absolute inset-x-0 bottom-0 z-40 rounded-t-3xl bg-white p-6 text-left shadow-[0_-24px_60px_-24px_rgba(0,0,0,0.45)] transition-[transform,visibility] duration-300 ease-out max-sm:fixed max-sm:max-h-dvh max-sm:overflow-y-auto", recuperar ? "translate-y-0" : "invisible pointer-events-none translate-y-full")}
       >
         <div className="flex items-start justify-between gap-3">
           <div>
@@ -347,7 +352,7 @@ export function LoginForm() {
       </div>
 
       {/* [O-1] Ventana «Entra con un enlace» */}
-      <div
+      {ACCESO_CON_ENLACE ? <div
         role="dialog"
         aria-label="Entrar con enlace"
         aria-hidden={!enlace}
@@ -367,7 +372,7 @@ export function LoginForm() {
         <Button type="button" variant="primary" size="lg" onClick={enviarEnlace} tabIndex={enlace ? 0 : -1} className="mt-4 h-11 w-full rounded-xl bg-(--acento) text-base shadow-none hover:bg-black hover:brightness-100">
           Enviarme el enlace
         </Button>
-      </div>
+      </div> : null}
     </>
   );
 }

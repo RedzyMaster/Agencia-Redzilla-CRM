@@ -12,6 +12,7 @@ import { mensajeDeError } from "../mensaje-de-error";
 import { useAvisoDeGoogle } from "../use-aviso-de-google";
 import { useAvisoDeFacebook } from "../use-aviso-de-facebook";
 import { BotonFacebook } from "./boton-facebook";
+import { CampoClave } from "./campo-clave";
 import { AccesoMarco, BOTON_ACCESO, CAMPO_ACCESO, ENLACE_ACCESO } from "./acceso-marco";
 import { BotonGoogle } from "./boton-google";
 import { CasillaTerminos, FALTA_ACEPTAR } from "@/features/legal/casilla-terminos";
@@ -115,7 +116,7 @@ export function RegistroForm() {
           <p className={ERROR}>{errors.email?.message}</p>
         </Field>
         <Field label="Contraseña">
-          <Input type="password" aria-label="Contraseña" autoComplete="new-password" placeholder="Mínimo 10 caracteres" enterKeyHint="go" className={CAMPO_ACCESO} {...form.register("password")} />
+          <CampoClave aria-label="Contraseña" autoComplete="new-password" placeholder="Mínimo 10 caracteres" enterKeyHint="go" className={CAMPO_ACCESO} {...form.register("password")} />
           <p className={ERROR}>{errors.password?.message}</p>
         </Field>
         <CasillaTerminos {...form.register("acepto")} error={errors.acepto?.message} />

@@ -18,3 +18,8 @@ export function useAttention() {
   const acc = useSession((s) => s.activeAccountId);
   return useQuery({ queryKey: ["analytics", acc, "attention"], queryFn: analyticsService.attention, enabled: !!acc, refetchInterval: 60_000 });
 }
+
+export function useResumen() {
+  const acc = useSession((s) => s.activeAccountId);
+  return useQuery({ queryKey: ["analytics", acc, "resumen"], queryFn: analyticsService.resumen, enabled: !!acc, refetchInterval: 60_000 });
+}

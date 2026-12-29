@@ -25,6 +25,26 @@ export interface Overview {
   sources: { source: string; conversations: number }[];
 }
 
+export interface Resumen {
+  porResponder: {
+    chats: { conversationId: string; name: string | null; preview: string | null; closesAt: string; urgent: boolean }[];
+    waiting: number;
+    closingSoon: number;
+    closed: number;
+  };
+  compradores: { conversationId: string; name: string | null; tag: string }[];
+  cifras: {
+    escribieron: { value: number; change: number };
+    esperando: number;
+    respuesta: { minutes: number | null; previous: number | null };
+    contactosNuevos: { value: number; change: number };
+  };
+  /** 7 días (lunes primero) × mañana, mediodía, tarde y noche. */
+  horas: number[][];
+  /** Nulo para el asesor. */
+  equipo: { personas: { userId: string; name: string; waiting: number }[]; sinAsignar: number } | null;
+}
+
 export interface TeamRow {
   userId: string;
   name: string;
@@ -50,5 +70,6 @@ export interface Attention {
 export const analyticsService = {
   overview: (period: InformePeriodo) => api.get<Overview>("/analytics/overview", { query: { period } }),
   team: (period: InformePeriodo) => api.get<TeamRow[]>("/analytics/team", { query: { period } }),
+  resumen: () => api.get<Resumen>("/analytics/resumen"),
   attention: () => api.get<Attention>("/analytics/attention"),
 };

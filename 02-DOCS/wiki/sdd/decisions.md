@@ -975,3 +975,11 @@ Opciones   — Alcance: (a) solo cambiar, (b) además «Agregar otro negocio». 
 Decisión   — (a), (c), (e) y (g), de la persona responsable el 2026-12-29. Los avisos se resuelven al enviar: se manda a todos los equipos de la persona si sigue siendo miembro activo de esa cuenta; con varias cuentas el título dice «Cuenta: <nombre>» y el enlace lleva `cuenta=<id>`. Sin migración.
 Why        — La suscripción del navegador ya guardaba a la persona; bastaba buscar por persona y no por cuenta. Así no se toca la base.
 Límite     — Con varias cuentas el aviso no suma al número del ícono (sería una cuenta mezclada con otra). Si la sesión venció al tocar el aviso, el ingreso no recuerda a dónde iba (ya pasaba antes).
+
+## 2026-12-29 — A1: el Resumen del Básico es una pantalla aparte  (feature: a1-resumen)
+
+Contexto   — El Resumen del Básico debe servir para actuar hoy, sin quitar nada a los planes superiores.
+Opciones   — (a) una pantalla propia para el Básico; (b) seguir con condiciones dentro de la actual. Para «Tardas en contestar»: (c) la 1.ª respuesta de Informes, (d) la mediana de cada turno.
+Decisión   — (a) y (d). Poses nuevas de Redzy generadas con Cloudinary y aprobadas por la persona responsable el 2026-12-29.
+Why        — Los demás planes no cambian. Quien vuelve a escribir también cuenta; por eso la cifra lleva otro nombre que la de Informes.
+Límite     — La gráfica diaria de Informes agrupa con la zona horaria al revés: se vio y no se tocó.

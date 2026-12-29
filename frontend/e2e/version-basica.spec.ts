@@ -60,13 +60,11 @@ test("Canales habla solo de WhatsApp", async ({ app }) => {
   await expect(app.getByText(/chat web|chat de tu página/i)).toHaveCount(0);
 });
 
-test("el Resumen no habla de seguimientos, ventas ni embudo, y sí de chats, contactos y la IA", async ({ app }) => {
+test("el Resumen no habla de seguimientos, ventas ni embudo, y sí de chats y contactos", async ({ app }) => {
   await abrir(app, "/inicio");
-  await expect(app.getByText("Conversaciones nuevas")).toBeVisible();
+  await expect(app.getByTestId("por-responder")).toBeVisible();
   await expect(app.getByText("Contactos nuevos")).toBeVisible();
-  await expect(app.getByText("Resueltas sin humano").first()).toBeVisible();
-  await expect(app.getByTestId("senales-ia").getByText("Quiere comprar")).toBeVisible();
-  for (const texto of ["Ventas (30 días)", "Conversión", "Meta del mes"]) await expect(app.getByText(texto, { exact: true })).toHaveCount(0);
+  for (const texto of ["Ventas (30 días)", "Conversión", "Meta del mes", "Resueltas sin humano"]) await expect(app.getByText(texto, { exact: true })).toHaveCount(0);
   await expect(app.getByRole("heading", { name: "Embudo" })).toHaveCount(0);
   await expect(app.getByRole("link", { name: /Programar seguimiento|Nueva oportunidad/ })).toHaveCount(0);
   expect(await desplazamientoHorizontal(app)).toBeLessThanOrEqual(0);

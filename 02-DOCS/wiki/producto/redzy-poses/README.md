@@ -1,10 +1,10 @@
 # Poses nuevas de Redzy para el Resumen
 
-Diseño de referencia: `diseno-resumen.html` (en esta carpeta). No se usa Cloudinary (decisión del 2026-12-29).
+Diseño de referencia: `diseno-resumen.html` (en esta carpeta). Las genera Claude con Cloudinary (decisión del 2026-12-29).
 
 ## Cómo generarlas
 
-En ChatGPT o Gemini, adjuntar `frontend/public/redzy/saluda.webp` y `frontend/public/redzy/atiende.webp`, pegar el texto base y añadir una línea de la tabla. Una imagen por pose.
+Con `generate-image-from-images` de Cloudinary (antes sirvió el modelo `nano-banana-3-edit`), usar como referencias `frontend/public/redzy/saluda.webp` y `frontend/public/redzy/atiende.webp`, el texto base y una línea de la tabla. Mirar el saldo de créditos antes. Una imagen por pose.
 
 ### Texto base
 

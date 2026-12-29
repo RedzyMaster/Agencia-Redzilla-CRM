@@ -26,7 +26,7 @@ Fondo claro (blanco) como el resto del CRM, menú lateral oscuro, rojo de marca 
 
 ## Redzy por situación
 
-Siempre el peluche oficial. Nunca dibujado a mano. Las poses actuales no se reemplazan. Cada panel lleva una pose **nueva**: la lista, los textos para generarlas y sus reglas están en `02-DOCS/wiki/producto/redzy-poses/README.md`, y el diseño con su ubicación en `diseno-resumen.html` de la misma carpeta. No se usa Cloudinary. En la primera vista del celular hay un solo Redzy.
+Siempre el peluche oficial. Nunca dibujado a mano. Las poses actuales no se reemplazan. Cada panel lleva una pose **nueva**: la lista, los textos para generarlas y sus reglas están en `02-DOCS/wiki/producto/redzy-poses/README.md`, y el diseño con su ubicación en `diseno-resumen.html` de la misma carpeta. Las genera Claude con Cloudinary. En la primera vista del celular hay un solo Redzy.
 
 ## Bloques (celular primero)
 

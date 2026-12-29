@@ -29,6 +29,9 @@ slug: redzy-preguntar
 - **review-after · T008/T011 · nivel 1** — Con canal, responsable o etiqueta en la pregunta, la frase lo nombra («Hoy no ha escrito nadie por Instagram.»), criterio A51. *Evidencia:* pregunta L27 de la revisión de T004.
 - **pregunta · T011 · nivel 1 · hay que responderla antes de abrir el PR** — Seguimientos «de hoy»: la pantalla de Seguimientos cuenta todo lo de hoy, también lo que ya pasó de hora; el menú y Redzy usan el recuento del servidor, que solo cuenta lo que falta de hoy y pone lo pasado en «Vencidos». La spec pide que coincidan con la pantalla. *Opciones:* (a) dejar el recuento del servidor, que es el del menú y suma sin repetir; (b) que Redzy cuente como la pantalla, y entonces «vencidos» y «hoy» se repiten; (c) cambiar la plataforma para que las dos cuenten igual, trabajo aparte. *Recomendación:* (a) ahora y (c) después. *Mientras tanto:* se queda como (a). *Evidencia:* `tasks.service.ts` `counts()`, `tasks-page.tsx` pestaña «Hoy», `use-menu.ts`.
 - **review-after · T013 · nivel 1** — El equipo de soporte, al entrar a mirar una cuenta en solo lectura, no puede usar las preguntas de Redzy (`POST /redzy/consultar` no lleva la marca de lectura de soporte), igual que no puede usar `pedir`. Se dejó cerrado; abrirlo es añadir la marca y una prueba.
+- **review-after · T028 · nivel 1** — Tocar un botón de un flujo no cuenta como «sin responder» aunque la IA no conteste ese toque: lo atiende el flujo. Si el botón ya venció y nada responde, ese chat no se cuenta. *Evidencia:* L156.
+- **review-after · T028 · nivel 1** — El tablero cuenta también los chats que quien mira archivó; la Bandeja y Redzy no. Ya pasaba antes. *Evidencia:* L158.
+- **blocking · T028 · nivel 1** — La tercera revisión (3 de 3) volvió con dos fallas confirmadas con prueba: (L165) al activar Redzy y volver a pasar el chat a un asesor, el aviso de vencimiento anterior sigue en cola y vence antes de tiempo (la introdujo la corrección de la ronda 2); (L164) si la IA devuelve un texto vacío sin pasar a un asesor, el cliente no cuenta como «sin responder». *Pregunta:* ¿se autoriza una corrección más, con revisión independiente? *Opciones:* (a) corregir las dos (recomendada: cambios pequeños y en el mismo sitio); (b) dejar T028 fuera de este PR. *Evidencia:* informe de la ronda 3; las dos reproducciones fallan con «expected 1 to be 2» y «expected to be called at least once».
 
 ## Bitácora
 
@@ -560,3 +563,33 @@ Lo que T020 y T021 deben respetar para que estas pruebas pasen:
 - controls: pruebas ✅ compilación ✅ (tipos, `next build`) estilo ✅ (ESLint) trazabilidad ✅ (A37–A39, A43, A53) seguridad: sin dependencias nuevas
 - en rojo a propósito: `redzy-privacidad` 4 (vaciar el chat al salir o cambiar de cuenta, T022) y `redzy-aspecto` A47 en ambos anchos (el botón «Sí, hazlo» no contrasta con un color de marca claro, T023)
 - no ejecutado: anchos 1024 y 375; quedan para T026
+
+## T022 — 2026-12-28
+- status: complete
+- commit: 205a1231 (base eec70bef)
+- red: redzy-privacidad.spec.ts, 4 casos de «A38» fallan en 1440 y el nuevo de «al volver a la cuenta» también
+- green: privacidad 1440 10/10; móvil 390 3 pasan y 7 se saltan
+- risk: nivel 1 · review: ronda 1, sin hallazgos (pass) · L153 cerrado
+- controls: pruebas ✅ compilación ✅ seguridad ✅ (sin dependencias nuevas) trazabilidad ✅ (A38)
+
+## T023 — 2026-12-28
+- status: complete
+- commit: 08dac153
+- red: redzy-aspecto A47, «Sí, hazlo» sobre #ffe14d con contraste 1.30
+- green: aspecto 1440, 390 y 360 pasan
+- nota: la caché de Turbopack sirvió la hoja de estilos anterior; se compiló de nuevo apartándola.
+- risk: nivel 1 · review: ronda 1, sin hallazgos (pass)
+- controls: pruebas ✅ compilación ✅ seguridad ✅ trazabilidad ✅ (A47)
+
+## T020 (corrección de dos detalles de la ronda 3) — 2026-12-28
+- commit: eeec8e25. Reintentar y volver a fallar dejaba el botón fuera de la vista; la prueba se vio fallar en 1440 y 360 y pasa. No abre ronda nueva (ya gastadas 3); quedó dentro del cambio que vio la ronda 3 de T028, sin observaciones.
+
+## T028 (correcciones de la ronda 2) — 2026-12-28
+- status: parked (ver cola de decisiones)
+- commit: 0b293ed4
+- red: 9 pruebas fallan antes de corregir; green: 356 archivos y 5469 pruebas; 75 con base real y 8 saltadas
+- risk: nivel 1 · review: ronda 3 de 3, changes-needed: 2 nuevas confirmadas (L164, L165) y 1 ya conocida (L156)
+- verificación de hallazgos: por reproducción con prueba temporal, no con agente verificador
+- controls: pruebas ✅ compilación ✅ estilo ✅ (sin errores) seguridad: sin dependencias nuevas; avisos anteriores a la rama (servidor 7 altos en undici, web 1 alto en ws) trazabilidad ✅ (A52, A53)
+- pantallas con el código final: preguntar 15/15 en 1440 y 360; chat 26 (4 saltadas) y 30; privacidad 10/10. Recorrido en 375: 16/17, falla en la Bandeja, que la rama no toca (no comprobado en desarrollo).
+

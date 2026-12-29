@@ -1,6 +1,7 @@
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import { auditar } from "./auditoria-celular";
 import { abrir, desplazamientoHorizontal, expect, sesionDe, test, type Rol } from "./fixtures";
+import { aguantarElLimite, llegada } from "./redzy-limite";
 
 /**
  * Redzy · el chat (redzy-preguntar): hilo, sugeridas, espera, reintento, aclaraciones, listas largas y celular.
@@ -33,20 +34,6 @@ const primerNombre = (rol: Rol) => (JSON.parse(sesionDe(rol)) as { user: { name:
 /** Las animaciones que terminan solas (la hoja que sube) ya terminaron. */
 const quieto = (l: Locator) => l.evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined))));
 
-/** El servidor admite 20 preguntas escritas por minuto: con 429 se espera lo que él pide y se reintenta una vez. */
-async function aguantarElLimite(page: Page) {
-  await page.route("**/api/redzy/pedir", async (route) => {
-    let res = await route.fetch();
-    if (res.status() === 429) {
-      const ms = (Number(res.headers()["retry-after"] ?? 60) + 1) * 1000;
-      test.info().setTimeout(test.info().timeout + ms);
-      await new Promise((ok) => setTimeout(ok, ms));
-      res = await route.fetch();
-    }
-    await route.fulfill({ response: res });
-  });
-}
-
 async function abrirPanel(page: Page) {
   const boton = enCelular(page) ? page.getByTestId("redzy-en-barra").or(page.getByTestId("redzy-en-chat")) : page.getByRole("button", { name: "Redzy, tu asistente" }).first();
   await boton.click();
@@ -58,7 +45,6 @@ async function abrirRedzy(page: Page) {
   await abrirPanel(page);
 }
 
-const llegada = (page: Page, camino: "pedir" | "consultar") => page.waitForResponse((r) => r.url().endsWith(`/api/redzy/${camino}`), { timeout: 150_000 });
 async function escribir(page: Page, frase: string) {
   await caja(page).fill(frase);
   await enviar(page).click();

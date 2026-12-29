@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { abrir, desplazamientoHorizontal, expect, sesionDe, test, type Rol } from "./fixtures";
+import { aguantarElLimite, llegada } from "./redzy-limite";
 
 /**
  * D2 · Registro y deshacer de Redzy. Cada acción queda anotada en «Lo que hizo Redzy» con quién la aprobó; tras hacerla sale un
@@ -22,10 +23,15 @@ async function abrirRedzy(page: Page, ruta = "/inicio") {
   // El panel es un chat: sin su pestaña «Conversación» nada de lo que sigue tiene sentido.
   await expect(panel(page).getByRole("tab", { name: "Conversación" })).toBeVisible();
 }
+/** Pide algo y espera lo que contesta el servidor. */
 async function pedir(page: Page, frase: string) {
+  const contesta = llegada(page);
   await panel(page).getByRole("textbox", { name: "Tarea para Redzy" }).fill(frase);
   await panel(page).getByRole("button", { name: "Enviar a Redzy" }).click();
+  await contesta;
 }
+
+test.beforeEach(async ({ app }) => aguantarElLimite(app));
 const cabeceras = (rol: Rol) => {
   const sesion = JSON.parse(sesionDe(rol));
   return { authorization: `Bearer ${sesion.accessToken}`, "x-account-id": sesion.user.accounts[0].id, "content-type": "application/json" };

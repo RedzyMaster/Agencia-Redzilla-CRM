@@ -1,6 +1,7 @@
 import { createHmac } from "node:crypto";
 import type { APIRequestContext, Page } from "@playwright/test";
 import { abrir, expect, sesionDe, test, type Rol } from "./fixtures";
+import { aguantarElLimite, llegada } from "./redzy-limite";
 
 /**
  * Redzy · preguntas (redzy-preguntar): lo que responde es lo mismo que dice la API de cada pantalla en ese momento.
@@ -31,20 +32,6 @@ const deRedzy = (page: Page) => hilo(page).locator('[data-testid="redzy-turno"][
 const respuesta = (page: Page) => hilo(page).getByTestId("redzy-respuesta").last();
 const filas = (page: Page) => respuesta(page).getByTestId("redzy-fila");
 
-/** El servidor admite 20 preguntas escritas por minuto: con 429 se espera lo que él pide y se reintenta una vez. */
-async function aguantarElLimite(page: Page) {
-  await page.route("**/api/redzy/pedir", async (route) => {
-    let res = await route.fetch();
-    if (res.status() === 429) {
-      const ms = (Number(res.headers()["retry-after"] ?? 60) + 1) * 1000;
-      test.info().setTimeout(test.info().timeout + ms);
-      await new Promise((ok) => setTimeout(ok, ms));
-      res = await route.fetch();
-    }
-    await route.fulfill({ response: res });
-  });
-}
-
 async function abrirRedzy(page: Page) {
   await abrir(page, "/inicio");
   await (enCelular(page) ? page.getByTestId("redzy-en-barra") : page.getByRole("button", { name: "Redzy, tu asistente" }).first()).click();
@@ -58,7 +45,7 @@ async function escribir(page: Page, frase: string) {
 }
 /** Escribe la pregunta, espera la respuesta y comprueba que su frase está en pantalla. */
 async function preguntar(page: Page, frase: string): Promise<Respuesta> {
-  const llega = page.waitForResponse((r) => r.url().endsWith("/api/redzy/pedir"), { timeout: 150_000 });
+  const llega = llegada(page);
   await escribir(page, frase);
   const plan = (await (await llega).json()) as { kind: string; message: string; answer?: Respuesta };
   expect(plan.answer, `${frase} → ${plan.kind}: ${plan.message}`).toBeDefined();

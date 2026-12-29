@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { abrir, desplazamientoHorizontal, expect, sesionDe, test, type Rol } from "./fixtures";
+import { aguantarElLimite, llegada, sinElLimite } from "./redzy-limite";
 
 /**
  * D1 · Asistente Redzy. Desde cualquier pantalla se le pide una tarea en una frase; muestra lo que hará y la ejecuta tras el «sí».
@@ -21,10 +22,18 @@ async function abrirRedzy(page: Page, ruta = "/inicio") {
   await expect(panel(page).getByRole("tab", { name: "Conversación" })).toBeVisible();
 }
 
-async function pedir(page: Page, frase: string) {
+async function escribir(page: Page, frase: string) {
   await panel(page).getByRole("textbox", { name: "Tarea para Redzy" }).fill(frase);
   await panel(page).getByRole("button", { name: "Enviar a Redzy" }).click();
 }
+/** Pide algo y espera lo que contesta el servidor. Lo que la pantalla no llega a enviar va con `escribir`. */
+async function pedir(page: Page, frase: string) {
+  const contesta = llegada(page);
+  await escribir(page, frase);
+  await contesta;
+}
+
+test.beforeEach(async ({ app }) => aguantarElLimite(app));
 
 const cabeceras = (rol: Rol) => {
   const sesion = JSON.parse(sesionDe(rol));
@@ -228,7 +237,7 @@ test.describe("Redzy · pedir y aprobar", () => {
     await pedir(app, "Programa un mensaje");
     await expect(turnos(app, "redzy").getByText(/¿De qué contacto\?/)).toBeVisible();
     const larga = "a".repeat(590);
-    await pedir(app, larga);
+    await escribir(app, larga);
     await expect(panel(app).getByText(/queda muy largo/)).toBeVisible();
     await expect(panel(app).getByRole("textbox", { name: "Tarea para Redzy" })).toHaveValue(larga);
   });
@@ -238,7 +247,7 @@ test.describe("Redzy · pedir y aprobar", () => {
     await pedir(app, "Etiqueta como interesados a los que preguntaron por precio");
     await expect(panel(app).getByTestId("redzy-item")).toHaveCount(1);
     const larga = "a".repeat(590);
-    await pedir(app, larga);
+    await escribir(app, larga);
     await expect(panel(app).getByText(/queda muy largo/)).toBeVisible();
     await panel(app).getByRole("button", { name: "Cancelar" }).click();
     await expect(panel(app).getByText(/queda muy largo/)).toHaveCount(0);
@@ -346,7 +355,8 @@ test.describe("Redzy · permisos y aislamiento", () => {
 
   test("otra cuenta no entra: sin sesión no pasa y con la sesión de otra empresa no toca nada de esta", async ({ app }) => {
     await abrir(app, "/inicio");
-    const sin = await app.request.post("/api/redzy/pedir", { data: { text: "Resúmeme el día" } });
+    // El límite se cuenta antes de mirar la sesión: sin esperarlo contestaría 429 y no diría nada sobre el permiso.
+    const sin = await sinElLimite(() => app.request.post("/api/redzy/pedir", { data: { text: "Resúmeme el día" } }));
     expect(sin.status()).toBe(401);
     // Una etapa y una etiqueta de la cuenta Demo, usadas desde la sesión de otra empresa: el servidor las rechaza.
     const demo = cabeceras("gerente");

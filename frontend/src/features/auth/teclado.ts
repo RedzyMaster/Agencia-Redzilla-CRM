@@ -11,6 +11,7 @@ export function useBotonALaVista(formulario: RefObject<HTMLFormElement | null>) 
     if (!vista) return;
     let cuadro = 0;
     let escala = vista.scale;
+    let estabaAbierto = false;
     const revisar = () => {
       // Con la escala, acercar con los dedos no cuenta como teclado.
       const abierto = window.innerWidth < 640 && vista.height * (vista.scale || 1) < 500;
@@ -18,8 +19,10 @@ export function useBotonALaVista(formulario: RefObject<HTMLFormElement | null>) 
       // Sin este hueco, una página que cabe entera no tiene a dónde subir.
       document.body.style.paddingBottom = abierto ? `${Math.max(0, window.innerHeight - vista.height)}px` : "";
       cancelAnimationFrame(cuadro);
-      // Al acercar con los dedos no se mueve nada: la persona está mirando.
-      const acercando = vista.scale !== escala;
+      // Al acercar con los dedos con el teclado ya abierto no se mueve nada. El iPhone, al tocar un campo,
+      // acerca y abre el teclado a la vez: ese primer aviso sí cuenta.
+      const acercando = estabaAbierto && vista.scale !== escala;
+      estabaAbierto = abierto;
       escala = vista.scale;
       if (!abierto || acercando) return;
       cuadro = requestAnimationFrame(() => {

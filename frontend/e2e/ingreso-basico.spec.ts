@@ -74,12 +74,54 @@ test("la contraseña del ingreso no pasa por el corrector del navegador", async 
 });
 
 /** Como un teléfono de verdad: el teclado tapa la pantalla (baja la vista) sin encoger la página. */
-async function abrirTeclado(page: Page, alto = 460) {
-  await page.evaluate((h) => {
+async function abrirTeclado(page: Page, alto = 460, escala = 1) {
+  await page.evaluate(([h, s]) => {
     Object.defineProperty(window.visualViewport!, "height", { configurable: true, get: () => h });
+    Object.defineProperty(window.visualViewport!, "scale", { configurable: true, get: () => s });
     window.visualViewport!.dispatchEvent(new Event("resize"));
-  }, alto);
+  }, [alto, escala] as const);
 }
+
+/** Deja la página arriba del todo y espera a que se pinte, para ver si algo la mueve después. */
+const arriba = (page: Page) => page.evaluate(() => new Promise<void>((r) => { window.scrollTo(0, 0); requestAnimationFrame(() => r()); }));
+
+test.describe("en celular, el teclado y el zoom", () => {
+  test.beforeEach(async ({ page, isMobile }) => {
+    test.skip(!isMobile, "Solo aplica al celular");
+    await page.goto("/login");
+    await quieta(page);
+  });
+
+  test("si el teléfono acerca y abre el teclado a la vez, «Ingresar» queda a la vista", async ({ page }) => {
+    await page.getByPlaceholder("Tu contraseña").focus();
+    await abrirTeclado(page, 307, 1.5);
+    const boton = page.getByRole("button", { name: "Ingresar" });
+    await expect.poll(async () => { const c = (await boton.boundingBox())!; return c.y + c.height; }).toBeLessThanOrEqual(307);
+  });
+
+  test("acercar con los dedos sin teclado no esconde nada", async ({ page }) => {
+    await abrirTeclado(page, 406, 2);
+    await expect(page.locator("body")).not.toHaveAttribute("data-teclado");
+  });
+
+  test("acercar con el teclado ya abierto no mueve la página", async ({ page }) => {
+    await page.getByPlaceholder("Tu contraseña").focus();
+    await abrirTeclado(page);
+    await arriba(page);
+    await abrirTeclado(page, 200, 1.5);
+    await page.waitForTimeout(500);
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  });
+
+  test("con el foco fuera del formulario la página no se mueve", async ({ page }) => {
+    await page.getByRole("button", { name: "¿Olvidaste tu contraseña?" }).click();
+    await page.getByLabel("Correo de tu cuenta").focus();
+    await arriba(page);
+    await abrirTeclado(page, 200);
+    await page.waitForTimeout(500);
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  });
+});
 
 test("en un celular pequeño, el teclado no saca de la vista el campo que se está escribiendo", async ({ page, isMobile }) => {
   test.skip(!isMobile, "Solo aplica al celular");

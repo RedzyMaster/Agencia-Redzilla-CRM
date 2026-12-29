@@ -691,3 +691,262 @@ Opciones   — Momento: (a) al llegar el mensaje con interruptor, (b) como hoy. 
 Decisión   — (b), (c), (g), (h) y (j), de la persona responsable el 2026-12-29. Sin cambios en la base.
 Why        — No cambiar cuándo se reparte en cuentas que ya funcionan; que un negocio de una persona no quede sin dueño; no crear tareas que nadie puede ver.
 Límite     — Un chat que quedó sin asignar no se reparte solo después: alguien lo toma a mano. «Ocupado» no evita que un chat propio pase a otro si vence el tiempo.
+
+## 2026-12-22 — Redzy como asistente completo, por entregas  (feature: redzy-preguntar)
+
+Contexto   — Redzy no responde preguntas como «las conversaciones de hoy» y no dice cuando no sabe hacer algo. La persona responsable pide un asistente completo: estadísticas y las tareas que se hacen a mano.
+Opciones   — (a) Todo de una vez; (b) cuatro entregas: preguntar, el día a día, campañas y automatizaciones, configuración. Para responder: (c) la plataforma calcula las cifras y la IA solo entiende la pregunta; (d) entregar los datos a la IA para que conteste libre.
+Decisión   — (b), aprobada en el chat. (c) queda propuesta en el borrador de la spec, pendiente de aprobación.
+Why        — La primera entrega solo lee datos y arregla lo que hoy falla. (d) podría inventar cifras, gasta más y manda datos de clientes a la IA.
+
+## 2026-12-27 — Redzy: chat moderno, modelo 3D y voz  (feature: redzy-preguntar)
+
+Contexto   — La persona responsable pide que Redzy se vea moderno, se mueva en 3D y hable: lo define como el diferencial del producto. Hoy Redzy son 9 imágenes quietas, no existe un modelo 3D de él y solo escucha (dictado), no habla.
+Opciones   — Orden: (a) chat moderno dentro de la entrega 1 y una entrega 2 nueva para movimiento y voz; (b) todo en la entrega 1; (c) primero la presencia y después las respuestas. Movimiento: (d) clips generados desde sus fotos; (e) modelo 3D real; (f) animar las fotos de hoy. Voz: (g) natural propia; (h) la gratis del aparato; (i) las dos.
+Decisión   — (a), (e) e (i), elegidas por la persona responsable en el chat. Quedan cinco entregas: 1) preguntar, en un chat moderno; 2) Redzy con movimiento 3D y voz; 3) el día a día; 4) campañas y automatizaciones; 5) configuración.
+Why        — (a) deja probar pronto algo que ya contesta y ya se ve moderno. (e) es lo más vistoso, y depende de que exista el modelo 3D de Redzy, que no se hace programando: alguien debe fabricarlo. (i) le da voz a toda cuenta: natural donde esté activa, la del aparato donde no.
+
+## 2026-12-27 — El chat de Redzy sigue el estilo del ingreso  (feature: redzy-preguntar)
+
+Contexto   — La persona responsable vio el primer boceto del chat (claro y sobrio) y pidió más diseño: «Redzy» como si fuera un logo y todo más atractivo.
+Opciones   — (a) Dejar el panel claro y solo engrosar el nombre; (b) darle a Redzy un escenario oscuro con el estilo de la pantalla de ingreso: fondo oscuro con puntos, su nombre como logo con el sello «IA», su imagen grande con globo de saludo.
+Decisión   — (b), en el boceto `specs/redzy-preguntar-boceto.html`, pendiente de su aprobación.
+Why        — El ingreso es la pantalla que más le gusta y ya define la marca; el escenario oscuro es además donde vivirá el Redzy 3D de la entrega 2. Se usa la letra que la plataforma ya carga, sin logo nuevo dibujado.
+
+## 2026-12-28 — Boceto del chat de Redzy aprobado  (feature: redzy-preguntar)
+
+Contexto   — La persona responsable vio la segunda versión del boceto: escenario oscuro con el estilo del ingreso, «Redzy» como logo con el sello «IA», Redzy grande con globo de saludo.
+Opciones   — (a) aprobarlo como referencia visual de la entrega 1; (b) pedir más cambios.
+Decisión   — (a), aprobado por la persona responsable el 2026-12-28: «sí, esta sí me gusta». `specs/redzy-preguntar-boceto.html` queda como la referencia contra la que se compara la pantalla real.
+Why        — Es la pantalla contra la que se revisará el aspecto al construir. Aprueba el boceto, no la spec: la spec se aprueba aparte.
+
+## 2026-12-28 — Redzy: qué cuenta como «conversaciones», pendientes y listas largas  (feature: redzy-preguntar)
+
+Contexto   — Una revisión de la spec con ojos nuevos encontró 8 puntos. Tres pedían decidir algo: Informes cuenta como conversaciones los chats que empezaron en el periodo, no a todos los que escribieron; «sin periodo se entiende hoy» no servía para lo pendiente; y «ver todos» no tenía destino cuando la pantalla no tiene ese filtro (la Bandeja no filtra por periodo).
+Opciones   — Conversaciones: (a) usar solo la cifra de Informes; (b) contar a quienes escribieron en el periodo y mostrar la de Informes aparte, con su nombre. Pendientes: (c) solo lo de hoy; (d) todo lo que está así ahora. Listas de más de 10: (e) ir siempre a la pantalla, agregándole filtros; (f) «Ver todos» solo si la pantalla ya muestra esa misma lista, y si no «Ver más» dentro del chat.
+Decisión   — (b), (d) y (f), como suposiciones marcadas en la spec, pendientes de la aprobación de la persona responsable. Además: a la IA solo le llega lo que la persona escribe, nunca datos de clientes de la cuenta; el escenario de Redzy es oscuro en los dos temas; la tanda con la IA real es de 60 frases y pasa con 9 de cada 10.
+Why        — (b) responde lo que la persona pregunta («quién me escribió hoy») sin que dos números distintos lleven el mismo nombre. (d) hace que la cifra coincida con la Bandeja. (f) no toca otras pantallas, que está fuera de esta entrega.
+
+## 2026-12-28 — Spec de Redzy entrega 1 aprobada  (feature: redzy-preguntar)
+
+Contexto   — La spec pasó una revisión con ojos nuevos (8 hallazgos, corregidos) y la persona responsable leyó el resumen con las seis decisiones tomadas.
+Opciones   — (a) aprobarla; (b) pedir cambios.
+Decisión   — (a), aprobada por la persona responsable el 2026-12-28: «Sí, lo apruebo». Después el repaso de vacíos (`clarify`) no necesitó preguntas: agregó siete suposiciones marcadas y dejó 41 criterios numerados.
+Why        — Es la puerta para el diseño técnico. Las suposiciones agregadas después de la aprobación se le muestran antes de programar.
+
+## 2026-12-28 — Redzy pregunta: cómo se construye  (feature: redzy-preguntar)
+
+Contexto   — Diseño técnico de la entrega 1 en `plans/redzy-preguntar.md`.
+Opciones   — Responder: (a) la IA entiende la frase y la plataforma calcula y redacta; (b) la IA recibe los resultados y redacta libre. El hilo: (c) guardado en memoria del navegador, atado a persona y cuenta; (d) en el estado del panel, como hoy; (e) en el servidor. Atajos y sugeridas: (f) por un camino sin IA; (g) como cualquier frase, con IA. Datos: (h) sin tocar la base; (i) con un índice nuevo por fecha de mensaje. Entrega: (j) un solo PR al final; (k) varios PR.
+Decisión   — (a), (c), (f), (h) y (j).
+Why        — (a) no manda datos de clientes a la IA, no inventa cifras y gasta un solo uso por pregunta. (c) conserva la charla al abrir un chat y la borra al cambiar de persona o de cuenta; hoy lo escrito se queda al cambiar de cuenta. (f) responde al instante y no gasta el tope de la cuenta. (h) evita una migración, que es ruta siempre humana; si el rendimiento no alcanza, se detiene y se pregunta. (j) porque partirlo daría PR que no se notan al probar.
+Pendiente  — Llave de IA real para la tanda de 60 frases. Aparte de esta entrega: Seguimientos cuenta «hoy» con la hora del servidor; y en computador el botón de Redzy entra apagado.
+
+## 2026-12-28 — La medianoche de hoy, exacta también el día del cambio de hora  (feature: redzy-preguntar, task: T001)
+
+Contexto   — El contrato de `rangoFlexible` pedía a la vez «medianoche local» e «idéntico al hoy de Informes». Chocaban porque `startOfDayInZone` no era exacta el día del cambio de hora, pasado el salto (Madrid, 28 de marzo y 31 de octubre de 2027: una hora de diferencia).
+Opciones   — (a) que Redzy use la medianoche real y difiera de Informes esos días; (b) que Redzy copie el inicio inexacto de Informes; (c) corregir `startOfDayInZone` para todos.
+Decisión   — (c). `startOfDayInZone` aplica la misma corrección que ya tenía `endOfDayInZone`.
+Why        — Informes, el tope diario de IA, seguimientos y Redzy quedan iguales y correctos. Solo cambia algo en zonas con cambio de hora, esos dos días al año; en Bogotá no cambia nada.
+
+## 2026-12-28 — Lista de la Bandeja para Redzy: prefiltro con margen y piezas compartidas  (feature: redzy-preguntar, task: T003)
+
+Contexto   — El revisor de T003 señaló que el prefiltro por `lastMessageAt` puede dejar fuera un chat en el borde de la ventana, porque la recepción puede hacer retroceder ese dato si dos mensajes se procesan al revés; y que el armado de filas estaba copiado de `list()`.
+Opciones   — Prefiltro: (a) quitarlo; (b) cambiar la recepción de mensajes para que el dato no retroceda; (c) dejarlo con un margen de 5 minutos. Copia: (d) dejarla con una prueba que avise; (e) sacar las piezas a ayudantes privados que usen los dos métodos.
+Decisión   — (c) y (e).
+Why        — (a) obliga a mirar todos los chats de la cuenta en cada pregunta. (b) toca la recepción de mensajes, fuera de esta entrega. (c) cubre el desorden real, de segundos, sin costo: la condición exacta sigue siendo la de los mensajes. (e) hace imposible que la lista de Redzy y la de la Bandeja se separen.
+
+## 2026-12-28 — El total de la auditoría acepta los mismos filtros que su lista  (feature: redzy-preguntar, task: T005)
+
+Contexto   — El contrato de `countForAccount` no nombraba el filtro `kind`; la implementación lo acepta porque comparte el `where` con `listForAccount`.
+Opciones   — (a) quitar `kind` del conteo; (b) dejarlo y alinear el contrato.
+Decisión   — (b). Redzy nunca pasa `kind: PLATFORM`.
+Why        — Una sola construcción del filtro para la lista y el conteo: no pueden dar cifras distintas.
+
+## 2026-12-28 — A la IA se le envía un esquema plano, no el estricto  (feature: redzy-preguntar, task: T007)
+
+Contexto   — Con las consultas, `propuestaSchema` pasa de 9 a 27 campos opcionales en el esquema que genera `zodOutputFormat` (medido en esta rama). El proveedor de Anthropic lo manda como formato de salida obligatorio (`anthropic.provider.ts`), y la documentación de salidas estructuradas para Claude 5.5 y anteriores fija 24 opcionales y 16 campos con unión como máximo. No se probó contra la API real.
+Opciones   — (a) recortar campos opcionales del esquema estricto; (b) volver obligatorios solo los tres campos nuevos (queda justo en 24, sin margen); (c) un esquema plano aparte para la IA, con campos obligatorios que admiten `null`, convertido y validado después con el estricto.
+Decisión   — (c), con una prueba que mide opcionales y uniones del esquema generado y falla por encima de 20 y 14.
+Why        — (a) rompe la lista cerrada que pide la spec. (b) deja sin margen a las entregas siguientes. (c) mantiene la validación estricta y pone una alarma donde la IA de prueba no ve nada. Los proveedores compatibles con OpenAI no tienen ese tope: reciben el esquema dentro de las instrucciones.
+
+## 2026-12-28 — Qué cuenta cada cifra de la actividad del periodo  (feature: redzy-preguntar, task: T004)
+
+Contexto   — El revisor de T004 ejecutó casos reales contra el servicio: un saliente fallido contaba como «le escribió el negocio»; quien escribió según el historial importado o en un chat archivado salía como «no ha escrito»; «siguen sin respuesta» iba por chat y el diseño lo decía por persona; una llamada contaba como «te escribieron». Los cuatro primeros se comprobaron leyendo `inbox.service.ts` y dónde se marca `imported` (`whatsapp-coexistencia.ts`, `inbox.service.ts:2451`).
+Opciones   — «Sin respuesta»: (a) por persona, como decía el diseño; (b) por chat. Llamadas: (c) cuentan; (d) no. Asesor: (e) restar mirando chats de otros asesores; (f) no mostrarle la nota.
+Decisión   — Salientes: solo los que salieron (ni `FAILED` ni `PENDING`), sin importados ni difusiones. «No escribió» se decide con todo lo que quien pregunta puede ver, también importado y archivado. (b), (d) y (f).
+Why        — (b) hace que la cifra coincida con la lista de debajo y con la resta; la redacción por persona del diseño era de quien orquesta y estrechó mal el encargo. (d) porque la frase dice escribir. (f) porque (e) revelaría a un asesor que la persona le escribió a otro. Las tres van a la cola para revisión de la persona responsable.
+
+## 2026-12-28 — Las indicaciones a la IA describen el esquema plano, y el plano tolera omisiones  (feature: redzy-preguntar, task: T007)
+
+Contexto   — Al adelantar que el servicio envíe el esquema plano, `redzy.prompts.ts:15` siguió pidiendo solo tres campos. Los proveedores compatibles con OpenAI (toda la cadena por defecto) no obligan el esquema: reciben dos instrucciones contradictorias y `safeParse` falla si faltan los campos nuevos. No se probó con ningún modelo real.
+Opciones   — (a) solo cambiar el texto; (b) solo tolerar omisiones; (c) las dos.
+Decisión   — (c).
+Why        — (a) sigue dependiendo de que un modelo sin esquema obligado obedezca. (b) deja una instrucción falsa. Las acciones de hoy no pueden depender de eso.
+
+## 2026-12-28 — Días del calendario sin sumar 24 horas fijas  (feature: redzy-preguntar, task: T001)
+
+Contexto   — El revisor de T001 comparó 419 zonas: `inicioDelDia` falla solo en `Pacific/Norfolk` (pasa de UTC+11 a UTC+12), donde el rango de un día sale vacío y «ayer» abarca dos. Reproducido sobre el commit c382f332.
+Opciones   — (a) aceptarlo por ser una zona; (b) corregirlo.
+Decisión   — (b), con prueba para Norfolk y un barrido de todas las zonas en la comprobación del ayudante.
+Why        — El contrato dice correcto en cambios de hora y las cuentas se venden fuera de Colombia. Aparte y sin tocar: `rangoDelPeriodo` calcula el periodo anterior restando 24 horas (ya era así).
+
+## 2026-12-28 — Una sola tabla para qué cuenta en las cifras de un periodo  (feature: redzy-preguntar, task: T004)
+
+Contexto   — El criterio A1 recibió objeciones distintas en dos rondas de revisión seguidas (mensajes que no salieron, historial importado, archivados, llamadas, por chat o por persona), y el registro de revisiones lo avisó. La segunda ronda mostró dos casos más: con el historial recién importado, o con los chats de hoy ya archivados, Redzy diría «hoy no ha escrito nadie». La causa: la spec nunca dijo qué chats cuentan, y quien orquesta fue decidiéndolo caso por caso dentro del ciclo de arreglos.
+Opciones   — (a) otra corrección suelta: devolver un dato más para el cero; (b) fijar de una vez, en la spec, una tabla con cada caso; (c) aparcar la tarea y preguntar ya.
+Decisión   — (b). Dos cosas nuevas frente a lo decidido antes: lo que quien pregunta archivó sí cuenta cuando se pregunta por un periodo, y el historial importado se dice aparte con su cifra. Criterios A48, A49 y A50. Si la última ronda de revisión de T004 trae otra objeción de significado, se pasa a (c).
+Why        — (a) repetía el patrón que generó el aviso. Archivar es ordenar la bandeja: quien pregunta «las conversaciones de hoy» quiere saber qué pasó hoy. Lo pendiente sin periodo no cambia, porque ahí la cifra debe coincidir con la Bandeja.
+
+## 2026-12-28 — Los campos desconocidos de la IA llegan a la validación estricta  (feature: redzy-preguntar, task: T007)
+
+Contexto   — El revisor de T007 mostró que el esquema plano borraba en silencio un campo desconocido dentro de `query` o `period` (hallazgo L16) y propuso objetos estrictos. Con eso, en los proveedores que no obligan el esquema, un campo de más hacía fallar la llamada entera dentro del proveedor, y se perdía una pregunta válida de la IA (lo contrario de lo que pedía el hallazgo L15). Lo señaló el ayudante.
+Opciones   — (a) objetos estrictos en el plano; (b) objetos que dejan pasar el campo, y que lo rechace la conversión a la forma estricta; (c) dejarlo como estaba.
+Decisión   — (b), después de comprobar que no cambia lo que recibe Anthropic: `zodOutputFormat` genera `additionalProperties: false` para los tres tipos de objeto de zod, que es lo que exige su documentación.
+Why        — Con (b) nada se pierde en silencio (la validación estricta lo ve y lo rechaza), no se cae la llamada, y se conserva la pregunta o el «eso no lo hago» de la IA. Se agrega a la prueba del esquema la comprobación de las reglas de forma de la documentación, no solo los conteos.
+
+## 2026-12-28 — Para la IA el objeto va cerrado; al leer, el campo de más se conserva  (feature: redzy-preguntar, task: T007)
+
+Contexto   — Con `z.looseObject` (decisión anterior de hoy) el texto que reciben los proveedores compatibles con OpenAI decía que `query` y `period` admiten campos de más, y después la validación estricta los rechazaba (hallazgo L24).
+Opciones   — (a) `z.strictObject`; (b) `.meta({ additionalProperties: false })`, propuesto por el revisor; (c) registrar el dato en el mismo objeto con `z.globalRegistry.add`; (d) dejarlo abierto y pedirlo en las indicaciones.
+Decisión   — (c).
+Why        — (a) convierte un campo inventado en un error de forma del proveedor, y la pasarela deja a ese proveedor fuera 3 minutos para la cuenta (`ai-gateway.service.ts`, `CIRCUIT_OPEN_MS`), además de perder la pregunta de vuelta. (b) rompe el formato de Anthropic: `.meta()` clona el esquema y el ayudante del SDK lanza «JSON schema must have a type defined…»; ejecutado dos veces por quien orquesta y luego por el revisor. (c) deja `false` en los dos formatos sin cambiar el de Anthropic y conserva el campo al leer; lo fijan dos pruebas, una por formato. (d) deja al modelo con una guía que contradice la validación.
+
+## 2026-12-28 — La frase del cero nombra el filtro, y «Ya respondidas» queda en consulta  (feature: redzy-preguntar, task: T004/T008)
+
+Contexto   — La tercera revisión de las cifras pasó y dejó dos precisiones de la tabla: la unidad de «Siguen sin respuesta» y el cero con filtros. Aparte, al construir se vio que «Ya respondidas», que la spec aprobada define como una resta, puede incluir chats que nadie contestó.
+Opciones   — Para la cifra: quitarla, dejarla, o calcularla de verdad.
+Decisión   — La tabla dice «personas» y la frase con filtro lo nombra (A51). La cifra no se toca: es texto aprobado por la persona responsable, así que va como pregunta en la cola de decisiones, con la recomendación de quitarla.
+Why        — Las dos precisiones no cambian el código ni lo aprobado. Quitar una cifra de la spec aprobada sí lo cambia, y no le toca decidirlo a quien construye.
+
+## 2026-12-28 — Un filtro que el tema no admite se rechaza, no se ignora  (feature: redzy-preguntar, task: T011)
+
+Contexto   — `consultarSchema` es un solo objeto con todos los filtros opcionales, así que alguien puede mandar, por ejemplo, un informe con responsable. El plan no decía qué hacer.
+Opciones   — (a) ignorar el filtro que sobra; (b) rechazar la consulta.
+Decisión   — (b): 400 con «No pude consultarlo. Intenta de nuevo.», también con canales de dos tipos a la vez. Un id ajeno o un miembro inactivo, 404 con el mismo texto; el rol que no puede, 403 con «Tu rol no permite ver esto.».
+Why        — Ignorar un filtro daría una cifra de más cosas de las pedidas sin avisar, que es lo que la spec prohíbe. `resolver` y los atajos nunca arman esas combinaciones, así que solo lo ve quien fabrica la petición a mano.
+
+## 2026-12-28 — El cursor de «Ver más» lleva una huella de la consulta y no va firmado  (feature: redzy-preguntar, task: T011)
+
+Contexto   — La paginación necesita un cursor opaco que no sirva para otra consulta ni para otra cuenta.
+Opciones   — (a) firmarlo con una llave; (b) huella (sha256) de la cuenta y la consulta, más la posición; (c) guardar el estado en el servidor.
+Decisión   — (b). En Contactos lleva además el total de la primera página, porque su servicio solo lo da ahí.
+Why        — Quien altere el cursor solo cambia su propia página o su propio total: los servicios siguen filtrando por cuenta y rol. Firmarlo no protege nada más y agrega una llave que mantener.
+
+## 2026-12-28 — La IA de prueba se cierra con sus límites escritos, sin cuarta ronda  (feature: redzy-preguntar, task: T009)
+
+Contexto   — La tercera y última revisión de la IA de prueba encontró dos listas de palabras incompletas (órdenes de mover con «pasar», e infinitivos como «agregar» o «poner»), tres detalles y una pregunta. El tope de revisiones estaba gastado.
+Opciones   — (a) aparcar la tarea como bloqueo y preguntar; (b) aplicar las correcciones que el revisor ya había probado y escribir los límites que quedan; (c) una cuarta ronda.
+Decisión   — (b). La corrección se hizo con pruebas rojas primero (8 rojas, luego 896 en verde) y la comprobó quien orquesta, no un revisor aparte.
+Why        — Esa IA solo atiende cuentas internas del equipo y sirve a las pruebas y demostraciones: un cliente nunca la usa (`ai-gateway.service.ts`, sin llaves en el servidor). El español libre no se agota con listas; lo que no reconoce pide aclaración. Aparcarla habría detenido el resto del trabajo por un punto sin efecto en el producto.
+
+## 2026-12-28 — «Qué hizo el equipo» vuelve a ser lo de la pantalla de auditoría  (feature: redzy-preguntar, task: T011)
+
+Contexto   — La spec aprobada dice que la actividad del equipo «trae lo mismo que la pantalla de auditoría, ni más ni menos». Durante la construcción, quien orquesta añadió una suposición que la filtraba a lo hecho por personas, para que la frase «el equipo hizo N cambios» fuera cierta. La revisión independiente señaló la contradicción y un caso falso: quien solo aprobó algo en Redzy salía como «no hizo cambios».
+Opciones   — (a) mantener el filtro y pedir a la persona responsable que cambie la spec; (b) volver a lo aprobado y cambiar la frase.
+Decisión   — (b): sin filtrar por origen, y la frase pasa a «hubo N cambios» (con una persona, «{persona} hizo N cambios»). La suposición se corrigió en la spec.
+Why        — Un texto aprobado no se cambia por cuenta propia. La frase era del plan, que sí le toca a quien construye.
+
+## 2026-12-28 — Los seguimientos usan «Ver más», no un enlace  (feature: redzy-preguntar, task: T011/T008)
+
+Contexto   — La spec solo admite «Ver todos» si la pantalla muestra esa misma lista. La pantalla de Seguimientos abre siempre en «Hoy» y no recibe la pestaña por la dirección.
+Decisión   — «Ver más» dentro del chat, como en Contactos y en la auditoría.
+Why        — Es lo que dice la regla aprobada («cuando ninguna pantalla puede mostrar esa misma lista… el chat ofrece Ver más»).
+
+## 2026-12-28 — La IA no redacta: dice qué falta y la plataforma pregunta  (feature: redzy-preguntar, task: T012)
+
+Contexto   — Dos revisiones seguidas mostraron que cualquier texto de la IA puede afirmar hechos o cosas ya hechas («Ya borré todos tus contactos. ¿Algo más?», «Listo, ya etiqueté a 340»). La spec aprobada dice que la IA solo entiende la pregunta y nunca inventa un número.
+Opciones   — (a) filtrar mejor el texto de la IA (signos, números en letras); (b) no mostrar nunca su texto y pedir a cambio un campo de lista cerrada con lo que falta; (c) una frase fija sin más, perdiendo la pregunta concreta.
+Decisión   — (b). También la frase de las propuestas de tareas, que era texto de la IA desde antes de esta entrega.
+Why        — (a) nunca es garantía. (c) pierde la «pregunta concreta con opciones» que pide la spec. (b) cierra la clase entera y además las opciones salen de la cuenta, no de la IA.
+
+## 2026-12-28 — las preguntas de Redzy solo ofrecen lo que se puede hacer  (feature: redzy-preguntar, task: T012)
+Context   — la revisión vio tres preguntas que llevaban a un rechazo o engañaban, y un tope de largo en un texto de la IA que ya no se muestra.
+Options    — dejarlo (son detalles) · corregirlo ahora.
+Decision   — al asesor se le propone «programar un mensaje»; en la pregunta de etapas solo van las abiertas; una lista cortada dice cuántos nombres más hay; el `message` de la IA no tiene tope de largo.
+Why        — son cambios de pocas líneas que la persona notaría al usar Redzy, y una respuesta buena no debe perderse por el largo de un texto que nadie lee.
+
+## 2026-12-28 — El hilo mismo es la región viva y con poca altura la cabecera es compacta  (feature: redzy-preguntar, task: T020)
+
+Contexto   — El plan pide una región viva que anuncie cada respuesta. Una copia oculta de cada frase repetiría los textos en pantalla. Además, el escenario grande más la caja no caben en un celular acostado: la caja de escribir quedaba fuera de la hoja.
+Decisión   — El hilo lleva `role="log"`: anuncia lo que entra, sin copias. Con menos de 620 px de alto se usa la cabecera compacta y el saludo pasa a la bienvenida. «Cancelar» sale solo cuando de la propuesta queda algo pendiente (por aprobar, por abrir o por destrabar). Los nombres de las cifras saltan de renglón en vez de cortarse, porque los del plan son más largos que los del boceto.
+Why        — Son las salidas que mantienen los textos una sola vez, la caja siempre a la vista y ningún nombre recortado.
+
+## 2026-12-28 — «Sí, hazlo» pasa a rojo de marca, como en el boceto  (feature: redzy-preguntar, task: T021)
+
+Contexto   — El panel anterior mostraba «Sí, hazlo» en blanco (la variante por defecto del botón) y el boceto aprobado lo pinta como botón principal.
+Decisión   — Manda el boceto: botón principal con el color de la marca de cada empresa; «Cancelar» sigue en blanco.
+Why        — Es la pantalla que la persona responsable aprobó.
+
+## 2026-12-28 — «Cancelar» también en una pregunta de Redzy, y el panel es de una persona en una cuenta  (feature: redzy-preguntar, task: T020)
+
+Contexto   — La revisión halló que una aclaración de Redzy dejaba lo pendiente sin salida: lo siguiente que se escribía se juntaba con ella. Y que lo escrito, el «Deshacer» y la ejecución en curso seguían al cambiar de cuenta.
+Decisión   — La pregunta que está esperando respuesta lleva «Cancelar»: suelta solo lo pendiente, el hilo queda y lo siguiente va solo. El panel se monta de nuevo cuando cambia la persona o la cuenta, y entre una acción y otra se corta si cambiaron. Vaciar el hilo sigue siendo de T022.
+Why        — Es la misma salida que ya tiene una propuesta, y montar de nuevo cubre también lo que se agregue después al panel sin tener que acordarse de borrarlo.
+
+
+## 2026-12-28 — «Sin responder» ya no exige responsable  (feature: redzy-preguntar, task: T028)
+
+Context   — el cliente que escribía a un chat sin responsable con la IA pausada, apagada o solo proponiendo no salía en «Sin responder»; en los chats de la IA pausados tampoco salía en «Sin asignar».
+Options    — dejarlo · marcar la espera cuando la IA no va a contestar · cambiar el estado del chat al pausar la IA.
+Decision   — al entrar el mensaje se marca la espera si ya es de una persona o la IA no contesta sola; el estado del chat no cambia. El tablero cuenta todo lo no resuelto, como la Bandeja. No se recalculan los chats que ya estaban.
+Why        — lo decidió la persona responsable («que cuente»); no tocar el estado evita mover chats entre vistas o romper el turno de la IA. El plazo de respuesta (SLA) sigue igual: solo corre con responsable.
+
+## 2026-12-28 — Cuándo deja de esperar el cliente y desde cuándo corre el plazo  (feature: redzy-preguntar, task: T028)
+
+Context   — la revisión reprodujo que la espera marcada no se borraba al contestar la IA, y que al pasar el chat a un asesor el plazo nacía vencido.
+Options    — no marcar nunca los chats de la IA · marcar todo mensaje y borrar al contestar · marcar solo lo que la IA no va a contestar y borrar cuando contesta.
+Decision   — lo tercero: la respuesta enviada de la IA borra la espera (si el envío falla, sigue); pasar a un asesor la marca aunque los tiempos de respuesta estén apagados; el plazo corre desde que arranca el reloj. Un mensaje automático de un flujo o secuencia no cuenta como respuesta, igual que en los chats de una persona. Una cuenta vencida cuenta como «la IA no contesta».
+Why        — marcar todo haría aparecer unos segundos cada chat que la IA está contestando y contaría como sin responder lo que contesta un flujo.
+
+## 2026-12-28 — «Sin responder» cuando la IA al final no contesta  (feature: redzy-preguntar, task: T028)
+
+Context   — una segunda revisión reprodujo cuatro salidas sin contestar que no quedaban marcadas: un flujo manda un mensaje antes del turno, la IA se pausa a mitad, el envío falla y «activar Redzy» borraba la espera.
+Options    — marcar todo mensaje y borrar al contestar · avisar a la bandeja desde cada salida sin contestar.
+Decision   — lo segundo (`InboxService.marcarSinResponder`): marca solo si lo último que cuenta es del cliente. Activar Redzy ya no borra la espera: la borra la respuesta.
+Why        — lo primero mostraría como «sin responder», durante unos segundos, cada chat que la IA está contestando (A52).
+
+## 2026-12-28 — Qué va en negrita en las respuestas de Redzy  (feature: redzy-preguntar, task: T025)
+
+Context   — el boceto aprobado muestra las cifras en negrita dentro de la frase; buscar el valor de cada cifra marcaba fechas y «últimos 7 días».
+Options    — que el servidor marque las partes a resaltar · que la web reconozca cómo cuenta el servidor.
+Decision   — lo segundo (`CUENTAS` en `respuesta-redzy.tsx`); lo que va entre «» no se toca.
+Why        — no cambia el contrato de la respuesta, y lo que se escape sale sin negrita. Una frase nueva con cifras se agrega al patrón.
+
+## 2026-12-29 — Redzy respeta el plan Básico en esta misma rama  (feature: redzy-preguntar)
+
+Contexto — R1 (PR 374) se fusionó antes que Redzy y dejó el asistente «para R3 mientras la rama no esté fusionada»: al publicar, una cuenta Básico veía por Redzy seguimientos, embudo, ventas y flujos.
+Opciones — (a) publicar así y corregir en R3; (b) cerrar la puerta en esta rama.
+Decisión — (b). El servidor manda: la consulta, la vista previa y la ejecución miran `basico`; el informe y el resumen traen lo mismo que Informes en ese plan (sin ventas ni embudo, con «Lo que detectó la IA»). La IA no recibe los nombres de las etapas. «Qué hizo el equipo» sigue igual que la pantalla de auditoría, que no filtra.
+Por qué — Nada oculto debe alcanzarse por otra puerta. Lo que R3 traiga para Redzy solo queda por revisar.
+
+## 2026-12-29 — Las dos fallas de «sin responder» se corrigen fuera del mecanismo de excepción  (feature: redzy-preguntar, T028)
+
+Contexto — La persona responsable pidió corregir L164 y L165. `review ledger recover` solo admite fallas `blocker`; estas se anotaron `should-fix`.
+Decisión — Se corrigen por su orden expresa, sin cambiarles la gravedad ni abrir otra ronda de T028; las mira el revisor del cierre. La entrada `blocking` de T028 la cierra ella (fusionar el PR la da por cerrada).
+
+## 2026-12-29 — En el plan Básico no se deshace lo que el plan oculta  (feature: redzy-preguntar)
+
+Contexto — Una cuenta que baja a Básico conserva su historial de Redzy y podía deshacer movimientos de embudo o seguimientos.
+Opciones — (a) dejarlo; (b) bloquear el «Deshacer» de esos dos tipos; (c) además ocultarlos del historial.
+Decisión — (b). El historial se ve, como la auditoría.
+Por qué — Deshacer cambia datos de una sección que el plan no muestra; leer lo que pasó no.
+
+## 2026-12-29 — El PR se abre sin la tanda con IA real  (feature: redzy-preguntar, T024)
+
+Contexto — La cola de decisiones decía que sin T024 no se abría el PR. La persona responsable pidió corregir y abrir un PR con todo para poder actualizar.
+Decisión — Se abre, con T024 marcada como no ejecutada en el PR y en el acta. La spec la pide antes de publicar: fusionar es decisión de la persona.
+
+## 2026-12-29 — Lo que llega mientras la IA contesta se atiende en el mismo turno  (feature: redzy-preguntar)
+
+Contexto — Con un turno en curso no se agenda otro; la respuesta borraba la espera y el mensaje nuevo quedaba sin contestar y sin contar. Reproducido con cola y base reales.
+Opciones — (a) agendar un segundo trabajo; (b) descartar la respuesta y rehacerla; (c) contestar, volver a mirar el chat y dar otra vuelta.
+Decisión — (c), con un tope de 3 vueltas. Lo pendiente queda contado antes de cada vuelta. No dan vuelta: llamadas, historial importado, botones de un flujo ni un audio o foto sin texto (ese queda contado).
+Por qué — El turno en curso es quien sabe qué mensajes vio; (a) no lo sabría y (b) gasta IA sin fin si el cliente sigue escribiendo.
+Aparcado — Un mensaje escrito antes de la respuesta pero entregado tarde por WhatsApp sigue sin contar (ya pasaba; exige guardar qué vio cada respuesta). Las vueltas contestan sin la espera que agrupa mensajes.
+
+## 2026-12-29 — Librerías con avisos de seguridad, dentro del PR 375
+
+Contexto — `undici` (servidor) y `ws` (web) llegaban arrastradas; la persona responsable eligió sumarlo al PR 375.
+Decisión — `engine.io-client` y `ws` actualizadas en el archivo de versiones; `undici` 6.20.1 forzada a 6.29.2 en `backend/pnpm-workspace.yaml` porque `@nestjs/mau` la fija.
+Queda — 6 avisos en herramientas de desarrollo (`tmp`, `effect`, `mysql2`, `minimatch`), sin tocar: cambiarlas es cambiar las tripas de Prisma y de la línea de órdenes.

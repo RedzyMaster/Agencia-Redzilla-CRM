@@ -133,7 +133,7 @@ function Formulario({ cuenta }: { cuenta: AccountSettings }) {
       </div>
 
       {/* Fijo abajo del panel: «Guardar» queda a la vista con la explicación arriba y con el teclado abierto. */}
-      <div className="sticky -bottom-3 z-10 -mx-3 -mb-3 bg-surface px-3 pt-2 pb-3">
+      <div className="sticky -bottom-3 z-10 -mx-3 -mb-3 bg-surface px-3 pt-2 pb-3 max-md:-mx-4 max-md:px-4">
         <Button
           variant="primary"
           className="w-full disabled:bg-surface-2 disabled:text-muted disabled:opacity-100"

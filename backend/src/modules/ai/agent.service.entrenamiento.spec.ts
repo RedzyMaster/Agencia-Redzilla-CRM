@@ -17,6 +17,7 @@ function setup(f: { cfg?: Record<string, unknown>; turn?: Record<string, unknown
     findForSystem: vi.fn(async () => DE_LA_IA),
     recentMessages: vi.fn(async () => [{ type: 'TEXT', direction: 'INBOUND', body: 'Hola' }]),
     sendAsAi: vi.fn(async () => ({ id: 'm1' })),
+    marcarSinResponder: vi.fn(async () => {}),
     updateForSystem: vi.fn(),
     // Lo que la persona puede ver (un asesor solo lo suyo): 'ajeno' es un chat que no le corresponde.
     get: vi.fn(async (id: string) => {

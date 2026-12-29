@@ -169,6 +169,73 @@ describe('AuditService.listForAccount', () => {
   });
 });
 
+describe('AuditService.countForAccount', () => {
+  const nuevo = (total = 0) => {
+    const prisma = {
+      auditLog: {
+        findMany: vi.fn(async (_q: { where: Record<string, unknown> }) => []),
+        count: vi.fn(async (_q: { where: Record<string, unknown> }) => total),
+      },
+    };
+    return { prisma, svc: new AuditService(prisma as never) };
+  };
+  const from = new Date('2027-01-01T00:00:00Z');
+  const to = new Date('2027-01-31T23:59:59.999Z');
+
+  it('cuenta con el mismo «where» que usa la lista para los mismos filtros', async () => {
+    const casos = [{}, { actorId: 'u9' }, { kind: 'AI' as const }, { type: 'etiquetas' }, { type: 'contactos', actorId: 'u9', kind: 'USER' as const, from, to }];
+    for (const filtros of casos) {
+      const { prisma, svc } = nuevo();
+      await svc.listForAccount('a1', filtros);
+      await svc.countForAccount('a1', filtros);
+      expect(prisma.auditLog.count).toHaveBeenCalledTimes(1);
+      expect(prisma.auditLog.count.mock.calls[0][0]).toStrictEqual({ where: prisma.auditLog.findMany.mock.calls[0][0].where });
+    }
+  });
+
+  it('el cursor es lo único que la lista agrega al «where» del conteo', async () => {
+    const { prisma, svc } = nuevo();
+    const cursor = Buffer.from('2027-01-02T10:00:00.000Z|b').toString('base64url');
+    await svc.listForAccount('a1', { type: 'etiquetas', cursor });
+    await svc.countForAccount('a1', { type: 'etiquetas' });
+    expect(prisma.auditLog.count).toHaveBeenCalledTimes(1);
+    const lista = prisma.auditLog.findMany.mock.calls[0][0].where as { AND: unknown[] };
+    expect(prisma.auditLog.count.mock.calls[0][0].where).toStrictEqual({ ...lista, AND: lista.AND.slice(0, -1) });
+  });
+
+  it('deja fuera lo del equipo de la plataforma, también las anotaciones viejas que traen la cuenta', async () => {
+    const { prisma, svc } = nuevo();
+    await svc.countForAccount('a1', {});
+    expect(prisma.auditLog.count).toHaveBeenCalledTimes(1);
+    const w = prisma.auditLog.count.mock.calls[0][0].where as { actorKind: unknown; AND: { NOT: { action: { in: string[] } } }[] };
+    expect(w.actorKind).toEqual({ not: 'PLATFORM' });
+    expect(w.AND[0].NOT.action.in).toEqual(expect.arrayContaining(['account.suspended', 'account.entered', 'plan.updated']));
+  });
+
+  it('respeta persona, tipo de acción y fechas, con «desde» y «hasta» incluidos', async () => {
+    const { prisma, svc } = nuevo();
+    await svc.countForAccount('a1', { actorId: 'u9', type: 'etiquetas', from, to });
+    expect(prisma.auditLog.count).toHaveBeenCalledTimes(1);
+    const w = prisma.auditLog.count.mock.calls[0][0].where;
+    expect(w).toMatchObject({ actorId: 'u9' });
+    expect(w.createdAt).toEqual({ gte: from, lte: to });
+    expect(JSON.stringify(w)).toContain('"startsWith":"person.tag."');
+  });
+
+  it('siempre filtra por la cuenta recibida', async () => {
+    const { prisma, svc } = nuevo();
+    await svc.countForAccount('a2', {});
+    expect(prisma.auditLog.count).toHaveBeenCalledTimes(1);
+    expect(prisma.auditLog.count.mock.calls[0][0].where).toMatchObject({ accountId: 'a2' });
+  });
+
+  it('devuelve el número que da la base, sin traer filas', async () => {
+    const { prisma, svc } = nuevo(137);
+    await expect(svc.countForAccount('a1', {})).resolves.toBe(137);
+    expect(prisma.auditLog.findMany).not.toHaveBeenCalled();
+  });
+});
+
 describe('AuditService.logPlatform (G3)', () => {
   it('guarda quién lo hizo y NO la cuenta: es del panel interno y la auditoría de la cuenta no debe verlo', async () => {
     const create = vi.fn(async (_q: unknown) => ({}));

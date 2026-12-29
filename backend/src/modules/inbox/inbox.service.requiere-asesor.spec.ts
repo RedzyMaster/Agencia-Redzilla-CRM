@@ -41,7 +41,9 @@ describe('Devolver el chat a la IA', () => {
   it('lo vuelve a poner con la IA: estado de bot, atendiendo y sin reloj de respuesta humana', async () => {
     const { service, update } = setup();
     await como(() => service.setAi('c1', true));
-    expect(update.mock.calls[0][0].data).toMatchObject({ aiEnabled: true, aiState: 'ATTENDING', status: 'BOT', awaitingSince: null, slaDueAt: null });
+    expect(update.mock.calls[0][0].data).toMatchObject({ aiEnabled: true, aiState: 'ATTENDING', status: 'BOT', slaDueAt: null });
+    // A52: nadie le ha contestado todavía al cliente, así que si esperaba, sigue contando como «sin responder».
+    expect(update.mock.calls[0][0].data).not.toHaveProperty('awaitingSince');
   });
 
   it('deja una nota para el equipo de que se devolvió a la IA', async () => {

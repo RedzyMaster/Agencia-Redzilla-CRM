@@ -2404,15 +2404,26 @@ export class InboxService {
   /**
    * La IA iba a contestar y al final no lo hizo (se le adelantó un flujo, la pausaron o el envío falló): si el cliente no
    * tiene respuesta de una persona ni de la IA, queda esperando desde que escribió. Un mensaje automático no es respuesta.
+   * Con `desde`, lo pendiente es un mensaje que la última respuesta no alcanzó a ver: cuenta aunque haya una respuesta después.
    */
-  async marcarSinResponder(accountId: string, conversationId: string): Promise<void> {
-    const ultimo = await this.prisma.message.findFirst({
-      where: { accountId, conversationId, type: { not: 'NOTE' }, OR: [{ direction: 'INBOUND' }, { senderType: { in: ['AI', 'USER'] }, status: { not: 'FAILED' } }] },
-      orderBy: { createdAt: 'desc' },
-      select: { direction: true, createdAt: true },
-    });
-    if (ultimo?.direction !== 'INBOUND') return;
-    const { count } = await this.prisma.conversation.updateMany({ where: { id: conversationId, accountId, awaitingSince: null }, data: { awaitingSince: ultimo.createdAt } });
+  async marcarSinResponder(accountId: string, conversationId: string, desde?: Date): Promise<void> {
+    let pendiente = desde;
+    if (!pendiente) {
+      const ultimo = await this.prisma.message.findFirst({
+        where: { accountId, conversationId, type: { not: 'NOTE' }, OR: [{ direction: 'INBOUND' }, { senderType: { in: ['AI', 'USER'] }, status: { not: 'FAILED' } }] },
+        orderBy: { createdAt: 'desc' },
+        select: { direction: true, createdAt: true },
+      });
+      if (ultimo?.direction !== 'INBOUND') return;
+      pendiente = ultimo.createdAt;
+    } else {
+      const contestado = await this.prisma.message.findFirst({
+        where: { accountId, conversationId, senderType: 'USER', type: { not: 'NOTE' }, status: { not: 'FAILED' }, createdAt: { gt: pendiente } },
+        select: { id: true },
+      });
+      if (contestado) return; // una persona ya le respondió
+    }
+    const { count } = await this.prisma.conversation.updateMany({ where: { id: conversationId, accountId, awaitingSince: null }, data: { awaitingSince: pendiente } });
     if (count) await this.emitConversation(accountId, conversationId);
   }
 

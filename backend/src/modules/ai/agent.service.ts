@@ -39,6 +39,15 @@ export interface UpdateAgentConfigInput {
   monthlyBudgetUsd?: number | null;
 }
 
+/** Cuántas veces seguidas vuelve a contestar si el cliente no deja de escribir mientras tanto. */
+const VUELTAS_PENDIENTES = 3;
+
+/** Un turno en el que la IA contestó: si salió hacia el cliente y qué mensajes tenía delante. */
+type Contestado = { enviado: boolean; vistos: Set<string> };
+
+/** El toque de un botón de un flujo lo atiende ese flujo: la IA no lo contesta. */
+const esToqueDeFlujo = (chosenId: string | undefined) => !!chosenId?.startsWith(FLOW_BUTTON_PREFIX);
+
 /** Agente de IA por cuenta: responde, etiqueta, precalifica, califica y pasa a un asesor. */
 @Injectable()
 export class AgentService {
@@ -66,7 +75,7 @@ export class AgentService {
   @OnEvent(onDomain('message.received'))
   async onMessage(e: DomainEventEnvelope<{ conversationId: string; humanHandling: boolean; chosenId?: string }>) {
     // El toque de un botón de una pregunta de un flujo lo atiende ese flujo (E2): la IA no contesta encima.
-    if (e.payload.chosenId?.startsWith(FLOW_BUTTON_PREFIX)) return;
+    if (esToqueDeFlujo(e.payload.chosenId)) return;
     if (await this.gateway.bloqueada(e.accountId)) return; // A4 · cuenta sin pagar: la IA no responde ni analiza
     const cfg = await this.gateway.config(e.accountId);
     if (!cfg.enabled) return;
@@ -92,26 +101,44 @@ export class AgentService {
   // ───────────── Turno del agente ─────────────
 
   async runTurn(accountId: string, conversationId: string, mode: 'reply' | 'analyze') {
-    let enviado = false;
-    try {
-      enviado = (await this.turno(accountId, conversationId, mode)) === true;
-    } finally {
-      // Toda salida sin haberle escrito al cliente, también un fallo, avisa a la bandeja (A52).
-      // `marcarSinResponder` solo marca si lo último del chat sigue siendo suyo.
-      if (mode === 'reply' && !enviado) {
-        await this.inbox.marcarSinResponder(accountId, conversationId).catch((err: Error) => this.logger.warn(`No se pudo marcar el chat sin responder: ${err.message}`));
+    let pendientes = new Set<string>();
+    for (let vuelta = 0; ; vuelta++) {
+      let hecho: Contestado | void = undefined;
+      try {
+        hecho = await this.turno(accountId, conversationId, mode, pendientes);
+      } finally {
+        // Toda salida sin haberle escrito al cliente, también un fallo, avisa a la bandeja (A52).
+        // `marcarSinResponder` solo marca si lo último del chat sigue siendo suyo.
+        if (mode === 'reply' && !hecho?.enviado) {
+          await this.inbox.marcarSinResponder(accountId, conversationId).catch((err: Error) => this.logger.warn(`No se pudo marcar el chat sin responder: ${err.message}`));
+        }
       }
+      if (!hecho) return;
+      // Lo que el cliente escribió mientras la IA contestaba no agendó otro turno (este seguía en curso) y esa respuesta no lo cubre.
+      const { vistos } = hecho;
+      const sinVer = (await this.inbox.recentMessages(accountId, conversationId, 30)).filter(
+        // Ni las llamadas ni el historial importado despiertan a la IA.
+        (m) => m.direction === 'INBOUND' && !vistos.has(m.id) && m.type !== 'CALL' && !m.imported && !esToqueDeFlujo((m.payload as { chosenId?: string } | null)?.chosenId),
+      );
+      if (!sinVer.length) return;
+      // Queda contado desde ya: si la vuelta siguiente no logra contestar, no se pierde.
+      await this.inbox.marcarSinResponder(accountId, conversationId, sinVer[0].createdAt);
+      // Un audio o una foto sin texto la IA no los puede leer: quedan contados para una persona, sin contestar a ciegas.
+      if (vuelta === VUELTAS_PENDIENTES || !sinVer.some((m) => m.body)) return;
+      pendientes = new Set(sinVer.map((m) => m.id));
     }
   }
 
-  /** Devuelve `true` solo si le escribió al cliente. */
-  private async turno(accountId: string, conversationId: string, mode: 'reply' | 'analyze'): Promise<boolean | void> {
+  /** Devuelve algo solo si la IA contestó (enviado o propuesto). `pendientes`: mensajes que la respuesta anterior no alcanzó a ver. */
+  private async turno(accountId: string, conversationId: string, mode: 'reply' | 'analyze', pendientes: Set<string>): Promise<Contestado | void> {
     if (await this.gateway.bloqueada(accountId)) return; // A4 · un turno agendado antes del vencimiento tampoco corre
     const conversation = await this.inbox.findForSystem(accountId, conversationId);
     if (!conversation) return;
     if (mode === 'reply' && (conversation.status !== 'BOT' || !conversation.aiEnabled || conversation.aiState !== 'ATTENDING')) return;
 
-    const history = await this.inbox.recentMessages(accountId, conversationId, 30);
+    const recientes = await this.inbox.recentMessages(accountId, conversationId, 30);
+    // Lo pendiente va al final: la respuesta que salió después de esos mensajes no los contestaba.
+    const history = [...recientes.filter((m) => !pendientes.has(m.id)), ...recientes.filter((m) => pendientes.has(m.id))];
     const last = history.filter((m) => m.type !== 'NOTE').at(-1);
     if (!last || last.direction !== 'INBOUND') return; // nada nuevo que responder
 
@@ -179,7 +206,8 @@ export class AgentService {
       const ahora = await this.inbox.findForSystem(accountId, conversationId);
       if (!ahora || ahora.status !== 'BOT' || !ahora.aiEnabled || ahora.aiState !== 'ATTENDING') return;
       let enviado = false;
-      if (turn.reply.trim()) {
+      const contesto = !!turn.reply.trim();
+      if (contesto) {
         // Modo entrenamiento: nada llega al cliente hasta que una persona envíe la propuesta (o la corrija).
         if (cfg.trainingMode) await this.suggestions.create(accountId, conversationId, { text: turn.reply.trim(), model, source: 'TRAINING' });
         else {
@@ -198,7 +226,7 @@ export class AgentService {
           summary: turn.summary,
         });
       }
-      return enviado;
+      return contesto ? { enviado, vistos: new Set(history.map((m) => m.id)) } : undefined;
     }
   }
 

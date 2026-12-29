@@ -1,11 +1,11 @@
 import { Card, CardHeader } from "@/components/ui/primitives";
 import type { Overview } from "../api/analytics.service";
 
-/** R1 · En el Básico no hay Embudo: la intención de compra se mide con las etiquetas del sistema que la IA pone sola. */
+/** R1 · En el Básico no hay Embudo: la intención de compra se mide con las etiquetas del sistema, que pone la IA sola (el equipo también puede). */
 export function SenalesDeLaIa({ data, periodo }: { data: Overview["signals"]; periodo: string }) {
   return (
     <Card data-testid="senales-ia">
-      <CardHeader title="Lo que detectó la IA" description={`Clientes marcados con cada etiqueta del sistema en ${periodo}`} />
+      <CardHeader title="Lo que marcan las etiquetas del sistema" description={`Clientes marcados por la IA o por tu equipo en ${periodo}`} />
       {data?.length ? (
         <ul className="grid grid-cols-1 gap-2 px-5 py-4 sm:grid-cols-2">
           {data.map((s) => (

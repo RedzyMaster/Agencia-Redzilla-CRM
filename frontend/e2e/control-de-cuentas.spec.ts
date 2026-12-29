@@ -9,8 +9,9 @@ import { abrir, desplazamientoHorizontal, expect, sesionDe, test } from "./fixtu
 const API = (process.env.E2E_API_URL ?? "http://localhost:4000/api").replace(/\/$/, "");
 const esCelular = (p: Page) => (p.viewportSize()?.width ?? 0) < 768;
 const tokenDe = (rol: "operador" | "gerente") => JSON.parse(sesionDe(rol)).accessToken as string;
-const alto = async (loc: Locator) => (await loc.boundingBox())?.height ?? 0;
-const dia = (desdeHoy: number) => new Date(Date.now() + desdeHoy * 86_400_000).toISOString().slice(0, 10);
+const alto = async (loc: Locator) => Math.round((await loc.boundingBox())?.height ?? 0); // 43,99999 es 44 px
+// El día de Colombia (UTC-5): con el de Londres, después de las 7 p. m. la cuenta sale con un día de más.
+const dia = (desdeHoy: number) => new Date(Date.now() - 5 * 3_600_000 + desdeHoy * 86_400_000).toISOString().slice(0, 10);
 
 async function llamar(request: APIRequestContext, metodo: "GET" | "POST" | "PATCH" | "PUT", ruta: string, data?: unknown, rol: "operador" | "gerente" = "operador") {
   return request.fetch(`${API}${ruta}`, { method: metodo, data, headers: { authorization: `Bearer ${tokenDe(rol)}` } });

@@ -31,11 +31,11 @@ export function TagsTab() {
       </div>
       {/* R1 · Las del sistema las pone sola la IA: van aparte para que se distingan de las del negocio. */}
       {[
-        { titulo: "Etiquetas del sistema", nota: "Las pone sola la IA al atender, y tu equipo también puede ponerlas.", lista: (data ?? []).filter((t) => t.category === "sistema") },
-        { titulo: "Tus etiquetas", nota: null, lista: (data ?? []).filter((t) => t.category !== "sistema") },
+        { titulo: "Etiquetas del sistema", nota: "Las pone sola la IA al atender, y tu equipo también puede ponerlas.", lista: (data ?? []).filter((t) => !!t.systemKey) },
+        { titulo: "Tus etiquetas", nota: null, lista: (data ?? []).filter((t) => !t.systemKey) },
       ].map((grupo) =>
         grupo.lista.length ? (
-          <section key={grupo.titulo} className="px-5 pb-5">
+          <section key={grupo.titulo} aria-label={grupo.titulo} className="px-5 pb-5">
             <h3 className="text-sm font-semibold">{grupo.titulo}</h3>
             {grupo.nota ? <p className="text-[12.5px] text-muted">{grupo.nota}</p> : null}
             <ul className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">

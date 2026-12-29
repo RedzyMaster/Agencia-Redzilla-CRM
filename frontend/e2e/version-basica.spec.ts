@@ -4,6 +4,7 @@
  * aquí la sesión llega marcada como básica, igual que la manda el servidor. Los frenos del servidor se prueban en el backend.
  */
 import type { Page } from "@playwright/test";
+import { abrirFiltros } from "./ayudas-filtros";
 import { abrir, desplazamientoHorizontal, expect, sesionDe, test, type Rol } from "./fixtures";
 
 const OCULTAS = /^(Embudo|Seguimientos|Flujos|Secuencias)/;
@@ -40,7 +41,7 @@ test("escribiendo la dirección de algo oculto se llega a Resumen", async ({ app
 });
 
 test("Configuración abre en una pestaña visible, también con la dirección de una oculta", async ({ app }) => {
-  for (const ruta of ["/ajustes", "/ajustes?tab=api", "/ajustes?tab=cuenta"]) {
+  for (const ruta of ["/ajustes", "/ajustes?tab=api", "/ajustes?tab=cuenta", "/ajustes?tab=embudo"]) {
     await abrir(app, ruta);
     await expect(app.getByRole("button", { name: "Equipo", exact: true }).or(app.getByRole("tab", { name: "Equipo" })).first()).toBeVisible();
     await expect(app.getByText("Invitar al equipo")).toBeVisible();
@@ -75,7 +76,8 @@ test("Informes sigue ahí, sin ventas ni embudo", async ({ app }) => {
   await abrir(app, "/informes");
   await expect(app.getByText("Chats atendidos")).toBeVisible();
   await expect(app.getByTestId("bloque-ia-redzy")).toBeVisible();
-  await expect(app.getByTestId("senales-ia").getByText("Pide precio")).toBeVisible();
+  await expect(app.getByTestId("senales-ia").getByRole("listitem").filter({ hasText: "Pide precio" })).toHaveText(/Pide precio\s*\d+/);
+  await expect(app.getByTestId("tarjeta-asesor").first()).toBeVisible();
   await expect(app.getByText("¿Dónde se pierde la venta?")).toHaveCount(0);
   for (const texto of ["Ventas", "Valor vendido"]) await expect(app.getByText(texto, { exact: true })).toHaveCount(0);
   expect(await desplazamientoHorizontal(app)).toBeLessThanOrEqual(0);
@@ -83,15 +85,51 @@ test("Informes sigue ahí, sin ventas ni embudo", async ({ app }) => {
 
 test("Etiquetas muestra las del sistema aparte, y no está la pestaña Embudo", async ({ app }) => {
   await abrir(app, "/ajustes?tab=etiquetas");
-  await expect(app.getByRole("heading", { name: "Etiquetas del sistema" })).toBeVisible();
-  await expect(app.getByText("Quiere comprar")).toBeVisible();
+  await expect(app.getByRole("region", { name: "Etiquetas del sistema" }).getByText("Quiere comprar")).toBeVisible();
+  await expect(app.getByRole("region", { name: "Tus etiquetas" }).getByText("Quiere comprar")).toHaveCount(0);
   await expect(app.getByRole("button", { name: "Embudo", exact: true }).or(app.getByRole("tab", { name: "Embudo" }))).toHaveCount(0);
   expect(await desplazamientoHorizontal(app)).toBeLessThanOrEqual(0);
 });
 
+test("Contactos y la ficha no muestran el embudo", async ({ app }) => {
+  await abrir(app, "/contactos");
+  await expect(app.locator("tbody tr").first()).toBeVisible();
+  await expect(app.getByText("Embudo", { exact: true }).filter({ visible: true })).toHaveCount(0);
+  await app.locator("tbody tr", { hasText: "Laura Gómez" }).first().locator("td").nth(1).click();
+  const hoja = app.getByRole("dialog", { name: "Hoja de vida del contacto" });
+  await expect(hoja.getByText("Resumen del cliente")).toBeVisible();
+  await expect(hoja.getByRole("list", { name: /^Etapas? / })).toHaveCount(0);
+  await hoja.getByRole("tab", { name: /Actividad/ }).click();
+  await expect(hoja.getByText("Línea de tiempo")).toBeVisible();
+  await expect(hoja.getByRole("option", { name: "Etapas" })).toHaveCount(0);
+});
+
+test("una difusión no ofrece elegir por etapa del embudo", async ({ app }) => {
+  // Sin los botones flotantes de ayuda (vienen apagados en la app): aquí taparían «Siguiente».
+  await app.addInitScript(() => window.localStorage.setItem("redzy.barra", JSON.stringify({ state: { activas: { notificaciones: true, compacto: true, ayuda: false } }, version: 3 })));
+  await abrir(app, "/difusiones/nueva");
+  await app.getByLabel("Nombre de la difusión").fill("Prueba del Básico");
+  await app.getByLabel("Número de WhatsApp").selectOption({ label: "WhatsApp Ventas" });
+  await app.getByRole("button", { name: /reactivacion/i }).first().click();
+  await app.getByRole("button", { name: "Siguiente", exact: true }).click();
+  await app.getByLabel("Dato 1: de dónde sale").selectOption({ label: "Dato del contacto: nombre de pila" });
+  await app.getByLabel("Dato 1: texto de reserva").fill("cliente");
+  await app.getByRole("button", { name: "Siguiente", exact: true }).click();
+  await expect(app.getByRole("group", { name: "Etiquetas" })).toBeVisible();
+  await expect(app.getByText("Etapa del embudo")).toHaveCount(0);
+});
+
 test("el chat no muestra etapas de venta", async ({ app }) => {
   await abrir(app, "/bandeja");
+  // El filtro de la lista no ofrece etapas (las demás secciones sí están, para que la ausencia signifique algo).
+  await abrirFiltros(app);
+  await expect(app.getByRole("heading", { name: "Etiquetas del sistema", exact: true })).toBeVisible();
+  await expect(app.getByRole("heading", { name: "Etapas", exact: true })).toHaveCount(0);
+  await abrir(app, "/bandeja");
   await app.locator('a[href^="/bandeja/"]').first().click();
+  // La ficha del chat entra cerrada: hay que abrirla para que su ausencia signifique algo.
+  await app.getByRole("button", { name: "Ver ficha" }).click();
+  await expect(app.getByRole("complementary", { name: "Ficha del contacto" })).toBeVisible();
   await expect(app.getByText("Etapa del pipeline")).toHaveCount(0);
 });
 

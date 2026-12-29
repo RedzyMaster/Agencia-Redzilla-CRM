@@ -1,5 +1,6 @@
 "use client";
 
+import { useActiveAccount } from "@/features/auth/store/session.store";
 import type { ReactNode } from "react";
 import { ArrowRightLeft, Bot, CreditCard, History, Phone, Pencil, Tag, UserCog, Users } from "lucide-react";
 import { Card, CardHeader, Skeleton } from "@/components/ui/primitives";
@@ -75,13 +76,15 @@ export function describir(c: Pick<PersonChange, "action" | "diff">, quien: (id: 
 export function RegistroCambios({ personId, activo }: { personId: string; activo: boolean }) {
   const { data, isPending, isError } = useChanges(personId, activo);
   const miembros = useMemberMap();
+  const basico = useActiveAccount()?.basico;
   const quien = (id: string) => miembros.get(id)?.name ?? "alguien del equipo";
 
   if (isPending) return <Skeleton className="h-40 rounded-2xl" />;
   if (isError || !data) return <p className="text-sm text-danger">No se pudo cargar el registro de cambios.</p>;
 
   const dias: { clave: string; fecha: Date; items: PersonChange[] }[] = [];
-  for (const c of data) {
+  // R1 · Sin Embudo en el plan, sus movimientos no se muestran (no se borran).
+  for (const c of data.filter((x) => !(basico && x.action.startsWith("opportunity.")))) {
     const f = new Date(c.at);
     const clave = claveDia(f);
     const grupo = dias.find((g) => g.clave === clave);

@@ -150,7 +150,7 @@ test.describe("Redzy · «Lo que hizo Redzy»", () => {
     await abrirRedzy(app);
     for (const nombre of ["Pedirle algo", "Lo que hizo Redzy"]) {
       const c = (await panel(app).getByRole("tab", { name: nombre }).boundingBox())!;
-      expect(c.height).toBeGreaterThanOrEqual(44);
+      expect(Math.round(c.height)).toBeGreaterThanOrEqual(44); // 43,99999 es 44 px
       expect(c.x + c.width).toBeLessThanOrEqual(ancho(app));
     }
     await panel(app).getByRole("tab", { name: "Lo que hizo Redzy" }).click();

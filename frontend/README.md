@@ -28,6 +28,8 @@ pnpm test:e2e
 ```
 
 - La web se levanta sola si no está corriendo.
+- **Variables de `backend/.env` para estas pruebas** (sin ellas fallan aunque el código esté bien): `ENABLE_DEV_TOOLS=true`, `BOLD_SANDBOX=true`, `AI_DEFAULT_PROVIDER=mock`, un `META_APP_SECRET` inventado y `ADMIN_LOGIN_PER_MINUTE=100` (con el valor de fábrica, 5, las pruebas del administrador reciben «Demasiados intentos»). Para el ingreso con Google y Facebook: unas claves inventadas y `GOOGLE_OAUTH_BASE_URL=http://localhost:4403`, `FACEBOOK_OAUTH_BASE_URL=http://localhost:4404`.
+- **En la terminal de Playwright:** `DATABASE_URL` (la misma de la API; la usan las pruebas del segundo factor). Si los puertos cambian: `E2E_BASE_URL`, `E2E_API_URL` (termina en `/api`), `E2E_GOOGLE_PORT` y `E2E_FACEBOOK_PORT`.
 - Para **no descargar el navegador de Playwright**, usa el que ya está instalado: `PW_CHANNEL=msedge pnpm test:e2e` (o `chrome`).
 - Un solo ancho: `pnpm test:e2e --project=movil-390`. Una prueba: `pnpm test:e2e --grep observador`.
 - Al fallar, la captura y la traza quedan en `test-results/`; el informe, en `playwright-report/` (`pnpm exec playwright show-report`).

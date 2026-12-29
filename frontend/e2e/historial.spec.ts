@@ -57,6 +57,10 @@ async function abrirChat(page: Page) {
   await abrir(page, "/bandeja?vista=todas");
   await page.locator('a[href^="/bandeja/"]').first().click();
   await expect(page.getByText("Mensaje número 80")).toBeVisible();
+  // Las franjas de arriba y abajo llegan después de los mensajes y encogen la zona: se espera a que el chat quede quieto.
+  // Si la prueba sube en ese mismo instante, la aplicación cree que sigue abajo y vuelve al final.
+  await page.waitForLoadState("networkidle");
+  await expect.poll(() => alFinal(page)).toBeLessThanOrEqual(2);
 }
 
 test.describe("Historial del chat", () => {

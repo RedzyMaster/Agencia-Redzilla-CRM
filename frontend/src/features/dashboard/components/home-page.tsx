@@ -1,11 +1,9 @@
 "use client";
 
-import { useState } from "react";
 import Link from "next/link";
-import { Bot, CalendarPlus, MessageSquarePlus, Pencil, Plus, Sparkles, UserPlus } from "lucide-react";
+import { Bot, CalendarPlus, MessageSquarePlus, Plus, Sparkles, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, CardHeader, Field, Input, Skeleton } from "@/components/ui/primitives";
-import { useSettingsMutations } from "@/features/settings/hooks/use-settings";
+import { Card, CardHeader, Skeleton } from "@/components/ui/primitives";
 import { PageContainer } from "@/components/layout/page-header";
 import { Mascot } from "@/components/brand/brand";
 import { useActiveAccount, useSession } from "@/features/auth/store/session.store";
@@ -17,44 +15,11 @@ import { cn } from "@/lib/utils";
 import { useOverview } from "../hooks/use-analytics";
 import { AttentionPanel } from "./attention-panel";
 import { FunnelBars, GoalRing, KpiCard, VolumeChart } from "./widgets";
+import { SenalesDeLaIa } from "./senales-de-la-ia";
 
 function greeting() {
   const h = new Date().getHours();
   return h < 12 ? "Buenos días" : h < 19 ? "Buenas tardes" : "Buenas noches";
-}
-
-/** R1 · La meta del mes se cambia donde se ve: en el Básico no está «Cuenta y marca». */
-function MetaDelMes({ meta }: { meta: number | null }) {
-  const { updateAccount } = useSettingsMutations();
-  const [valor, setValor] = useState<string | null>(null);
-  if (valor === null) {
-    return (
-      <Button size="sm" variant="ghost" className="mt-3 min-h-11 md:min-h-0" onClick={() => setValor(meta ? String(meta) : "")}>
-        <Pencil /> Cambiar meta
-      </Button>
-    );
-  }
-  return (
-    <form
-      className="mt-4 flex flex-col gap-2"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (Number(valor) > 0) updateAccount.mutate({ monthlySalesGoal: Number(valor) }, { onSuccess: () => setValor(null) });
-      }}
-    >
-      <Field label="Meta de ventas del mes (COP)">
-        <Input autoFocus aria-label="Meta de ventas del mes (COP)" inputMode="numeric" value={valor} onChange={(e) => setValor(e.target.value.replace(/[^\d]/g, ""))} />
-      </Field>
-      <div className="flex gap-2">
-        <Button type="submit" size="sm" variant="primary" className="min-h-11 md:min-h-0" disabled={!Number(valor)} loading={updateAccount.isPending}>
-          Guardar meta
-        </Button>
-        <Button type="button" size="sm" variant="ghost" className="min-h-11 md:min-h-0" onClick={() => setValor(null)}>
-          Cancelar
-        </Button>
-      </div>
-    </form>
-  );
 }
 
 /** Inicio: cambia según el rol (personalización adaptativa). */
@@ -62,9 +27,8 @@ export function HomePage() {
   const account = useActiveAccount();
   const user = useSession((s) => s.user);
   const isAdvisor = account?.role === "ADVISOR";
-  // R1 · En el Básico el Resumen no habla de seguimientos.
+  // R1 · En el Básico el Resumen no habla de seguimientos, ventas ni embudo.
   const basico = Boolean(account?.basico);
-  const cambiaLaMeta = basico && (account?.role === "OWNER" || account?.role === "ADMIN");
   const { data: o, isPending } = useOverview("30d", !isAdvisor);
   const { data: today } = useTasks({ bucket: "today", mine: true });
   // U10 · Mientras la cuenta esté incompleta (o no se sepa aún), los primeros pasos van arriba de todo y en celular el saludo se achica para que quepan en la primera vista.
@@ -103,11 +67,13 @@ export function HomePage() {
                   <UserPlus /> Nuevo contacto
                 </Link>
               </Button>
-              <Button size="sm" className="border-white/10 bg-white/10 text-white hover:bg-white/15" asChild>
-                <Link href="/pipeline?nueva=1">
-                  <Plus /> Nueva oportunidad
-                </Link>
-              </Button>
+              {basico ? null : (
+                <Button size="sm" className="border-white/10 bg-white/10 text-white hover:bg-white/15" asChild>
+                  <Link href="/pipeline?nueva=1">
+                    <Plus /> Nueva oportunidad
+                  </Link>
+                </Button>
+              )}
               {basico ? null : (
                 <Button size="sm" className="border-white/10 bg-white/10 text-white hover:bg-white/15" asChild>
                   <Link href="/seguimientos">
@@ -154,7 +120,11 @@ export function HomePage() {
       ) : (
         <>
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-            <KpiCard label="Ventas (30 días)" value={formatMoney(o.kpis.wonValue.value, currency, true)} change={o.kpis.wonValue.change} hint="Valor de las oportunidades ganadas en el periodo, comparado con los 30 días anteriores." href="/informes" />
+            {basico ? (
+              <KpiCard label="Contactos nuevos" value={o.kpis.newContacts.value} change={o.kpis.newContacts.change} href="/contactos" />
+            ) : (
+              <KpiCard label="Ventas (30 días)" value={formatMoney(o.kpis.wonValue.value, currency, true)} change={o.kpis.wonValue.change} hint="Valor de las oportunidades ganadas en el periodo, comparado con los 30 días anteriores." href="/informes" />
+            )}
             <KpiCard label="Conversaciones nuevas" value={o.kpis.conversations.value} change={o.kpis.conversations.change} href="/bandeja" />
             <KpiCard
               label="1.ª respuesta"
@@ -162,33 +132,42 @@ export function HomePage() {
               hint="Promedio de minutos entre el primer mensaje del cliente y la primera respuesta humana."
               href="/informes"
             />
-            <KpiCard label="Conversión" value={`${o.kpis.conversionRate.value}%`} hint="Ventas ganadas sobre conversaciones nuevas del periodo." href="/pipeline" />
+            {basico ? (
+              <KpiCard label="Resueltas sin humano" value={o.ai?.resolvedWithoutHuman ?? 0} hint="Chats ya resueltos que atendió solo la IA." href="/informes" />
+            ) : (
+              <KpiCard label="Conversión" value={`${o.kpis.conversionRate.value}%`} hint="Ventas ganadas sobre conversaciones nuevas del periodo." href="/pipeline" />
+            )}
           </div>
 
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1.4fr_1fr]">
             <AttentionPanel />
-            <Card>
-              <CardHeader title="Meta del mes" description="Gradiente de objetivo: cada venta acerca la meta" />
-              <div className="px-5 py-5">
-                <GoalRing achieved={o.goal.achieved} target={o.goal.target} expected={o.goal.expected} currency={currency} />
-                {cambiaLaMeta ? <MetaDelMes meta={o.goal.target} /> : null}
-              </div>
-            </Card>
+            {basico ? (
+              <SenalesDeLaIa data={o.signals} periodo="30 días" />
+            ) : (
+              <Card>
+                <CardHeader title="Meta del mes" description="Gradiente de objetivo: cada venta acerca la meta" />
+                <div className="px-5 py-5">
+                  <GoalRing achieved={o.goal.achieved} target={o.goal.target} expected={o.goal.expected} currency={currency} />
+                </div>
+              </Card>
+            )}
           </div>
 
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1.4fr_1fr]">
+          <div className={cn("grid grid-cols-1 gap-6", !basico && "lg:grid-cols-[1.4fr_1fr]")}>
             <Card>
               <CardHeader title="Volumen de mensajes" description="Recibidos y enviados por día" />
               <div className="px-3 pt-3 pb-4">
                 <VolumeChart data={o.daily} />
               </div>
             </Card>
-            <Card>
-              <CardHeader title="Embudo" description={`${o.pipeline.openCount} abiertas · ${formatMoney(o.pipeline.expectedValue, currency, true)} esperado`} />
-              <div className="px-5 py-4">
-                <FunnelBars data={o.funnel} currency={currency} />
-              </div>
-            </Card>
+            {basico ? null : (
+              <Card>
+                <CardHeader title="Embudo" description={`${o.pipeline.openCount} abiertas · ${formatMoney(o.pipeline.expectedValue, currency, true)} esperado`} />
+                <div className="px-5 py-4">
+                  <FunnelBars data={o.funnel} currency={currency} />
+                </div>
+              </Card>
+            )}
           </div>
 
           <Card className="flex flex-wrap items-center gap-6 px-5 py-4">

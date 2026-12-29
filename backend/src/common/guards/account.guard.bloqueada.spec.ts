@@ -8,13 +8,13 @@ import { AccountGuard } from './account.guard.js';
 const AYER = new Date(Date.now() - 86_400_000);
 const MANANA = new Date(Date.now() + 86_400_000);
 
-function montar(opts: { vence: Date | null; permitida?: boolean; admin?: boolean }) {
+function montar(opts: { vence: Date | null; permitida?: boolean; admin?: boolean; plan?: string }) {
   const reflector = {
     getAllAndOverride: vi.fn((key: string) => (key === PERMITIDO_BLOQUEADA ? !!opts.permitida : key === ROLES ? [] : undefined)),
   } as unknown as Reflector;
   const prisma = {
     membership: { findUnique: vi.fn(async () => ({ role: 'OWNER', isActive: true, account: { status: 'ACTIVE' } })) },
-    account: { findUnique: vi.fn(async () => ({ planVenceEl: opts.vence })) },
+    account: { findUnique: vi.fn(async () => ({ planVenceEl: opts.vence, plan: opts.plan })) },
   };
   const req = { user: { id: 'u1', isPlatformAdmin: !!opts.admin }, headers: { 'x-account-id': 'a1' } };
   const ctx = { switchToHttp: () => ({ getRequest: () => req }), getHandler: () => 'h', getClass: () => 'c' } as unknown as ExecutionContext;
@@ -54,5 +54,21 @@ describe('AccountGuard · cuenta bloqueada por falta de pago (A4)', () => {
       await expect(guard.canActivate(ctx)).resolves.toBe(true);
       expect(TenantContext.current().bloqueada).toBe(false);
     });
+  });
+});
+
+describe('AccountGuard · marca las cuentas del Básico (R1)', () => {
+  const conPlan = async (plan: string) => {
+    const { guard, ctx } = montar({ vence: MANANA, plan });
+    return TenantContext.open(async () => {
+      await guard.canActivate(ctx);
+      return TenantContext.current().basico;
+    });
+  };
+
+  it('el Básico y la prueba quedan marcados; otro plan no', async () => {
+    expect(await conPlan('Básico')).toBe(true);
+    expect(await conPlan('Demo')).toBe(true);
+    expect(await conPlan('Profesional')).toBe(false);
   });
 });

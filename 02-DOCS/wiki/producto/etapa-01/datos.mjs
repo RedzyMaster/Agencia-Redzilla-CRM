@@ -8,7 +8,7 @@ export const PLAN = {
   prueba: "5 días gratis",
   cobro: "Pago cada mes con enlace de Bold, por calendario (de 1 a 1)",
   numero: "1 número de WhatsApp",
-  personas: "3 personas (por confirmar)",
+  personas: "3 personas",
   contactos: "5.000 contactos activos al mes (por confirmar)",
 };
 
@@ -325,7 +325,7 @@ export const POSES_EXISTENTES = [
 export const FUERA = ["Messenger, Instagram, Telegram y chat web completo", "Varios números por cuenta", "Llamadas salientes, grabación y transcripción", "Equipos de agentes y roles a medida", "SMS masivo", "Zapier, Make, n8n, Shopify y WooCommerce", "Citas, catálogo y tienda", "Traducción de chats"];
 
 export const DECIDIDO = [
-  "El plan Básico y la prueba no incluyen Seguimientos, Flujos, Secuencias, «Cuenta y marca», «API y webhooks» ni canales distintos de WhatsApp: se esconden y se frenan sin borrar nada. Donde este documento describe esas secciones, habla del producto completo; los textos de venta del Básico no las prometen.",
+  "El plan Básico y la prueba miden la intención de compra con las etiquetas del sistema que pone la IA, y no incluyen Embudo (ni ventas ni meta del mes), Seguimientos, Flujos, Secuencias, «Cuenta y marca», «API y webhooks» ni canales distintos de WhatsApp: se esconden y se frenan sin borrar nada. Donde este documento describe esas secciones, habla del producto completo; los textos de venta del Básico no las prometen.",
   "Precio del Básico: 80.000 pesos al mes, con 5 días de prueba.",
   "Cobro por calendario (de 1 a 1): primer pago proporcional, gracia del 1 al 5, corte el día 6, avisos por WhatsApp con plantillas desde el número de soporte. El cobro automático de Bold queda para después.",
   "La cuenta nueva arranca con la IA de arranque de Redzy y puede conectar su propia llave.",
@@ -340,7 +340,7 @@ export const DECIDIDO = [
 ];
 
 export const PENDIENTE = [
-  "Límites finales del Básico: personas y contactos activos.",
+  "Límite final del Básico: contactos activos.",
   "Si más adelante la IA incluida pasa a llave de pago dentro de los 80.000 o se vende aparte.",
   "Si el asistente Redzy consume del mismo tope de IA que la atención de chats.",
   "Si la prueba pide datos de pago al inicio o solo al terminar.",

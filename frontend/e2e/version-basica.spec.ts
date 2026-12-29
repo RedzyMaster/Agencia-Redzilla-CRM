@@ -6,7 +6,7 @@
 import type { Page } from "@playwright/test";
 import { abrir, desplazamientoHorizontal, expect, sesionDe, test, type Rol } from "./fixtures";
 
-const OCULTAS = /^(Seguimientos|Flujos|Secuencias)/;
+const OCULTAS = /^(Embudo|Seguimientos|Flujos|Secuencias)/;
 
 async function comoBasico(page: Page, rol: Rol = "propietario") {
   const sesion = JSON.parse(sesionDe(rol)) as { user: { accounts: object[] } };
@@ -28,12 +28,12 @@ test("el menú y el buscador no ofrecen lo que el plan no incluye", async ({ app
   await expect(app.getByRole("menuitem", { name: OCULTAS })).toHaveCount(0);
   if (enCelular(app)) await app.keyboard.press("Escape");
   await app.keyboard.press("Control+k");
-  await expect(app.getByRole("option", { name: "Embudo" })).toBeVisible();
+  await expect(app.getByRole("option", { name: "Difusiones" })).toBeVisible();
   await expect(app.getByRole("option", { name: OCULTAS })).toHaveCount(0);
 });
 
 test("escribiendo la dirección de algo oculto se llega a Resumen", async ({ app }) => {
-  for (const ruta of ["/seguimientos", "/automatizaciones", "/automatizaciones/nueva", "/secuencias"]) {
+  for (const ruta of ["/pipeline", "/seguimientos", "/automatizaciones", "/automatizaciones/nueva", "/secuencias"]) {
     await app.goto(ruta);
     await expect(app).toHaveURL(/\/inicio$/);
   }
@@ -59,21 +59,40 @@ test("Canales habla solo de WhatsApp", async ({ app }) => {
   await expect(app.getByText(/chat web|chat de tu página/i)).toHaveCount(0);
 });
 
-test("el Resumen no habla de seguimientos y deja cambiar la meta del mes", async ({ app }) => {
+test("el Resumen no habla de seguimientos, ventas ni embudo, y sí de chats, contactos y la IA", async ({ app }) => {
   await abrir(app, "/inicio");
-  await expect(app.getByText("Meta del mes")).toBeVisible();
-  await expect(app.getByRole("link", { name: "Programar seguimiento" })).toHaveCount(0);
-  const cambiar = app.getByRole("button", { name: "Cambiar meta" });
-  expect((await cambiar.boundingBox())!.height).toBeGreaterThanOrEqual(enCelular(app) ? 44 : 28);
-  await cambiar.click();
-  const campo = app.getByLabel("Meta de ventas del mes (COP)");
-  await expect(campo).toHaveAttribute("inputmode", "numeric");
-  await campo.fill("30000000");
-  const guardado = app.waitForRequest((r) => r.method() === "PATCH" && r.url().endsWith("/api/account"));
-  await app.getByRole("button", { name: "Guardar meta" }).click();
-  expect((await guardado).postDataJSON()).toEqual({ monthlySalesGoal: 30_000_000 });
-  await expect(cambiar).toBeVisible();
+  await expect(app.getByText("Conversaciones nuevas")).toBeVisible();
+  await expect(app.getByText("Contactos nuevos")).toBeVisible();
+  await expect(app.getByText("Resueltas sin humano").first()).toBeVisible();
+  await expect(app.getByTestId("senales-ia").getByText("Quiere comprar")).toBeVisible();
+  for (const texto of ["Ventas (30 días)", "Conversión", "Meta del mes"]) await expect(app.getByText(texto, { exact: true })).toHaveCount(0);
+  await expect(app.getByRole("heading", { name: "Embudo" })).toHaveCount(0);
+  await expect(app.getByRole("link", { name: /Programar seguimiento|Nueva oportunidad/ })).toHaveCount(0);
   expect(await desplazamientoHorizontal(app)).toBeLessThanOrEqual(0);
+});
+
+test("Informes sigue ahí, sin ventas ni embudo", async ({ app }) => {
+  await abrir(app, "/informes");
+  await expect(app.getByText("Chats atendidos")).toBeVisible();
+  await expect(app.getByTestId("bloque-ia-redzy")).toBeVisible();
+  await expect(app.getByTestId("senales-ia").getByText("Pide precio")).toBeVisible();
+  await expect(app.getByText("¿Dónde se pierde la venta?")).toHaveCount(0);
+  for (const texto of ["Ventas", "Valor vendido"]) await expect(app.getByText(texto, { exact: true })).toHaveCount(0);
+  expect(await desplazamientoHorizontal(app)).toBeLessThanOrEqual(0);
+});
+
+test("Etiquetas muestra las del sistema aparte, y no está la pestaña Embudo", async ({ app }) => {
+  await abrir(app, "/ajustes?tab=etiquetas");
+  await expect(app.getByRole("heading", { name: "Etiquetas del sistema" })).toBeVisible();
+  await expect(app.getByText("Quiere comprar")).toBeVisible();
+  await expect(app.getByRole("button", { name: "Embudo", exact: true }).or(app.getByRole("tab", { name: "Embudo" }))).toHaveCount(0);
+  expect(await desplazamientoHorizontal(app)).toBeLessThanOrEqual(0);
+});
+
+test("el chat no muestra etapas de venta", async ({ app }) => {
+  await abrir(app, "/bandeja");
+  await app.locator('a[href^="/bandeja/"]').first().click();
+  await expect(app.getByText("Etapa del pipeline")).toHaveCount(0);
 });
 
 test("el nombre del negocio se cambia en Perfil", async ({ app }) => {

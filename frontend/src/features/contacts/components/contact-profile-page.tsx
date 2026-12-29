@@ -180,9 +180,11 @@ export function ContactProfilePage({ personId, variant = "page", onChat, canalId
             </Button>
           ) : null}
         </div>
-        <div className="w-full">
-          <EmbudoContacto person={person} oportunidades={data.opportunities} puedeEditar={puedeEditar} ahora={ahora} />
-        </div>
+        {account?.basico ? null : (
+          <div className="w-full">
+            <EmbudoContacto person={person} oportunidades={data.opportunities} puedeEditar={puedeEditar} ahora={ahora} />
+          </div>
+        )}
         <ResumenIA texto={person.summary} />
       </Card>
 
@@ -300,7 +302,7 @@ export function ContactProfilePage({ personId, variant = "page", onChat, canalId
                 <select value={filter} onChange={(e) => setFilter(e.target.value)} className="rounded-md border border-border bg-surface px-2 py-1 text-[12px]">
                   <option value="all">Todo</option>
                   <option value="conversation">Mensajes</option>
-                  <option value="opportunity">Etapas</option>
+                  {account?.basico ? null : <option value="opportunity">Etapas</option>}
                   {account?.basico ? null : <option value="task">Seguimientos</option>}
                   <option value="call">Llamadas</option>
                   <option value="note">Notas</option>
@@ -313,7 +315,7 @@ export function ContactProfilePage({ personId, variant = "page", onChat, canalId
               {/* Continuidad: una sola línea */}
               <ol className="relative space-y-4 border-l-2 border-border pl-5">
                 {timeline
-                  .filter((t) => (filter === "all" || t.type === filter) && !(account?.basico && t.type === "task"))
+                  .filter((t) => (filter === "all" || t.type === filter) && !(account?.basico && (t.type === "task" || t.type === "opportunity")))
                   .map((t, i) => {
                     const Icon = TIMELINE_ICON[t.type];
                     return (

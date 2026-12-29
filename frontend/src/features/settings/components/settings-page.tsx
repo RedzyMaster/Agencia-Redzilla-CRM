@@ -19,12 +19,12 @@ export function SettingsPage({ tabInicial }: { tabInicial?: string }) {
   const account = useActiveAccount();
   // Llaves, webhooks y la auditoría muestran datos de toda la cuenta: solo propietario y administrador.
   const veApi = account?.role === "OWNER" || account?.role === "ADMIN";
-  // R1 · En el Básico no están «Cuenta y marca» ni «API y webhooks»; se abre en «Equipo».
+  // R1 · En el Básico no están «Cuenta y marca», «Embudo» ni «API y webhooks»; se abre en «Equipo».
   const basico = Boolean(account?.basico);
   const inicial: Tab = basico ? "equipo" : "cuenta";
   const [elegida, setTab] = useState<Tab | null>(() => TABS.find((t) => t === tabInicial) ?? null);
   const tab = elegida ?? inicial;
-  const tabVisible: Tab = ((tab === "api" || tab === "auditoria") && !veApi) || (basico && (tab === "cuenta" || tab === "api")) ? inicial : tab;
+  const tabVisible: Tab = ((tab === "api" || tab === "auditoria") && !veApi) || (basico && (tab === "cuenta" || tab === "embudo" || tab === "api")) ? inicial : tab;
   return (
     <PageContainer className="space-y-6">
       <PageHeader title="Ajustes" description={account?.name} />
@@ -43,7 +43,7 @@ export function SettingsPage({ tabInicial }: { tabInicial?: string }) {
           { value: "equipo", label: "Equipo" },
           { value: "canales", label: "Canales" },
           { value: "etiquetas", label: "Etiquetas" },
-          { value: "embudo", label: "Embudo" },
+          ...(basico ? [] : [{ value: "embudo" as const, label: "Embudo" }]),
           ...(veApi && !basico ? [{ value: "api" as const, label: "API y webhooks" }] : []),
           ...(veApi ? [{ value: "auditoria" as const, label: "Auditoría" }] : []),
         ]}

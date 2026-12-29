@@ -30,7 +30,7 @@ export interface PermisosDeMenu {
 }
 
 /** R1 · Secciones que el plan Básico (y la prueba) no muestra: ni en el menú, ni en el buscador, ni escribiendo la dirección. */
-const RUTAS_FUERA_DEL_BASICO = ["/seguimientos", "/automatizaciones", "/secuencias"];
+const RUTAS_FUERA_DEL_BASICO = ["/pipeline", "/seguimientos", "/automatizaciones", "/secuencias"];
 
 export const fueraDelBasico = (ruta: string) => RUTAS_FUERA_DEL_BASICO.some((r) => ruta === r || ruta.startsWith(`${r}/`));
 

@@ -3,6 +3,8 @@ import { api } from "@/lib/api/client";
 export type InformePeriodo = "today" | "7d" | "30d";
 
 export interface Overview {
+  /** Clientes marcados con cada etiqueta del sistema en el periodo. */
+  signals?: { tagId: string; name: string; color: string; people: number }[];
   period: { key: InformePeriodo; days: number; from: string; to: string };
   currency: string;
   kpis: {

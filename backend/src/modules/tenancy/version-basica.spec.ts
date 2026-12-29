@@ -11,6 +11,10 @@ import { RemindersService } from '../reminders/reminders.service.js';
 import { SequencesRunner } from '../sequences/sequences.runner.js';
 import { SequencesService } from '../sequences/sequences.service.js';
 import { WebchatController } from '../webhooks/webhooks.controller.js';
+import { AnalyticsService } from '../analytics/analytics.service.js';
+import { WebhooksAdminService } from '../events/webhooks-admin.service.js';
+import { TasksService } from '../tasks/tasks.service.js';
+import { TenancyService } from './tenancy.service.js';
 import { esVersionBasica } from './version-basica.js';
 
 /** R1 · Lo que el plan Básico (y la prueba) no incluye: no envía ni recibe, aunque los datos sigan guardados. */
@@ -179,5 +183,133 @@ describe('API y webhooks', () => {
     const processor = new WebhooksOutProcessor(prisma as never, delivery as never, {} as never);
     await processor.process({ data: { eventId: 'e1', accountId: 'a1', type: 'contact.created', subscriptionId: 'w1', payload: {} } } as never);
     expect(delivery.deliver).not.toHaveBeenCalled();
+  });
+});
+
+describe('los trabajos en segundo plano', () => {
+  it('la cuenta se consulta en la base, no se supone', async () => {
+    const pregunta = (plan: string) => TenancyService.prototype.tieneVersionBasica.call({ prisma: { account: cuentaDe(plan) } } as never, 'a1');
+    expect(await pregunta('Básico')).toBe(true);
+    expect(await pregunta('Profesional')).toBe(false);
+  });
+
+  it('al recorrer etiquetas, una secuencia del Básico se salta sin inscribir', async () => {
+    const tags = { personIdsTaggedSince: vi.fn() };
+    const prisma = { sequence: { findMany: vi.fn(async () => [{ id: 's1', accountId: 'a1', tagId: 't1', activatedAt: new Date(), tagScanAt: null }]) } };
+    const sequences = { enroll: vi.fn() };
+    const runner = new SequencesRunner(prisma as never, sequences as never, {} as never, {} as never, tags as never, { tieneVersionBasica: vi.fn(async () => true) } as never);
+    await (runner as unknown as { sweepTags(): Promise<void> }).sweepTags();
+    expect(tags.personIdsTaggedSince).not.toHaveBeenCalled();
+    expect(sequences.enroll).not.toHaveBeenCalled();
+  });
+
+  it('no se avisa la tarea vencida de una cuenta del Básico', async () => {
+    const prisma = { account: cuentaDe('Básico'), task: { groupBy: vi.fn(async () => [{ accountId: 'a1' }]), findMany: vi.fn(async () => []) } };
+    const service = new TasksService(prisma as never, {} as never, {} as never, {} as never, {} as never, {} as never);
+    await service.dueReminders(new Date(), 10);
+    expect(prisma.task.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ accountId: { notIn: ['a1'] } }) }));
+  });
+
+  it('las notificaciones del Básico no traen seguimientos; las de otro plan sí', async () => {
+    const consultas = async (basico: boolean) => {
+      const prisma = {
+        account: { findUnique: vi.fn(async () => ({ slaEnabled: false, timezone: 'America/Bogota' })) },
+        conversation: { findMany: vi.fn(async () => []) },
+        task: { findMany: vi.fn(async () => []) },
+        $queryRaw: vi.fn(async () => []),
+      };
+      await comoDueno(basico, () => new AnalyticsService(prisma as never).attention()).catch(() => undefined);
+      return prisma.task.findMany.mock.calls.length;
+    };
+    expect(await consultas(true)).toBe(0);
+    expect(await consultas(false)).toBe(2);
+  });
+});
+
+describe('avisos del embudo', () => {
+  it('el Básico no avisa de oportunidades estancadas; otro plan sí', async () => {
+    const estancadas = async (basico: boolean) => {
+      const prisma = {
+        account: { findUnique: vi.fn(async () => ({ slaEnabled: false, timezone: 'America/Bogota' })) },
+        conversation: { findMany: vi.fn(async () => []), count: vi.fn(async () => 0) },
+        task: { findMany: vi.fn(async () => []) },
+        $queryRaw: vi.fn(() => Promise.resolve([{ id: 'o1' }])),
+      };
+      return (await comoDueno(basico, () => new AnalyticsService(prisma as never).attention())).staleOpportunities;
+    };
+    expect(await estancadas(true)).toEqual([]);
+    expect(await estancadas(false)).toHaveLength(1);
+  });
+});
+
+describe('lo que sigue funcionando y lo que también se apaga', () => {
+  const canal = (plan: string, tipo: string) => {
+    const prisma = {
+      account: cuentaDe(plan),
+      channelConnection: {
+        create: vi.fn(),
+        findFirst: vi.fn(async () => ({ id: 'c1', accountId: 'a1', type: tipo, credentials: null, status: 'CONNECTED' })),
+        update: vi.fn(async () => ({ id: 'c1', accountId: 'a1', type: tipo, credentials: null })),
+      },
+    };
+    return { prisma, service: new ChannelsService(prisma as never, {} as never, { log: vi.fn() } as never, [] as never) };
+  };
+
+  it('en el Básico no envía ningún canal que no sea WhatsApp, y WhatsApp no se frena por el plan', async () => {
+    for (const type of ['WEBCHAT', 'INSTAGRAM', 'MESSENGER', 'TELEGRAM', 'TIKTOK']) {
+      await expect(canal('Básico', type).service.send({ accountId: 'a1', type, settings: {} } as never, {} as never, {} as never)).rejects.toThrow('Tu plan incluye solo canales de WhatsApp');
+    }
+    const whatsapp = canal('Básico', 'WHATSAPP');
+    const error = await whatsapp.service.send({ accountId: 'a1', type: 'WHATSAPP', settings: { simulated: true } } as never, {} as never, {} as never).catch((e: Error) => e);
+    expect(String((error as Error | undefined)?.message ?? '')).not.toContain('Tu plan');
+  });
+
+  it('en el Básico no se crea ni de prueba uno que no sea WhatsApp', async () => {
+    const t = canal('Básico', 'INSTAGRAM');
+    await comoDueno(true, async () => expect(t.service.create({ type: 'INSTAGRAM', name: 'x', simulated: true })).rejects.toBeInstanceOf(BadRequestException));
+    expect(t.prisma.channelConnection.create).not.toHaveBeenCalled();
+  });
+
+  it('en el Básico se puede desconectar cualquiera y reconectar el de WhatsApp', async () => {
+    for (const [tipo, status] of [['WEBCHAT', 'DISCONNECTED'], ['WHATSAPP', 'CONNECTED'], ['WHATSAPP', 'DISCONNECTED']] as const) {
+      const t = canal('Básico', tipo);
+      await comoDueno(true, () => t.service.update('c1', { status }));
+      expect(t.prisma.channelConnection.update).toHaveBeenCalled();
+    }
+  });
+
+  it('el chat web de otro plan sigue recibiendo', async () => {
+    const prisma = { account: cuentaDe('Profesional'), channelConnection: { findFirst: vi.fn(async () => ({ id: 'c1', accountId: 'a1' })) } };
+    const inbound = { add: vi.fn() };
+    await new WebchatController(inbound as never, prisma as never).send('c1', { visitorId: 'visitante-1', text: 'hola' });
+    expect(inbound.add).toHaveBeenCalled();
+  });
+
+  it('el chat web del Básico tampoco entrega respuestas al visitante', async () => {
+    const prisma = { account: cuentaDe('Básico'), channelConnection: { findFirst: vi.fn(async () => ({ accountId: 'a1' })) }, personIdentifier: { findFirst: vi.fn() } };
+    await expect(new WebchatController({} as never, prisma as never).history('c1', 'visitante-1')).rejects.toBeInstanceOf(NotFoundException);
+    expect(prisma.personIdentifier.findFirst).not.toHaveBeenCalled();
+  });
+
+  it('en el Básico no se prueba un webhook', async () => {
+    const delivery = { deliver: vi.fn() };
+    const prisma = { webhookSubscription: { findFirst: vi.fn(async () => ({ id: 'w1' })) } };
+    const service = new WebhooksAdminService(prisma as never, { randomToken: () => 'x' } as never, {} as never, delivery as never);
+    await comoDueno(true, async () => expect(service.test('w1')).rejects.toBeInstanceOf(ForbiddenException));
+    expect(delivery.deliver).not.toHaveBeenCalled();
+  });
+
+  it('en otro plan los flujos se listan para programar y se ven en el chat; el Básico sigue programando textos', async () => {
+    const prisma = { automation: { findMany: vi.fn(async () => [{ id: 'f1' }]) }, scheduledReminder: { findMany: vi.fn(async () => []), create: vi.fn(async ({ data }: { data: object }) => ({ id: 'r1', ...data })) } };
+    const inbox = { get: vi.fn(async () => ({ id: 'c1' })) };
+    const service = new RemindersService(prisma as never, inbox as never, {} as never, {} as never);
+    await comoDueno(false, async () => {
+      expect(await service.activeFlows()).toEqual([{ id: 'f1' }]);
+      await service.list('c1');
+    });
+    expect(prisma.scheduledReminder.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.not.objectContaining({ kind: expect.anything() }) }));
+    await comoDueno(true, async () => expect(await service.activeFlows()).toEqual([]));
+    const error = await comoDueno(true, () => service.create('c1', { kind: 'TEXT', text: 'hola', runAt: new Date(Date.now() + 3_600_000) } as never)).catch((e: Error) => e);
+    expect(String((error as { message?: string }).message ?? '')).not.toContain('plan');
   });
 });

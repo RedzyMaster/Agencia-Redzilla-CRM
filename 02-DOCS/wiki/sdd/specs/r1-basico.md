@@ -16,7 +16,7 @@ branch: feat/r1-basico
 
 ## Problem & why
 
-El Básico (80.000 COP al mes) y la prueba muestran Seguimientos, Flujos, Secuencias, «Cuenta y marca», «API y webhooks» y canales que no se venden en ese plan. Lo encendido sigue enviando aunque se esconda la pantalla.
+El Básico (80.000 COP al mes) y la prueba muestran Embudo, Seguimientos, Flujos, Secuencias, «Cuenta y marca», «API y webhooks» y canales que no se venden en ese plan. Lo encendido sigue enviando aunque se esconda la pantalla.
 
 ## Cost of not building it
 
@@ -45,12 +45,13 @@ Esconder solo el menú. No basta: se llega por dirección, enlaces y avisos, y e
 
 ## What the user can do
 
-Usar Resumen, Bandeja, Contactos, Embudo, Difusiones, Redzy, Informes y Configuración (equipo, WhatsApp, plantillas, etiquetas, embudo, auditoría). Cambiar el nombre del negocio en Perfil y la meta del mes en Resumen (dueño y administrador).
+Usar Resumen, Bandeja, Contactos, Difusiones, Redzy, Informes y Configuración (equipo, canales de WhatsApp con sus plantillas, etiquetas propias y del sistema, auditoría), además de Perfil, soporte y centro de ayuda. Cambiar el nombre del negocio en Perfil (dueño y administrador). Siguen la IA que atiende, su entrenamiento y el asistente Redzy. Un número de WhatsApp y 3 personas (topes que ya existían).
 
 ## What result they get
 
-- Menú, «Más», buscador y contadores sin Seguimientos, Flujos ni Secuencias; sus direcciones llevan a Resumen.
-- Configuración sin «Cuenta y marca» ni «API y webhooks»; abre en una pestaña visible.
+- Menú, «Más», buscador y contadores sin Embudo, Seguimientos, Flujos ni Secuencias; sus direcciones llevan a Resumen.
+- Sin etapas de venta en chat, ficha, filtros ni difusiones; Resumen e Informes sin ventas, conversión, meta ni embudo, con contactos nuevos, lo que resolvió la IA y «Lo que detectó la IA»: cuántos clientes marcó con cada etiqueta del sistema en el periodo (así se mide la intención de compra).
+- Configuración sin «Embudo», «Cuenta y marca» ni «API y webhooks»; abre en una pestaña visible.
 - Sin rastros de seguimientos ni flujos en Resumen, chat, ficha, embudo y programar.
 - Canales solo de WhatsApp; el servidor rechaza crear, reconectar o enviar por otro.
 - Flujos, secuencias y flujos programados en pausa; llaves de API, webhooks salientes y mensajes del chat web apagados.

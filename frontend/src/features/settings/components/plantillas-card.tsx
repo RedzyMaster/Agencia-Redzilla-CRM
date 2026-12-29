@@ -61,7 +61,9 @@ function motivoSinEditar(t: MessageTemplate): string | null {
 function useUso(id: string) {
   const consulta = useQuery({ queryKey: ["inbox", "templates", "usage", id], queryFn: () => inboxService.templateUsage(id), retry: false, gcTime: 0 });
   const uso = consulta.data ?? (consulta.isError ? { automations: 0, reminders: 0 } : null);
-  return { uso, enUso: Boolean(uso && uso.automations + uso.reminders > 0) };
+  // R1 · En el Básico los flujos están en pausa: solo cuentan los mensajes programados.
+  const basico = useActiveAccount()?.basico;
+  return { uso, enUso: Boolean(uso && (basico ? 0 : uso.automations) + uso.reminders > 0) };
 }
 
 /** Confirmar el borrado: no se puede deshacer, y dice cuántos envíos automáticos dejarían de salir. */

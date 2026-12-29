@@ -264,6 +264,15 @@ export class UsersService {
     });
   }
 
+  /**
+   * J5 · Las cuentas donde una persona sigue activa, con su nombre. La usan los avisos al celular, que salen fuera de una petición:
+   * por eso recibe la persona y no usa el contexto.
+   */
+  async accountsOfUser(userId: string): Promise<{ accountId: string; name: string }[]> {
+    const rows = await this.prisma.membership.findMany({ where: { userId, isActive: true }, select: { accountId: true, account: { select: { name: true } } } });
+    return rows.map((m) => ({ accountId: m.accountId, name: m.account.name }));
+  }
+
   async adjustAttentionScore(accountId: string, userId: string, delta: number) {
     const m = await this.prisma.membership.findUnique({ where: { accountId_userId: { accountId, userId } } });
     if (!m) return;

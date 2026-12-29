@@ -105,7 +105,7 @@ export function BarraSuperior() {
         {/* [Visual 6] Puntico con el color propio de la cuenta: hace de separador tras la sección. */}
         {titulo && cuenta ? <span aria-hidden className="mx-3 size-2 shrink-0 rounded-full" style={{ background: colorDeCuenta(cuenta) }} /> : null}
         {cuenta ? (
-          <p className="truncate text-white">
+          <p data-testid="cuenta-en-barra" className="truncate text-white">
             {cuenta.plan} - {cuenta.name}
           </p>
         ) : null}

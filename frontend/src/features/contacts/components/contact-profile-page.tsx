@@ -1,5 +1,6 @@
 "use client";
 
+import { ApiError } from "@/lib/api/client";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useMutation } from "@tanstack/react-query";
@@ -10,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { useRaya } from "./raya-pestana";
 import { Avatar, Badge, Card, CardHeader, Skeleton } from "@/components/ui/primitives";
 import { PageContainer } from "@/components/layout/page-header";
-import { useActiveAccount } from "@/features/auth/store/session.store";
+import { useActiveAccount, useSession } from "@/features/auth/store/session.store";
 import { ChannelIcon } from "@/features/inbox/components/channel-icon";
 import { formatPhone, fullDate, timeAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -74,7 +75,8 @@ function Shell({ variant, className, children }: { variant: "page" | "panel"; cl
 export function ContactProfilePage({ personId, variant = "page", onChat, canalId, hrefPaginaCompleta }: { personId: string; /** A dónde lleva «Abrir en página completa» (por ejemplo, con la vuelta marcada al embudo). */ hrefPaginaCompleta?: string; /** Embudo de un número: el chat que se abre es el de ese número. */ canalId?: string; /** `panel`: dentro del panel lateral de la lista (sin barra de regreso). */ variant?: "page" | "panel"; /** Si se da, el botón «Chat» abre el chat al lado en vez de ir a la Bandeja. */ onChat?: (conversationId: string) => void }) {
   const account = useActiveAccount();
   const volver = useDestinoDeVuelta();
-  const { data, isPending } = useContactProfile(personId);
+  const { data, isPending, error } = useContactProfile(personId);
+  const variasCuentas = useSession((s) => (s.user?.accounts.length ?? 0) > 1);
   const [filter, setFilter] = useState<string>("all");
   const [pestana, setPestana] = useState<PestanaHoja>("resumen");
   const { lista: listaPestanas, raya } = useRaya();
@@ -92,6 +94,16 @@ export function ContactProfilePage({ personId, variant = "page", onChat, canalId
   });
   const { data: lineas } = useContactStats("");
   const { data: cobros } = useBilling(personId);
+
+  // J5 · Un enlace o aviso viejo puede ser de otra cuenta: se dice en vez de quedar «cargando» para siempre.
+  if (!data && error instanceof ApiError && error.status === 404) {
+    return (
+      <Shell variant={variant} className="space-y-3 text-center">
+        <h2 className="font-display text-lg font-bold [overflow-wrap:anywhere]">{variasCuentas ? `Este contacto no está en «${account?.name}»` : "Este contacto ya no está disponible"}</h2>
+        <p className="text-sm text-muted">{variasCuentas ? "Puede ser de otra de tus cuentas, o ya no existe. Cambia de cuenta para buscarlo." : "Puede que se haya eliminado o que no tengas acceso."}</p>
+      </Shell>
+    );
+  }
 
   if (isPending || !data) {
     return (

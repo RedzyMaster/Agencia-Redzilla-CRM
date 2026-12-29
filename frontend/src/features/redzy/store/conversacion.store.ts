@@ -126,12 +126,10 @@ function conMasFilas(turno: TurnoRedzy, pagina: RespuestaRedzy): TurnoRedzy {
  * pantalla, y es de una persona en una cuenta. Lo que llega para otro dueño, o para un hilo ya limpiado, se descarta.
  */
 export const useConversacionRedzy = create<ConversacionRedzy>()((set, get) => {
-  /** `true` si el hilo es de quien está ahora. Si era de otra persona o cuenta, lo vacía. */
+  /** `true` si el hilo es de quien está ahora. */
   const esDeAhora = () => {
     const { dueno } = get();
-    if (dueno && dueno === duenoActual()) return true;
-    if (dueno) get().limpiar();
-    return false;
+    return !!dueno && dueno === duenoActual();
   };
 
   async function lanzar(enVuelo: EnVuelo) {
@@ -166,11 +164,7 @@ export const useConversacionRedzy = create<ConversacionRedzy>()((set, get) => {
       if (dicho.length < 2) return false;
       return abrir(dicho, () => ({ camino: "pedir", texto: completo.trim(), context: get().contexto ?? undefined }));
     },
-    consultar: (texto, query) => {
-      // Un atajo de un hilo ajeno lleva ids de otra cuenta: no se manda.
-      if (get().dueno && !esDeAhora()) return false;
-      return abrir(texto, () => ({ camino: "consultar", query }));
-    },
+    consultar: (texto, query) => abrir(texto, () => ({ camino: "consultar", query })),
     reintentar: (turnoId) => {
       if (!esDeAhora() || get().enVuelo) return false;
       const turno = get().turnos.find((t) => t.id === turnoId);
@@ -207,4 +201,10 @@ export const useConversacionRedzy = create<ConversacionRedzy>()((set, get) => {
     nueva: () => set(VACIO),
     limpiar: () => set({ ...VACIO, dueno: null }),
   };
+});
+
+// El hilo es de una persona en una cuenta: en cuanto cambia cualquiera de las dos, o se cierra o vence la sesión, se borra.
+useSession.subscribe(() => {
+  const { dueno, limpiar } = useConversacionRedzy.getState();
+  if (dueno && dueno !== duenoActual()) limpiar();
 });

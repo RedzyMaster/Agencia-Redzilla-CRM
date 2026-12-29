@@ -308,6 +308,27 @@ test.describe("Redzy · lo que el panel recuerda es de una cuenta", () => {
     await expect(avisoDeshacer(app)).toHaveCount(0);
   });
 
+  test("A38 · al volver a la cuenta con la acción sin terminar, no queda nada que aprobar otra vez", async ({ app }) => {
+    test.skip(enCelular(app), "El selector de cuenta está en la barra lateral, desde 768 px");
+    const { propia, otra } = await conDosCuentas(app);
+    await simularPedidos(app);
+    const { cuentas, soltar } = await retenerEjecuciones(app);
+    await abrir(app, "/inicio");
+    await abrirPanel(app);
+    await escribir(app, "una tarea");
+    const sale = app.waitForRequest("**/api/redzy/ejecutar");
+    await panel(app).getByRole("button", { name: "Sí, hazlo" }).click();
+    await sale;
+    await cerrarPanel(app);
+    await cambiarDeCuenta(app, propia, otra);
+    await cambiarDeCuenta(app, otra, propia);
+    await abrirPanel(app);
+    await expect(turnos(app)).toHaveCount(0);
+    await expect(panel(app).getByRole("button", { name: "Sí, hazlo" })).toHaveCount(0);
+    soltar();
+    expect(cuentas).toEqual([propia.id]);
+  });
+
   test("A38 · si la cuenta cambia entre una acción y otra, lo que falta no se hace en la cuenta nueva", async ({ app }) => {
     test.skip(enCelular(app), "El selector de cuenta está en la barra lateral, desde 768 px");
     const { propia, otra } = await conDosCuentas(app);

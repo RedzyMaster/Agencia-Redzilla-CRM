@@ -9,6 +9,7 @@ import { aguantarElLimite, llegada } from "./redzy-limite";
  */
 interface Respuesta {
   sentence: string;
+  periodLabel?: string;
   list?: { items: { title: string; href?: string }[] };
 }
 interface Plan {
@@ -399,6 +400,14 @@ test.describe("Redzy · el hilo", () => {
     const plan = await preguntar(app, "¿Cómo va el día?");
     await expect(registro).toContainText(plan.answer!.sentence);
     await expect(registro).toHaveAttribute("aria-live", "polite");
+  });
+
+  test("la respuesta dice primero la frase y debajo el periodo, como en el boceto", async ({ app }) => {
+    await abrirRedzy(app);
+    const { sentence, periodLabel } = (await preguntar(app, "¿Cómo va el día?")).answer!;
+    expect(periodLabel).toBeTruthy();
+    const globo = respuesta(app).locator(":scope > div").first();
+    await expect.poll(async () => (await globo.innerText()).replace(/\s+/g, " ").trim()).toBe(`${sentence} Periodo: ${periodLabel}`);
   });
 
   test("A43 · al reintentar una pregunta de más arriba la vista se queda en ella, no salta a lo último (las respuestas se simulan)", async ({ app }) => {

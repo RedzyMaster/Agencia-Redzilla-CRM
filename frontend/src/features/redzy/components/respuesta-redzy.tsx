@@ -86,8 +86,8 @@ export function RespuestaDeRedzy({ respuesta: r, cargandoMas, errorMas, alVerMas
   return (
     <div data-testid="redzy-respuesta" className="flex flex-col gap-2">
       <GloboRedzy>
-        {r.periodLabel ? <small className="mb-0.5 block text-xs text-muted">Periodo: {r.periodLabel}</small> : null}
         {r.sentence}
+        {r.periodLabel ? <small className="mt-0.5 block text-xs text-muted">Periodo: {r.periodLabel}</small> : null}
       </GloboRedzy>
       {r.figures.length || lista || r.note || r.link ? (
         <div className="overflow-hidden rounded-[14px] border border-border bg-surface">

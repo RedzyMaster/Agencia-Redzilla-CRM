@@ -22,6 +22,12 @@ source_state: 9693fe41 + cambios de J1 sin confirmar al medir
 - frontend: `pnpm lint` 0 errores, 5 avisos; `next build` limpio.
 - Playwright, 375 y 1366 px (Google, Facebook, registro, ingreso, términos, cuenta vacía): 145 pasan, 6 se saltan, 1 falla. La fallida (`inicio-cuenta-vacia.spec.ts:364`, escritorio-1366) pasa sola 3 de 3: intermitente.
 
+## Revisión de tres revisores (errores, seguridad, pruebas)
+- Sin bloqueantes. Corregido: el arreglo del teclado no servía en un teléfono real (ahora se mira la vista visible, no el alto de la página); «Plan Pro» y el canal anunciado no estaban vigilados por las pruebas (mutantes comprobados); 503 en inglés al ingresar; corrector del navegador sobre la contraseña visible; zoom e iPhone en el teclado.
+- Quedan: en celular de lado, «Recupera tu acceso» puede abrir fuera de la vista (ya pasaba); un 503 en registro o recuperación muestra el texto del servidor (ya pasaba).
+- Última corrida, 375 y 1366 px: 157 pasan, 13 se saltan, 0 fallan. El límite de registros obliga a reiniciar la API entre corridas seguidas.
+- Sin probar en un teléfono real: el teclado se simula.
+
 ## Estándar de celular
 - 375 y 1366 px: probado. Sin desplazamiento lateral ni botones de menos de 44 px (medido en ingreso, crear, verificar y contraseña nueva).
 - Botón principal con pantalla de 460 px de alto: «Ingresar» termina en 438 y «Crear cuenta» en 455.

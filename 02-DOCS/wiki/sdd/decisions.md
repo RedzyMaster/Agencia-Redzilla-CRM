@@ -683,3 +683,11 @@ Why        — Lo que no se ve no puede seguir actuando en nombre del cliente. S
 Ajuste     — El mismo día, la persona responsable recortó más el primer plan (bandeja y pocas personas): también salen Embudo y, con él, ventas, conversión y meta del mes (de ahí que la meta ya no se cambie en Resumen). Se quedan las IA (chats, entrenamiento, asistente Redzy), Informes básicos, etiquetas del sistema, Perfil, soporte y ayuda.
 Ajuste     — Las ventas en el Básico se miden con las etiquetas del sistema que pone la IA (Resumen e Informes muestran cuántos clientes marcó con cada una). No hay etiqueta de venta cerrada.
 Límite     — Toda cuenta sin otro plan nace «Básico», así que aplica a las que ya existen: antes de fusionar hay que contar en producción quién usa algo de esto. El asistente Redzy todavía puede proponer seguimientos y flujos (pasa a R3); el ingreso (botón «Correo» y publicidad) es de J1.
+
+## 2026-12-29 — J3: cómo se reparten los chats  (feature: j3-asignacion-de-chats)
+
+Contexto   — El reparto pasa cuando Redzy entrega o vence el tiempo. Faltaba decidir quién participa, qué pasa sin nadie disponible, el estado «Ocupado» y el seguimiento que Redzy crea en planes que no ven Seguimientos.
+Opciones   — Momento: (a) al llegar el mensaje con interruptor, (b) como hoy. Dueño y administrador: (c) solo sin asesores ni gerentes, (d) siempre, (e) nunca. Sin nadie: (f) repartir al entrar alguien, (g) como hoy. «Ocupado»: (h) sí, (i) no. Seguimiento: (j) no crearlo si no se ve, (k) quitarlo a todos, (l) como hoy.
+Decisión   — (b), (c), (g), (h) y (j), de la persona responsable el 2026-12-29. Sin cambios en la base.
+Why        — No cambiar cuándo se reparte en cuentas que ya funcionan; que un negocio de una persona no quede sin dueño; no crear tareas que nadie puede ver.
+Límite     — Un chat que quedó sin asignar no se reparte solo después: alguien lo toma a mano. «Ocupado» no evita que un chat propio pase a otro si vence el tiempo.

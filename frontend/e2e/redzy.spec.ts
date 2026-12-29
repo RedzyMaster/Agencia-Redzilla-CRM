@@ -152,6 +152,8 @@ test.describe("Redzy · pedir y aprobar", () => {
     await expect(panel(app).getByTestId("redzy-hilo").getByTestId("redzy-item")).toHaveCount(1);
     const escenario = panel(app).getByTestId("redzy-escenario");
     await expect(escenario).toHaveAttribute("data-pose", "atiende");
+    // Lo que se aprueba y los botones van en la misma tarjeta (boceto).
+    await expect(panel(app).getByTestId("redzy-tarea").getByRole("button", { name: "Sí, hazlo" })).toBeVisible();
     await panel(app).getByRole("button", { name: "Sí, hazlo" }).click();
     await expect(turnos(app, "redzy").getByText(/Listo: etiqueté a \d+ contactos/)).toBeVisible();
     // Terminada la tarea, Redzy celebra: cambia la pose, la imagen y el estado.

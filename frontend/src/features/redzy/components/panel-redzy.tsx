@@ -190,7 +190,7 @@ function PanelDeUnDueno() {
         />
       )}
       {/* La hoja clara se monta sobre el escenario y lleva las pestañas. */}
-      <div role="tablist" aria-label="Redzy" className="relative z-[3] -mt-[18px] flex gap-[22px] rounded-t-[18px] border-b border-border bg-surface px-4 pt-1">
+      <div role="tablist" aria-label="Redzy" className="relative z-[3] -mt-[18px] flex gap-[22px] rounded-t-[18px] border-b border-border bg-surface px-4 pt-1 dark:border-t">
         {(Object.keys(PESTANAS) as Pestana[]).map((p) => (
           <button
             key={p}

@@ -125,7 +125,8 @@ export function HiloRedzy({ bienvenida, ...acciones }: Acciones & { bienvenida: 
                   <>
                     <Contenido turno={t} esperando={t.id === pendiente} ocupado={ocupado} {...acciones} />
                     {t.aviso ? <GloboRedzy>{t.aviso}</GloboRedzy> : null}
-                    {t.tipo === "respuesta" && t.respuesta.chips.length ? (
+                    {/* Los atajos son para la pregunta siguiente: solo bajo lo último que dijo Redzy. */}
+                    {i === turnos.length - 1 && t.tipo === "respuesta" && t.respuesta.chips.length ? (
                       <div className="flex flex-wrap gap-2">
                         {t.respuesta.chips.map((c) => (
                           <button key={c.label} type="button" data-testid="redzy-atajo" className={PASTILLA} disabled={ocupado} onClick={() => useConversacionRedzy.getState().consultar(c.label, c.query)}>

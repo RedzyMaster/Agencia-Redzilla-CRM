@@ -156,10 +156,15 @@ describe('conversaciones de un periodo (A1, A3, A10, A48)', () => {
     const r = conv(hoy, { total: 5, chats: [chat('a', 'Luisa Gómez', 72), chat('b', 'Carlos Pérez', 25), chat('c', 'Ana', null), chat('d', null, 120, 'RESOLVED'), chat('e', 'Eva', 3 * 24 * 60)] });
     expect(r.list?.title).toBe('Chats');
     expect(r.list?.total).toBe(5);
-    expect(r.list?.items[0]).toEqual({ key: 'a', kind: 'chat', title: 'Luisa Gómez', detail: 'espera hace 1 h 12 min', href: '/bandeja/a' });
-    expect(r.list?.items.map((i) => i.detail)).toEqual(['espera hace 1 h 12 min', 'espera hace 25 min', 'respondida', 'respondida', 'espera hace 3 días']);
+    expect(r.list?.items[0]).toEqual({ key: 'a', kind: 'chat', title: 'Luisa Gómez', detail: 'Espera hace 1 h 12 min', href: '/bandeja/a' });
+    expect(r.list?.items.map((i) => i.detail)).toEqual(['Espera hace 1 h 12 min', 'Espera hace 25 min', 'respondida', 'respondida', 'Espera hace 3 días']);
     expect(r.list?.items[3].title).toBe('Sin nombre');
     expect(r.list?.more).toBeUndefined();
+  });
+
+  it('la lista de sin responder dice su orden, como el boceto', () => {
+    const r = conv({ type: 'CONVERSATIONS', state: 'UNANSWERED' }, { total: 1, chats: [chat('a', 'Ana', 5)] });
+    expect(r.list?.title).toBe('Sin responder · la que más espera, primero');
   });
 
   it('más de 10: «Ver más», nunca un enlace a la Bandeja', () => {
@@ -261,7 +266,7 @@ describe('pendientes: estado sin periodo (A4, A29)', () => {
     expect(r.sentence).toBe('Hay 3 chats sin responder.');
     expect(r.figures).toEqual([{ label: 'Sin responder', value: 3, tone: 'alert' }]);
     expect(r.periodLabel).toBeUndefined();
-    expect(r.list?.items.map((i) => i.detail)).toEqual(['espera hace 40 min', undefined]);
+    expect(r.list?.items.map((i) => i.detail)).toEqual(['Espera hace 40 min', undefined]);
     expect(r.list?.more).toBeUndefined();
   });
 
@@ -743,7 +748,7 @@ describe('cortes y condiciones en sus bordes', () => {
     const minutos = [0, 1, 59, 60, 61, 24 * 60 - 1, 24 * 60, 48 * 60];
     const r = conv(hoy, { total: minutos.length, chats: minutos.map((m) => chat(String(m), 'Ana', m)) });
     expect(r.list?.items.map((i) => i.detail)).toEqual(
-      ['menos de 1 min', '1 min', '59 min', '1 h', '1 h 1 min', '23 h 59 min', '1 día', '2 días'].map((t) => `espera hace ${t}`),
+      ['menos de 1 min', '1 min', '59 min', '1 h', '1 h 1 min', '23 h 59 min', '1 día', '2 días'].map((t) => `Espera hace ${t}`),
     );
   });
 

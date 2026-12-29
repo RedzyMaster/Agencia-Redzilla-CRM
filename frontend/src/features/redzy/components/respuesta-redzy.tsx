@@ -21,6 +21,15 @@ function partir(valor: number | string): [string, string] {
   return corte < 0 ? [texto, ""] : [texto.slice(0, corte), texto.slice(corte + 1)];
 }
 
+/** Las cifras de la respuesta van en negrita dentro de la frase; otros números (un año, una hora) no. */
+function conCifrasEnNegrita(frase: string, cifras: RespuestaRedzy["figures"]) {
+  const valores = [...new Set(cifras.map((f) => partir(f.value)[0]).filter((v) => /\d/.test(v)))].sort((a, b) => b.length - a.length);
+  if (!valores.length) return frase;
+  const escapados = valores.map((v) => v.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  // El número suelto, no un trozo de otro: «2» no es parte de «12» ni de «2.000».
+  return frase.split(new RegExp(`(?<![\\d.,])(${escapados.join("|")})(?![\\d]|[.,]\\d)`)).map((trozo, i) => (i % 2 ? <strong key={i}>{trozo}</strong> : trozo));
+}
+
 function Cifras({ cifras }: { cifras: RespuestaRedzy["figures"] }) {
   const n = cifras.length;
   // Con un valor largo (dinero) tres columnas no alcanzan en el celular; con uno enorme, ni dos.
@@ -86,7 +95,7 @@ export function RespuestaDeRedzy({ respuesta: r, cargandoMas, errorMas, alVerMas
   return (
     <div data-testid="redzy-respuesta" className="flex flex-col gap-2">
       <GloboRedzy>
-        {r.sentence}
+        {conCifrasEnNegrita(r.sentence, r.figures)}
         {r.periodLabel ? <small className="mt-0.5 block text-xs text-muted">Periodo: {r.periodLabel}</small> : null}
       </GloboRedzy>
       {r.figures.length || lista || r.note || r.link ? (
@@ -95,7 +104,8 @@ export function RespuestaDeRedzy({ respuesta: r, cargandoMas, errorMas, alVerMas
           {lista ? (
             <>
               <h3 className={cn("px-3.5 pt-2.5 pb-1.5 text-[13px] font-semibold", r.figures.length && "border-t border-border")}>
-                {lista.title}
+                {lista.title.split(" · ")[0]}
+                {lista.title.includes(" · ") ? <span className="font-normal text-muted"> · {lista.title.split(" · ").slice(1).join(" · ")}</span> : null}
                 {lista.total !== null && lista.total > lista.items.length ? <span className="font-normal text-muted"> · {lista.items.length} de {lista.total}</span> : null}
               </h3>
               <ul>

@@ -290,10 +290,10 @@ const cifrasDeActividad = ({ wrote, unanswered }: Actividad): Cifra[] => [
 
 function espera(desde: Date | string, ahora: Date): string {
   const minutos = Math.floor((ahora.getTime() - new Date(desde).getTime()) / 60_000);
-  if (minutos < 1) return 'espera hace menos de 1 min';
-  if (minutos < 60) return `espera hace ${minutos} min`;
-  if (minutos < 24 * 60) return `espera hace ${Math.floor(minutos / 60)} h${minutos % 60 ? ` ${minutos % 60} min` : ''}`;
-  return `espera hace ${cuantos(Math.floor(minutos / (24 * 60)), 'día', 'días')}`;
+  if (minutos < 1) return 'Espera hace menos de 1 min';
+  if (minutos < 60) return `Espera hace ${minutos} min`;
+  if (minutos < 24 * 60) return `Espera hace ${Math.floor(minutos / 60)} h${minutos % 60 ? ` ${minutos % 60} min` : ''}`;
+  return `Espera hace ${cuantos(Math.floor(minutos / (24 * 60)), 'día', 'días')}`;
 }
 
 function listaDeChats(c: Contexto, d: DatosDeConversaciones): { list?: Lista } {
@@ -310,7 +310,9 @@ function listaDeChats(c: Contexto, d: DatosDeConversaciones): { list?: Lista } {
     const parametros = [`vista=${ESTADOS_DE_CHAT[state].vista}`, ...porIds.filter(([, ids]) => ids.length).map(([k, ids]) => `${k}=${ids.map(encodeURIComponent).join(',')}`)];
     more = d.total > POR_PAGINA ? { kind: 'link', label: `Ver los ${d.total} en la Bandeja`, href: `/bandeja?${parametros.join('&')}` } : undefined;
   }
-  return { list: { title: 'Chats', items, total: d.total, ...(more ? { more } : {}) } };
+  // Sin responder sale por tiempo de espera: se dice, para que se lea en ese orden.
+  const title = state === 'UNANSWERED' ? 'Sin responder · la que más espera, primero' : 'Chats';
+  return { list: { title, items, total: d.total, ...(more ? { more } : {}) } };
 }
 
 /** Chats en un estado, estén como estén las fechas: el total es de chats. */

@@ -725,3 +725,34 @@ test.describe("Redzy · pantallas difíciles", () => {
     expect(partidas).toEqual([]);
   });
 });
+
+test.describe("Redzy · como el boceto (las respuestas se simulan)", () => {
+  const conAtajo = (frase: string) => ({
+    kind: "answer",
+    message: frase,
+    needsClarification: false,
+    items: [],
+    answer: {
+      query: { type: "CONVERSATIONS", state: "UNANSWERED" },
+      sentence: frase,
+      figures: [{ label: "Sin responder", value: 2 }],
+      chips: [{ label: "Sin leer", query: { type: "CONVERSATIONS", state: "UNREAD" } }],
+      list: { title: "Sin responder · la que más espera, primero", total: 1, items: [{ key: "a", kind: "chat", title: "Ana", detail: "Espera hace 5 min" }] },
+    },
+  });
+
+  test("A31 · los atajos son de la última respuesta, sus cifras van en negrita y la lista dice su orden", async ({ app }) => {
+    await app.route("**/api/redzy/pedir", (r) => r.fulfill({ json: conAtajo(`Hay 2 chats sin responder (${(r.request().postDataJSON() as { text: string }).text}, año 2026).`) }));
+    await abrirRedzy(app);
+    for (const frase of ["uno", "otro"]) {
+      await escribir(app, frase);
+      await expect(respuesta(app)).toContainText(frase);
+    }
+    await expect(hilo(app).getByTestId("redzy-atajo")).toHaveCount(1);
+    await expect(turnos(app).last().getByTestId("redzy-atajo")).toBeVisible();
+    // «2» es una cifra de la respuesta; el año no lo es.
+    await expect(respuesta(app).locator("strong")).toHaveText(["2"]);
+    await expect(respuesta(app).getByRole("heading")).toContainText("Sin responder · la que más espera, primero");
+  });
+});
+

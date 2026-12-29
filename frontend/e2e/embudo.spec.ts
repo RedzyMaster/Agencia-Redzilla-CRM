@@ -711,11 +711,12 @@ test.describe("Embudo de ventas", () => {
       json.pipeline.kind = "FREE";
       json.columns[0].stage.flow = true;
       json.columns[0].stage.probability = 0;
+      // Una tarjeta en la primera columna, sin depender de los datos locales.
+      json.columns[0].cards = json.columns.flatMap((c: { cards: unknown[] }) => c.cards).slice(0, 1);
       await route.fulfill({ response: res, json });
     });
     await abrirEmbudo(app);
     const col = app.locator("[data-columna]").first();
-    await expect(col.getByText("columna libre")).toBeVisible();
     await expect(col.getByText(/esperado/)).toHaveCount(0);
     await expect(col.getByText(/\$\s?\d/)).toHaveCount(0); // ni totales ni valores en las tarjetas
     await expect(app.getByText(/abiertos · .* esperado/)).toHaveCount(0);

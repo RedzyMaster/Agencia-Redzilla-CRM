@@ -8,6 +8,7 @@ import { Archive, ChevronDown, ChevronDown as FlechaAbajo, ChevronUp, ChevronsUp
 import confetti from "./confetti";
 import { Avatar } from "@/components/ui/primitives";
 import { DropdownContent, DropdownItem, DropdownMenu, DropdownTrigger } from "@/components/ui/overlays";
+import { useActiveAccount } from "@/features/auth/store/session.store";
 import { useMemberMap } from "@/features/team";
 import { formatPhone } from "@/lib/format";
 import { cn } from "@/lib/utils";

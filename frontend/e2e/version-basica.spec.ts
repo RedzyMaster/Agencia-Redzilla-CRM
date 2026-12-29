@@ -192,23 +192,35 @@ test("elegir contactos y exportar no ofrecen el embudo", async ({ app }) => {
   await expect(ventana.getByLabel("Embudo")).toHaveCount(0);
 });
 
-test("el historial de cambios no cuenta movimientos de venta", async ({ app }) => {
-  const cambio = (id: string, action: string, diff: object) => ({ id, action, diff, actorId: null, at: new Date().toISOString() });
-  await app.route("**/api/contacts/*/changes", (route) =>
-    route.fulfill({
-      json: [
-        cambio("1", "opportunity.moved", { from: "Nuevo", to: "Calificado" }),
-        cambio("2", "person.updated", { status: "CUSTOMER" }),
-        cambio("3", "person.updated", { status: "LOST", city: "Cali" }),
-      ],
-    }),
-  );
-  await abrir(app, "/contactos");
-  await app.locator("tbody tr", { hasText: "Laura Gómez" }).first().locator("td").nth(1).click();
-  const hoja = app.getByRole("dialog", { name: "Hoja de vida del contacto" });
+const cambio = (id: string, action: string, diff: object) => ({ id, action, diff, actorId: null, at: new Date().toISOString() });
+const DE_VENTA = [cambio("1", "opportunity.moved", { from: "Nuevo", to: "Calificado" }), cambio("2", "person.updated", { status: "CUSTOMER" })];
+
+async function historialCon(page: Page, cambios: object[]) {
+  await page.route("**/api/contacts/*/changes", (route) => route.fulfill({ json: cambios }));
+  await abrir(page, "/contactos");
+  await page.locator("tbody tr", { hasText: "Laura Gómez" }).first().locator("td").nth(1).click();
+  const hoja = page.getByRole("dialog", { name: "Hoja de vida del contacto" });
   await hoja.getByRole("tab", { name: /Cambios/ }).click();
+  return hoja;
+}
+
+test("el historial de cambios no cuenta movimientos de venta", async ({ app }) => {
+  const hoja = await historialCon(app, [...DE_VENTA, cambio("3", "person.updated", { status: "LOST", city: "Cali" })]);
   await expect(hoja.getByText(/cambió la ciudad a «Cali»/)).toBeVisible();
-  await expect(hoja.getByText(/embudo|cambió el estado/i)).toHaveCount(0);
+  await expect(hoja.getByText(/embudo|cambió el estado|editó datos del contacto/i)).toHaveCount(0);
+});
+
+test("un historial hecho solo de ventas dice que no hay cambios", async ({ app }) => {
+  const hoja = await historialCon(app, DE_VENTA);
+  await expect(hoja.getByText("Todavía no hay cambios anotados en esta ficha.")).toBeVisible();
+});
+
+test("en los demás planes el historial sigue contando las ventas", async ({ app }) => {
+  await app.unroute("**/api/auth/refresh");
+  await app.route("**/api/auth/refresh", (route) => route.fulfill({ status: 200, contentType: "application/json", body: sesionDe("propietario") }));
+  const hoja = await historialCon(app, DE_VENTA);
+  await expect(hoja.getByText(/movió en el embudo/i)).toBeVisible();
+  await expect(hoja.getByText(/cambió el estado/i)).toBeVisible();
 });
 
 test("con «Ayuda» encendida los botones flotantes no tapan la barra de una difusión", async ({ app }) => {

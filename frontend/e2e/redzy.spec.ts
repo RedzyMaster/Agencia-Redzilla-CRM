@@ -213,6 +213,36 @@ test.describe("Redzy · pedir y aprobar", () => {
     expect(aprobadas).toEqual(["SCHEDULE_MESSAGE"]);
   });
 
+  test("A33 · una propuesta anterior conserva ejemplos, avisos, motivo y «Abrir y revisar»: solo pierde los botones de decidir", async ({ app }) => {
+    const item = (type: string, title: string, mas: object) => ({ type, title, count: null, examples: [], warnings: [], approved: null, href: null, blocked: null, ...mas });
+    const vieja = [
+      item("TAG_CONTACTS", "Etiquetar con «Prueba»", { count: 3, examples: ["Ejemplo Uno"], warnings: ["Aviso de la primera"], approved: { type: "TAG_CONTACTS" } }),
+      item("OPEN_BROADCAST", "Preparar la difusión", { href: "/difusiones" }),
+      item("SCHEDULE_MESSAGE", "Programar un mensaje", { blocked: "Falta el contacto." }),
+    ];
+    const nueva = [item("CREATE_FOLLOWUP", "Crear un seguimiento", { approved: { type: "CREATE_FOLLOWUP" } })];
+    await app.route("**/api/redzy/pedir", (r) => {
+      const items = (r.request().postDataJSON() as { text: string }).text.includes("otra") ? nueva : vieja;
+      return r.fulfill({ json: { kind: "plan", message: "Esto es lo que haría.", needsClarification: false, items } });
+    });
+    await abrirRedzy(app);
+    await pedir(app, "primera propuesta");
+    await expect(panel(app).getByTestId("redzy-item")).toHaveCount(3);
+    await pedir(app, "otra propuesta");
+    await expect(panel(app).getByTestId("redzy-item")).toHaveCount(1);
+
+    const anterior = turnos(app, "redzy").first();
+    await expect(anterior.getByTestId("redzy-item-cerrado")).toHaveCount(3);
+    await expect(anterior).toContainText("Afecta a 3 contactos");
+    await expect(anterior).toContainText("Ejemplo Uno");
+    await expect(anterior).toContainText("Aviso de la primera");
+    await expect(anterior).toContainText("Falta el contacto.");
+    await expect(anterior.getByRole("link", { name: "Abrir y revisar" })).toBeVisible();
+    await expect(anterior.getByRole("button")).toHaveCount(0);
+    await expect(panel(app).getByRole("button", { name: "Sí, hazlo" })).toHaveCount(1);
+    await expect(panel(app).getByRole("button", { name: "Cancelar" })).toHaveCount(1);
+  });
+
   test("si no entiende, pregunta y no propone nada", async ({ app }) => {
     await abrirRedzy(app);
     await pedir(app, "blablá");

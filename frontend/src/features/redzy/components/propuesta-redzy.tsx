@@ -3,16 +3,18 @@
 import Link from "next/link";
 import { ArrowRight, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import type { VistaPreviaItem } from "../api/redzy.service";
 import { useRedzy } from "../store/redzy.store";
 import { GloboRedzy } from "./globo-redzy";
 import { quedaPendiente } from "./pendiente";
 
-function Tarjeta({ item }: { item: VistaPreviaItem }) {
+/** Una tarea propuesta. La que ya no está pendiente conserva lo que decía; se distingue por el borde y el título apagado. */
+function Tarjeta({ item, viva }: { item: VistaPreviaItem; viva: boolean }) {
   const cerrar = useRedzy((s) => s.cerrar);
   return (
-    <li className="rounded-[14px] border border-border bg-surface p-3.5" data-testid="redzy-item">
-      <p className="text-[15px] font-semibold break-words">{item.title}</p>
+    <li className={cn("rounded-[14px] border border-border bg-surface p-3.5", !viva && "border-dashed")} data-testid={viva ? "redzy-item" : "redzy-item-cerrado"}>
+      <p className={cn("text-[15px] font-semibold break-words", !viva && "text-muted")}>{item.title}</p>
       {item.count !== null ? (
         <p className="mt-0.5 text-sm text-muted">
           Afecta a <strong className="text-foreground tabular">{item.count}</strong> {item.count === 1 ? "contacto" : "contactos"}
@@ -67,15 +69,9 @@ export function PropuestaDeRedzy({
       <GloboRedzy>{mensaje}</GloboRedzy>
       {items.length ? (
         <ul className="flex flex-col gap-2" aria-label={viva ? "Lo que Redzy hará" : "Lo que ya no está pendiente"}>
-          {items.map((item, i) =>
-            viva ? (
-              <Tarjeta key={`${item.type}-${i}`} item={item} />
-            ) : (
-              <li key={`${item.type}-${i}`} data-testid="redzy-item-cerrado" className="rounded-[14px] border border-dashed border-border bg-surface px-3.5 py-2.5">
-                <p className="text-sm break-words text-muted">{item.title}</p>
-              </li>
-            ),
-          )}
+          {items.map((item, i) => (
+            <Tarjeta key={`${item.type}-${i}`} item={item} viva={viva} />
+          ))}
         </ul>
       ) : null}
       {viva && quedaPendiente(items) ? (

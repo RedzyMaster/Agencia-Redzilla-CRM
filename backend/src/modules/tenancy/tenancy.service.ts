@@ -34,7 +34,8 @@ function identificadorDe(nombre: string) {
 
 const logger = new Logger('TenancyService');
 
-import { enVersionBasica } from './version-basica.js';
+import { enVersionBasica, esVersionBasica } from './version-basica.js';
+import { cancelarPendientes } from './volver-de-plan.js';
 
 @Injectable()
 export class TenancyService {
@@ -269,6 +270,8 @@ export class TenancyService {
   }
 
   async setAccountPlan(accountId: string, plan: string, actorId: string) {
+    // R1 · Antes de cambiar el plan (los relojes aún la saltan): al salir del recortado, lo que quedó a medias se cancela.
+    if (!esVersionBasica(plan) && (await enVersionBasica(this.prisma, accountId))) await cancelarPendientes(this.prisma, accountId);
     const account = await this.prisma.account.update({ where: { id: accountId }, data: { plan } });
     await this.audit.logPlatform(actorId, 'account.plan_changed', 'Account', accountId, undefined, { plan });
     return account;

@@ -683,3 +683,9 @@ Why        — Lo que no se ve no puede seguir actuando en nombre del cliente. S
 Ajuste     — El mismo día, la persona responsable recortó más el primer plan (bandeja y pocas personas): también salen Embudo y, con él, ventas, conversión y meta del mes (de ahí que la meta ya no se cambie en Resumen). Se quedan las IA (chats, entrenamiento, asistente Redzy), Informes básicos, etiquetas del sistema, Perfil, soporte y ayuda.
 Ajuste     — Las ventas en el Básico se miden con las etiquetas del sistema que pone la IA (Resumen e Informes muestran cuántos clientes marcó con cada una). No hay etiqueta de venta cerrada.
 Límite     — Toda cuenta sin otro plan nace «Básico», así que aplica a las que ya existen: antes de fusionar hay que contar en producción quién usa algo de esto. El asistente Redzy todavía puede proponer seguimientos y flujos (pasa a R3); el ingreso (botón «Correo» y publicidad) es de J1.
+
+## 2026-12-29 · R1 · Al volver a un plan completo, lo atrasado se cancela
+
+Opciones   — (a) enviar lo atrasado al subir, (b) cancelar lo atrasado y dejar flujos y secuencias encendidos, (c) además apagarlos.
+Decisión   — (b), elegida por la persona responsable.
+Why        — Quien baja al Básico y vuelve no debe disparar de golpe mensajes viejos. Sustituye a «vuelve solo» de la decisión de R1. Sin migración: las inscripciones quedan detenidas como «a mano» con el motivo guardado.

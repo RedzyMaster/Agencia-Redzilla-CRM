@@ -66,6 +66,14 @@ describe('lo que se detiene con la cuenta bloqueada por falta de pago (A4)', () 
     expect(job.moveToDelayed).not.toHaveBeenCalled();
   });
 
+  it('un paso de un flujo ya cancelado no se retoma ni se pospone (R1)', async () => {
+    const engine = { cuentaDelRun: vi.fn(async () => ({ accountId: 'a1', status: 'FAILED' })), bloqueada: vi.fn(async () => false), continueRun: vi.fn() };
+    const job = { name: 'resume', data: { runId: 'r1', nodeId: 'n2' }, moveToDelayed: vi.fn() };
+    await new AutomationsProcessor(engine as never).process(job as never, 'tok');
+    expect(engine.continueRun).not.toHaveBeenCalled();
+    expect(job.moveToDelayed).not.toHaveBeenCalled();
+  });
+
   it('una difusión en curso se detiene sin enviar y sin darla por terminada', async () => {
     const prisma = {
       account: { findUnique: vi.fn(async () => VENCIDA) },

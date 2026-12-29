@@ -10,6 +10,7 @@ export function useBotonALaVista(formulario: RefObject<HTMLFormElement | null>) 
     const vista = window.visualViewport;
     if (!vista) return;
     let cuadro = 0;
+    let escala = vista.scale;
     const revisar = () => {
       // Con la escala, acercar con los dedos no cuenta como teclado.
       const abierto = window.innerWidth < 640 && vista.height * (vista.scale || 1) < 500;
@@ -17,13 +18,19 @@ export function useBotonALaVista(formulario: RefObject<HTMLFormElement | null>) 
       // Sin este hueco, una página que cabe entera no tiene a dónde subir.
       document.body.style.paddingBottom = abierto ? `${Math.max(0, window.innerHeight - vista.height)}px` : "";
       cancelAnimationFrame(cuadro);
-      if (!abierto) return;
+      // Al acercar con los dedos no se mueve nada: la persona está mirando.
+      const acercando = vista.scale !== escala;
+      escala = vista.scale;
+      if (!abierto || acercando) return;
       cuadro = requestAnimationFrame(() => {
         const caja = formulario.current;
         const boton = caja?.querySelector('button[type="submit"]');
         if (!boton || !caja?.contains(document.activeElement)) return;
         const sobra = boton.getBoundingClientRect().bottom + 8 - (vista.offsetTop + vista.height);
-        if (sobra > 0) window.scrollBy(0, sobra);
+        // Nunca tanto que se pierda de vista el campo que se está escribiendo.
+        const tope = document.activeElement!.getBoundingClientRect().top - vista.offsetTop - 8;
+        const subir = Math.min(sobra, tope);
+        if (subir > 0) window.scrollBy(0, subir);
       });
     };
     vista.addEventListener("resize", revisar);

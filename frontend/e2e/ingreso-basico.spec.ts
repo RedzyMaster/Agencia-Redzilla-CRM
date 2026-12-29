@@ -74,12 +74,23 @@ test("la contraseña del ingreso no pasa por el corrector del navegador", async 
 });
 
 /** Como un teléfono de verdad: el teclado tapa la pantalla (baja la vista) sin encoger la página. */
-async function abrirTeclado(page: Page) {
-  await page.evaluate(() => {
-    Object.defineProperty(window.visualViewport!, "height", { configurable: true, get: () => 460 });
+async function abrirTeclado(page: Page, alto = 460) {
+  await page.evaluate((h) => {
+    Object.defineProperty(window.visualViewport!, "height", { configurable: true, get: () => h });
     window.visualViewport!.dispatchEvent(new Event("resize"));
-  });
+  }, alto);
 }
+
+test("en un celular pequeño, el teclado no saca de la vista el campo que se está escribiendo", async ({ page, isMobile }) => {
+  test.skip(!isMobile, "Solo aplica al celular");
+  await page.goto("/registro");
+  await quieta(page);
+  const negocio = page.getByLabel("Nombre del negocio");
+  await negocio.focus();
+  await abrirTeclado(page, 200);
+  await page.waitForTimeout(500);
+  expect((await negocio.boundingBox())!.y).toBeGreaterThanOrEqual(0);
+});
 
 for (const [ruta, campo, boton] of [
   ["/login", "Tu contraseña", "Ingresar"],

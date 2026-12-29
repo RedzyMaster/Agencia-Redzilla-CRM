@@ -17,7 +17,7 @@ type Dato = { key: string; answer: string; quote: string };
 async function guardar(turno: Record<string, unknown>, mensajes: unknown[], previa: Dato[] = []) {
   const turn = { reply: 'Hola', handoff: false, handoffReason: null, summary: 'Resumen', score: 10, qualification: [], tags: [], ...turno };
   const conv = { id: 'c1', personId: 'p1', status: 'BOT', aiEnabled: true, aiState: 'ATTENDING', person: { name: 'Ana', qualification: previa }, referral: null };
-  const inbox = { findForSystem: vi.fn(async () => conv), recentMessages: vi.fn(async () => mensajes), sendAsAi: vi.fn(), updateForSystem: vi.fn() };
+  const inbox = { findForSystem: vi.fn(async () => conv), recentMessages: vi.fn(async () => mensajes), sendAsAi: vi.fn(), marcarSinResponder: vi.fn(async () => {}), updateForSystem: vi.fn() };
   const identity = { findById: vi.fn(async () => ({ qualification: previa })), updateFromAi: vi.fn() };
   const gateway = { bloqueada: vi.fn(async () => false), config: vi.fn(async () => ({ autoReply: true })), run: vi.fn(async () => ({ data: turn, model: 'mock' })) };
   const prisma = { account: { findUniqueOrThrow: vi.fn(async () => ({ name: 'Redzilla' })) } };
@@ -92,7 +92,7 @@ describe('Lo que la IA le entrega al equipo tampoco trae el texto interno', () =
 
   function setup(turno: Record<string, unknown> = {}) {
     const conv = { id: 'c1', personId: 'p1', status: 'BOT', aiEnabled: true, aiState: 'ATTENDING', person: { name: 'Ana', qualification: [] }, referral: null };
-    const inbox = { findForSystem: vi.fn(async () => conv), recentMessages: vi.fn(async () => [entra('Hola')]), sendAsAi: vi.fn(), updateForSystem: vi.fn(), get: vi.fn() };
+    const inbox = { findForSystem: vi.fn(async () => conv), recentMessages: vi.fn(async () => [entra('Hola')]), sendAsAi: vi.fn(), marcarSinResponder: vi.fn(async () => {}), updateForSystem: vi.fn(), get: vi.fn() };
     const data = { reply: '', handoff: false, handoffReason: null, summary: 'R', score: 1, qualification: [], tags: [], ...turno };
     const gateway = { bloqueada: vi.fn(async () => false), config: vi.fn(async () => ({ autoReply: true })), run: vi.fn(async () => ({ data, model: 'mock', text: `${sucio}Claro que sí`, isFallback: false })) };
     const suggestions = { create: vi.fn(async () => ({ id: 's1' })), pending: vi.fn(async () => ({ id: 's0', text: 'x', source: 'BUTTON' })) };

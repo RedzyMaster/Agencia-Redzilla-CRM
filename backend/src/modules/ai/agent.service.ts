@@ -92,18 +92,28 @@ export class AgentService {
   // ───────────── Turno del agente ─────────────
 
   async runTurn(accountId: string, conversationId: string, mode: 'reply' | 'analyze') {
+    let enviado = false;
+    try {
+      enviado = (await this.turno(accountId, conversationId, mode)) === true;
+    } finally {
+      // Toda salida sin haberle escrito al cliente, también un fallo, avisa a la bandeja (A52).
+      // `marcarSinResponder` solo marca si lo último del chat sigue siendo suyo.
+      if (mode === 'reply' && !enviado) {
+        await this.inbox.marcarSinResponder(accountId, conversationId).catch((err: Error) => this.logger.warn(`No se pudo marcar el chat sin responder: ${err.message}`));
+      }
+    }
+  }
+
+  /** Devuelve `true` solo si le escribió al cliente. */
+  private async turno(accountId: string, conversationId: string, mode: 'reply' | 'analyze'): Promise<boolean | void> {
     if (await this.gateway.bloqueada(accountId)) return; // A4 · un turno agendado antes del vencimiento tampoco corre
     const conversation = await this.inbox.findForSystem(accountId, conversationId);
     if (!conversation) return;
-    // Toda salida sin contestar avisa a la bandeja: si nadie le ha respondido al cliente, cuenta como «sin responder» (A52).
-    if (mode === 'reply' && (conversation.status !== 'BOT' || !conversation.aiEnabled || conversation.aiState !== 'ATTENDING')) return this.inbox.marcarSinResponder(accountId, conversationId);
+    if (mode === 'reply' && (conversation.status !== 'BOT' || !conversation.aiEnabled || conversation.aiState !== 'ATTENDING')) return;
 
     const history = await this.inbox.recentMessages(accountId, conversationId, 30);
     const last = history.filter((m) => m.type !== 'NOTE').at(-1);
-    if (!last || last.direction !== 'INBOUND') {
-      if (mode === 'reply') await this.inbox.marcarSinResponder(accountId, conversationId);
-      return; // nada nuevo que responder
-    }
+    if (!last || last.direction !== 'INBOUND') return; // nada nuevo que responder
 
     const [cfg, account, catalog, lessons] = await Promise.all([
       this.gateway.config(accountId),
@@ -167,11 +177,15 @@ export class AgentService {
     if (mode === 'reply') {
       // La IA tardó en pensar: si mientras tanto una persona tomó el chat o respondió, lo que iba a decir se descarta.
       const ahora = await this.inbox.findForSystem(accountId, conversationId);
-      if (!ahora || ahora.status !== 'BOT' || !ahora.aiEnabled || ahora.aiState !== 'ATTENDING') return this.inbox.marcarSinResponder(accountId, conversationId);
+      if (!ahora || ahora.status !== 'BOT' || !ahora.aiEnabled || ahora.aiState !== 'ATTENDING') return;
+      let enviado = false;
       if (turn.reply.trim()) {
         // Modo entrenamiento: nada llega al cliente hasta que una persona envíe la propuesta (o la corrija).
         if (cfg.trainingMode) await this.suggestions.create(accountId, conversationId, { text: turn.reply.trim(), model, source: 'TRAINING' });
-        else await this.inbox.sendAsAi(accountId, conversationId, turn.reply.trim(), model);
+        else {
+          await this.inbox.sendAsAi(accountId, conversationId, turn.reply.trim(), model);
+          enviado = true;
+        }
       }
       // Solo en respuestas al cliente (aquí): en «analyze» atiende una persona y no hay nada que enseñarle a la IA.
       if (turn.notSure) {
@@ -184,6 +198,7 @@ export class AgentService {
           summary: turn.summary,
         });
       }
+      return enviado;
     }
   }
 

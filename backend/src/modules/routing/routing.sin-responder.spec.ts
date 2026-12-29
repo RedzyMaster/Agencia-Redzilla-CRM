@@ -13,7 +13,7 @@ function montar(slaEnabled: boolean, chat: { status: string; awaitingSince: Date
     updateForSystem: vi.fn(async (_cuenta: string, _chat: string, cambios: Record<string, unknown>) => void Object.assign(fila, cambios)),
     addSystemNote: vi.fn(),
   };
-  const queue = { add: vi.fn(async () => undefined) };
+  const queue = { add: vi.fn(async () => undefined), remove: vi.fn(async () => 0) };
   const events = { publish: vi.fn(async () => undefined) };
   const service = new RoutingService(prisma as never, {} as never, events as never, inbox as never, {} as never, {} as never, {} as never, {} as never, queue as never);
   (service as unknown as { autoAssign: unknown }).autoAssign = vi.fn(async () => null);

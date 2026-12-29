@@ -9,7 +9,7 @@ const DE_LA_IA = { id: 'c1', personId: 'p1', status: 'BOT', aiEnabled: true, aiS
 async function turno(modo: 'reply' | 'analyze', mensajes: unknown[], alEmpezar: Partial<typeof DE_LA_IA> = {}, alContestar: Partial<typeof DE_LA_IA> = alEmpezar) {
   const respuesta = { reply: 'Hola', handoff: false, handoffReason: null, summary: 'Resumen', score: 10, qualification: [], tags: [] };
   const findForSystem = vi.fn().mockResolvedValueOnce({ ...DE_LA_IA, ...alEmpezar }).mockResolvedValue({ ...DE_LA_IA, ...alContestar });
-  const inbox = { findForSystem, recentMessages: vi.fn(async () => mensajes), sendAsAi: vi.fn(), updateForSystem: vi.fn(), marcarSinResponder: vi.fn() };
+  const inbox = { findForSystem, recentMessages: vi.fn(async () => mensajes), sendAsAi: vi.fn(), updateForSystem: vi.fn(), marcarSinResponder: vi.fn(async () => {}) };
   const gateway = { bloqueada: vi.fn(async () => false), config: vi.fn(async () => ({ autoReply: true })), run: vi.fn(async () => ({ data: respuesta, model: 'mock' })) };
   const prisma = { account: { findUniqueOrThrow: vi.fn(async () => ({ name: 'Redzilla' })) } };
   const identity = { findById: vi.fn(async () => ({ qualification: [] })), updateFromAi: vi.fn() };

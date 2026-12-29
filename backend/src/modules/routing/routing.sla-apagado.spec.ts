@@ -6,7 +6,7 @@ function setup(slaEnabled: boolean) {
   const prisma = { account: { findUnique: vi.fn(async () => ({ slaEnabled, slaNewLeadMinutes: 5, slaOngoingMinutes: 15 })), findUniqueOrThrow: vi.fn(async () => ({ slaEnabled, slaNewLeadMinutes: 5, slaOngoingMinutes: 15 })) } };
   const conversation = { id: 'c1', status: 'OPEN', awaitingSince: new Date('2026-12-10T10:00:00Z'), slaDueAt: new Date('2026-12-10T10:05:00Z'), assigneeId: 'u1', firstResponseAt: null };
   const inbox = { findForSystem: vi.fn(async () => conversation), updateForSystem: vi.fn(async () => undefined), addSystemNote: vi.fn() };
-  const queue = { add: vi.fn(async () => undefined) };
+  const queue = { add: vi.fn(async () => undefined), remove: vi.fn(async () => 0) };
   const events = { publish: vi.fn(async () => undefined) };
   const users = { adjustAttentionScore: vi.fn(async () => undefined) };
   const service = new RoutingService(prisma as never, {} as never, events as never, inbox as never, users as never, {} as never, {} as never, {} as never, queue as never);

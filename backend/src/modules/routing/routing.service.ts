@@ -172,10 +172,13 @@ export class RoutingService {
     // Desde que arranca el reloj: una espera de antes, sin nadie a cargo, no se le cobra a quien acaba de recibir el chat.
     const slaDueAt = new Date(Date.now() + minutes * 60_000);
     await this.inbox.updateForSystem(accountId, conversationId, { awaitingSince, slaDueAt });
+    const jobId = `sla_${conversationId}_${awaitingSince.getTime()}`;
+    // El reloj no corría, así que un aviso de esta misma espera que siga en cola es de antes: BullMQ no lo reemplaza solo.
+    await this.slaQueue.remove(jobId);
     await this.slaQueue.add(
       'check',
       { accountId, conversationId, awaitingSince: awaitingSince.toISOString() },
-      { delay: Math.max(0, slaDueAt.getTime() - Date.now()), jobId: `sla_${conversationId}_${awaitingSince.getTime()}`, removeOnComplete: true, removeOnFail: 500 },
+      { delay: Math.max(0, slaDueAt.getTime() - Date.now()), jobId, removeOnComplete: true, removeOnFail: 500 },
     );
   }
 

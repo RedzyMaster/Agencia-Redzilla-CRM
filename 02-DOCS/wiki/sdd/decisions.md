@@ -959,3 +959,11 @@ Queda — 6 avisos en herramientas de desarrollo (`tmp`, `effect`, `mysql2`, `mi
 
 ## 2026-12-29 — J1: con el teclado abierto se mira la vista visible  (feature: j1-ingreso-registro)
 La revisión mostró que el teclado del celular tapa la página sin encogerla. `features/auth/teclado.ts` usa `visualViewport` en ingreso y registro. Falta probarlo en un teléfono real.
+
+## 2026-12-29 — J5: cambiar de cuenta para quien administra varias  (feature: j5-cambiar-de-cuenta)
+
+Contexto   — Con dos o más cuentas solo se podía cambiar desde el computador, y los avisos al celular llegaban únicamente de la última cuenta abierta.
+Opciones   — Alcance: (a) solo cambiar, (b) además «Agregar otro negocio». Lugar en celular: (c) arriba en «Más», (d) otro sitio. Cobro: (e) cada cuenta paga su plan sin descuentos, (f) con descuento. Avisos: (g) de todas las cuentas diciendo cuál es, (h) como estaban.
+Decisión   — (a), (c), (e) y (g), de la persona responsable el 2026-12-29. Los avisos se resuelven al enviar: se manda a todos los equipos de la persona si sigue siendo miembro activo de esa cuenta; con varias cuentas el título dice «Cuenta: <nombre>» y el enlace lleva `cuenta=<id>`. Sin migración.
+Why        — La suscripción del navegador ya guardaba a la persona; bastaba buscar por persona y no por cuenta. Así no se toca la base.
+Límite     — Con varias cuentas el aviso no suma al número del ícono (sería una cuenta mezclada con otra). Si la sesión venció al tocar el aviso, el ingreso no recuerda a dónde iba (ya pasaba antes).

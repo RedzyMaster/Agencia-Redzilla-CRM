@@ -13,6 +13,7 @@ import { cambiarTema } from "../cambiar-tema";
 import { useCerrarSesion } from "../hooks/use-cerrar-sesion";
 import { useEstadoDelPlan } from "../hooks/use-estado-del-plan";
 import type { GrupoMenu } from "../navigation";
+import { useCuentas } from "./lista-de-cuentas";
 import { ICONO_DEL_PLAN } from "./plan-pastilla";
 import { textoDelPlan, TEXTO_DEL_PLAN, TEXTO_FORZADO_DEL_PLAN } from "./plan-estado";
 
@@ -47,6 +48,7 @@ export function UserMenu({
   const router = useRouter();
   const cerrarSesion = useCerrarSesion();
   const [pushOpen, setPushOpen] = useState(false);
+  const { puedeCambiar, lista, dialogo } = useCuentas();
 
   if (!user) return null;
   const IconoPlan = ICONO_DEL_PLAN[estado];
@@ -57,7 +59,15 @@ export function UserMenu({
         <DropdownTrigger className={triggerClassName} aria-label={ariaLabel} data-tour={dataTour}>
           {children}
         </DropdownTrigger>
-        <DropdownContent align={align} side="top" className="w-60">
+        <DropdownContent align={align} side="top" className={cn("max-h-[var(--radix-dropdown-menu-content-available-height)] overflow-y-auto", puedeCambiar ? "w-[min(20rem,calc(100vw-1rem))]" : "w-60")}>
+          {/* J5 · En el celular no hay barra lateral: el cambio de cuenta va aquí, de primero. */}
+          {puedeCambiar ? (
+            <>
+              <DropdownLabel>Cambiar de cuenta</DropdownLabel>
+              {lista}
+              <DropdownSeparator />
+            </>
+          ) : null}
           {grupos.length ? (
             <>
               {grupos.map((g) => (
@@ -107,6 +117,7 @@ export function UserMenu({
         </DropdownContent>
       </DropdownMenu>
       <PushSettingsDialog open={pushOpen} onOpenChange={setPushOpen} />
+      {dialogo}
     </>
   );
 }

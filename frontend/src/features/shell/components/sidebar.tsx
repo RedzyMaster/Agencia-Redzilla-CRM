@@ -2,21 +2,17 @@
 
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactElement } from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
-import { useQueryClient } from "@tanstack/react-query";
+import { usePathname } from "next/navigation";
 import { useTheme } from "next-themes";
 import { Tooltip as TooltipPrimitive } from "radix-ui";
 import { ChevronDown, ChevronLeft, ChevronRight, MoreHorizontal, Moon, Search, Sun } from "lucide-react";
 import { Isotype, Logo } from "@/components/brand/brand";
 import { Avatar } from "@/components/ui/primitives";
-import { DropdownContent, DropdownItem, DropdownLabel, DropdownMenu, DropdownTrigger } from "@/components/ui/overlays";
+import { DropdownContent, DropdownLabel, DropdownMenu, DropdownTrigger } from "@/components/ui/overlays";
 import { useSession } from "@/features/auth/store/session.store";
 import { ROLE_LABEL } from "@/features/auth/types";
-import { ChannelIcon } from "@/features/inbox/components/channel-icon";
-import { formatPhone } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { cambiarTema } from "../cambiar-tema";
-import { marcarEntradaSinChat } from "../entrada";
 import { EVENTO_COMPACTAR_BANDEJA } from "../modo-compacto";
 import { colorDeCuenta } from "../color-de-cuenta";
 import { usePantallaAncha } from "../hooks/use-pantalla-ancha";
@@ -25,10 +21,7 @@ import type { NavItem } from "../navigation";
 import { useVista } from "../store/vista.store";
 import { PerfilMenu } from "./perfil-menu";
 import { PlanPastilla } from "./plan-pastilla";
-import { useEntrarACuenta } from "@/features/admin-tenants/components/entrar-a-cuenta";
-
-/** Desde cuántas cuentas vinculadas aparece el selector para cambiar de cuenta. */
-const MIN_CUENTAS_PARA_CAMBIAR = 2;
+import { useCuentas } from "./lista-de-cuentas";
 
 /** Globo blanco que sale a la derecha de un ícono cuando el menú está contraído (reemplaza el aviso gris del navegador). */
 function Globo({ texto, activo, children }: { texto: string; activo: boolean; children: ReactElement }) {
@@ -115,12 +108,10 @@ function TemaSwitch({ compacto }: { compacto: boolean }) {
 
 export function Sidebar({ onOpenPalette }: { onOpenPalette: () => void }) {
   const user = useSession((s) => s.user)!;
-  const setActiveAccount = useSession((s) => s.setActiveAccount);
   const { account, role, grupos, badges } = useMenu();
-  const router = useRouter();
+  // J5 · Cambiar de cuenta: solo con dos o más; con una, el recuadro es informativo (sin flecha ni lista).
+  const { puedeCambiar, lista, dialogo: dialogoEntrar } = useCuentas();
   const pathname = usePathname();
-  const qc = useQueryClient();
-  const { entrar: entrarACuenta, dialogo: dialogoEntrar } = useEntrarACuenta();
 
   // Menú de solo íconos: en la Bandeja entra SIEMPRE contraído (da espacio a los filtros y a la lista), sin importar el «Modo compacto»; en el
   // resto, lo que la persona eligió (el «Modo compacto» sí cuenta ahí).
@@ -147,7 +138,6 @@ export function Sidebar({ onOpenPalette }: { onOpenPalette: () => void }) {
   // Marca blanca: si la agencia puso su propio nombre, se muestra ese en lugar del logo de Redzilla.
   const marcaPropia = !!account?.agency.branding?.productName && account.agency.branding.productName !== "Redzy";
   // Cambiar de cuenta solo tiene sentido con dos o más vinculaciones: con una sola, el recuadro es solo informativo (sin flecha ni lista).
-  const puedeCambiar = user.accounts.length >= MIN_CUENTAS_PARA_CAMBIAR;
   const contenidoCuenta = account ? (
     <>
       <span className="grid size-9 shrink-0 place-items-center rounded-lg text-sm font-bold text-white" style={{ background: colorDeCuenta(account) }}>
@@ -231,39 +221,9 @@ export function Sidebar({ onOpenPalette }: { onOpenPalette: () => void }) {
               >
                 {contenidoCuenta}
               </DropdownTrigger>
-              <DropdownContent align="start" className="w-64">
+              <DropdownContent align="start" className="max-h-[var(--radix-dropdown-menu-content-available-height)] w-64 overflow-y-auto">
                 <DropdownLabel>Cuentas</DropdownLabel>
-                {user.accounts.map((a) => {
-                  const activa = a.id === account.id;
-                  return (
-                    <DropdownItem
-                      key={a.id}
-                      aria-current={activa ? "true" : undefined}
-                      className={activa ? "bg-surface-2" : undefined}
-                      onSelect={() => {
-                        // G3 · Una cuenta a la que se entra por ser del equipo de Redzy pide el motivo (y lo anota) antes de pasar.
-                        if (a.porOperador) {
-                          entrarACuenta({ id: a.id, name: a.name });
-                          return;
-                        }
-                        setActiveAccount(a.id);
-                        qc.clear();
-                        marcarEntradaSinChat();
-                        router.push("/bandeja");
-                      }}
-                    >
-                      <span className="grid size-8 shrink-0 place-items-center rounded-md text-xs font-bold text-white" style={{ background: colorDeCuenta(a) }}>
-                        {a.name.slice(0, 1)}
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate">{a.name}</span>
-                        <span className="block truncate text-[11px] font-normal text-muted">{a.phone ? formatPhone(a.phone) : "Sin número conectado"}</span>
-                      </span>
-                      {/* Logo del canal conectado: a color en la cuenta activa y en gris en las demás. */}
-                      {a.phone ? <ChannelIcon type="WHATSAPP" className={cn("!size-5 shrink-0", !activa && "opacity-60 grayscale")} /> : null}
-                    </DropdownItem>
-                  );
-                })}
+                {lista}
               </DropdownContent>
             </DropdownMenu>
           ) : (

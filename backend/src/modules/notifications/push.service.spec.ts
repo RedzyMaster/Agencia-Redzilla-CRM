@@ -31,15 +31,18 @@ function build(options: { enabled?: boolean; send?: (...args: never[]) => Promis
           if (byEndpoint && byOwner && byIds) rows.delete(endpoint);
         }
       }),
-      findMany: vi.fn(async ({ where }) => [...rows.values()].filter((r) => r.accountId === where.accountId && r.userId === where.userId)),
+      findMany: vi.fn(async ({ where }) => [...rows.values()].filter((r) => (where.accountId === undefined || r.accountId === where.accountId) && r.userId === where.userId)),
       update: vi.fn(async () => ({})),
     },
   };
   const client = { enabled: options.enabled ?? true, publicKey: 'PUBLIC', send: vi.fn(options.send ?? (async () => undefined)) };
-  const service = new PushService(prisma as never, crypto as never, client as unknown as WebPushClient);
+  // J5 · Las cuentas donde cada persona sigue activa. Por defecto, una sola: la «a1».
+  const cuentas = new Map<string, { accountId: string; name: string }[]>();
+  const users = { accountsOfUser: vi.fn(async (userId: string) => cuentas.get(userId) ?? [{ accountId: 'a1', name: 'Tienda Rosa' }]) };
+  const service = new PushService(prisma as never, crypto as never, client as unknown as WebPushClient, users as never);
   const as = <T>(userId: string, accountId: string, fn: () => T) =>
     TenantContext.run({ userId, accountId, role: 'ADVISOR', isPlatformAdmin: false }, fn);
-  return { service, prisma, client, rows, as };
+  return { service, prisma, client, rows, as, cuentas };
 }
 
 describe('PushService: suscripciones', () => {
@@ -71,9 +74,8 @@ describe('PushService: suscripciones', () => {
     await as('u1', 'a1', () => service.subscribe({ endpoint: 'https://push.example/1', keys: KEYS }));
     await as('u2', 'a1', () => service.unsubscribe('https://push.example/1'));
     expect(rows.size).toBe(1); // otro usuario no puede borrarlo
+    // J5 · El dispositivo es de la persona: lo quita aunque hoy tenga abierta otra de sus cuentas.
     await as('u1', 'a2', () => service.unsubscribe('https://push.example/1'));
-    expect(rows.size).toBe(1); // otra cuenta tampoco
-    await as('u1', 'a1', () => service.unsubscribe('https://push.example/1'));
     expect(rows.size).toBe(0);
   });
 
@@ -109,12 +111,40 @@ describe('PushService: envío', () => {
     expect(client.send).toHaveBeenCalledWith({ endpoint: 'https://push.example/1', keys: KEYS }, PAYLOAD);
   });
 
-  it('no avisa a dispositivos de otro usuario ni de otra cuenta', async () => {
+  it('no avisa a dispositivos de otro usuario', async () => {
     const { service, client, as } = build();
     await as('u2', 'a1', () => service.subscribe({ endpoint: 'https://push.example/otro-usuario', keys: KEYS }));
-    await as('u1', 'a2', () => service.subscribe({ endpoint: 'https://push.example/otra-cuenta', keys: KEYS }));
     expect(await service.sendToUser('a1', 'u1', PAYLOAD)).toEqual({ sent: 0, removed: 0 });
     expect(client.send).not.toHaveBeenCalled();
+  });
+
+  it('J5 · no avisa de una cuenta en la que la persona ya no está', async () => {
+    const { service, client, cuentas, as } = build();
+    await as('u1', 'a1', () => service.subscribe({ endpoint: 'https://push.example/1', keys: KEYS }));
+    cuentas.set('u1', [{ accountId: 'a2', name: 'Otra' }]);
+    expect(await service.sendToUser('a1', 'u1', PAYLOAD)).toEqual({ sent: 0, removed: 0 });
+    expect(client.send).not.toHaveBeenCalled();
+  });
+
+  describe('J5 · quien tiene varias cuentas', () => {
+    const DOS = [{ accountId: 'a1', name: 'Tienda Rosa' }, { accountId: 'a2', name: 'Clínica Sonrisa' }];
+    const enviado = (client: { send: { mock: { calls: unknown[][] } } }) => client.send.mock.calls[0]![1];
+
+    it('recibe el aviso de una cuenta aunque el dispositivo quedara guardado desde otra, y dice muy claro de cuál es', async () => {
+      const { service, client, cuentas, as } = build();
+      cuentas.set('u1', DOS);
+      await as('u1', 'a1', () => service.subscribe({ endpoint: 'https://push.example/1', keys: KEYS }));
+      expect(await service.sendToUser('a2', 'u1', { ...PAYLOAD, title: 'Contacto nuevo', body: 'Hola', tag: 'open-c1', badge: 3 })).toEqual({ sent: 1, removed: 0 });
+      expect(enviado(client)).toEqual({ title: 'Cuenta: Clínica Sonrisa', body: 'Contacto nuevo\nHola', url: '/bandeja/c1?cuenta=a2', tag: 'a2:open-c1' });
+    });
+
+    it('la cuenta se suma a una dirección que ya traía datos', async () => {
+      const { service, client, cuentas, as } = build();
+      cuentas.set('u1', DOS);
+      await as('u1', 'a1', () => service.subscribe({ endpoint: 'https://push.example/1', keys: KEYS }));
+      await service.sendToUser('a1', 'u1', { ...PAYLOAD, url: '/contactos?c=p1' });
+      expect(enviado(client)).toMatchObject({ url: '/contactos?c=p1&cuenta=a1' });
+    });
   });
 
   it.each([404, 410])('borra la suscripción cuando el servicio push responde %i', async (statusCode) => {
@@ -157,15 +187,16 @@ describe('PushService: estado de avisos del equipo', () => {
       { userId: 'u1', _count: { _all: 2 }, _max: { lastSuccessAt: new Date('2026-12-02T10:00:00Z') } },
       { userId: 'u2', _count: { _all: 1 }, _max: { lastSuccessAt: null } },
     ]);
-    const service = new PushService({ pushSubscription: { groupBy } } as never, crypto as never, { enabled, publicKey: 'P' } as unknown as WebPushClient);
+    const users = { activeMembers: vi.fn(async () => [{ userId: 'u1' }, { userId: 'u2' }]) };
+    const service = new PushService({ pushSubscription: { groupBy } } as never, crypto as never, { enabled, publicKey: 'P' } as unknown as WebPushClient, users as never);
     const as = <T>(fn: () => T) => TenantContext.run({ userId: 'g1', accountId: 'a1', role: 'MANAGER', isPlatformAdmin: false }, fn);
     return { service, groupBy, as };
   }
 
-  it('cuenta los dispositivos por usuario de la cuenta activa', async () => {
+  it('cuenta los dispositivos de cada persona de la cuenta activa, los haya guardado desde la cuenta que sea', async () => {
     const { service, groupBy, as } = buildStatus();
     const result = await as(() => service.membersStatus());
-    expect(groupBy).toHaveBeenCalledWith(expect.objectContaining({ by: ['userId'], where: { accountId: 'a1' } }));
+    expect(groupBy).toHaveBeenCalledWith(expect.objectContaining({ by: ['userId'], where: { userId: { in: ['u1', 'u2'] } } }));
     expect(result.members).toEqual([
       { userId: 'u1', devices: 2, lastSuccessAt: new Date('2026-12-02T10:00:00Z') },
       { userId: 'u2', devices: 1, lastSuccessAt: null },

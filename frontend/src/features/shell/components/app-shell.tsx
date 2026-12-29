@@ -3,6 +3,8 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { refreshSession } from "@/lib/api/client";
 import { useActiveAccount, useSession } from "@/features/auth/store/session.store";
 import { Isotype } from "@/components/brand/brand";
@@ -70,6 +72,27 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [vistaAlEntrar, setVistaAlEntrar] = useState<boolean | null>(null);
   if (user && vistaAlEntrar === null) setVistaAlEntrar(Boolean(user.bienvenidaVista));
 
+  // J5 · Un aviso dice de qué cuenta es (`?cuenta=`): se entra a ella, o se dice claro que no se puede. El dato se quita de la dirección.
+  const qc = useQueryClient();
+  useEffect(() => {
+    if (!user) return;
+    const url = new URL(window.location.href);
+    const pedida = url.searchParams.get("cuenta");
+    if (!pedida) return;
+    url.searchParams.delete("cuenta");
+    window.history.replaceState(null, "", url.pathname + url.search);
+    const cuenta = user.accounts.find((a) => a.id === pedida && !a.porOperador);
+    if (!cuenta) {
+      toast.error("Ese aviso es de una cuenta a la que no tienes acceso");
+      router.replace("/inicio");
+      return;
+    }
+    const { activeAccountId, setActiveAccount } = useSession.getState();
+    setActiveAccount(cuenta.id);
+    if (activeAccountId !== cuenta.id) qc.clear();
+    toast(`Estás en «${cuenta.name}»`);
+  }, [user, pathname, router, qc]);
+
   // Sin red al abrir la app la sesión no se pierde: se queda cargando y se reintenta al volver la señal o la pestaña.
   useEffect(() => {
     if (status !== "loading") return;
@@ -135,10 +158,11 @@ export function AppShell({ children }: { children: ReactNode }) {
       {/* El menú lateral y la barra de arriba forman un marco oscuro; el contenido se asoma con la esquina de arriba a la izquierda curva. */}
       <div className="flex min-w-0 flex-1 flex-col md:bg-sidebar">
         <BarraSuperior />
-        {bloqueada || estaEnUnChat(pathname) ? null : <EncabezadoMovil />}
+        <EncabezadoMovil compacto={bloqueada || estaEnUnChat(pathname)} />
         {/* X5 · En la cuenta de otro, el aviso no se va en ninguna pantalla: va fijo arriba, fuera de lo que se desplaza, así que no tapa títulos ni la barra de escribir. Con él, la esquina curva pasa del contenido al aviso. */}
         <AvisoDeSoporte />
-        <main className={cn("relative flex min-w-0 flex-1 flex-col overflow-y-auto bg-background md:rounded-tl-[28px] md:pb-0 md:peer-data-[modo]:rounded-tl-none", estaEnUnChat(pathname) ? "pb-0" : "pb-16")}>
+        {/* J5 · La llave por cuenta hace que, al cambiar, la pantalla se monte de cero: nada escrito, elegido ni filtrado pasa a la otra. */}
+        <main key={cuentaActiva?.id} className={cn("relative flex min-w-0 flex-1 flex-col overflow-y-auto bg-background md:rounded-tl-[28px] md:pb-0 md:peer-data-[modo]:rounded-tl-none", estaEnUnChat(pathname) ? "pb-0" : "pb-16")}>
           {bloqueoVisible ? <PantallaBloqueada /> : (
             <>
               {/* U5: la franja de instalar/avisos va arriba del contenido, no sale en el primer ingreso y en celular se esconde dentro de un chat (la caja de escribir necesita el alto). El registro del dispositivo corre siempre. */}
@@ -153,9 +177,9 @@ export function AppShell({ children }: { children: ReactNode }) {
       <MobileNav />
       <BienvenidaDePrimerIngreso open={bienvenidaPendiente} />
       <PedirWhatsappDueno open={whatsappPendiente} />
-      {bloqueada ? null : <TourRedzy />}
-      {bloqueada ? null : <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />}
-      {bloqueada || cuentaActiva?.role === "VIEWER" ? null : <PanelRedzy />}
+      {bloqueada ? null : <TourRedzy key={`tour-${cuentaActiva?.id}`} />}
+      {bloqueada ? null : <CommandPalette key={`buscar-${cuentaActiva?.id}`} open={paletteOpen} onOpenChange={setPaletteOpen} />}
+      {bloqueada || cuentaActiva?.role === "VIEWER" ? null : <PanelRedzy key={`redzy-${cuentaActiva?.id}`} />}
     </div>
   );
 }

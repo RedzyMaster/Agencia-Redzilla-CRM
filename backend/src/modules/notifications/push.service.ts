@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { CryptoService } from '../../infrastructure/crypto/crypto.service.js';
 import { TenantContext } from '../../common/context/tenant-context.js';
+import { UsersService } from '../users/users.service.js';
 import { WebPushClient, type PushPayload } from './web-push.client.js';
 
 export interface SubscribeInput {
@@ -18,6 +19,20 @@ interface StoredKeys {
 /** Códigos con los que el servicio push avisa que el dispositivo ya no existe. */
 const GONE = new Set([404, 410]);
 
+/**
+ * J5 · El aviso de quien tiene varias cuentas: el título es la cuenta, para que no haya duda; al tocarlo se abre en ella, y no
+ * reemplaza al aviso igual de otra. Sin número sobre el icono: el que llega cuenta solo lo de una cuenta.
+ */
+function conLaCuenta({ badge: _badge, ...aviso }: PushPayload, cuenta: { accountId: string; name: string }): PushPayload {
+  return {
+    ...aviso,
+    title: `Cuenta: ${cuenta.name}`,
+    body: `${aviso.title}\n${aviso.body}`,
+    url: `${aviso.url}${aviso.url.includes('?') ? '&' : '?'}cuenta=${encodeURIComponent(cuenta.accountId)}`,
+    tag: `${cuenta.accountId}:${aviso.tag}`,
+  };
+}
+
 @Injectable()
 export class PushService {
   private readonly logger = new Logger(PushService.name);
@@ -26,6 +41,7 @@ export class PushService {
     private readonly prisma: PrismaService,
     private readonly crypto: CryptoService,
     private readonly client: WebPushClient,
+    private readonly users: UsersService,
   ) {}
 
   /** Clave pública que el navegador necesita para suscribirse. `null` = los avisos están apagados. */
@@ -51,10 +67,9 @@ export class PushService {
 
   /** Quita un dispositivo propio. Idempotente: borrar uno que no existe (o ajeno) no falla ni revela nada. */
   async unsubscribe(endpoint: string) {
-    const { accountId, userId, soporte } = TenantContext.current();
-    // X5 · El operador que cierra sesión estando en la cuenta de un cliente quita SU dispositivo, que quedó vinculado a su propia cuenta
-    // (en la ajena no pudo registrarlo): se busca por persona, nunca por la cuenta del cliente. Sigue sin poder tocar el de otra persona.
-    await this.prisma.pushSubscription.deleteMany({ where: soporte ? { endpoint, userId } : { endpoint, accountId, userId } });
+    const { userId } = TenantContext.current();
+    // J5 · El dispositivo es de la persona, no de la cuenta que tenga abierta: se busca por persona. Nadie toca el de otra.
+    await this.prisma.pushSubscription.deleteMany({ where: { endpoint, userId } });
   }
 
   /**
@@ -63,9 +78,11 @@ export class PushService {
    */
   async membersStatus() {
     const { accountId } = TenantContext.current();
+    // J5 · Un dispositivo recibe los avisos de todas las cuentas de su dueño, se haya guardado desde la que sea.
+    const equipo = await this.users.activeMembers(accountId);
     const rows = await this.prisma.pushSubscription.groupBy({
       by: ['userId'],
-      where: { accountId },
+      where: { userId: { in: equipo.map((m) => m.userId) } },
       _count: { _all: true },
       _max: { lastSuccessAt: true },
     });
@@ -76,12 +93,16 @@ export class PushService {
   }
 
   /**
-   * Avisa a todos los dispositivos de un usuario en una cuenta. Nunca lanza: un aviso que falla no debe
-   * romper el flujo de negocio que lo originó (asignar, vencer el SLA).
+   * Avisa de algo de una cuenta a todos los dispositivos de una persona, tengan abierta la cuenta que tengan (J5). Solo si sigue
+   * activa en esa cuenta; con varias, el aviso dice de cuál es y al tocarlo la abre. Nunca lanza: un aviso que falla no debe romper
+   * el flujo de negocio que lo originó (asignar, vencer el SLA).
    */
   async sendToUser(accountId: string, userId: string, payload: PushPayload): Promise<{ sent: number; removed: number }> {
     if (!this.client.enabled) return { sent: 0, removed: 0 };
-    return this.deliver({ accountId, userId }, payload);
+    const cuentas = await this.users.accountsOfUser(userId);
+    const cuenta = cuentas.find((c) => c.accountId === accountId);
+    if (!cuenta) return { sent: 0, removed: 0 };
+    return this.deliver({ userId }, cuentas.length > 1 ? conLaCuenta(payload, cuenta) : payload);
   }
 
   /**
@@ -93,7 +114,7 @@ export class PushService {
     return this.deliver({ userId }, payload);
   }
 
-  private async deliver(where: { accountId?: string; userId: string }, payload: PushPayload): Promise<{ sent: number; removed: number }> {
+  private async deliver(where: { userId: string }, payload: PushPayload): Promise<{ sent: number; removed: number }> {
     const subscriptions = await this.prisma.pushSubscription.findMany({ where });
     let sent = 0;
     const gone: string[] = [];

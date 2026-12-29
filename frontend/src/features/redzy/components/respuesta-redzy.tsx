@@ -22,7 +22,7 @@ function partir(valor: number | string): [string, string] {
 }
 
 /** Lo que se cuenta va en negrita («8 personas», «3 siguen»). Una fecha, «últimos 7 días» o lo que va entre «», no. */
-const CUENTAS = /(?<![\d.,])(\d+ (?:personas?|chats?|conversaciones|conversación|ventas?|tareas?|cambios?|contactos?|seguimientos?)(?!\p{L})|\d+(?= siguen? ))/u;
+const CUENTAS = /(?<![\d.,])(\d+ (?:personas?|chats?|conversaciones|conversación|ventas?|tareas?|cambios?|contactos?|seguimientos?)(?!\p{L})|\d+(?= (?:siguen?|más|a un asesor|vencidos?|de hoy|próximos?|les? escribió)(?!\p{L}))|(?<=Encontré )\d+)/u;
 
 function conCuentasEnNegrita(frase: string) {
   // Los nombres que puso la persona (una etiqueta, una búsqueda) van entre «»: no se tocan.

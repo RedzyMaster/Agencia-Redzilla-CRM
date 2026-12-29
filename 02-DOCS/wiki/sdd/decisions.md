@@ -928,3 +928,17 @@ Por qué — Deshacer cambia datos de una sección que el plan no muestra; leer 
 
 Contexto — La cola de decisiones decía que sin T024 no se abría el PR. La persona responsable pidió corregir y abrir un PR con todo para poder actualizar.
 Decisión — Se abre, con T024 marcada como no ejecutada en el PR y en el acta. La spec la pide antes de publicar: fusionar es decisión de la persona.
+
+## 2026-12-29 — Lo que llega mientras la IA contesta se atiende en el mismo turno  (feature: redzy-preguntar)
+
+Contexto — Con un turno en curso no se agenda otro; la respuesta borraba la espera y el mensaje nuevo quedaba sin contestar y sin contar. Reproducido con cola y base reales.
+Opciones — (a) agendar un segundo trabajo; (b) descartar la respuesta y rehacerla; (c) contestar, volver a mirar el chat y dar otra vuelta.
+Decisión — (c), con un tope de 3 vueltas. Lo pendiente queda contado antes de cada vuelta. No dan vuelta: llamadas, historial importado, botones de un flujo ni un audio o foto sin texto (ese queda contado).
+Por qué — El turno en curso es quien sabe qué mensajes vio; (a) no lo sabría y (b) gasta IA sin fin si el cliente sigue escribiendo.
+Aparcado — Un mensaje escrito antes de la respuesta pero entregado tarde por WhatsApp sigue sin contar (ya pasaba; exige guardar qué vio cada respuesta). Las vueltas contestan sin la espera que agrupa mensajes.
+
+## 2026-12-29 — Librerías con avisos de seguridad, dentro del PR 375
+
+Contexto — `undici` (servidor) y `ws` (web) llegaban arrastradas; la persona responsable eligió sumarlo al PR 375.
+Decisión — `engine.io-client` y `ws` actualizadas en el archivo de versiones; `undici` 6.20.1 forzada a 6.29.2 en `backend/pnpm-workspace.yaml` porque `@nestjs/mau` la fija.
+Queda — 6 avisos en herramientas de desarrollo (`tmp`, `effect`, `mysql2`, `minimatch`), sin tocar: cambiarlas es cambiar las tripas de Prisma y de la línea de órdenes.

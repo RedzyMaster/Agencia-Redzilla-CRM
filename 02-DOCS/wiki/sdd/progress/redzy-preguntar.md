@@ -617,3 +617,10 @@ Lo que T020 y T021 deben respetar para que estas pruebas pasen:
 - revisión de cierre: ronda 1 (L172–L178) corregida; ronda 2 aprobada, con 2 menores aparcados: en Básico un seguimiento sin fecha se pregunta antes de negarse (L179); un 403 al tocar «Sí, hazlo» deja la propuesta abierta (L180, ya pasaba)
 - controls: pruebas ✅ compilación ✅ estilo ✅ seguridad ✅ (sin dependencias nuevas) trazabilidad ✅; batería completa de pantallas y T024 **no ejecutadas**. Acta: `verifications/redzy-preguntar-2026-12-29.md`
 - visto en revisión, sin reproducir y anterior a la rama: un mensaje que llega mientras la IA contesta no agenda otro turno (`agent.service.ts`, `debounce`) y puede quedar sin contar
+
+## Después del cierre — 2026-12-29 — dos tareas sumadas al PR 375 (decisión de la persona responsable: «Dentro del PR 375»)
+- status: complete
+- mensaje que llega mientras la IA contesta: rojo en `test/ia-mientras-responde.e2e-spec.ts` (1 respuesta y sin contar) → verde; commit `b19afcfe`
+- librerías: `undici`, `ws`, `engine.io-client`; commit `f87e1e26`
+- risk: tier 1 · review: 3 por corregir corregidos en la ronda 1, aprobada la ronda 2; aparcados L183, L185, L186
+- controls: pruebas ✅ compilación ✅ estilo ✅ seguridad ✅ trazabilidad ✅ (A52); batería completa de pantallas, imagen de Docker y T024 **no ejecutadas**. Acta: `verifications/redzy-preguntar-2026-12-29-r2.md`

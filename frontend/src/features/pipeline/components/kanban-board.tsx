@@ -67,7 +67,9 @@ function Card({ card, overlay, acciones, abierta, libre }: { card: BoardCard; ov
   const marcado = acciones.marcados.has(card.id);
   const compacta = acciones.compacta;
   const hayMarcados = acciones.marcados.size > 0;
-  const { avisos, nivel } = avisosDeTarjeta(card, abierta);
+  // R1 · En el Básico no hay seguimientos: ni «Sin tarea» ni «Tarea vencida».
+  const sinTareas = useActiveAccount()?.basico;
+  const { avisos, nivel } = avisosDeTarjeta(card, abierta, undefined, sinTareas);
 
   // Un clic rápido en cualquier parte de la tarjeta abre su chat. Los enlaces, botones y menús conservan lo suyo.
   function abrir(e: { target: EventTarget | null }) {

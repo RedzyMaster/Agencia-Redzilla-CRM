@@ -62,3 +62,16 @@ describe('AuthService.me · cuentas que lista la sesión (X5)', () => {
     expect(ids(await service.me('u1', 'admin'))).toEqual(['propia:OWNER', 'de-agencia:OWNER:porOperador', 'de-otra-agencia:OWNER:porOperador']);
   });
 });
+
+describe('AuthService.me · qué cuentas ven la versión recortada (R1)', () => {
+  it('la sesión dice basico en el Básico y en la prueba, y no en otro plan', async () => {
+    const membership = (id: string, plan: string) => ({ role: 'OWNER', account: { ...cuenta(id), plan } });
+    const prisma = {
+      user: { findUniqueOrThrow: vi.fn(async () => ({ id: 'u1', email: 'a@b.co', name: 'A', avatarUrl: null, isPlatformAdmin: false, bienvenidaVistaAt: null, tourVistoAt: null, whatsapp: null, passwordHash: 'h', identities: [], agencyMemberships: [], memberships: [membership('basica', 'Básico'), membership('prueba', 'Demo'), membership('pro', 'Profesional')] })) },
+      account: { findMany: vi.fn(async () => []) },
+    };
+    const service = new AuthService(prisma as never, {} as never, {} as never, {} as never, undefined, { whatsappLines: vi.fn(async () => new Map()) } as never);
+    const me = await service.me('u1', 'cliente');
+    expect(me.accounts.map((a) => [a.id, a.basico])).toEqual([['basica', true], ['prueba', true], ['pro', false]]);
+  });
+});

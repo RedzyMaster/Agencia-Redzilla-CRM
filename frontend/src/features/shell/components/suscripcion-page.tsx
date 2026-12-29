@@ -82,7 +82,7 @@ export function VueltaDeBold({ id }: { id: string }) {
 export function SuscripcionPage() {
   const cuenta = useActiveAccount();
   const { estado, dias, venceEl, bloqueada } = useEstadoDelPlan();
-  const insignia = insigniaDePlan(cuenta?.plan);
+  const insignia = cuenta?.basico ? null : insigniaDePlan(cuenta?.plan);
   const resumen = useResumenDeCobro();
   const pagar = usePagar();
   const vuelta = useSearchParams().get("pago");

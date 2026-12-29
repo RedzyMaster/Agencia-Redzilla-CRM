@@ -34,6 +34,8 @@ function identificadorDe(nombre: string) {
 
 const logger = new Logger('TenancyService');
 
+import { enVersionBasica } from './version-basica.js';
+
 @Injectable()
 export class TenancyService {
   constructor(
@@ -204,6 +206,11 @@ export class TenancyService {
   async canSendAutomatically(accountId: string, ahora = new Date()): Promise<boolean> {
     const account = await this.prisma.account.findUnique({ where: { id: accountId }, select: { status: true, planVenceEl: true } });
     return account?.status === 'ACTIVE' && !planVencido(account.planVenceEl, ahora);
+  }
+
+  /** R1 · ¿La cuenta ve la versión recortada (Básico y prueba)? */
+  async tieneVersionBasica(accountId: string): Promise<boolean> {
+    return enVersionBasica(this.prisma, accountId);
   }
 
   /** A4 · ¿Venció sin pago? La única respuesta del servidor: el resto de módulos pregunta aquí. */

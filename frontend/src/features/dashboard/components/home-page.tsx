@@ -15,6 +15,7 @@ import { cn } from "@/lib/utils";
 import { useOverview } from "../hooks/use-analytics";
 import { AttentionPanel } from "./attention-panel";
 import { FunnelBars, GoalRing, KpiCard, VolumeChart } from "./widgets";
+import { SenalesDeLaIa } from "./senales-de-la-ia";
 
 function greeting() {
   const h = new Date().getHours();
@@ -26,6 +27,8 @@ export function HomePage() {
   const account = useActiveAccount();
   const user = useSession((s) => s.user);
   const isAdvisor = account?.role === "ADVISOR";
+  // R1 · En el Básico el Resumen no habla de seguimientos, ventas ni embudo.
+  const basico = Boolean(account?.basico);
   const { data: o, isPending } = useOverview("30d", !isAdvisor);
   const { data: today } = useTasks({ bucket: "today", mine: true });
   // U10 · Mientras la cuenta esté incompleta (o no se sepa aún), los primeros pasos van arriba de todo y en celular el saludo se achica para que quepan en la primera vista.
@@ -47,7 +50,9 @@ export function HomePage() {
             <p className="text-sm text-zinc-400">{greeting()},</p>
             <h1 className={cn("font-display text-3xl font-extrabold tracking-tight", conPasos && "max-md:text-xl")}>{firstName} 👋</h1>
             <p className={cn("mt-2 max-w-xl text-sm text-zinc-300", conPasos && "max-md:hidden")}>
-              {isAdvisor
+              {isAdvisor && basico
+                ? "Empieza por los chats que están esperando respuesta."
+                : isAdvisor
                 ? `Hoy tienes ${today?.length ?? 0} seguimientos. Empieza por lo vencido y deja programada la siguiente acción en cada chat.`
                 : (insight ?? "Aquí tienes cómo va la cuenta y lo que necesita tu atención.")}
             </p>
@@ -62,16 +67,20 @@ export function HomePage() {
                   <UserPlus /> Nuevo contacto
                 </Link>
               </Button>
-              <Button size="sm" className="border-white/10 bg-white/10 text-white hover:bg-white/15" asChild>
-                <Link href="/pipeline?nueva=1">
-                  <Plus /> Nueva oportunidad
-                </Link>
-              </Button>
-              <Button size="sm" className="border-white/10 bg-white/10 text-white hover:bg-white/15" asChild>
-                <Link href="/seguimientos">
-                  <CalendarPlus /> Programar seguimiento
-                </Link>
-              </Button>
+              {basico ? null : (
+                <Button size="sm" className="border-white/10 bg-white/10 text-white hover:bg-white/15" asChild>
+                  <Link href="/pipeline?nueva=1">
+                    <Plus /> Nueva oportunidad
+                  </Link>
+                </Button>
+              )}
+              {basico ? null : (
+                <Button size="sm" className="border-white/10 bg-white/10 text-white hover:bg-white/15" asChild>
+                  <Link href="/seguimientos">
+                    <CalendarPlus /> Programar seguimiento
+                  </Link>
+                </Button>
+              )}
             </div>
           </div>
           <Mascot pose="trabajando" size={136} className="hidden shadow-2xl ring-1 ring-white/10 md:block" />
@@ -79,9 +88,9 @@ export function HomePage() {
       </div>
 
       {isAdvisor ? (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1.4fr_1fr]">
+        <div className={cn("grid grid-cols-1 gap-6", !basico && "lg:grid-cols-[1.4fr_1fr]")}>
           <AttentionPanel title="Mi día" />
-          <Card>
+          {basico ? null : <Card>
             <CardHeader title="Seguimientos de hoy" description="Lo que prometiste hacer hoy" />
             <ul className="p-2">
               {today?.length ? (
@@ -100,7 +109,7 @@ export function HomePage() {
                 <p className="px-3 py-6 text-center text-sm text-muted">Sin seguimientos para hoy.</p>
               )}
             </ul>
-          </Card>
+          </Card>}
         </div>
       ) : isPending || !o ? (
         <div className="grid gap-4 md:grid-cols-4">
@@ -111,7 +120,11 @@ export function HomePage() {
       ) : (
         <>
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-            <KpiCard label="Ventas (30 días)" value={formatMoney(o.kpis.wonValue.value, currency, true)} change={o.kpis.wonValue.change} hint="Valor de las oportunidades ganadas en el periodo, comparado con los 30 días anteriores." href="/informes" />
+            {basico ? (
+              <KpiCard label="Contactos nuevos" value={o.kpis.newContacts.value} change={o.kpis.newContacts.change} href="/contactos" />
+            ) : (
+              <KpiCard label="Ventas (30 días)" value={formatMoney(o.kpis.wonValue.value, currency, true)} change={o.kpis.wonValue.change} hint="Valor de las oportunidades ganadas en el periodo, comparado con los 30 días anteriores." href="/informes" />
+            )}
             <KpiCard label="Conversaciones nuevas" value={o.kpis.conversations.value} change={o.kpis.conversations.change} href="/bandeja" />
             <KpiCard
               label="1.ª respuesta"
@@ -119,32 +132,42 @@ export function HomePage() {
               hint="Promedio de minutos entre el primer mensaje del cliente y la primera respuesta humana."
               href="/informes"
             />
-            <KpiCard label="Conversión" value={`${o.kpis.conversionRate.value}%`} hint="Ventas ganadas sobre conversaciones nuevas del periodo." href="/pipeline" />
+            {basico ? (
+              <KpiCard label="Resueltas sin humano" value={o.ai?.resolvedWithoutHuman ?? 0} hint="Chats ya resueltos que atendió solo la IA." href="/informes" />
+            ) : (
+              <KpiCard label="Conversión" value={`${o.kpis.conversionRate.value}%`} hint="Ventas ganadas sobre conversaciones nuevas del periodo." href="/pipeline" />
+            )}
           </div>
 
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1.4fr_1fr]">
             <AttentionPanel />
-            <Card>
-              <CardHeader title="Meta del mes" description="Gradiente de objetivo: cada venta acerca la meta" />
-              <div className="px-5 py-5">
-                <GoalRing achieved={o.goal.achieved} target={o.goal.target} expected={o.goal.expected} currency={currency} />
-              </div>
-            </Card>
+            {basico ? (
+              <SenalesDeLaIa data={o.signals} periodo="30 días" />
+            ) : (
+              <Card>
+                <CardHeader title="Meta del mes" description="Gradiente de objetivo: cada venta acerca la meta" />
+                <div className="px-5 py-5">
+                  <GoalRing achieved={o.goal.achieved} target={o.goal.target} expected={o.goal.expected} currency={currency} />
+                </div>
+              </Card>
+            )}
           </div>
 
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1.4fr_1fr]">
+          <div className={cn("grid grid-cols-1 gap-6", !basico && "lg:grid-cols-[1.4fr_1fr]")}>
             <Card>
               <CardHeader title="Volumen de mensajes" description="Recibidos y enviados por día" />
               <div className="px-3 pt-3 pb-4">
                 <VolumeChart data={o.daily} />
               </div>
             </Card>
-            <Card>
-              <CardHeader title="Embudo" description={`${o.pipeline.openCount} abiertas · ${formatMoney(o.pipeline.expectedValue, currency, true)} esperado`} />
-              <div className="px-5 py-4">
-                <FunnelBars data={o.funnel} currency={currency} />
-              </div>
-            </Card>
+            {basico ? null : (
+              <Card>
+                <CardHeader title="Embudo" description={`${o.pipeline.openCount} abiertas · ${formatMoney(o.pipeline.expectedValue, currency, true)} esperado`} />
+                <div className="px-5 py-4">
+                  <FunnelBars data={o.funnel} currency={currency} />
+                </div>
+              </Card>
+            )}
           </div>
 
           <Card className="flex flex-wrap items-center gap-6 px-5 py-4">

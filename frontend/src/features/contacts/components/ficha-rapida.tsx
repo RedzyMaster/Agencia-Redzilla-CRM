@@ -5,6 +5,7 @@ import { HoverCard } from "radix-ui";
 import { CalendarClock, MessageCircle } from "lucide-react";
 import { Skeleton } from "@/components/ui/primitives";
 import { fullDate, timeAgo } from "@/lib/format";
+import { useActiveAccount } from "@/features/auth/store/session.store";
 import { useContactProfile } from "../hooks/use-contacts";
 import { EstadoChip } from "./estado-origen";
 import { OrigenIcono } from "./origen-icono";
@@ -30,6 +31,8 @@ export function FichaRapida({ contacto, children }: { contacto: ContactListItem;
 
 function Contenido({ contacto }: { contacto: ContactListItem }) {
   const { data, isPending } = useContactProfile(contacto.id);
+  // R1 · En el Básico no hay etapas de venta ni seguimientos: tampoco en la tarjeta rápida.
+  const basico = useActiveAccount()?.basico;
   const chat = data?.conversations?.[0];
   const pendientes = (data?.tasks ?? []).filter((t) => t.status === "OPEN").sort((a, b) => a.dueAt.localeCompare(b.dueAt));
 
@@ -37,7 +40,7 @@ function Contenido({ contacto }: { contacto: ContactListItem }) {
     <div className="space-y-3 text-sm">
       <div className="flex items-center justify-between gap-2">
         <p className="truncate font-semibold">{contacto.name ?? "Sin nombre"}</p>
-        <EstadoChip status={contacto.status} />
+        {basico ? null : <EstadoChip status={contacto.status} />}
       </div>
       {contacto.source ? (
         <p className="flex items-center gap-2 text-[12.5px] text-muted">
@@ -61,6 +64,7 @@ function Contenido({ contacto }: { contacto: ContactListItem }) {
               <span className="text-muted">Aún no hay mensajes</span>
             )}
           </Fila>
+          {basico ? null : (
           <Fila icono={<CalendarClock className="size-4" />} titulo="Pendiente">
             {pendientes.length ? (
               <>
@@ -74,6 +78,7 @@ function Contenido({ contacto }: { contacto: ContactListItem }) {
               <span className="text-muted">Nada pendiente</span>
             )}
           </Fila>
+          )}
         </ul>
       )}
     </div>

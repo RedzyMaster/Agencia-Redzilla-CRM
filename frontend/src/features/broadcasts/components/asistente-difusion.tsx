@@ -8,7 +8,9 @@ import { Dialog } from "@/components/ui/overlays";
 import { Aviso, Card, Skeleton } from "@/components/ui/primitives";
 import { useBiblioteca, useTemplates } from "@/features/inbox/hooks/use-inbox";
 import { enLista } from "@/features/inbox/lib/plantillas";
+import { cn } from "@/lib/utils";
 import { useActiveAccount } from "@/features/auth/store/session.store";
+import { useBarra } from "@/features/shell/store/barra.store";
 import { useChannels } from "@/features/settings/hooks/use-settings";
 import { useAlRechazarPermiso } from "../hooks/use-broadcasts";
 import { useOpcionesDeAudiencia } from "../hooks/use-opciones-audiencia";
@@ -41,6 +43,7 @@ export function AsistenteDifusion() {
 
 function Asistente() {
   const router = useRouter();
+  const ayuda = useBarra((st) => st.activas.ayuda);
   const [paso, setPaso] = useState(0);
   // Redzy deja la difusión con el nombre y la audiencia ya puestos (D1): se leen de la dirección una sola vez, al abrir.
   const enlace = useSearchParams();
@@ -236,7 +239,8 @@ function Asistente() {
         ) : null}
       </Card>
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      {/* Con «Ayuda» encendida, los botones flotantes ocupan la esquina de abajo a la derecha: la barra les deja ese ancho para que no tapen «Siguiente». */}
+      <div data-testid="barra-del-asistente" className={cn("flex flex-wrap items-center justify-between gap-3", ayuda && "md:pr-20")}>
         <Button type="button" variant="ghost" onClick={salir} disabled={crear.isPending}>
           Cancelar
         </Button>

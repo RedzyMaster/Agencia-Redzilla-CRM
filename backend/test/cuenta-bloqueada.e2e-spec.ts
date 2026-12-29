@@ -49,6 +49,8 @@ describe('Cuenta bloqueada por falta de pago', () => {
     const cuenta = await prisma.account.findUniqueOrThrow({ where: { id: owner.accountId } });
     original.plan = cuenta.plan;
     original.planVenceEl = cuenta.planVenceEl;
+    // El pago en línea es del Básico: la demostración nace en «Profesional».
+    await prisma.account.update({ where: { id: owner.accountId }, data: { plan: 'Básico' } });
     const canal = await prisma.channelConnection.findFirstOrThrow({ where: { accountId: owner.accountId } });
     canalId = canal.id;
   });

@@ -10,6 +10,7 @@ function setup(f: { automation?: Record<string, unknown> | null; conversation?: 
       findFirst: vi.fn(async () => (f.automation === undefined ? { id: 'a1', isActive: true, graph: grafo } : f.automation)),
       update: vi.fn(async (_a: Record<string, unknown>) => ({})),
     },
+    account: { findUnique: vi.fn(async () => ({ plan: 'Profesional' })) },
     conversation: { findFirst: vi.fn(async () => (f.conversation === undefined ? { personId: 'p1' } : f.conversation)) },
     automationRun: { create: runCreate, findUniqueOrThrow: vi.fn(async () => ({ status: f.runStatus ?? 'COMPLETED', log: f.log ?? [] })) },
   };

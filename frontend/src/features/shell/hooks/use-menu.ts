@@ -17,7 +17,8 @@ export function useMenu() {
   const { data: conteoBandeja } = useInboxCounts();
   const { data: conteoTareas } = useTaskCounts();
   const difusiones = useBroadcastsAccess().canSend;
-  const grupos = useMemo(() => gruposVisibles(role, { difusiones }), [role, difusiones]);
+  const basico = account?.basico;
+  const grupos = useMemo(() => gruposVisibles(role, { difusiones, basico }), [role, difusiones, basico]);
   const ajustes = useMemo(() => entradasVisibles([AJUSTES_NAV], role, { difusiones })[0], [role, difusiones]);
   const badges = useMemo(() => contadoresDelMenu(role, conteoBandeja, conteoTareas), [role, conteoBandeja, conteoTareas]);
   return { account, role, difusiones, grupos, ajustes, badges };

@@ -1,5 +1,6 @@
 "use client";
 
+import { useActiveAccount } from "@/features/auth/store/session.store";
 import { Aviso, Field, Input, Segmented, Skeleton } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
 import { useOpcionesDeAudiencia } from "../hooks/use-opciones-audiencia";
@@ -87,6 +88,7 @@ export function Conteo({ vista, calculando, error, onReintentar, aTodos = false,
 
 /** Paso 3: a quién, por filtros que se cruzan, o a todos los contactos (una opción aparte). */
 export function PasoAudiencia({ borrador, onCambio, vista, calculando, error, onReintentar, hayFiltros, ocupado, onOcupado, huecosConColumna, onQuitarArchivo }: { /** Hay una subida o confirmación del archivo en curso: no se puede cambiar a «todos». */ ocupado: boolean; onOcupado: (ocupado: boolean) => void; /** Nombres de los datos del mensaje que salen de una columna del archivo. */ huecosConColumna: string[]; onQuitarArchivo: () => void; borrador: Borrador; onCambio: (cambios: Partial<Borrador>) => void; vista: VistaPreviaDeDifusion | undefined; calculando: boolean; error: Error | null; onReintentar: () => void; hayFiltros: boolean }) {
+  const basico = useActiveAccount()?.basico;
   const { cargando, error: falloOpciones, opciones } = useOpcionesDeAudiencia();
   const filtros = borrador.modo === "FILTROS";
 
@@ -111,7 +113,7 @@ export function PasoAudiencia({ borrador, onCambio, vista, calculando, error, on
         <div className="space-y-5">
           <p className="text-[13px] text-muted">Los filtros se cruzan: cada contacto debe cumplir todos los que marques. Dentro de un mismo filtro, basta con una de las opciones. Si además subes un archivo, se suman sus contactos.</p>
           <Opciones titulo="Etiquetas" opciones={opciones.etiquetas} marcadas={borrador.tagIds} onCambio={(tagIds) => onCambio({ tagIds })} vacio="Aún no hay etiquetas." />
-          <Opciones titulo="Etapa del embudo" opciones={opciones.etapas} marcadas={borrador.stageIds} onCambio={(stageIds) => onCambio({ stageIds })} vacio="Aún no hay etapas." />
+          {basico ? null : <Opciones titulo="Etapa del embudo" opciones={opciones.etapas} marcadas={borrador.stageIds} onCambio={(stageIds) => onCambio({ stageIds })} vacio="Aún no hay etapas." />}
           <Opciones titulo="Responsable" opciones={opciones.responsables} marcadas={borrador.ownerIds} onCambio={(ownerIds) => onCambio({ ownerIds })} vacio="No hay personas del equipo." />
           <Opciones titulo="Número de WhatsApp por el que habló" opciones={opciones.numeros} marcadas={borrador.channelIds} onCambio={(channelIds) => onCambio({ channelIds })} vacio="No hay números de WhatsApp." />
           <div className="grid gap-3 sm:grid-cols-2">

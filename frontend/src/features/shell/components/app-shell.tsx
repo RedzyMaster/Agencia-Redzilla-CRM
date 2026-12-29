@@ -21,6 +21,7 @@ import { useEstadoDelPlan } from "../hooks/use-estado-del-plan";
 import { ENTRADA_ESCALA_KEY } from "../entrada";
 import { PushBootstrap } from "@/features/push";
 import { PantallaBloqueada } from "./pantalla-bloqueada";
+import { fueraDelBasico } from "../navigation";
 import { BienvenidaDePrimerIngreso } from "@/features/bienvenida/components/ventana-de-bienvenida";
 import { useBienvenidaPendiente } from "@/features/bienvenida/hooks/use-bienvenida-pendiente";
 import { PedirWhatsappDueno, useWhatsappPendiente } from "@/features/perfil/components/pedir-whatsapp-dueno";
@@ -94,6 +95,12 @@ export function AppShell({ children }: { children: ReactNode }) {
     if (sinCuenta) router.replace("/sin-cuenta");
   }, [sinCuenta, router]);
 
+  // R1 · A lo que el plan no incluye no se llega ni escribiendo la dirección.
+  const fueraDelPlan = Boolean(cuentaActiva?.basico) && fueraDelBasico(pathname);
+  useEffect(() => {
+    if (fueraDelPlan) router.replace("/inicio");
+  }, [fueraDelPlan, router]);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
@@ -138,7 +145,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               {bloqueada ? null : <PushBootstrap mostrarAviso={Boolean(vistaAlEntrar)} enChat={estaEnUnChat(pathname)} />}
               {estaEnUnChat(pathname) ? null : <AvisoDePrueba />}
               {estaEnUnChat(pathname) ? null : <AvisoDeGracia />}
-              {children}
+              {fueraDelPlan ? null : children}
             </>
           )}
         </main>

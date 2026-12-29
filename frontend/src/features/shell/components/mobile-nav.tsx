@@ -1,5 +1,6 @@
 "use client";
 
+import { useActiveAccount } from "@/features/auth/store/session.store";
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -27,6 +28,7 @@ const celda = "relative flex h-16 flex-col items-center justify-center gap-0.5";
 export function MobileNav() {
   const pathname = usePathname();
   const user = useSession((s) => s.user);
+  const basico = useActiveAccount()?.basico;
   const { grupos: visibles, ajustes, badges, role } = useMenu();
   // Redzy ocupa el puesto de Resumen (D1). El observador no puede pedirle tareas: conserva Resumen en la barra.
   const conRedzy = role !== "VIEWER";
@@ -77,7 +79,7 @@ export function MobileNav() {
       <div className="grid grid-cols-5 items-center">
         {/* Más: abre las demás secciones y el menú de la persona (estado, avisos, tema, cerrar sesión). */}
         {user ? (
-          <UserMenu align="start" aria-label="Más secciones y perfil" dataTour="pipeline" grupos={grupos} onOpenChange={setPerfilAbierto} triggerClassName={cn(celda, "transition-colors", perfilAbierto ? "text-foreground" : "text-muted")}>
+          <UserMenu align="start" aria-label="Más secciones y perfil" dataTour={basico ? undefined : "pipeline"} grupos={grupos} onOpenChange={setPerfilAbierto} triggerClassName={cn(celda, "transition-colors", perfilAbierto ? "text-foreground" : "text-muted")}>
             {/* El isotipo de Redzilla en el gris de los demás íconos del menú. */}
             {perfilAbierto ? (
               <Isotype variant="red" size={26} />

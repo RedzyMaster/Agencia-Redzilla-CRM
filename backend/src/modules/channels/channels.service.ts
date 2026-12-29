@@ -32,6 +32,10 @@ export interface CreateChannelInput {
 
 const isSimulated = (channel: ChannelConnection) => Boolean((channel.settings as { simulated?: boolean } | null)?.simulated);
 
+import { enVersionBasica } from '../tenancy/version-basica.js';
+
+const SOLO_WHATSAPP = 'Tu plan incluye solo canales de WhatsApp';
+
 @Injectable()
 export class ChannelsService {
   private readonly adapters: Map<ChannelType, ChannelAdapter>;
@@ -92,7 +96,8 @@ export class ChannelsService {
   }
 
   async create(input: CreateChannelInput) {
-    const { accountId } = TenantContext.current();
+    const { accountId, basico } = TenantContext.current();
+    if (basico && input.type !== 'WHATSAPP') throw new BadRequestException(SOLO_WHATSAPP);
     if (input.type === 'WHATSAPP' && !input.simulated && (!input.externalId || !input.accessToken)) {
       throw new BadRequestException('Para WhatsApp se necesita el phone_number_id y el token de acceso');
     }
@@ -235,13 +240,14 @@ export class ChannelsService {
     id: string,
     data: { name?: string; displayIdentifier?: string; accessToken?: string; wabaId?: string; status?: 'CONNECTED' | 'DISCONNECTED' },
   ) {
-    const { accountId, bloqueada } = TenantContext.current();
+    const { accountId, bloqueada, basico } = TenantContext.current();
     // A4 · Con la cuenta bloqueada por falta de pago solo se puede desconectar: nada más se toca.
     if (bloqueada && (data.status !== 'DISCONNECTED' || Object.keys(data).some((k) => k !== 'status'))) {
       throw new ForbiddenException({ message: MENSAJE_CUENTA_BLOQUEADA, code: CUENTA_BLOQUEADA });
     }
     const ch = await this.prisma.channelConnection.findFirst({ where: { id, accountId } });
     if (!ch) throw new NotFoundException('Canal no encontrado');
+    if (basico && ch.type !== 'WHATSAPP' && data.status === 'CONNECTED') throw new BadRequestException(SOLO_WHATSAPP);
     const credentials = data.accessToken || data.wabaId ? this.mergeCredentials(ch.credentials, data) : undefined;
     const updated = await this.prisma.channelConnection.update({
       where: { id },
@@ -385,6 +391,8 @@ export class ChannelsService {
   async send(channel: ChannelConnection, target: OutboundTarget, message: OutboundMessage): Promise<SendResult> {
     // A4 · Último seguro: una cuenta vencida sin pago no envía nada, venga de donde venga el envío.
     await this.exigirCuentaAlDia(channel.accountId);
+    // R1 · En el Básico los demás canales están apagados.
+    if (channel.type !== 'WHATSAPP' && (await enVersionBasica(this.prisma, channel.accountId))) throw new ForbiddenException(SOLO_WHATSAPP);
     if (isSimulated(channel)) return { externalId: `sim_${randomUUID()}` };
     return this.adapter(channel.type).send(channel, target, message);
   }

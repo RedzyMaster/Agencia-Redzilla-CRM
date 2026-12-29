@@ -1,7 +1,7 @@
 import type { BoardCard } from "../types";
 
 /** Avisos de la tarjeta: cliente sin respuesta, tarea vencida o ausente. `nivel` pinta el borde izquierdo de la tarjeta. */
-export function avisosDeTarjeta(card: BoardCard, abierta: boolean, ahora = Date.now()) {
+export function avisosDeTarjeta(card: BoardCard, abierta: boolean, ahora = Date.now(), sinTareas = false) {
   const avisos: { texto: string; tono: "rojo" | "ambar" | "gris"; titulo: string }[] = [];
   let nivel: 0 | 1 | 2 = card.isStale ? 1 : 0;
   if (!abierta) return { avisos, nivel: 0 as const };
@@ -14,6 +14,7 @@ export function avisosDeTarjeta(card: BoardCard, abierta: boolean, ahora = Date.
       nivel = Math.max(nivel, horas >= 24 ? 2 : 1) as 0 | 1 | 2;
     }
   }
+  if (sinTareas) return { avisos, nivel };
   if (card.nextTask) {
     const vence = new Date(card.nextTask.dueAt).getTime();
     if (vence < ahora) {

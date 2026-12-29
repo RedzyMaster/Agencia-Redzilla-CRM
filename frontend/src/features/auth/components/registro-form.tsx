@@ -2,16 +2,18 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import Link from "next/link";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/primitives";
 import { authService } from "../api/auth.service";
 import { mensajeDeError } from "../mensaje-de-error";
+import { useBotonALaVista } from "../teclado";
 import { useAvisoDeGoogle } from "../use-aviso-de-google";
 import { useAvisoDeFacebook } from "../use-aviso-de-facebook";
 import { BotonFacebook } from "./boton-facebook";
+import { CampoClave } from "./campo-clave";
 import { AccesoMarco, BOTON_ACCESO, CAMPO_ACCESO, ENLACE_ACCESO } from "./acceso-marco";
 import { BotonGoogle } from "./boton-google";
 import { CasillaTerminos, FALTA_ACEPTAR } from "@/features/legal/casilla-terminos";
@@ -36,6 +38,9 @@ export function RegistroForm() {
   const form = useForm<Values>({ resolver: zodResolver(schema), defaultValues: { businessName: "", email: "", password: "", acepto: false } });
 
   const registrar = ({ businessName, email, password }: Values) => authService.register({ businessName, email, password, termsVersion: VERSION_TERMINOS });
+
+  const formulario = useRef<HTMLFormElement>(null);
+  useBotonALaVista(formulario);
 
   const onSubmit = form.handleSubmit(async (values) => {
     setError(null);
@@ -105,7 +110,7 @@ export function RegistroForm() {
         </p>
       ) : null}
       {/* S8 · Con el teclado abierto (pantalla baja) los campos se juntan para que «Crear cuenta» siga a la vista. */}
-      <form onSubmit={onSubmit} noValidate className="space-y-2 text-left [@media(max-height:500px)]:space-y-1">
+      <form ref={formulario} onSubmit={onSubmit} noValidate className="space-y-2 text-left [@media(max-height:500px)]:space-y-1">
         <Field label="Nombre del negocio">
           <Input type="text" aria-label="Nombre del negocio" autoComplete="organization" enterKeyHint="next" className={CAMPO_ACCESO} {...form.register("businessName")} />
           <p className={ERROR}>{errors.businessName?.message}</p>
@@ -115,7 +120,7 @@ export function RegistroForm() {
           <p className={ERROR}>{errors.email?.message}</p>
         </Field>
         <Field label="Contraseña">
-          <Input type="password" aria-label="Contraseña" autoComplete="new-password" placeholder="Mínimo 10 caracteres" enterKeyHint="go" className={CAMPO_ACCESO} {...form.register("password")} />
+          <CampoClave aria-label="Contraseña" autoComplete="new-password" placeholder="Mínimo 10 caracteres" enterKeyHint="go" className={CAMPO_ACCESO} {...form.register("password")} />
           <p className={ERROR}>{errors.password?.message}</p>
         </Field>
         <CasillaTerminos {...form.register("acepto")} error={errors.acepto?.message} />

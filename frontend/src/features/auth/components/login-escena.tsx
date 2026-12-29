@@ -12,7 +12,7 @@ const DURACION_FRASE = 5500;
 const FRASES = [
   { a: "Convierte conversaciones", b: "en ventas.", texto: "El CRM con IA que unifica tus chats, organiza tu equipo y automatiza tus ventas 24/7." },
   { a: "Atiende a tus clientes", b: "24/7 con IA.", texto: "Un agente de IA responde al instante y pasa a tu equipo cuando el cliente está listo para comprar." },
-  { a: "Todos tus chats", b: "en una sola bandeja.", texto: "WhatsApp, Instagram, Messenger y tu web, organizados para que tu equipo no pierda ninguna venta." },
+  { a: "Todos tus chats", b: "en una sola bandeja.", texto: "Tu WhatsApp organizado, para que tu equipo no pierda ninguna venta." },
 ];
 
 /** [C-4] Carrusel de frases: las palabras entran una a una, con contador y barras de progreso. */
@@ -48,13 +48,13 @@ export function FrasesRotativas() {
   );
 }
 
-const LEADS = ["Juanito quiere una demo", "María pide una cotización", "Pedro consulta precios"];
+const LEADS = ["Juanito quiere una cita", "María pide una cotización", "Pedro consulta precios"];
 const VENTAS = [
   { t: "Ventas Cerradas", x: "+ $1.200.000" },
-  { t: "Precio enviado", x: "Plan Pro · $89 USD" },
+  { t: "Precio enviado", x: "$ 480.000" },
   { t: "Cotización aceptada", x: "+ $3.450.000" },
 ];
-const RESPUESTAS = ["Demo agendada · 2 s", "Cotización enviada · 3 s", "Precios enviados · 1 s"];
+const RESPUESTAS = ["Cita agendada · 2 s", "Cotización enviada · 3 s", "Precios enviados · 1 s"];
 
 const SEGUNDOS_POR_VENTANA = 4200;
 

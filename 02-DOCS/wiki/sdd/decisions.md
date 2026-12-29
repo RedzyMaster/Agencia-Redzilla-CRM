@@ -684,6 +684,14 @@ Ajuste     — El mismo día, la persona responsable recortó más el primer pla
 Ajuste     — Las ventas en el Básico se miden con las etiquetas del sistema que pone la IA (Resumen e Informes muestran cuántos clientes marcó con cada una). No hay etiqueta de venta cerrada.
 Límite     — Toda cuenta sin otro plan nace «Básico», así que aplica a las que ya existen: antes de fusionar hay que contar en producción quién usa algo de esto. El asistente Redzy todavía puede proponer seguimientos y flujos (pasa a R3); el ingreso (botón «Correo» y publicidad) es de J1.
 
+## 2026-12-29 — J1: el ingreso del Básico habla solo de WhatsApp  (feature: j1-ingreso-registro)
+
+- Opciones: dejar los demás canales, cambiar solo el panel izquierdo, o hablar solo de WhatsApp en toda la pantalla. **Elegido:** solo WhatsApp, también la franja de arriba; «Plan Pro · $89 USD» pasa a un ejemplo en pesos y «demo» a «cita».
+- «API + IA» pasa a «IA» y el pie a «CRM + IA para negocios», porque «API y webhooks» va oculto.
+- El recuadro «Demo» de desarrollo se queda (en producción no sale).
+- El acceso «Correo» se oculta con un interruptor (`ACCESO_CON_ENLACE`), sin borrar su código.
+- Motivo: decisión de la persona responsable; no anunciar lo que el plan no tiene.
+
 ## 2026-12-29 · R1 · Al volver a un plan completo, lo atrasado se cancela
 
 Opciones   — (a) enviar lo atrasado al subir, (b) cancelar lo atrasado y dejar flujos y secuencias encendidos, (c) además apagarlos.
@@ -948,3 +956,6 @@ Aparcado — Un mensaje escrito antes de la respuesta pero entregado tarde por W
 Contexto — `undici` (servidor) y `ws` (web) llegaban arrastradas; la persona responsable eligió sumarlo al PR 375.
 Decisión — `engine.io-client` y `ws` actualizadas en el archivo de versiones; `undici` 6.20.1 forzada a 6.29.2 en `backend/pnpm-workspace.yaml` porque `@nestjs/mau` la fija.
 Queda — 6 avisos en herramientas de desarrollo (`tmp`, `effect`, `mysql2`, `minimatch`), sin tocar: cambiarlas es cambiar las tripas de Prisma y de la línea de órdenes.
+
+## 2026-12-29 — J1: con el teclado abierto se mira la vista visible  (feature: j1-ingreso-registro)
+La revisión mostró que el teclado del celular tapa la página sin encogerla. `features/auth/teclado.ts` usa `visualViewport` en ingreso y registro. Falta probarlo en un teléfono real.

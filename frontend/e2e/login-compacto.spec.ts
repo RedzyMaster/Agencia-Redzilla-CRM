@@ -1,6 +1,6 @@
 /**
- * Login · los tres accesos («Google», «Facebook», «Correo») van en una sola línea en pantallas anchas y uno debajo
- * del otro en el celular; y en el escritorio todo el Login cabe sin tener que bajar con la rueda.
+ * Login · los dos accesos («Google» y «Facebook») van en dos columnas en pantallas anchas y uno debajo
+ * del otro en el celular (J1: el acceso «Correo» está oculto); y en el escritorio todo el Login cabe sin tener que bajar con la rueda.
  */
 import { expect, test } from "@playwright/test";
 
@@ -10,17 +10,18 @@ test("los accesos alternos se acomodan según el ancho y siguen teniendo su nomb
   await page.goto("/login");
   const google = page.getByRole("link", { name: "Continuar con Google" });
   const facebook = page.getByRole("link", { name: "Continuar con Facebook" });
-  const correo = page.getByRole("button", { name: "Correo", exact: true });
   await expect(google).toBeVisible();
   await page.waitForTimeout(1500); // que termine la animación de entrada
-  const [g, f, c] = await Promise.all([google.boundingBox(), facebook.boundingBox(), correo.boundingBox()]);
+  const [g, f] = await Promise.all([google.boundingBox(), facebook.boundingBox()]);
   const ancho = page.viewportSize()!.width;
   if (ancho >= 640) {
     expect(Math.abs(g!.y - f!.y)).toBeLessThan(2);
-    expect(Math.abs(g!.y - c!.y)).toBeLessThan(2);
+    // Se reparten todo el ancho a partes iguales: no queda el hueco del tercer botón.
+    const fila = await page.getByRole("button", { name: "Ingresar" }).boundingBox();
+    expect(Math.abs(g!.width - f!.width)).toBeLessThan(2);
+    expect(Math.abs(f!.x + f!.width - (fila!.x + fila!.width))).toBeLessThan(2);
   } else {
     expect(f!.y).toBeGreaterThan(g!.y + g!.height - 1);
-    expect(c!.y).toBeGreaterThan(f!.y + f!.height - 1);
     await expect(google).toContainText("Continuar con Google");
   }
 });

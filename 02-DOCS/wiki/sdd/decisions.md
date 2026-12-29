@@ -692,6 +692,20 @@ Decisión   — (b), (c), (g), (h) y (j), de la persona responsable el 2026-12-2
 Why        — No cambiar cuándo se reparte en cuentas que ya funcionan; que un negocio de una persona no quede sin dueño; no crear tareas que nadie puede ver.
 Límite     — Un chat que quedó sin asignar no se reparte solo después: alguien lo toma a mano. «Ocupado» no evita que un chat propio pase a otro si vence el tiempo.
 
+## 2026-12-29 — J1: el ingreso del Básico habla solo de WhatsApp  (feature: j1-ingreso-registro)
+
+- Opciones: dejar los demás canales, cambiar solo el panel izquierdo, o hablar solo de WhatsApp en toda la pantalla. **Elegido:** solo WhatsApp, también la franja de arriba; «Plan Pro · $89 USD» pasa a un ejemplo en pesos y «demo» a «cita».
+- «API + IA» pasa a «IA» y el pie a «CRM + IA para negocios», porque «API y webhooks» va oculto.
+- El recuadro «Demo» de desarrollo se queda (en producción no sale).
+- El acceso «Correo» se oculta con un interruptor (`ACCESO_CON_ENLACE`), sin borrar su código.
+- Motivo: decisión de la persona responsable; no anunciar lo que el plan no tiene.
+
+## 2026-12-29 · R1 · Al volver a un plan completo, lo atrasado se cancela
+
+Opciones   — (a) enviar lo atrasado al subir, (b) cancelar lo atrasado y dejar flujos y secuencias encendidos, (c) además apagarlos.
+Decisión   — (b), elegida por la persona responsable.
+Why        — Quien baja al Básico y vuelve no debe disparar de golpe mensajes viejos. Sustituye a «vuelve solo» de la decisión de R1. Sin migración: las inscripciones quedan detenidas como «a mano» con el motivo guardado.
+
 ## 2026-12-22 — Redzy como asistente completo, por entregas  (feature: redzy-preguntar)
 
 Contexto   — Redzy no responde preguntas como «las conversaciones de hoy» y no dice cuando no sabe hacer algo. La persona responsable pide un asistente completo: estadísticas y las tareas que se hacen a mano.
@@ -950,3 +964,6 @@ Aparcado — Un mensaje escrito antes de la respuesta pero entregado tarde por W
 Contexto — `undici` (servidor) y `ws` (web) llegaban arrastradas; la persona responsable eligió sumarlo al PR 375.
 Decisión — `engine.io-client` y `ws` actualizadas en el archivo de versiones; `undici` 6.20.1 forzada a 6.29.2 en `backend/pnpm-workspace.yaml` porque `@nestjs/mau` la fija.
 Queda — 6 avisos en herramientas de desarrollo (`tmp`, `effect`, `mysql2`, `minimatch`), sin tocar: cambiarlas es cambiar las tripas de Prisma y de la línea de órdenes.
+
+## 2026-12-29 — J1: con el teclado abierto se mira la vista visible  (feature: j1-ingreso-registro)
+La revisión mostró que el teclado del celular tapa la página sin encogerla. `features/auth/teclado.ts` usa `visualViewport` en ingreso y registro. Falta probarlo en un teléfono real.

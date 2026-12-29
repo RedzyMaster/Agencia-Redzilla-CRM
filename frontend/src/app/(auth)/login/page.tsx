@@ -83,7 +83,12 @@ export const metadata: Metadata = { title: "Iniciar sesión" };
  *  [C-6] Maqueta de la bandeja de Redzilla detrás del personaje (login-decoraciones.tsx).
  *  [C-7] Esquinas sin borde blanco: la tarjeta ya no lleva fondo blanco; solo el formulario.
  *  [C-9]  Quitados: «Redzy IA en línea», contador 01/03 del carrusel y logos de canales de abajo. Degradado inferior más opaco.
+ * — J1 · Plan Básico —
+ *  El ingreso habla solo de WhatsApp: sin otros canales, sin «API» ni «Plan Pro». Los logos de los demás siguen aquí, ocultos.
  */
+
+/** J1 · Canales que se anuncian en la franja de arriba. Para volver a mostrar otro, se añade su nombre. */
+const CANALES_DEL_PLAN = ["WhatsApp"];
 
 /** [5] Insignias de confianza. */
 const INSIGNIAS = [
@@ -103,7 +108,7 @@ export default function LoginPage() {
       {/* Fondo hecho con código: manchas que se desplazan despacio · [E-10] cambia de tono según la hora */}
       <FondoDiaNoche />
       {/* [O-2] Canales en línea (solo borde), en blanco al 69 %, centrados en el espacio de arriba, con el sello de socio de Meta */}
-      <div className="login-pie login-pop relative z-10 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 self-center px-2 py-3 text-white/[.69] lg:py-0" style={{ animationDelay: "900ms" }}>
+      <div className="login-pie login-pop max-sm:[@media(max-height:500px)]:hidden max-sm:[body[data-teclado]_&]:hidden relative z-10 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 self-center px-2 py-3 text-white/[.69] lg:py-0" style={{ animationDelay: "900ms" }}>
         <ul className="flex flex-wrap items-center justify-center gap-4" aria-label="Canales disponibles">
           {[
             { n: "WhatsApp", i: <LogoWhatsapp className="size-6" /> },
@@ -113,7 +118,7 @@ export default function LoginPage() {
             { n: "Messenger", i: <LogoMessenger className="size-6" /> },
             { n: "Web", i: <LogoWeb className="size-6" /> },
             { n: "Gmail", i: <LogoGmail className="size-6" /> },
-          ].map((c) => (
+          ].filter((c) => CANALES_DEL_PLAN.includes(c.n)).map((c) => (
             <li key={c.n} title={c.n}>
               {c.i}
             </li>
@@ -126,15 +131,15 @@ export default function LoginPage() {
       </div>
 
       {/* [C-7] La tarjeta no lleva fondo: el panel gris y el formulario blanco llenan cada uno su lado, sin franjas blancas en las esquinas */}
-      <div className="login-tarjeta relative z-10 grid w-full max-w-[1270px] overflow-hidden rounded-[24px] shadow-[0_50px_120px_-30px_rgba(0,0,0,0.75)] lg:min-h-[min(700px,calc(100vh-9rem))] lg:grid-cols-[1.1fr_1fr]">
+      <div className="login-tarjeta relative z-10 max-sm:has-[[role=dialog][aria-hidden=false]]:z-50 grid w-full max-w-[1270px] overflow-hidden rounded-[24px] shadow-[0_50px_120px_-30px_rgba(0,0,0,0.75)] lg:min-h-[min(700px,calc(100vh-9rem))] lg:grid-cols-[1.1fr_1fr]">
         <section className="login-panel relative z-10 hidden overflow-hidden rounded-r-[28px] shadow-[14px_0_36px_-18px_rgba(0,0,0,0.45)] lg:block" style={{ backgroundColor: GRIS }}>
-          {/* [C-2][B-12] «CRM» grande con sombra roja y «API + IA» en etiqueta roja; el personaje queda por delante */}
-          <div aria-label="CRM, API + IA" className="absolute inset-x-0 top-[4.5%] text-center select-none">
+          {/* [C-2][B-12] «CRM» grande con sombra roja y «IA» en etiqueta roja; el personaje queda por delante */}
+          <div aria-label="CRM, IA" className="absolute inset-x-0 top-[4.5%] text-center select-none">
             <p aria-hidden className="relative z-[6] font-display text-[clamp(5.2rem,11.5vw,10rem)] leading-[0.8] font-extrabold tracking-tighter text-white">
               <Escribir texto="CRM" paso={140} />
             </p>
             <p aria-hidden className="relative z-[12] mt-2 inline-block rounded-lg bg-[#0b0b0d] px-3.5 py-1.5 font-display text-[clamp(1.2rem,2.4vw,2.1rem)] leading-none font-extrabold tracking-tight text-(--acento) shadow-[0_10px_30px_-10px_rgba(0,0,0,0.6)]">
-              <Escribir texto="API + IA" inicio={500} paso={80} />
+              <Escribir texto="IA" inicio={500} paso={80} />
             </p>
           </div>
 
@@ -189,7 +194,8 @@ export default function LoginPage() {
             <h1 className="login-chat font-display text-[1.9rem] leading-[1.1] font-extrabold tracking-tight text-[#17171a]" style={{ animationDelay: "80ms" }}>
               ¡Bienvenido a tu <span className="text-(--acento)">CRM!</span>
             </h1>
-            <p className="login-chat mt-2 mb-3 text-sm text-zinc-600" style={{ animationDelay: "160ms" }}>
+            {/* J1 · Con el teclado abierto en el celular se guarda, para que «Ingresar» siga a la vista */}
+            <p className="login-chat mt-2 mb-3 text-sm text-zinc-600 max-sm:[@media(max-height:500px)]:hidden max-sm:[body[data-teclado]_&]:hidden" style={{ animationDelay: "160ms" }}>
               Lleva tu negocio al siguiente nivel con inteligencia artificial y un soporte humano de calidad.
               <strong className="mt-2 block font-bold italic">Tu CRM de Confianza</strong>
             </p>
@@ -206,7 +212,7 @@ export default function LoginPage() {
         </section>
       </div>
 
-      <p className="login-pie relative z-10 self-center text-center text-xs text-white/75">© 2027 Redzilla · CRM + IA + API para negocios. Todos los derechos reservados.</p>
+      <p className="login-pie relative z-10 self-center text-center text-xs text-white/75">© 2027 Redzilla · CRM + IA para negocios. Todos los derechos reservados.</p>
       {/* [E-18] Ayuda por WhatsApp */}
       <AyudaFlotante />
     </main>

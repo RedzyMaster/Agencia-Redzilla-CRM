@@ -260,7 +260,7 @@ function Contenido({ conversationId, channelType, window: ventana, inicial, onLi
           <p className="text-sm text-muted">
             {channelType !== "WHATSAPP"
               ? "Las plantillas de mensaje son de WhatsApp: este chat es de otro canal."
-              : "No hay plantillas aprobadas que se puedan enviar solas en este número. Un propietario o administrador puede traerlas en Ajustes → Canales."}
+              : "No hay plantillas aprobadas que se puedan enviar solas en este número. Un propietario o administrador puede traerlas en Ajustes → Plantillas."}
           </p>
         ) : (
           <SelectorVisible aria-label="Plantilla" value={elegido} onChange={(e) => setElegido(e.target.value)}>

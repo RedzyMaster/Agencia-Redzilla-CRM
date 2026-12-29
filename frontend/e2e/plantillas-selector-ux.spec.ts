@@ -123,18 +123,18 @@ test.describe("Elegir una plantilla", () => {
     await conPlantillas(app, []);
     await abrirSelector(app);
     await expect(selector(app).getByText("No hay plantillas aprobadas para este número")).toBeVisible();
-    await expect(selector(app).getByRole("link", { name: "Ir a Ajustes → Canales" })).toHaveCount(0);
+    await expect(selector(app).getByRole("link", { name: "Ir a Ajustes → Plantillas" })).toHaveCount(0);
   });
 });
 
 test.describe("Elegir una plantilla (propietario)", () => {
   test.use({ rol: "propietario" });
 
-  test("C10: sin plantillas, el propietario tiene el enlace a Ajustes → Canales", async ({ app }) => {
+  test("C10: sin plantillas, el propietario tiene el enlace a Ajustes → Plantillas", async ({ app }) => {
     await conPlantillas(app, []);
     await abrirSelector(app);
-    await selector(app).getByRole("link", { name: "Ir a Ajustes → Canales" }).click();
-    // Llega a la pestaña Canales, donde está el botón para traerlas.
+    await selector(app).getByRole("link", { name: "Ir a Ajustes → Plantillas" }).click();
+    // Llega a la pestaña Plantillas, donde está el botón para traerlas.
     await expect(app.getByRole("heading", { name: "Plantillas de WhatsApp" })).toBeVisible();
     await expect(app.getByRole("button", { name: "Actualizar plantillas" })).toBeVisible();
   });

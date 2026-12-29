@@ -1,23 +1,28 @@
 /**
- * Se ejecuta antes de cada archivo e2e (`setupFiles`): fija una cola de difusiones propia y única por archivo, para que ningún
- * proceso que comparta Redis (otra corrida, otro desarrollador) recoja los trabajos de esta prueba ni ella los de otro. Al
- * terminar el archivo vacía solo esa cola (nunca todo Redis). Un archivo puede fijar su propio nombre antes con `vi.hoisted`.
+ * Se ejecuta antes de cada archivo e2e (`setupFiles`): fija un prefijo de colas propio y único por archivo (`QUEUE_PREFIX`),
+ * para que ningún proceso que comparta Redis (el servidor de desarrollo, otra corrida) recoja los trabajos de esta prueba ni
+ * ella los de otro. La cola de difusiones lleva además su nombre propio. Al terminar el archivo borra solo las claves de su
+ * prefijo, nunca todo Redis. Un archivo puede fijar su propio nombre de difusiones antes con `vi.hoisted`.
  */
 import 'dotenv/config';
-import { Queue } from 'bullmq';
+import { randomBytes } from 'node:crypto';
+import { Redis } from 'ioredis';
 import { uniqueQueueName } from './queue-name.js';
 
+const prefix = `redzy-e2e-${Date.now().toString(36)}-${randomBytes(4).toString('hex')}`;
+process.env.QUEUE_PREFIX = prefix;
 process.env.BROADCASTS_QUEUE_NAME = uniqueQueueName();
 
 afterAll(async () => {
-  const name = process.env.BROADCASTS_QUEUE_NAME;
-  if (!name || !name.startsWith('broadcasts-e2e-')) return;
-  const queue = new Queue(name, { connection: { url: process.env.REDIS_URL ?? 'redis://localhost:6380' }, prefix: 'redzy' });
+  const redis = new Redis(process.env.REDIS_URL ?? 'redis://localhost:6380');
   try {
-    await queue.obliterate({ force: true });
-  } catch {
-    // la cola puede no existir si el archivo no llegó a levantar la app
+    let cursor = '0';
+    do {
+      const [next, keys] = await redis.scan(cursor, 'MATCH', `${prefix}:*`, 'COUNT', 500);
+      cursor = next;
+      if (keys.length) await redis.del(...keys);
+    } while (cursor !== '0');
   } finally {
-    await queue.close().catch(() => undefined);
+    await redis.quit().catch(() => undefined);
   }
 }, 30_000);

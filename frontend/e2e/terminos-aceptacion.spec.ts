@@ -63,7 +63,7 @@ test("registro con correo: sin la casilla no se envía nada", async ({ page }, i
   await page.goto("/registro");
   await page.getByLabel("Nombre del negocio").fill("Tienda La Ñapa");
   await page.getByLabel("Correo").fill("ana@ejemplo.co");
-  await page.getByLabel("Contraseña").fill("ClaveSegura-2026");
+  await page.getByLabel("Contraseña", { exact: true }).fill("ClaveSegura-2026");
   await expect(casilla(page)).not.toBeChecked();
   await revisar(page, "registro", info.project.name);
   await intentarSinAceptarYLuegoAceptando(page, "Crear cuenta", enviados);
@@ -90,7 +90,7 @@ test("invitación del dueño: sin la casilla no se acepta", async ({ page }, inf
   const enviados = await simular(page);
   await page.goto(`/invitacion/${LLAVE}`);
   await page.getByLabel("Tu nombre").fill("Ana");
-  await page.getByLabel("Contraseña").fill("ClaveSegura-2026");
+  await page.getByLabel("Contraseña", { exact: true }).fill("ClaveSegura-2026");
   await revisar(page, "invitacion", info.project.name);
   await intentarSinAceptarYLuegoAceptando(page, "Crear mi cuenta", enviados);
 });
@@ -99,7 +99,7 @@ test("invitación de un asesor: no hay casilla", async ({ page }) => {
   const enviados = await simular(page, false);
   await page.goto(`/invitacion/${LLAVE}`);
   await page.getByLabel("Tu nombre").fill("Ana");
-  await page.getByLabel("Contraseña").fill("ClaveSegura-2026");
+  await page.getByLabel("Contraseña", { exact: true }).fill("ClaveSegura-2026");
   await expect(page.getByRole("button", { name: "Crear mi cuenta" })).toBeEnabled();
   await expect(page.getByRole("checkbox")).toHaveCount(0);
   await page.getByRole("button", { name: "Crear mi cuenta" }).click();

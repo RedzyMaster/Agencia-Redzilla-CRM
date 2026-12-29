@@ -315,7 +315,7 @@ test.describe("Inicio de la cuenta vacía", () => {
       await page.route("**/api/auth/register/verify", (route) => route.fulfill({ status: 200, contentType: "application/json", body: sesionDe("propietario") }));
       await page.route("**/api/auth/refresh", (route) => route.fulfill({ status: 200, contentType: "application/json", body: sesionDe("propietario") }));
       await page.goto("/registro/verificar#token-de-prueba");
-      await page.getByLabel("Contraseña").fill("ClaveSegura-2026");
+      await page.getByLabel("Contraseña", { exact: true }).fill("ClaveSegura-2026");
       await page.getByRole("button", { name: "Verificar y entrar" }).click();
     }
     async function entrarPorGoogle(page: Page) {
@@ -365,7 +365,7 @@ test.describe("Inicio de la cuenta vacía", () => {
       const usuario = { id: "u-sin-cuentas", name: "Sin Cuentas", email: "sin-cuentas@registro.test", isPlatformAdmin: false, accounts: [], agencies: [], bienvenidaVista: true, tienePassword: true, conGoogle: false };
       await page.route("**/api/auth/register/verify", (route) => route.fulfill({ json: { accessToken: "token-de-prueba", expiresIn: 900, user: usuario } }));
       await page.goto("/registro/verificar#token-de-prueba");
-      await page.getByLabel("Contraseña").fill("ClaveSegura-2026");
+      await page.getByLabel("Contraseña", { exact: true }).fill("ClaveSegura-2026");
       await page.getByRole("button", { name: "Verificar y entrar" }).click();
       await expect(page).toHaveURL(/\/(bandeja|login)/, { timeout: 15_000 });
       expect(page.url()).not.toContain("/inicio");

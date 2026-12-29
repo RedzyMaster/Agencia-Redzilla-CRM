@@ -22,7 +22,7 @@ describe('plan de suscripción de la cuenta', () => {
     const update = vi.fn().mockResolvedValue({ id: 'acc1', plan: 'Empresarial' });
     const logPlatform = vi.fn().mockResolvedValue(undefined);
     const service = new TenancyService(
-      { account: { update } } as unknown as PrismaService,
+      { account: { update, findUnique: vi.fn().mockResolvedValue({ plan: 'Pro' }) } } as unknown as PrismaService,
       {} as CryptoService,
       {} as PasswordService,
       { logPlatform } as unknown as AuditService,
@@ -65,5 +65,38 @@ describe('plan de suscripción de la cuenta', () => {
   it('el periodo de renovación solo admite mensual, trimestral, semestral o anual', () => {
     expect(updateAccountPlanPeriodSchema.parse({ periodo: 'TRIMESTRAL' })).toEqual({ periodo: 'TRIMESTRAL' });
     expect(updateAccountPlanPeriodSchema.safeParse({ periodo: 'SEMANAL' }).success).toBe(false);
+  });
+});
+
+describe('R1 · salir del plan recortado cancela lo que quedó a medias', () => {
+  async function cambiar(antes: string, despues: string) {
+    const uno = () => vi.fn().mockResolvedValue({ count: 0 });
+    const db = {
+      account: { update: vi.fn().mockResolvedValue({}), findUnique: vi.fn().mockResolvedValue({ plan: antes }) },
+      sequenceEnrollment: { updateMany: uno() },
+      sequence: { updateMany: uno() },
+      scheduledReminder: { updateMany: uno() },
+      task: { updateMany: uno() },
+      automationRun: { findMany: vi.fn().mockResolvedValue([]), updateMany: uno() },
+    };
+    const service = new TenancyService(db as unknown as PrismaService, {} as CryptoService, {} as PasswordService, { logPlatform: vi.fn() } as unknown as AuditService, {} as AccountBootstrapService, {} as ChannelsService);
+    await service.setAccountPlan('acc1', despues, 'op1');
+    return db;
+  }
+
+  it('de Básico o Demo a un plan completo: cancela antes de guardar el plan', async () => {
+    for (const antes of ['Básico', 'Demo']) {
+      const db = await cambiar(antes, 'Profesional');
+      expect(db.sequenceEnrollment.updateMany).toHaveBeenCalledOnce();
+      expect(db.sequenceEnrollment.updateMany.mock.invocationCallOrder[0]!).toBeLessThan(db.account.update.mock.invocationCallOrder[0]!);
+    }
+  });
+
+  it('entre planes completos, al bajar al Básico o entre recortados: no toca nada', async () => {
+    for (const [antes, despues] of [['Profesional', 'Empresarial'], ['Profesional', 'Básico'], ['Demo', 'Básico']]) {
+      const db = await cambiar(antes!, despues!);
+      expect(db.sequenceEnrollment.updateMany).not.toHaveBeenCalled();
+      expect(db.account.update).toHaveBeenCalledOnce();
+    }
   });
 });

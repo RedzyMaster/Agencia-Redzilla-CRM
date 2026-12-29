@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { ListFilter, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Popover } from "@/components/ui/overlays";
@@ -24,7 +25,7 @@ function SelectorDeRango({ value, onChange, vacio, nombre }: { value: Rango | ""
 }
 
 /** Buscador, asesores (uno o varios) y un panel con las fechas (creación, última interacción, última vez que escribió el cliente). */
-export function BarraDeFiltros({ filtros, onCambiar }: { filtros: FiltrosEmbudo; onCambiar: (f: FiltrosEmbudo) => void }) {
+export function BarraDeFiltros({ filtros, onCambiar, derecha }: { filtros: FiltrosEmbudo; onCambiar: (f: FiltrosEmbudo) => void; /** Controles que van al final de la misma fila del buscador, pegados a la derecha. */ derecha?: ReactNode }) {
   const account = useActiveAccount();
   const { data: team } = useMembers();
   const miembros = useMemberMap();
@@ -48,10 +49,9 @@ export function BarraDeFiltros({ filtros, onCambiar }: { filtros: FiltrosEmbudo;
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-2">
-        <div className="relative min-w-0 flex-1 md:w-full md:max-w-xs md:flex-none">
+        <div className="relative min-w-0 basis-full md:w-full md:max-w-xs md:basis-auto md:flex-none">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted" />
           <Input id="buscar-embudo" value={filtros.search} onChange={(e) => poner("search", e.target.value)} placeholder="Buscar por nombre u oportunidad" className="h-9 pr-9 pl-9" />
-          {filtros.search ? null : <kbd aria-hidden title="Atajo: pulsa / para buscar" className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 rounded border border-border-input bg-surface-2 px-1.5 text-[11px] font-semibold text-muted">/</kbd>}
         </div>
         {!esAsesor ? <MultiFiltro compacto titulo="Asesores" buscable opciones={opcionesDeAsesor} elegidas={filtros.asesores} onChange={(v) => poner("asesores", v)} /> : null}
         <Popover
@@ -101,6 +101,7 @@ export function BarraDeFiltros({ filtros, onCambiar }: { filtros: FiltrosEmbudo;
             Limpiar
           </Button>
         ) : null}
+        {derecha ? <div className="ml-auto flex items-center gap-2">{derecha}</div> : null}
       </div>
       {pastillas.length ? (
         <div className="flex flex-wrap gap-1.5">

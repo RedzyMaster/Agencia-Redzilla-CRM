@@ -9,14 +9,21 @@ async function abrirPanel(page: import("@playwright/test").Page) {
   if (!(await panel.isVisible())) await tuerca(page).click();
   await expect(panel).toBeVisible();
   const entrar = panel.getByRole("button", { name: /^Avisos/ });
+  // Las preferencias tardan en cargar tras recargar: se espera a ver el botón o, si ya se entró, el título.
+  await expect(entrar.or(panel.getByRole("heading", { name: "Avisos" }))).toBeVisible();
   if (await entrar.isVisible()) await entrar.click();
   await expect(panel.getByRole("heading", { name: "Avisos" })).toBeVisible();
   return panel;
 }
+/** Cierra con Esc y espera a que se vaya: en celular la hoja tarda en bajar y mientras tanto sigue en pantalla. */
+async function cerrarPanel(page: import("@playwright/test").Page) {
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "Configuración de la bandeja" })).toBeHidden();
+}
 async function menuSilencio(page: import("@playwright/test").Page, nombre: RegExp) {
   const panel = await abrirPanel(page);
   await panel.getByRole("switch", { name: nombre }).click();
-  await page.keyboard.press("Escape");
+  await cerrarPanel(page);
 }
 /** Mira en el panel si todo está silenciado; con `esperado` además lo exige. */
 async function estaSilenciado(page: import("@playwright/test").Page, esperado?: boolean) {
@@ -26,7 +33,7 @@ async function estaSilenciado(page: import("@playwright/test").Page, esperado?: 
   if (esperado !== undefined) {
     await expect(esperado ? activo : panel.getByRole("switch", { name: /^Silenciar todo/ })).toBeVisible();
   }
-  await page.keyboard.press("Escape");
+  await cerrarPanel(page);
   return silenciado;
 }
 import { abrir, expect, test } from "./fixtures";
@@ -140,7 +147,7 @@ test.describe("Interruptor general", () => {
       await menuSilencio(app, /^Silenciar todo/);
       await expect(tuerca(app)).toBeVisible();
       await expect((await abrirPanel(app)).getByRole("switch", { name: /^Activar todo/ })).toHaveAttribute("aria-checked", "true");
-      await app.keyboard.press("Escape");
+      await cerrarPanel(app);
       await app.reload();
       await expect(tuerca(app)).toBeVisible();
       await estaSilenciado(app, true);
@@ -242,6 +249,8 @@ test.describe("El tono al llegar un mensaje", () => {
       w.AudioContext = AudioFalso;
     });
   }
+  /** Un toque en un sitio sin botones. No en la esquina misma: es curva y el clic cae fuera de `main`. */
+  const primerToque = (page: Page) => page.locator("main").first().click({ position: { x: 40, y: 5 } });
   const notas = (page: Page) => page.evaluate(() => (window as unknown as { __notas: number }).__notas);
 
   /**
@@ -270,7 +279,7 @@ test.describe("El tono al llegar un mensaje", () => {
     await abrir(app, "/bandeja?vista=todas");
     const id = await idDe(app, maria);
     // El primer toque de la persona despierta el audio (el navegador no deja sonar antes).
-    await app.locator("main").first().click({ position: { x: 5, y: 5 } });
+    await primerToque(app);
     await entregar(id, "Primer mensaje");
     await expect.poll(() => notas(app), { timeout: 15_000 }).toBe(2);
     await entregar(id, "Segundo mensaje enseguida");
@@ -284,7 +293,7 @@ test.describe("El tono al llegar un mensaje", () => {
     const entregar = await conSocket(app);
     await abrir(app, "/bandeja?vista=todas");
     const id = await idDe(app, maria);
-    await app.locator("main").first().click({ position: { x: 5, y: 5 } });
+    await primerToque(app);
     try {
       await menuSilencio(app, /^Silenciar todo/);
       await expect(tuerca(app)).toBeVisible();
@@ -306,7 +315,7 @@ test.describe("El tono al llegar un mensaje", () => {
     const entregar = await conSocket(app);
     await abrir(app, "/bandeja?vista=todas");
     const id = await idDe(app, maria);
-    await app.locator("main").first().click({ position: { x: 5, y: 5 } });
+    await primerToque(app);
     try {
       const menu = await menuDeFila(app, maria);
       await menu.getByRole("menuitem", { name: "Silenciar notificaciones" }).click();

@@ -1,5 +1,5 @@
 import { Phone } from "lucide-react";
-import { IconoInstagram, IconoMessenger, IconoWhatsApp } from "./canal-icons";
+import { IconoWhatsApp } from "./canal-icons";
 
 /** [B-12] Efecto de escritura: cada letra aparece una tras otra (solo CSS, sin JavaScript). */
 export function Escribir({ texto, inicio = 0, paso = 110, acento }: { texto: string; inicio?: number; paso?: number; acento?: string }) {
@@ -53,8 +53,8 @@ export function Ecualizador() {
 export function BandejaFondo() {
   const chats = [
     { n: "Juanito Gómez", t: "¿Tienen plan anual?", h: "ahora", c: "bg-[#b45309]", canal: <IconoWhatsApp className="size-3.5" />, activo: true },
-    { n: "María Vargas", t: "Gracias, quedó listo", h: "9:12", c: "bg-[#7c3aed]", canal: <IconoInstagram className="size-3.5" /> },
-    { n: "Pedro Díaz", t: "¿Me envían la cotización?", h: "8:57", c: "bg-[#0e7490]", canal: <IconoMessenger className="size-3.5" /> },
+    { n: "María Vargas", t: "Gracias, quedó listo", h: "9:12", c: "bg-[#7c3aed]", canal: <IconoWhatsApp className="size-3.5" /> },
+    { n: "Pedro Díaz", t: "¿Me envían la cotización?", h: "8:57", c: "bg-[#0e7490]", canal: <IconoWhatsApp className="size-3.5" /> },
   ];
   return (
     <div
@@ -100,7 +100,7 @@ export function BandejaFondo() {
           <div className="flex flex-1 flex-col gap-2 p-3 text-[11px]">
             <span className="max-w-[78%] self-start rounded-xl rounded-bl-sm bg-white/8 px-3 py-2 text-zinc-200">¿Tienen plan anual con factura?</span>
             <span className="max-w-[78%] self-end rounded-xl rounded-br-sm bg-(--acento)/80 px-3 py-2 text-white">¡Claro! Te envío la cotización ahora mismo.</span>
-            <span className="max-w-[78%] self-start rounded-xl rounded-bl-sm bg-white/8 px-3 py-2 text-zinc-200">Perfecto, quiero agendar una demo.</span>
+            <span className="max-w-[78%] self-start rounded-xl rounded-bl-sm bg-white/8 px-3 py-2 text-zinc-200">Perfecto, quiero agendar una cita.</span>
           </div>
         </div>
       </div>

@@ -12,7 +12,6 @@ import { ChannelIcon, CHANNEL_META } from "@/features/inbox/components/channel-i
 import { timeAgo } from "@/lib/format";
 import { useChannels, useSettingsMutations } from "../../hooks/use-settings";
 import type { Channel } from "../../api/settings.service";
-import { PlantillasCard } from "../plantillas-card";
 import { ConectarCanal } from "../conectar-canal";
 import { ConectarWhatsapp } from "../conectar-whatsapp";
 import { EstadoDelHistorial } from "../estado-del-historial";
@@ -164,7 +163,6 @@ export function ChannelsTab() {
           </p>
         </details>
       </Card>
-      <PlantillasCard />
       <ConectarCanal open={conectando} onClose={() => setConectando(false)} />
       <ConectarWhatsapp open={conectandoWhatsapp} onClose={() => setConectandoWhatsapp(false)} />
       <EditarCanal channel={editando} onClose={() => setEditando(null)} />

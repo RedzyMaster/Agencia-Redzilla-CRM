@@ -293,8 +293,8 @@ function Builder({ id, automation }: { id: string; automation?: Automation }) {
                     <Field label="Plantilla" hint={
                         <>
                           Solo se envía si es de la cuenta de WhatsApp del número y tiene como mucho un dato (se pone el nombre). Si lleva imagen, video o documento, necesita un archivo fijo: se pone en{" "}
-                          <Link href="/ajustes?tab=canales" className="font-medium text-brand underline">
-                            Ajustes → Canales
+                          <Link href="/ajustes?tab=plantillas" className="font-medium text-brand underline">
+                            Ajustes → Plantillas
                           </Link>
                           .
                         </>

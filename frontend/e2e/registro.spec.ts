@@ -66,7 +66,7 @@ test("el formulario va en una columna, con el teclado de cada campo, y avisa lo 
   await page.goto("/registro");
   const nombre = page.getByLabel("Nombre del negocio");
   const correo = page.getByLabel("Correo");
-  const clave = page.getByLabel("Contraseña");
+  const clave = page.getByLabel("Contraseña", { exact: true });
   const boton = page.getByRole("button", { name: "Crear cuenta" });
   await expect(correo).toHaveAttribute("type", "email");
   await expect(correo).toHaveAttribute("inputmode", "email");
@@ -94,7 +94,7 @@ test("en celular, «Crear cuenta» sigue a la vista con el teclado abierto", asy
   // El teclado deja cerca de 460 px de alto.
   await page.setViewportSize({ width, height: 460 });
   await page.goto("/registro");
-  await page.getByLabel("Contraseña").focus();
+  await page.getByLabel("Contraseña", { exact: true }).focus();
   await expect(page.getByRole("button", { name: "Crear cuenta" })).toBeInViewport({ ratio: 1 });
 });
 
@@ -107,7 +107,7 @@ test("crear la cuenta, verificar el correo y recuperar la contraseña", async ({
   await page.goto("/registro");
   await page.getByLabel("Nombre del negocio").fill("Tienda de Prueba");
   await page.getByLabel("Correo").fill(correo);
-  await page.getByLabel("Contraseña").fill("ClaveSegura-2026");
+  await page.getByLabel("Contraseña", { exact: true }).fill("ClaveSegura-2026");
   await page.getByRole("checkbox", { name: /Acepto los términos/ }).check();
   await page.getByRole("button", { name: "Crear cuenta" }).click();
   await expect(page.getByRole("heading", { name: "Revisa tu correo" })).toBeVisible();
@@ -116,7 +116,7 @@ test("crear la cuenta, verificar el correo y recuperar la contraseña", async ({
   await sinDesplazamientoLateral(page);
 
   await page.goto(await enlaceDelCorreo(correo, "/registro/verificar"));
-  await page.getByLabel("Contraseña").fill("ClaveSegura-2026");
+  await page.getByLabel("Contraseña", { exact: true }).fill("ClaveSegura-2026");
   await page.getByRole("button", { name: "Verificar y entrar" }).click();
   // U10: una cuenta recién creada está vacía y entra al Resumen, donde están los primeros pasos.
   await expect(page).toHaveURL(/\/inicio/, { timeout: 30_000 });
@@ -138,7 +138,7 @@ test("crear la cuenta, verificar el correo y recuperar la contraseña", async ({
 test("un enlace que ya no sirve lo dice y ofrece pedir otro", async ({ page }, info) => {
   test.skip(!["escritorio-1366", "movil-375"].includes(info.project.name), "Recorrido en 1366 y 375 px");
   await page.goto("/registro/verificar#enlace-inventado-000000000000");
-  await page.getByLabel("Contraseña").fill("ClaveSegura-2026");
+  await page.getByLabel("Contraseña", { exact: true }).fill("ClaveSegura-2026");
   await page.getByRole("button", { name: "Verificar y entrar" }).click();
   await expect(page.getByText("no es válido o ya venció")).toBeVisible();
   await expect(page.getByRole("link", { name: "Pedir otro enlace" })).toBeVisible();

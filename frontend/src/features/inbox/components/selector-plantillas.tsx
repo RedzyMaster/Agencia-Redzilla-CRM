@@ -66,8 +66,8 @@ function Contenido({ conversationId, firstName, onSent }: { conversationId: stri
       <EmptyState
         compact
         title="No hay plantillas aprobadas para este número"
-        description="Un propietario o administrador puede traerlas desde Meta en Ajustes → Canales, con el botón «Actualizar plantillas»."
-        action={rol === "OWNER" || rol === "ADMIN" ? <Link href="/ajustes?tab=canales" className={buttonVariants({ variant: "secondary", size: "sm" })}>Ir a Ajustes → Canales</Link> : null}
+        description="Un propietario o administrador puede traerlas desde Meta en Ajustes → Plantillas, con el botón «Actualizar plantillas»."
+        action={rol === "OWNER" || rol === "ADMIN" ? <Link href="/ajustes?tab=plantillas" className={buttonVariants({ variant: "secondary", size: "sm" })}>Ir a Ajustes → Plantillas</Link> : null}
       />
     );
 

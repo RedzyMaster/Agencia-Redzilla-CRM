@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { ArrowLeft, Bell, BellOff, Check, ChevronRight, ImagePlus, LayoutList, Palette, Pipette, Settings, Timer, Trash2 } from "lucide-react";
+import { ArrowLeft, Bell, BellOff, Check, ChevronRight, ImagePlus, LayoutList, Palette, Pipette, Settings, Timer, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Popover } from "@/components/ui/overlays";
@@ -10,6 +10,7 @@ import { COLOR_DE_FONDO_VALIDO, DENSIDADES, FONDOS, useVista, type FondoChat } f
 import { usePushPreferences } from "@/features/push/hooks/use-push-preferences";
 import { useActiveAccount } from "@/features/auth/store/session.store";
 import { useAccountSettings } from "@/features/settings/hooks/use-settings";
+import { InterruptorOcupado } from "./estado-ocupado";
 import { resumenDeTiempos, TiemposDeRespuesta } from "./tiempos-de-respuesta";
 import { reducirImagen } from "@/lib/reducir-imagen";
 import { cn } from "@/lib/utils";
@@ -130,7 +131,7 @@ export function MenuConfiguracion() {
           // Cada vez que se abre arranca en la lista de botones, no en la última pantalla que se vio.
           if (!v) setVista("inicio");
         }}
-        className={cn("max-h-[85vh] max-w-[calc(100vw-1.5rem)] overflow-y-auto bg-surface p-2", vista === "inicio" ? "w-72" : "w-[22rem] p-3")}
+        className={cn("hoja-en-celular max-h-[85vh] max-w-[calc(100vw-1.5rem)] overflow-y-auto bg-surface p-2", vista === "inicio" ? "w-72" : "w-[22rem] p-3")}
         trigger={
           <Button variant="secondary" size="sm" aria-label="Configuración de la bandeja" title="Configuración de la bandeja" className={cn("relative gap-1.5 px-2.5", silenciado && "bg-warning/15 text-[#b45309] dark:text-warning")}>
             <Settings />
@@ -139,8 +140,14 @@ export function MenuConfiguracion() {
           </Button>
         }
       >
+        <div className="flex justify-end md:hidden">
+          <Button variant="ghost" size="icon" aria-label="Cerrar" className="size-11" onClick={() => { setAbierto(false); setVista("inicio"); }}>
+            <X />
+          </Button>
+        </div>
         {vista === "inicio" ? (
           <div className="space-y-0.5">
+            <InterruptorOcupado />
             {silencio ? <Opcion icono={silenciado ? <BellOff /> : <Bell />} titulo="Avisos" detalle={silenciado ? "Todo silenciado" : "Sonido y avisos activados"} onClick={() => setVista("avisos")} /> : null}
             <Opcion icono={<Palette />} titulo="Fondo del chat" detalle={nombreDelFondo} onClick={() => setVista("fondo")} />
             <Opcion icono={<LayoutList />} titulo="Densidad de la lista" detalle={nombreDeLaDensidad} onClick={() => setVista("densidad")} />

@@ -14,6 +14,7 @@ import { TenantContext } from '../../common/context/tenant-context.js';
 import { onDomain, type DomainEventEnvelope } from '../events/domain-events.js';
 import type { AssignmentReason } from '../../generated/prisma/client.js';
 import { pickAdvisor } from './pick-advisor.js';
+import { enVersionBasica } from '../tenancy/version-basica.js';
 import { textoDeAsignacion } from './nota-de-asignacion.js';
 
 export const SLA_QUEUE = 'sla';
@@ -137,9 +138,13 @@ export class RoutingService {
       'AI',
     );
     let assignee = conversation.assigneeId;
-    if (!assignee) assignee = await this.autoAssign(accountId, conversationId, 'HANDOFF');
+    if (!assignee) {
+      assignee = await this.autoAssign(accountId, conversationId, 'HANDOFF');
+      if (!assignee) await this.inbox.addSystemNote(accountId, conversationId, '🕓 No había nadie disponible: el chat quedó sin asignar.');
+    }
     await this.startSla(accountId, conversationId, conversation.firstResponseAt === null);
-    if (assignee) {
+    // J3 · Sin la pantalla de Seguimientos en el plan no se crea uno que nadie podría ver ni cerrar.
+    if (assignee && !(await enVersionBasica(this.prisma, accountId))) {
       await this.tasks.createForSystem(accountId, {
         title: 'Responder al cliente que pasó Redzy',
         dueAt: new Date(Date.now() + 5 * 60_000),
@@ -191,18 +196,19 @@ export class RoutingService {
 
     const next = await this.autoAssign(accountId, conversationId, 'SLA_BREACH', previous ? [previous] : [], previous, overdueSeconds);
     if (next) {
-      await this.inbox.addSystemNote(accountId, conversationId, '⏱️ Respuesta vencida: la conversación pasó a otro asesor conectado.');
+      // La nota de quién lo atiende ahora ya la deja `assign`.
       // El reloj vuelve a correr para el nuevo dueño.
       await this.inbox.updateForSystem(accountId, conversationId, { slaDueAt: null, awaitingSince: null });
       await this.startSla(accountId, conversationId, conversation.firstResponseAt === null);
     } else {
+      if (!previous) await this.inbox.addSystemNote(accountId, conversationId, '⏱️ Respuesta vencida y no hay nadie disponible: el chat sigue sin asignar.');
       // Nadie disponible: el aviso sube al gerente.
       const managers = await this.prisma.membership.findMany({ where: { accountId, role: { in: ['MANAGER', 'ADMIN', 'OWNER'] }, isActive: true }, select: { userId: true } });
       for (const m of managers) {
         this.realtime.toUser(m.userId, 'notification', {
           kind: 'sla_escalated',
           title: 'Conversación sin respuesta',
-          body: `${conversation.person.name ?? 'Un cliente'} lleva esperando más del tiempo máximo y no hay asesores conectados.`,
+          body: `${conversation.person.name ?? 'Un cliente'} lleva esperando más del tiempo máximo y no hay nadie más disponible.`,
           conversationId,
         });
       }

@@ -23,7 +23,7 @@ function montar(o: Conexion) {
   const prisma = {
     user: { findUnique: vi.fn(async () => ({ id: 'u1', isPlatformAdmin: o.aud === 'admin', totpActivadoAt: new Date() })) },
     // Quien no es operador es miembro activo de la cuenta; el operador entró con su motivo: en su dirección, los dos recibirían la cuenta.
-    membership: { findUnique: vi.fn(async () => (o.aud === 'admin' ? null : { id: 'm1', isActive: true })), update: vi.fn(async () => undefined) },
+    membership: { findUnique: vi.fn(async () => (o.aud === 'admin' ? null : { id: 'm1', isActive: true })), updateMany: vi.fn(async () => ({ count: 1 })) },
     account: { findUnique: vi.fn(async () => ({ planVenceEl: null })) },
     auditLog: { findMany: vi.fn(async () => [{ action: 'account.entered', createdAt: new Date() }]) },
   };

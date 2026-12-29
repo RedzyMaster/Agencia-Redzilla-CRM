@@ -15,6 +15,8 @@ topic: sdd
 - `ia-agotada`, `historial`, `aviso-no-tapa-la-caja`, `ayuda-*`, `barras-por-defecto`: 141 pasan, 2 fallan por `E2E_API_URL` sin `/api`; con `/api` esas 2 pasan.
 - `pnpm lint`: 0 errores, 5 avisos. `pnpm build`: correcto.
 
+- Final, con `desarrollo` integrado (512c6ff0) y base nueva: las once specs, 191 pasan, 0 fallan, 7 omitidas; `pnpm lint` sin errores y `pnpm build` correcto.
+
 ## Capas no ejecutadas
 - **SUSTITUIDA** — `pnpm test:e2e` completa (todas las specs, seis anchos): solo las specs de arriba a 1366 y 375. No detecta fallas en el resto de specs ni en otros anchos.
 - **NO-APLICA** — controles del backend: no se tocó `backend/`.

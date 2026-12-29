@@ -32,4 +32,5 @@ Explicar cada falla (app, prueba o montaje), corregirla y dejar la tanda en verd
 - [x] Arreglar los botones de «Ayuda», con visto bueno.
 - [x] Once specs con base recién sembrada: 189 en verde y 2 fallas (`ingreso-facebook:236`), corregidas; `ingreso-facebook` completa: 20 en verde.
 - [x] `pnpm lint` (0 errores, 5 avisos) y `pnpm build`.
-- [ ] PR con base `desarrollo`.
+- [x] Tras integrar `desarrollo` (PR 376 y 381), las once specs con base nueva: 191 en verde, 7 omitidas por ancho.
+- [x] PR con base `desarrollo`.

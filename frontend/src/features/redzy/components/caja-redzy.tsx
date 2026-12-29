@@ -49,12 +49,12 @@ export function CajaRedzy({
           onClick={dictado.escuchando ? dictado.parar : dictado.empezar}
           aria-label={dictado.escuchando ? "Dejar de dictar" : "Dictar por voz"}
           aria-pressed={dictado.escuchando}
-          className={cn("grid size-[46px] shrink-0 place-items-center rounded-full border border-border", dictado.escuchando ? "animate-pulse border-brand bg-brand text-brand-foreground" : "bg-surface text-foreground hover:bg-surface-2")}
+          className={cn("grid size-[46px] shrink-0 place-items-center rounded-full border border-border", dictado.escuchando ? "animate-pulse border-brand redzy-sobre-marca bg-brand text-brand-foreground" : "bg-surface text-foreground hover:bg-surface-2")}
         >
           {dictado.escuchando ? <Square className="size-4" /> : <Mic className="size-5" />}
         </button>
       ) : null}
-      <button type="submit" aria-label="Enviar a Redzy" disabled={ocupado || texto.trim().length < 2} className="grid size-[46px] shrink-0 place-items-center rounded-full bg-brand text-brand-foreground disabled:opacity-50">
+      <button type="submit" aria-label="Enviar a Redzy" disabled={ocupado || texto.trim().length < 2} className="grid size-[46px] shrink-0 place-items-center rounded-full redzy-sobre-marca bg-brand text-brand-foreground disabled:opacity-50">
         <Send className="size-5" />
       </button>
     </form>

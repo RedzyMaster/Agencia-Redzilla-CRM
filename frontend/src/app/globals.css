@@ -630,12 +630,13 @@ html.tema-cambiando *::after {
 /* El sello «IA»: neutro con letra blanca, legible en cualquier navegador. */
 .redzy-sello { background-color: #3f3f46; color: #fff; }
 /*
- * Con color relativo toma la marca de la cuenta y su letra sale blanca o negra según la luminancia (WCAG): el corte en
- * 0,1815 deja al menos 4,5 a 1 sobre cualquier color (A47). La pendiente enorme evita los grises intermedios.
+ * Con color relativo toma la marca de la cuenta y la letra pintada sobre ella sale blanca o negra según la luminancia
+ * (WCAG): el corte en 0,1815 deja al menos 4,5 a 1 sobre cualquier color (A47). La pendiente enorme evita los grises
+ * intermedios. `redzy-sobre-marca` es para los botones del chat que ya pintan su fondo con la marca.
  */
 @supports (color: color(from red srgb-linear r g b)) {
-  .redzy-sello {
-    background-color: var(--brand);
+  .redzy-sello { background-color: var(--brand); }
+  .redzy-sello, .redzy-sobre-marca {
     color: color(from var(--brand) srgb-linear
       clamp(0, (0.1815 - (0.2126 * r + 0.7152 * g + 0.0722 * b)) * 1000000000, 1)
       clamp(0, (0.1815 - (0.2126 * r + 0.7152 * g + 0.0722 * b)) * 1000000000, 1)

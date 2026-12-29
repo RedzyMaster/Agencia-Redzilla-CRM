@@ -761,3 +761,17 @@ test.describe("Redzy · como el boceto (las respuestas se simulan)", () => {
     await expect(panel(app).getByRole("button", { name: /Etiqueta como interesados/ })).toBeInViewport({ ratio: 1 });
   });
 });
+
+test.describe("Redzy · al abrir en el plan Básico", () => {
+  test.use({ rol: "asesor" });
+
+  test("R1 · no ofrece los seguimientos: en su lugar, quién le escribió hoy", async ({ app }) => {
+    // La cuenta de demostración es «Profesional»: la sesión llega marcada como básica, igual que la manda el servidor.
+    const sesion = JSON.parse(sesionDe("asesor")) as { user: { accounts: object[] } };
+    sesion.user.accounts = sesion.user.accounts.map((c) => ({ ...c, plan: "Básico", basico: true }));
+    await app.route("**/api/auth/refresh", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(sesion) }));
+    await abrirRedzy(app);
+    await expect(panel(app).getByRole("button", { name: /Quién me escribió/ })).toBeVisible();
+    await expect(panel(app).getByRole("button", { name: /Mis seguimientos/ })).toHaveCount(0);
+  });
+});

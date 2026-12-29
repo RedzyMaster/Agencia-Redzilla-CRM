@@ -238,6 +238,7 @@ describe('Redzy · vista previa', () => {
     const { items } = await as(() => service.pedir({ text: 'x' }));
     expect(items[0].approved).toBeNull();
     expect(items[0].blocked).toContain('Tu rol no puede');
+    expect(items[0].final).toBe(true);
     expect(list).not.toHaveBeenCalled();
   });
 
@@ -981,5 +982,64 @@ describe('RedzyModule', () => {
     const pedidos = lista('design:paramtypes', RedzyService) as { name: string }[];
     expect(pedidos).toContain(RedzyConsultasService);
     expect(pedidos.filter((dep) => !disponibles.includes(dep)).map((dep) => dep?.name)).toEqual([]);
+  });
+});
+
+describe('Redzy · tareas en el plan Básico (R1)', () => {
+  const SIN = { seguimientos: 'Los seguimientos no están incluidos en tu plan.', embudo: 'El embudo no está incluido en tu plan.', flujos: 'Los flujos no están incluidos en tu plan.' };
+  const enBasico = <T>(fn: () => Promise<T>, role: Rol = 'OWNER') => TenantContext.run({ userId: 'u1', accountId: 'acc-1', role, isPlatformAdmin: false, basico: true }, fn);
+  const pedir = (actions: Propuesta['actions'], role: Rol = 'OWNER') => {
+    const t = setup({ message: 'x', needsClarification: false, actions });
+    return { ...t, plan: enBasico(() => t.service.pedir({ text: 'x' }), role) };
+  };
+
+  it.each([
+    ['mover de etapa', { type: 'MOVE_STAGE', fromStage: 'Nuevo', toStage: 'Interesado' }, SIN.embudo],
+    ['crear un seguimiento', { type: 'CREATE_FOLLOWUP', title: 'Llamar', dueAt: manana }, SIN.seguimientos],
+    ['armar un flujo', { type: 'OPEN_FLOW', name: 'Bienvenida' }, SIN.flujos],
+    ['etiquetar por etapa de venta', { type: 'TAG_CONTACTS', tagName: 'Interesados', statuses: ['CUSTOMER'] }, SIN.embudo],
+  ] as const)('no ofrece %s', async (_caso, accion, motivo) => {
+    const t = pedir([accion as never]);
+    const plan = await t.plan;
+    expect(plan.items[0]).toMatchObject({ blocked: motivo, final: true });
+    expect(plan.items[0].approved ?? null).toBeNull();
+    expect(plan.items[0].href ?? null).toBeNull();
+    expect(t.pipeline.list).not.toHaveBeenCalled();
+    expect(t.list).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [{ type: 'MOVE_STAGE', fromStageId: 's1', toStageId: 's2' }, SIN.embudo],
+    [{ type: 'CREATE_FOLLOWUP', title: 'Llamar', dueAt: manana }, SIN.seguimientos],
+    [{ type: 'TAG_CONTACTS', tagId: 't1', filter: { statuses: ['CUSTOMER'] } }, SIN.embudo],
+  ] as const)('tampoco ejecuta una propuesta que quedó abierta: %j', async (action, motivo) => {
+    const t = setup(etiquetar);
+    await expect(enBasico(() => t.service.ejecutar({ action: action as never }))).rejects.toThrow(motivo);
+    expect(t.moveAll).not.toHaveBeenCalled();
+    expect(t.bulkRun).not.toHaveBeenCalled();
+    expect(t.registro.anotar).not.toHaveBeenCalled();
+  });
+
+  it('las etapas del embudo no viajan a la IA ni se ofrecen al preguntar', async () => {
+    const t = setup({ message: 'x', needsClarification: true, actions: [], missing: 'STAGE' } as never);
+    const plan = await enBasico(() => t.service.pedir({ text: 'mueve a los nuevos' }));
+    expect(enviadas(t.run)).toContain('Etapas: (ninguna)');
+    expect(plan.message).toBe(SIN.embudo);
+    // Es una negativa, no una pregunta: lo siguiente es un pedido nuevo.
+    expect(plan).toMatchObject({ kind: 'denied', needsClarification: false });
+  });
+
+  it('al programar un mensaje no habla de la «siguiente acción», que es un seguimiento', async () => {
+    const t = setup(programar(), { pendiente: true, siguiente: true });
+    const plan = await enBasico(() => t.service.pedir({ text: 'x' }));
+    const avisos = plan.items[0].warnings.join(' | ');
+    expect(avisos).toContain('ya tenía un mensaje programado');
+    expect(avisos).not.toContain('siguiente acción');
+  });
+
+  it('a un asesor no le sugiere pedir sus seguimientos', async () => {
+    const t = setup({ message: 'x', needsClarification: false, actions: [], unsupported: true } as never);
+    const plan = await enBasico(() => t.service.pedir({ text: 'borra todo' }), 'ADVISOR');
+    expect(plan.examples).toEqual(['¿Cómo va mi día?', 'Mis conversaciones sin responder', 'El informe de esta semana', 'Programa un mensaje para Ana en una hora']);
   });
 });

@@ -362,6 +362,18 @@ test.describe("Redzy · programar un mensaje y sugerir plantilla", () => {
 });
 
 test.describe("Redzy · permisos y aislamiento", () => {
+  test("R1 · lo que el plan no incluye tampoco se arrastra: lo siguiente es un pedido nuevo", async ({ app }) => {
+    const negado = { type: "CREATE_FOLLOWUP", title: "Crear seguimiento", count: null, examples: [], warnings: [], approved: null, href: null, blocked: "Los seguimientos no están incluidos en tu plan.", final: true };
+    await app.route("**/api/redzy/pedir", (r) => r.fulfill({ json: { kind: "plan", message: "Haré esto.", needsClarification: false, items: [negado] } }));
+    await abrirRedzy(app);
+    await pedir(app, "Crea un seguimiento para Ana mañana");
+    await expect(panel(app).getByText(negado.blocked)).toBeVisible();
+    await expect(panel(app).getByRole("button", { name: "Cancelar" })).toHaveCount(0);
+    const envio = app.waitForRequest("**/api/redzy/pedir");
+    await pedir(app, "Resúmeme el día");
+    expect((await envio).postDataJSON()).toEqual({ text: "Resúmeme el día" });
+  });
+
   test.describe("asesor", () => {
     test.use({ rol: "asesor" });
     test("lo que el asesor no puede hacer a mano, Redzy tampoco: etiquetar en masa queda bloqueado", async ({ app }) => {

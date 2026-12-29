@@ -1,12 +1,13 @@
 import { ChevronRight, Tag } from "lucide-react";
 import type { AccountRole } from "@/features/auth/types";
 import type { ConsultaResuelta } from "../api/redzy.service";
-import { EJEMPLO_DE_TAREA, SUGERIDAS } from "./sugeridas";
+import { EJEMPLO_DE_TAREA, sugeridasDe } from "./sugeridas";
 
 /** Debajo del escenario, con el chat vacío: las preguntas de su rol y una tarea de ejemplo. */
 export function BienvenidaRedzy({
   saludo,
   rol,
+  basico,
   sinDictado,
   alPreguntar,
   alElegirEjemplo,
@@ -14,6 +15,8 @@ export function BienvenidaRedzy({
   /** Solo cuando no cabe el escenario, que es quien saluda. */
   saludo?: string;
   rol: AccountRole;
+  /** R1 · La cuenta ve la versión recortada. */
+  basico?: boolean;
   /** El navegador no sabe dictar: se dice cómo hacerlo con el teclado. */
   sinDictado: boolean;
   alPreguntar: (titulo: string, query: ConsultaResuelta) => void;
@@ -30,7 +33,7 @@ export function BienvenidaRedzy({
       ) : null}
       <p className="text-[13px] font-semibold">Puedes preguntarme</p>
       <div className="grid grid-cols-2 gap-2">
-        {SUGERIDAS[rol].map(({ titulo, detalle, icono: Icono, query }) => (
+        {sugeridasDe(rol, basico).map(({ titulo, detalle, icono: Icono, query }) => (
           <button
             key={titulo}
             type="button"

@@ -17,6 +17,8 @@ export interface VistaPreviaItem {
   href: string | null;
   /** Por qué no se puede, en palabras de la persona. */
   blocked: string | null;
+  /** La negativa es definitiva (rol o plan): no queda esperando respuesta. */
+  final?: boolean;
 }
 
 /** El periodo dicho con palabras; las fechas las calcula el servidor. */

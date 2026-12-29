@@ -18,7 +18,7 @@ import { UsersService } from '../users/users.service.js';
 import { RedzyConsultasService, type ResultadoDeResolver } from './redzy-consultas.service.js';
 import { construirSistema } from './redzy.prompts.js';
 import { MAX_PARA_DESHACER, RedzyRegistroService, type DatosParaDeshacer } from './redzy-registro.service.js';
-import { aPropuestaEstricta, consultaPropuestaSchema, consultaResueltaSchema, propuestaParaIASchema, rolPermiteConsulta, ROLES_POR_ACCION, type AccionAprobada, type ConsultaPropuesta, type ConsultaResuelta, type EjecutarInput, type PedirInput, type PlanRedzy, type Propuesta, type PropuestaAccion, type PropuestaParaIA, type VistaPreviaItem } from './redzy.schemas.js';
+import { accionFueraDelPlan, aPropuestaEstricta, consultaFueraDelPlan, NO_EN_TU_PLAN, consultaPropuestaSchema, consultaResueltaSchema, propuestaParaIASchema, rolPermiteConsulta, ROLES_POR_ACCION, type AccionAprobada, type ConsultaPropuesta, type ConsultaResuelta, type EjecutarInput, type PedirInput, type PlanRedzy, type Propuesta, type PropuestaAccion, type PropuestaParaIA, type VistaPreviaItem } from './redzy.schemas.js';
 
 const norm = (s: string) => s.normalize('NFD').replace(/\p{Diacritic}/gu, '').trim().toLowerCase();
 const nombreDe = (p: { name?: string | null; firstName?: string | null; lastName?: string | null }) => p.name || [p.firstName, p.lastName].filter(Boolean).join(' ') || 'Sin nombre';
@@ -53,13 +53,14 @@ const ACLARACIONES: Record<PropuestaParaIA['missing'], (c: Catalogo, rol: Accoun
 };
 
 /** Lo que Redzy sí hace, para cuando le piden otra cosa: cada rol ve solo lo que puede pedir. */
+const MIS_SEGUIMIENTOS = 'Mis seguimientos';
 const PREGUNTAS = ['¿Cómo va el día?', 'Las conversaciones sin responder', 'El informe de esta semana'];
 const TAREA = 'Etiqueta como interesados a los que preguntaron por precio esta semana';
 const EJEMPLOS: Record<AccountRole, string[]> = {
   OWNER: [...PREGUNTAS, '¿Qué hizo el equipo hoy?', TAREA],
   ADMIN: [...PREGUNTAS, '¿Qué hizo el equipo hoy?', TAREA],
   MANAGER: [...PREGUNTAS, 'Las cifras del equipo esta semana', TAREA],
-  ADVISOR: ['¿Cómo va mi día?', 'Mis conversaciones sin responder', 'El informe de esta semana', 'Mis seguimientos', 'Programa un mensaje para Ana en una hora'],
+  ADVISOR: ['¿Cómo va mi día?', 'Mis conversaciones sin responder', 'El informe de esta semana', MIS_SEGUIMIENTOS, 'Programa un mensaje para Ana en una hora'],
   VIEWER: [],
 };
 
@@ -96,8 +97,10 @@ export class RedzyService {
     const [etiquetas, embudos, plantillas] = await Promise.all([this.tags.list(), this.pipeline.pipelines(), this.templates.list()]);
     const etapas = embudos.flatMap((p) => p.stages.map((s) => ({ ...s, pipelineId: p.id })));
     const anterior = await this.consultaAnterior(input.context, etiquetas);
-    const destinos = [...new Set(etapas.filter((s) => s.kind === 'OPEN').map((s) => s.name))];
-    const catalogo: Catalogo = { destinos, etiquetas: etiquetas.map((t) => t.name), etapas: [...new Set(etapas.map((s) => s.name))], plantillas: [...new Set(plantillas.filter((p) => p.status === 'APPROVED').map((p) => p.name))] };
+    // R1 · Sin Embudo, sus etapas no viajan a la IA ni se ofrecen al preguntar.
+    const delEmbudo = scope.basico ? [] : etapas;
+    const destinos = [...new Set(delEmbudo.filter((s) => s.kind === 'OPEN').map((s) => s.name))];
+    const catalogo: Catalogo = { destinos, etiquetas: etiquetas.map((t) => t.name), etapas: [...new Set(delEmbudo.map((s) => s.name))], plantillas: [...new Set(plantillas.filter((p) => p.status === 'APPROVED').map((p) => p.name))] };
     let plana: PropuestaParaIA;
     let propuesta: Propuesta | null;
     try {
@@ -116,8 +119,11 @@ export class RedzyService {
     }
     if (!propuesta) throw new BadRequestException(RESPUESTA_INVALIDA);
     const aviso = propuesta.extra ? { notice: OTRA_PREGUNTA } : {};
-    if (propuesta.unsupported) return { kind: 'unsupported', message: NO_LO_HACE, needsClarification: false, items: [], examples: EJEMPLOS[scope.role], ...aviso };
-    const pregunta: PlanRedzy = { kind: 'clarify', message: ACLARACIONES[plana.missing](catalogo, scope.role), needsClarification: true, items: [], ...aviso };
+    if (propuesta.unsupported) return { kind: 'unsupported', message: NO_LO_HACE, needsClarification: false, items: [], examples: EJEMPLOS[scope.role].filter((e) => !(scope.basico && e === MIS_SEGUIMIENTOS)), ...aviso };
+    // Si lo que falta es una etapa y el plan no tiene embudo, no hay dato que lo destrabe: es una negativa, no una pregunta.
+    const pregunta: PlanRedzy = scope.basico && plana.missing === 'STAGE'
+      ? { kind: 'denied', message: NO_EN_TU_PLAN.embudo, needsClarification: false, items: [], ...aviso }
+      : { kind: 'clarify', message: ACLARACIONES[plana.missing](catalogo, scope.role), needsClarification: true, items: [], ...aviso };
     if (propuesta.needsClarification) return pregunta;
 
     // Manda la consulta, y el resumen del día lo es aunque venga como acción. Se mira la respuesta plana porque al
@@ -163,8 +169,9 @@ export class RedzyService {
   private async consultaAnterior(context: ConsultaResuelta | undefined, etiquetas: { id: string; name: string }[]): Promise<ConsultaPropuesta | undefined> {
     const q = consultaResueltaSchema.safeParse(context).data;
     if (!q) return undefined;
-    const { role, userId } = TenantContext.current();
+    const { role, userId, basico } = TenantContext.current();
     if (!rolPermiteConsulta(role, q, { filtraPorOtroAsesor: !!q.assigneeId && q.assigneeId !== userId })) return undefined;
+    if (basico && consultaFueraDelPlan(q)) return undefined;
 
     // Lo de quien pregunta viaja como «yo»: su nombre no tiene por qué salir hacia la IA.
     const advisorName = !q.assigneeId ? undefined : q.assigneeId === userId ? 'yo' : (await this.users.listMembers()).members.find((m) => m.userId === q.assigneeId && m.isActive)?.name;
@@ -180,11 +187,13 @@ export class RedzyService {
   }
 
   private async resolver(a: Exclude<PropuestaAccion, { type: 'DAY_SUMMARY' }>, etiquetas: { id: string; name: string }[], etapas: { id: string; name: string; kind: string; pipelineId: string }[], plantillas: { name: string; body: string; status: string }[]): Promise<VistaPreviaItem> {
-    const { role } = TenantContext.current();
+    const { role, basico } = TenantContext.current();
     const permitido = ROLES_POR_ACCION[a.type] ?? [];
     const base = vacio(a.type, TITULOS[a.type]);
     // Lo que esta persona no puede hacer a mano, Redzy tampoco.
-    if (!permitido.includes(role)) return { ...base, blocked: 'Tu rol no puede hacer esto. Pídeselo a quien administra la cuenta.' };
+    if (!permitido.includes(role)) return { ...base, blocked: 'Tu rol no puede hacer esto. Pídeselo a quien administra la cuenta.', final: true };
+    const fueraDelPlan = basico ? accionFueraDelPlan(a) : null;
+    if (fueraDelPlan) return { ...base, blocked: fueraDelPlan, final: true };
 
     if (a.type === 'TAG_CONTACTS') {
       const tag = etiquetas.find((t) => norm(t.name) === norm(a.tagName));
@@ -282,7 +291,8 @@ export class RedzyService {
       examples: [`«${a.body}»`, `Sale: ${cuando}`],
       warnings: [
         ...(pendiente ? ['Este chat ya tenía un mensaje programado: este lo reemplaza.'] : []),
-        ...(siguiente ? ['Este chat tenía una «siguiente acción»: se descarta al programar el mensaje.'] : []),
+        // La «siguiente acción» es un seguimiento: en el plan Básico no se nombra.
+        ...(siguiente && !TenantContext.current().basico ? ['Este chat tenía una «siguiente acción»: se descarta al programar el mensaje.'] : []),
         'Si llega la hora antes de que toques «Deshacer», el mensaje sale y ya no se puede recoger.',
       ],
       approved: { type: 'SCHEDULE_MESSAGE', conversationId: c.id, body: a.body, runAt: a.sendAt },
@@ -294,6 +304,8 @@ export class RedzyService {
     const scope = TenantContext.current();
     const accion: AccionAprobada = input.action;
     if (!(ROLES_POR_ACCION[accion.type] ?? []).includes(scope.role)) throw new ForbiddenException('Tu rol no puede hacer esto');
+    const fueraDelPlan = scope.basico ? accionFueraDelPlan(accion) : null;
+    if (fueraDelPlan) throw new ForbiddenException(fueraDelPlan);
     let changed = 0;
     let message = '';
     let title = '';

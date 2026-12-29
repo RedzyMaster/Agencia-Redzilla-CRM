@@ -10,6 +10,8 @@ import type { ConsultaResuelta, RespuestaRedzy } from './redzy.schemas.js';
 
 export interface Contexto {
   query: ConsultaResuelta;
+  /** R1 · La cuenta ve la versión recortada: sin ventas, embudo ni seguimientos. */
+  basico?: boolean;
   timezone: string;
   ahora: Date;
   /** Los nombres de los filtros de la consulta; los pone el servidor a partir de los ids. */
@@ -42,6 +44,9 @@ export interface DatosDeInforme {
   currency: string;
   kpis: Kpis;
   funnel: { stageId: string; name: string; count: number; value: number }[];
+  ai?: { resolvedWithoutHuman: number } | null;
+  /** «Lo que detectó la IA»: a cuántas personas marcó con cada etiqueta del sistema en el periodo. */
+  signals?: { tagId: string; name: string; people: number }[];
 }
 
 export interface DatosDeEquipo {
@@ -80,6 +85,7 @@ export interface DatosDelDia {
   seguimientos: { overdue: number; today: number };
   kpis: Kpis;
   currency: string;
+  ai?: { resolvedWithoutHuman: number } | null;
 }
 
 type Lista = NonNullable<RespuestaRedzy['list']>;
@@ -362,21 +368,28 @@ function dinero(valor: number, currency: string): string {
   return new Intl.NumberFormat('es-CO', { style: 'currency', currency, maximumFractionDigits: currency === 'COP' ? 0 : 2 }).format(valor);
 }
 
+/** A un asesor Informes no le dice lo que resolvió la IA (llega vacío): aquí tampoco, en vez de mostrar un cero falso. */
+const resueltosDeInformes = (ai: DatosDeInforme['ai']) => (ai ? [cifra('Resueltos por la IA', ai.resolvedWithoutHuman)] : []);
 const cifraDeVentas = ({ value, count }: Kpis['wonValue'], currency: string) => cifra('Ventas', `${dinero(value, currency)} · ${cuantos(count, 'venta', 'ventas')}`);
 const tiempo = (minutos: number | null) => (minutos === null ? '—' : `${minutos} min`);
 
 export function respuestaDeInforme(c: Contexto, d: DatosDeInforme): RespuestaRedzy {
   const { inicio, periodLabel } = periodoDe(c);
   const { conversations, newContacts, firstResponseMinutes, wonValue } = d.kpis;
-  const hayDatos = conversations.value || newContacts.value || wonValue.count || firstResponseMinutes.value !== null || d.funnel.some((e) => e.count);
-  const items: Lista['items'] = d.funnel.map((e) => ({ key: e.stageId, kind: 'stage', title: e.name, detail: `${cuantos(e.count, 'oportunidad', 'oportunidades')} · ${dinero(e.value, d.currency)}` }));
+  // R1 · En el Básico, lo mismo que la pantalla de Informes de ese plan: sin ventas ni embudo.
+  const resueltos = d.ai?.resolvedWithoutHuman ?? 0;
+  const items: Lista['items'] = c.basico
+    ? (d.signals ?? []).filter((s) => s.people).map((s) => ({ key: s.tagId, kind: 'stage' as const, title: s.name, detail: cuantos(s.people, 'persona', 'personas') }))
+    : d.funnel.map((e) => ({ key: e.stageId, kind: 'stage' as const, title: e.name, detail: `${cuantos(e.count, 'oportunidad', 'oportunidades')} · ${dinero(e.value, d.currency)}` }));
+  const propio = c.basico ? resueltos || items.length : wonValue.count || d.funnel.some((e) => e.count);
+  const hayDatos = conversations.value || newContacts.value || firstResponseMinutes.value !== null || propio;
   const ultimos = (days: number): Atajo => ({ label: `Últimos ${days} días`, query: { ...c.query, period: { kind: 'LAST_N_DAYS', days } } });
   return {
     query: c.query,
     sentence: `${hayDatos ? 'Este es el informe' : 'No hay datos en el informe'} ${delPeriodo(inicio)}.`,
     periodLabel,
-    figures: [cifra('Chats atendidos', conversations.value), cifra('Contactos nuevos', newContacts.value), cifra('Tiempo de respuesta', tiempo(firstResponseMinutes.value)), cifraDeVentas(wonValue, d.currency)],
-    ...(items.length ? { list: { title: 'Embudo', items, total: items.length } } : {}),
+    figures: [cifra('Chats atendidos', conversations.value), cifra('Contactos nuevos', newContacts.value), cifra('Tiempo de respuesta', tiempo(firstResponseMinutes.value)), ...(c.basico ? resueltosDeInformes(d.ai) : [cifraDeVentas(wonValue, d.currency)])],
+    ...(items.length ? { list: { title: c.basico ? 'Lo que detectó la IA' : 'Embudo', items, total: items.length } } : {}),
     ...enlaceAlInforme(c),
     chips: atajos(c, [{ label: 'Hoy', query: { ...c.query, period: HOY } }, ultimos(7), ultimos(30)]),
   };
@@ -401,7 +414,7 @@ export function respuestaDeEquipo(c: Contexto, d: DatosDeEquipo): RespuestaRedzy
     key: m.userId,
     kind: 'member',
     title: m.name,
-    detail: `${cuantos(m.conversations, 'conversación', 'conversaciones')} · tiempo de respuesta ${tiempo(m.firstResponseMinutes)} · ${cuantos(m.wonCount, 'venta', 'ventas')}`,
+    detail: `${cuantos(m.conversations, 'conversación', 'conversaciones')} · tiempo de respuesta ${tiempo(m.firstResponseMinutes)}${c.basico ? '' : ` · ${cuantos(m.wonCount, 'venta', 'ventas')}`}`,
   }));
   return {
     query: c.query,
@@ -473,7 +486,7 @@ export function respuestaDeContactos(c: Contexto, d: DatosDeContactos): Respuest
     sentence,
     figures: [],
     ...(items.length ? { list: { title: 'Contactos', items, total: d.total, ...(d.cursor ? { more: { kind: 'page' as const, cursor: d.cursor } } : {}) } } : {}),
-    chips: atajos(c, [porEstado('Nuevos', 'NEW'), porEstado('Interesados', 'INTERESTED'), porEstado('Clientes', 'CUSTOMER')]),
+    chips: atajos(c, c.basico ? [] : [porEstado('Nuevos', 'NEW'), porEstado('Interesados', 'INTERESTED'), porEstado('Clientes', 'CUSTOMER')]),
   };
 }
 
@@ -531,14 +544,13 @@ export function respuestaDelDia(c: Contexto, d: DatosDelDia): RespuestaRedzy {
     figures: [
       escribieron,
       sinRespuesta,
-      cifra('Seguimientos vencidos', d.seguimientos.overdue, true),
-      cifra('Seguimientos de hoy', d.seguimientos.today),
+      ...(c.basico ? [] : [cifra('Seguimientos vencidos', d.seguimientos.overdue, true), cifra('Seguimientos de hoy', d.seguimientos.today)]),
       cifra('Contactos nuevos', d.kpis.newContacts.value),
-      cifraDeVentas(d.kpis.wonValue, d.currency),
+      ...(c.basico ? resueltosDeInformes(d.ai) : [cifraDeVentas(d.kpis.wonValue, d.currency)]),
     ],
     chips: atajos(c, [
       { label: 'Sin responder', query: { type: 'CONVERSATIONS', state: 'UNANSWERED' } },
-      { label: 'Seguimientos', query: { type: 'FOLLOWUPS' } },
+      ...(c.basico ? [] : [{ label: 'Seguimientos', query: { type: 'FOLLOWUPS' as const } }]),
       { label: 'Esta semana', query: { type: 'REPORT', period: { kind: 'THIS_WEEK' } } },
     ]),
   };

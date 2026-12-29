@@ -59,7 +59,8 @@ function PanelDeUnDueno() {
   const turnos = useConversacionRedzy((s) => s.turnos);
   const enVuelo = useConversacionRedzy((s) => s.enVuelo);
   const nombre = useSession((s) => s.user?.name.split(" ")[0] ?? "");
-  const rol = useActiveAccount()?.role ?? "VIEWER";
+  const cuenta = useActiveAccount();
+  const rol = cuenta?.role ?? "VIEWER";
   const [texto, setTexto] = useState("");
   const [pestana, setPestana] = useState<Pestana>("conversacion");
   const [ejecutando, setEjecutando] = useState<string | null>(null);
@@ -254,7 +255,7 @@ function PanelDeUnDueno() {
             alAprobar={(id) => void hacerlo(id)}
             alCancelar={(id) => useConversacionRedzy.getState().actualizar(id, (t) => ({ ...t, viva: false }))}
             alElegirEjemplo={setTexto}
-            bienvenida={<BienvenidaRedzy saludo={baja ? saludo : undefined} rol={rol} sinDictado={!dictado.disponible} alElegirEjemplo={setTexto} alPreguntar={(titulo, query) => useConversacionRedzy.getState().consultar(titulo, query)} />}
+            bienvenida={<BienvenidaRedzy saludo={baja ? saludo : undefined} rol={rol} basico={cuenta?.basico} sinDictado={!dictado.disponible} alElegirEjemplo={setTexto} alPreguntar={(titulo, query) => useConversacionRedzy.getState().consultar(titulo, query)} />}
           />
         ) : (
           <ListaAcciones />

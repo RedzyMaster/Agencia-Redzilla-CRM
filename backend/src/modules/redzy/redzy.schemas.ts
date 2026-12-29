@@ -241,6 +241,25 @@ export function rolPermiteConsulta(role: AccountRole, consulta: { type: TipoCons
   return !opciones.filtraPorOtroAsesor && !(consulta.type === 'CONVERSATIONS' && consulta.state === 'UNASSIGNED');
 }
 
+/** R1 · Lo que el plan Básico no incluye tampoco se alcanza pidiéndoselo a Redzy. Quien llama mira primero si la cuenta está en él. */
+export const NO_EN_TU_PLAN = {
+  seguimientos: 'Los seguimientos no están incluidos en tu plan.',
+  embudo: 'El embudo no está incluido en tu plan.',
+  flujos: 'Los flujos no están incluidos en tu plan.',
+} as const;
+
+/** El estado de un contacto es su etapa de venta: la pantalla también lo esconde con el Embudo. */
+export function consultaFueraDelPlan(q: { type: string; status?: unknown }): string | null {
+  if (q.type === 'FOLLOWUPS') return NO_EN_TU_PLAN.seguimientos;
+  return q.status ? NO_EN_TU_PLAN.embudo : null;
+}
+
+export function accionFueraDelPlan(a: { type: string; statuses?: readonly unknown[]; filter?: { statuses?: readonly unknown[] } }): string | null {
+  if (a.type === 'MOVE_STAGE' || a.statuses?.length || a.filter?.statuses?.length) return NO_EN_TU_PLAN.embudo;
+  if (a.type === 'CREATE_FOLLOWUP') return NO_EN_TU_PLAN.seguimientos;
+  return a.type === 'OPEN_FLOW' ? NO_EN_TU_PLAN.flujos : null;
+}
+
 export interface VistaPreviaItem {
   type: PropuestaAccion['type'];
   title: string;
@@ -255,6 +274,8 @@ export interface VistaPreviaItem {
   href: string | null;
   /** Por qué no se puede, en palabras de la persona. */
   blocked: string | null;
+  /** La negativa es definitiva (rol o plan): no hay dato que la destrabe, así que no queda esperando respuesta. */
+  final?: boolean;
 }
 
 /** La respuesta a una consulta. Las cifras y la frase las arma el servidor, nunca la IA. */

@@ -4,8 +4,8 @@ import type { Turno } from "../store/conversacion.store";
 /** Tope de la frase que acepta el servidor. */
 const MAX_FRASE = 600;
 
-/** Espera un «sí», o un dato que la destrabe. Lo que el rol no permite no espera nada. */
-const esperaRespuesta = (i: VistaPreviaItem) => !!i.approved || (!!i.blocked && !i.blocked.startsWith("Tu rol"));
+/** Espera un «sí», o un dato que la destrabe. Lo que el rol o el plan no permiten no espera nada. */
+const esperaRespuesta = (i: VistaPreviaItem) => !!i.approved || (!!i.blocked && !i.final);
 
 /** Si de la propuesta queda algo por hacer o por descartar: entonces lleva «Cancelar». */
 export const quedaPendiente = (items: VistaPreviaItem[]) => items.some((i) => esperaRespuesta(i) || !!i.href);

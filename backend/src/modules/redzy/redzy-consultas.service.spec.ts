@@ -426,7 +426,7 @@ function preparar(o: { tareas?: TasksService } = {}) {
   const sinDatos = () => {
     for (const fn of [inbox.listFiltered, inbox.activityInWindow, inbox.counts, analytics.overview, analytics.team, identity.list, tasks.counts, tasks.list, audit.listForAccount, audit.countForAccount]) expect(fn).not.toHaveBeenCalled();
   };
-  return { ejecutar, sinDatos, users, tags, channels, tenancy, inbox, analytics, identity, tasks, audit };
+  return { service, ejecutar, sinDatos, users, tags, channels, tenancy, inbox, analytics, identity, tasks, audit };
 }
 
 /** El cursor de «Ver más» de una respuesta. */
@@ -1014,5 +1014,71 @@ describe('ejecutar · seguimientos por páginas', () => {
       { bucket: 'upcoming', skip: 0, take: 1 },
       { bucket: 'upcoming', skip: 1, take: 3 },
     ]);
+  });
+});
+
+describe('Redzy · plan Básico (R1)', () => {
+  const SIN_SEGUIMIENTOS = 'Los seguimientos no están incluidos en tu plan.';
+  const SIN_EMBUDO = 'El embudo no está incluido en tu plan.';
+  const enBasico = <T>(fn: () => Promise<T>, role: Rol = 'OWNER') => TenantContext.run({ userId: 'yo', accountId: 'acc-1', role, isPlatformAdmin: false, basico: true }, fn);
+  const armar = () => {
+    const p = preparar();
+    p.analytics.overview.mockResolvedValue({ ...informe(), signals: [{ tagId: 't1', name: 'Quiere comprar', color: '#fff', people: 3 }, { tagId: 't2', name: 'Reclamo', color: '#000', people: 0 }] } as never);
+    const resolver = (q: unknown) => enBasico(() => (p as unknown as { service: RedzyConsultasService }).service.resolver(q as never));
+    return { ...p, resolver, consultar: (q: ConsultaResuelta) => enBasico(() => (p as unknown as { service: RedzyConsultasService }).service.ejecutar(q)) };
+  };
+
+  it('no propone seguimientos ni filtros por estado: dice que el plan no los incluye', async () => {
+    const { resolver } = armar();
+    expect(await resolver({ type: 'FOLLOWUPS' })).toEqual({ denied: SIN_SEGUIMIENTOS });
+    expect(await resolver({ type: 'CONTACTS', status: 'CUSTOMER' })).toEqual({ denied: SIN_EMBUDO });
+  });
+
+  it('tampoco los ejecuta si le llegan desde un atajo viejo, y no consulta nada', async () => {
+    const { consultar, sinDatos } = armar();
+    await expect(consultar({ type: 'FOLLOWUPS' })).rejects.toThrow(SIN_SEGUIMIENTOS);
+    await expect(consultar({ type: 'CONTACTS', status: 'NEW' })).rejects.toThrow(SIN_EMBUDO);
+    sinDatos();
+  });
+
+  it('el informe trae lo mismo que Informes en ese plan: sin ventas ni embudo, con lo que detectó la IA', async () => {
+    const { consultar } = armar();
+    const r = await consultar({ type: 'REPORT', period: { kind: 'THIS_WEEK' } });
+    expect(r.figures.map((f) => [f.label, f.value])).toEqual([['Chats atendidos', 9], ['Contactos nuevos', 4], ['Tiempo de respuesta', '3 min'], ['Resueltos por la IA', 6]]);
+    expect(r.list).toMatchObject({ title: 'Lo que detectó la IA', total: 1, items: [{ title: 'Quiere comprar', detail: '3 personas' }] });
+    expect(JSON.stringify(r)).not.toMatch(/venta|embudo|oportunidad/i);
+  });
+
+  it('las cifras del equipo no cuentan ventas y van por conversaciones', async () => {
+    const { consultar } = armar();
+    const r = await consultar({ type: 'TEAM', period: { kind: 'THIS_WEEK' } });
+    expect(r.list!.items.map((i) => i.title)).toEqual(['Camilo Ruiz', 'Laura Gómez']);
+    expect(JSON.stringify(r)).not.toMatch(/venta/i);
+  });
+
+  it('el resumen del día no nombra seguimientos ni ventas, ni los ofrece', async () => {
+    const { consultar } = armar();
+    const r = await consultar({ type: 'DAY_SUMMARY' });
+    expect(r.figures.map((f) => f.label)).toHaveLength(4);
+    expect(r.figures.map((f) => f.label).slice(2)).toEqual(['Contactos nuevos', 'Resueltos por la IA']);
+    expect(r.chips!.map((c) => c.label)).toEqual(['Sin responder', 'Esta semana']);
+    expect(JSON.stringify(r)).not.toMatch(/seguimiento|venta/i);
+  });
+
+  it('a un asesor no le inventa un cero en lo que resolvió la IA: Informes tampoco se lo muestra', async () => {
+    const p = preparar();
+    p.analytics.overview.mockResolvedValue({ ...informe(), ai: null, signals: [] } as never);
+    const service = (p as unknown as { service: RedzyConsultasService }).service;
+    const consultar = (q: ConsultaResuelta) => enBasico(() => service.ejecutar(q), 'ADVISOR');
+    const semana = await consultar({ type: 'REPORT', period: { kind: 'THIS_WEEK' } });
+    const dia = await consultar({ type: 'DAY_SUMMARY' });
+    expect(semana.figures.map((f) => f.label)).toEqual(['Chats atendidos', 'Contactos nuevos', 'Tiempo de respuesta']);
+    expect(JSON.stringify([semana, dia])).not.toContain('Resueltos por la IA');
+  });
+
+  it('los contactos no ofrecen filtrar por etapa de venta', async () => {
+    const { consultar } = armar();
+    const r = await consultar({ type: 'CONTACTS' });
+    expect(r.chips ?? []).toEqual([]);
   });
 });

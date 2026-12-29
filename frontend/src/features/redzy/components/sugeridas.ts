@@ -36,6 +36,13 @@ export const SUGERIDAS: Record<AccountRole, Sugerida[]> = {
   VIEWER: [],
 };
 
+/** R1 · En el Básico no hay seguimientos: en su lugar se ofrece ver quién escribió hoy. */
+const QUIEN_ESCRIBIO: Sugerida = { titulo: "Quién me escribió", detalle: "Mis chats de hoy", icono: Users, query: { type: "CONVERSATIONS", period: { kind: "TODAY" } } };
+
+export function sugeridasDe(rol: AccountRole, basico?: boolean): Sugerida[] {
+  return basico ? SUGERIDAS[rol].map((s) => (s.query.type === "FOLLOWUPS" ? QUIEN_ESCRIBIO : s)) : SUGERIDAS[rol];
+}
+
 /** La tarea de ejemplo: al tocarla llena la caja, no se envía. */
 export const EJEMPLO_DE_TAREA: Record<AccountRole, string> = {
   OWNER: "Etiqueta como interesados a los que preguntaron por precio esta semana",

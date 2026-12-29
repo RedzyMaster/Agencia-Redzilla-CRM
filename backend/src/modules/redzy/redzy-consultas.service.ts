@@ -25,7 +25,7 @@ import {
   respuestaDeSeguimientos,
   type Contexto,
 } from './redzy-respuestas.js';
-import { rolPermiteConsulta, type ConsultaPropuesta, type ConsultaResuelta, type RespuestaRedzy, type TipoConsulta } from './redzy.schemas.js';
+import { consultaFueraDelPlan, rolPermiteConsulta, type ConsultaPropuesta, type ConsultaResuelta, type RespuestaRedzy, type TipoConsulta } from './redzy.schemas.js';
 
 export type ResultadoDeResolver = ConsultaResuelta | { clarify: string; options: { label: string; query: ConsultaResuelta }[] } | { denied: string } | { outOfRange: string };
 
@@ -144,9 +144,11 @@ export class RedzyConsultasService {
    * filtros y que cada id sea de la cuenta. No llama a la IA.
    */
   async ejecutar(q: ConsultaResuelta, cursor?: string): Promise<RespuestaRedzy> {
-    const { role, userId, accountId } = TenantContext.current();
+    const { role, userId, accountId, basico } = TenantContext.current();
     const filtraPorOtroAsesor = !!q.assigneeId && q.assigneeId !== userId;
     if (!rolPermiteConsulta(role, q, { filtraPorOtroAsesor })) throw new ForbiddenException(SIN_PERMISO);
+    const fueraDelPlan = basico ? consultaFueraDelPlan(q) : null;
+    if (fueraDelPlan) throw new ForbiddenException(fueraDelPlan);
     if (Object.entries(q).some(([campo, valor]) => campo !== 'type' && valor !== undefined && !CAMPOS[q.type].includes(campo))) throw new BadRequestException(NO_SE_PUDO);
 
     const timezone = await this.tenancy.zonaHorariaActual();
@@ -156,7 +158,7 @@ export class RedzyConsultasService {
     const huella = huellaDe(accountId, q);
     const desde = cursor === undefined ? undefined : leerCursor(cursor, q, huella);
 
-    const contexto: Contexto = { query: q, timezone, ahora, nombres: await this.nombresDe(q), esAsesor: role === 'ADVISOR' };
+    const contexto: Contexto = { query: q, timezone, ahora, nombres: await this.nombresDe(q), esAsesor: role === 'ADVISOR', basico };
     const respuesta = await this.responder(contexto, rango, desde);
     // El total de Contactos solo llega en la primera página: desde ahí viaja en el cursor.
     const more = respuesta.list?.more;
@@ -210,7 +212,7 @@ export class RedzyConsultasService {
         const miembros = (await this.analytics.team(rango))
           .filter((m) => !q.assigneeId || m.userId === q.assigneeId)
           // Con desempate: cada página se corta por posición y los empatados no pueden cambiar de sitio.
-          .sort((a, b) => b.wonValue - a.wonValue || a.name.localeCompare(b.name, 'es') || a.userId.localeCompare(b.userId));
+          .sort((a, b) => (c.basico ? b.conversations - a.conversations : b.wonValue - a.wonValue) || a.name.localeCompare(b.name, 'es') || a.userId.localeCompare(b.userId));
         return respuestaDeEquipo(c, { miembros, desde: Number(desde?.posicion ?? 0) });
       }
       case 'CONTACTS': {
@@ -243,17 +245,19 @@ export class RedzyConsultasService {
         return respuestaDeActividadDelEquipo(c, { total, items, ...(nextCursor && { cursor: nextCursor }) });
       }
       case 'DAY_SUMMARY': {
-        const [actividad, seguimientos, { kpis, currency }] = await Promise.all([this.inbox.activityInWindow(rango), this.tasks.counts(), this.analytics.overview(rango)]);
-        return respuestaDelDia(c, { actividad, seguimientos, kpis, currency });
+        const [actividad, seguimientos, { kpis, currency, ai }] = await Promise.all([this.inbox.activityInWindow(rango), this.tasks.counts(), this.analytics.overview(rango)]);
+        return respuestaDelDia(c, { actividad, seguimientos, kpis, currency, ai });
       }
     }
   }
 
   /** Convierte lo que la IA propuso en nombres en una consulta con ids de la cuenta, o dice por qué no. */
   async resolver(propuesta: ConsultaPropuesta): Promise<ResultadoDeResolver> {
-    const { role, userId } = TenantContext.current();
+    const { role, userId, basico } = TenantContext.current();
     const permitida = (filtraPorOtroAsesor: boolean) => rolPermiteConsulta(role, propuesta, { filtraPorOtroAsesor });
     if (!permitida(false)) return { denied: SIN_PERMISO };
+    const fueraDelPlan = basico ? consultaFueraDelPlan(propuesta) : null;
+    if (fueraDelPlan) return { denied: fueraDelPlan };
 
     const { advisorName, tagName, channel, ...resto } = { advisorName: undefined, tagName: undefined, channel: undefined, ...propuesta };
     // Lo primero es el asesor: a quien no puede mirar a otro no se le dice nada más.

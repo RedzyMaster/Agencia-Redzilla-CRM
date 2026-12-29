@@ -15,6 +15,7 @@ import { cn } from "@/lib/utils";
 import { useOverview } from "../hooks/use-analytics";
 import { AttentionPanel } from "./attention-panel";
 import { FunnelBars, GoalRing, KpiCard, VolumeChart } from "./widgets";
+import { ResumenBasico } from "./resumen-basico";
 import { SenalesDeLaIa } from "./senales-de-la-ia";
 
 function greeting() {
@@ -22,8 +23,14 @@ function greeting() {
   return h < 12 ? "Buenos días" : h < 19 ? "Buenas tardes" : "Buenas noches";
 }
 
-/** Inicio: cambia según el rol (personalización adaptativa). */
+/** Inicio: el Básico tiene su propio Resumen; los demás planes, este. */
 export function HomePage() {
+  const basico = Boolean(useActiveAccount()?.basico);
+  return basico ? <ResumenBasico /> : <ResumenCompleto />;
+}
+
+/** Cambia según el rol (personalización adaptativa). */
+function ResumenCompleto() {
   const account = useActiveAccount();
   const user = useSession((s) => s.user);
   const isAdvisor = account?.role === "ADVISOR";

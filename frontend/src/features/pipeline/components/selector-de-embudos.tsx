@@ -100,7 +100,7 @@ function Pestana({ p, activa, puedeAdministrar, onElegir, acciones }: { p: Pipel
  * con «+», cambiar el nombre o eliminar (clic derecho) y reordenar arrastrando una pestaña mantenida pulsada.
  * Se pueden eliminar todos los embudos.
  */
-export function SelectorDeEmbudos({ pipelines, activoId, onElegir, extra, crearPedido, linea, onLinea }: { /** Número elegido en el filtro «Línea» (vive en la página para ocultar el tablero si ese número no tiene embudo). */ linea: string; onLinea: (v: string) => void; pipelines: Pipeline[]; activoId: string; onElegir: (id: string) => void; extra?: ReactNode; /** Cada vez que sube este número se abre «Nuevo embudo» (lo usa el estado vacío de la página). */ crearPedido?: number }) {
+export function SelectorDeEmbudos({ pipelines, activoId, onElegir, extra, crearPedido }: { pipelines: Pipeline[]; activoId: string; onElegir: (id: string) => void; extra?: ReactNode; /** Cada vez que sube este número se abre «Nuevo embudo» (lo usa el estado vacío de la página). */ crearPedido?: number }) {
   const account = useActiveAccount();
   const puedeAdministrar = account?.role === "OWNER" || account?.role === "ADMIN";
   const { createPipeline, updatePipeline, deletePipeline } = usePipelineMutations();
@@ -112,16 +112,8 @@ export function SelectorDeEmbudos({ pipelines, activoId, onElegir, extra, crearP
   const dialogo: { tipo: "crear" | "renombrar" | "borrar"; p?: Pipeline } | null = crearPedido && crearPedido !== pedidoAtendido ? { tipo: "crear" } : dialogoElegido;
   const [nombre, setNombre] = useState("");
   const [tipoEmbudo, setTipoEmbudo] = useState<"SALES" | "FREE">("SALES");
-  // «Línea»: ver solo el embudo de un número (o los que no tienen número).
-  const visibles = linea === "" ? pipelines : pipelines.filter((p) => (linea === "sin" ? !p.channelId : p.channelId === linea));
-  // Todos los números de la cuenta, tengan o no embudo (así se ve cuáles faltan).
-  const lineas = canales ?? [];
-  const haySinNumero = pipelines.some((p) => !p.channelId);
-  const cambiarLinea = (v: string) => {
-    onLinea(v);
-    const lista = v === "" ? pipelines : pipelines.filter((p) => (v === "sin" ? !p.channelId : p.channelId === v));
-    if (lista.length && !lista.some((p) => p.id === activoId)) onElegir(lista[0].id);
-  };
+  // Cada pestaña dice a qué línea pertenece, así que se ven todos los embudos.
+  const visibles = pipelines;
 
   const cerrar = () => {
     setDialogo(null);
@@ -147,8 +139,7 @@ export function SelectorDeEmbudos({ pipelines, activoId, onElegir, extra, crearP
 
   // Un número solo puede tener un embudo: se ofrecen los que están libres (y, al editar, el propio del embudo).
   const libres = (canales ?? []).filter((c) => !pipelines.some((p) => p.channelId === c.id && p.id !== dialogo?.p?.id));
-  // Si el filtro «Línea» está en un número sin embudo, ese número viene elegido al crear.
-  const numeroSel = numero || (dialogo?.tipo === "crear" && linea && linea !== "sin" && libres.some((c) => c.id === linea) ? linea : "");
+  const numeroSel = numero;
   const sinNumerosLibres = dialogo?.tipo === "crear" && !!canales?.length && !libres.length;
   const faltaNumero = dialogo?.tipo === "crear" && libres.length > 0 && !numeroSel;
   const aBorrar = dialogo?.tipo === "borrar" ? dialogo.p : undefined;
@@ -165,7 +156,7 @@ export function SelectorDeEmbudos({ pipelines, activoId, onElegir, extra, crearP
         <button
           type="button"
           onClick={() => {
-            setNumero(linea && linea !== "sin" && !pipelines.some((p) => p.channelId === linea) ? linea : "");
+            setNumero("");
             setDialogo({ tipo: "crear" });
           }}
           aria-label="Nuevo embudo"
@@ -174,18 +165,6 @@ export function SelectorDeEmbudos({ pipelines, activoId, onElegir, extra, crearP
         >
           <Plus className="size-4" />
         </button>
-      ) : null}
-      {lineas.length > 0 ? (
-        <Select value={linea} onChange={(e) => cambiarLinea(e.target.value)} className="mr-1 mb-1 h-9 w-full shrink-0 md:ml-auto md:w-72 border-2 border-foreground/30 bg-surface text-[13.5px] font-semibold" aria-label="Línea">
-          <option value="">Línea: todas</option>
-          {lineas.map((c) => (
-            <option key={c.id} value={c.id}>
-              {CHANNEL_META[c.type].label} · {c.displayIdentifier ?? c.name}
-              {pipelines.some((p) => p.channelId === c.id) ? "" : " (sin embudo)"}
-            </option>
-          ))}
-          {haySinNumero ? <option value="sin">Sin número</option> : null}
-        </Select>
       ) : null}
       {extra}
 

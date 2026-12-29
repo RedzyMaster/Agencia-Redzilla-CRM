@@ -1,0 +1,112 @@
+/**
+ * R1 · El plan Básico (y la prueba) no muestra Seguimientos, Flujos, Secuencias, «Cuenta y marca», «API y webhooks», canales que no
+ * sean WhatsApp, el botón «Llamar» ni lo técnico y en dólares de Redzy. La cuenta de demostración es «Profesional» y lo ve todo:
+ * aquí la sesión llega marcada como básica, igual que la manda el servidor. Los frenos del servidor se prueban en el backend.
+ */
+import type { Page } from "@playwright/test";
+import { abrir, desplazamientoHorizontal, expect, sesionDe, test, type Rol } from "./fixtures";
+
+const OCULTAS = /^(Seguimientos|Flujos|Secuencias)/;
+
+async function comoBasico(page: Page, rol: Rol = "propietario") {
+  const sesion = JSON.parse(sesionDe(rol)) as { user: { accounts: object[] } };
+  sesion.user.accounts = sesion.user.accounts.map((c) => ({ ...c, plan: "Básico", basico: true }));
+  await page.route("**/api/auth/refresh", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(sesion) }));
+}
+
+const enCelular = (page: Page) => (page.viewportSize()?.width ?? 1280) < 768;
+
+test.use({ rol: "propietario" });
+
+test.beforeEach(async ({ app }) => comoBasico(app));
+
+test("el menú y el buscador no ofrecen lo que el plan no incluye", async ({ app }) => {
+  await abrir(app, "/inicio");
+  if (enCelular(app)) await app.getByRole("button", { name: "Más secciones y perfil" }).click();
+  await expect(app.getByRole(enCelular(app) ? "menuitem" : "link", { name: "Difusiones" }).first()).toBeVisible();
+  await expect(app.getByRole("link", { name: OCULTAS })).toHaveCount(0);
+  await expect(app.getByRole("menuitem", { name: OCULTAS })).toHaveCount(0);
+  if (enCelular(app)) await app.keyboard.press("Escape");
+  await app.keyboard.press("Control+k");
+  await expect(app.getByRole("option", { name: "Embudo" })).toBeVisible();
+  await expect(app.getByRole("option", { name: OCULTAS })).toHaveCount(0);
+});
+
+test("escribiendo la dirección de algo oculto se llega a Resumen", async ({ app }) => {
+  for (const ruta of ["/seguimientos", "/automatizaciones", "/automatizaciones/nueva", "/secuencias"]) {
+    await app.goto(ruta);
+    await expect(app).toHaveURL(/\/inicio$/);
+  }
+});
+
+test("Configuración abre en una pestaña visible, también con la dirección de una oculta", async ({ app }) => {
+  for (const ruta of ["/ajustes", "/ajustes?tab=api", "/ajustes?tab=cuenta"]) {
+    await abrir(app, ruta);
+    await expect(app.getByRole("button", { name: "Equipo", exact: true }).or(app.getByRole("tab", { name: "Equipo" })).first()).toBeVisible();
+    await expect(app.getByText("Invitar al equipo")).toBeVisible();
+  }
+  await expect(app.getByText("Cuenta y marca")).toHaveCount(0);
+  await expect(app.getByText("API y webhooks")).toHaveCount(0);
+  expect(await desplazamientoHorizontal(app)).toBeLessThanOrEqual(0);
+});
+
+test("Canales habla solo de WhatsApp", async ({ app }) => {
+  await abrir(app, "/ajustes?tab=canales");
+  await expect(app.getByText("Canales conectados")).toBeVisible();
+  await app.getByText("Avanzado", { exact: true }).click();
+  await app.getByRole("button", { name: "Conectar con ID y token" }).click();
+  await expect(app.getByRole("dialog").getByLabel("Tipo de canal")).toHaveCount(0);
+  await expect(app.getByText(/chat web|chat de tu página/i)).toHaveCount(0);
+});
+
+test("el Resumen no habla de seguimientos y deja cambiar la meta del mes", async ({ app }) => {
+  await abrir(app, "/inicio");
+  await expect(app.getByText("Meta del mes")).toBeVisible();
+  await expect(app.getByRole("link", { name: "Programar seguimiento" })).toHaveCount(0);
+  const cambiar = app.getByRole("button", { name: "Cambiar meta" });
+  expect((await cambiar.boundingBox())!.height).toBeGreaterThanOrEqual(enCelular(app) ? 44 : 28);
+  await cambiar.click();
+  const campo = app.getByLabel("Meta de ventas del mes (COP)");
+  await expect(campo).toHaveAttribute("inputmode", "numeric");
+  await campo.fill("30000000");
+  const guardado = app.waitForRequest((r) => r.method() === "PATCH" && r.url().endsWith("/api/account"));
+  await app.getByRole("button", { name: "Guardar meta" }).click();
+  expect((await guardado).postDataJSON()).toEqual({ monthlySalesGoal: 30_000_000 });
+  await expect(cambiar).toBeVisible();
+  expect(await desplazamientoHorizontal(app)).toBeLessThanOrEqual(0);
+});
+
+test("el nombre del negocio se cambia en Perfil", async ({ app }) => {
+  await abrir(app, "/perfil");
+  const campo = app.getByLabel("Nombre del negocio");
+  await expect(campo).toHaveValue("Redzilla Demo");
+  await expect(app.getByRole("link", { name: "Ajustes", exact: true })).toHaveCount(0);
+  // Se guarda el mismo nombre: la base de pruebas la comparten otras pruebas.
+  const guardado = app.waitForRequest((r) => r.method() === "PATCH" && r.url().endsWith("/api/account"));
+  const boton = app.getByRole("button", { name: "Guardar nombre" });
+  expect((await boton.boundingBox())!.height).toBeGreaterThanOrEqual(enCelular(app) ? 44 : 28);
+  await boton.click();
+  expect((await guardado).postDataJSON()).toEqual({ name: "Redzilla Demo" });
+});
+
+test("la ficha del contacto no tiene «Llamar» ni seguimientos, y conserva la estrella", async ({ app }) => {
+  await abrir(app, "/contactos");
+  await app.getByRole("link", { name: /Carlos/ }).or(app.getByText(/Carlos/)).first().click();
+  const ficha = app.getByRole("tab", { name: /Actividad/ });
+  await expect(ficha).toBeVisible();
+  await expect(app.getByRole("button", { name: "Seguimiento", exact: true })).toBeVisible();
+  await expect(app.getByRole("link", { name: "Llamar" })).toHaveCount(0);
+  await ficha.click();
+  await expect(app.getByText("Línea de tiempo")).toBeVisible();
+  await expect(app.getByRole("button", { name: /Agendar/ })).toHaveCount(0);
+  await expect(app.getByRole("option", { name: "Seguimientos" })).toHaveCount(0);
+});
+
+test("Redzy no muestra proveedores, modelos ni dólares", async ({ app }) => {
+  await abrir(app, "/agente-ia?pestana=consumo");
+  await expect(app.getByRole("tabpanel")).toBeVisible();
+  await expect(app.getByTestId("avanzado-consumo")).toHaveCount(0);
+  await abrir(app, "/agente-ia?pestana=proveedores");
+  await expect(app.getByRole("tabpanel")).toBeVisible();
+  await expect(app.getByTestId("avanzado-proveedores")).toHaveCount(0);
+});

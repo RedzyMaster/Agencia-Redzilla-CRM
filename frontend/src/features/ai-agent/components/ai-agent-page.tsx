@@ -47,6 +47,7 @@ export function AiAgentPage() {
 
 function AiAgentCompleta() {
   const account = useActiveAccount();
+  const basico = account?.basico;
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -54,7 +55,7 @@ function AiAgentCompleta() {
   const { data: usage } = useAiUsage();
   const { update, preview } = useAgentMutations();
   const [draft, setDraft] = useState<AgentConfigUpdate>({});
-  const [testMessage, setTestMessage] = useState("Hola, ¿cuánto cuesta el plan Pro? Estoy en Bogotá y lo quiero ya");
+  const [testMessage, setTestMessage] = useState("Hola, ¿cuánto cuesta el plan? Estoy en Bogotá y lo quiero ya");
   const canEdit = !!account && EDITAN.includes(account.role);
 
   if (isPending || !cfg) {
@@ -98,10 +99,12 @@ function AiAgentCompleta() {
         {activa === "proveedores" ? (
           <div className="space-y-6">
             <ConectaTuIaCard />
-            <Avanzado testId="avanzado-proveedores" ayuda="Proveedores y modelos con los que Redzy atiende y trabaja por dentro">
-              <ProveedoresCard role="ATENCION" />
-              <ProveedoresCard role="INTERNO" />
-            </Avanzado>
+            {basico ? null : (
+              <Avanzado testId="avanzado-proveedores" ayuda="Proveedores y modelos con los que Redzy atiende y trabaja por dentro">
+                <ProveedoresCard role="ATENCION" />
+                <ProveedoresCard role="INTERNO" />
+              </Avanzado>
+            )}
           </div>
         ) : null}
         {activa === "consumo" ? <PanelConsumo ctx={ctx} usage={usage} /> : null}

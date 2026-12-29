@@ -27,7 +27,7 @@ function setup(opts: { startedAt?: Date; lastInbound?: Date | null; windowOpen?:
     sendTemplateForSystem: vi.fn(async () => opts.template ?? { sent: true }),
   };
   const identity = { sendability: vi.fn(async () => [{ personId: 'p1', optedOut: !!opts.optedOut, blocked: !!opts.blocked, hasIdentifier: true }]) };
-  const tenancy = { canSendAutomatically: vi.fn(async () => opts.canSend ?? true) };
+  const tenancy = { canSendAutomatically: vi.fn(async () => opts.canSend ?? true), tieneVersionBasica: vi.fn(async () => false) };
   const runner = new SequencesRunner(prisma as never, {} as never, inbox as never, identity as never, {} as never, tenancy as never);
   const last = () => updates.at(-1)!;
   return { runner, inbox, updates, last, prisma };

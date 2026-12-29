@@ -166,7 +166,7 @@ export function ContactProfilePage({ personId, variant = "page", onChat, canalId
               <MessageCircle /> Chat
             </Button>
           )}
-          {telefono ? (
+          {telefono && !account?.basico ? (
             <Button variant="secondary" asChild>
               {/* Abre la llamada en el teléfono y la deja registrada al instante; después se anota cómo le fue. */}
               <a href={`tel:+${telefono.replace(/\D/g, "")}`} onClick={() => mutaciones.logCall.mutate({ direction: "OUTBOUND", outcome: "STARTED" })}>
@@ -199,7 +199,7 @@ export function ContactProfilePage({ personId, variant = "page", onChat, canalId
       <div ref={listaPestanas} role="tablist" aria-label="Secciones de la hoja de vida" className="relative flex gap-0.5 overflow-x-auto @md:justify-center @md:gap-1 overflow-y-hidden border-b border-border [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {PESTANAS.map((t) => {
           const on = pestana === t.id;
-          const n = t.id === "actividad" ? data.tasks.filter((x) => x.status === "OPEN").length : t.id === "pagos" ? (cobros?.plans.filter((x) => x.active && (x.state === "OVERDUE" || x.state === "DUE_TODAY")).length ?? 0) : undefined;
+          const n = t.id === "actividad" ? (account?.basico ? 0 : data.tasks.filter((x) => x.status === "OPEN").length) : t.id === "pagos" ? (cobros?.plans.filter((x) => x.active && (x.state === "OVERDUE" || x.state === "DUE_TODAY")).length ?? 0) : undefined;
           return (
             <button key={t.id} type="button" role="tab" id={`hoja-${t.id}`} aria-selected={on} aria-controls="hoja-panel" onClick={() => setPestana(t.id)} className={cn("flex shrink-0 cursor-pointer items-center gap-1.5 px-2 py-2.5 text-[12px] font-medium transition-colors @md:gap-2 @md:px-3.5 @md:text-[13.5px]", on ? "text-foreground" : "text-muted hover:text-foreground")}>
               <t.icono className="hidden size-4 @md:block" aria-hidden />
@@ -261,7 +261,7 @@ export function ContactProfilePage({ personId, variant = "page", onChat, canalId
         {pestana === "actividad" ? (
           <div className="grid items-start gap-5 @3xl:grid-cols-2">
             <div className="space-y-5">
-          <SeguimientosCard tareas={data.tasks} puedeEditar={puedeEditar} personId={personId} onAgendar={() => setAgendando(true)} />
+          {account?.basico ? null : <SeguimientosCard tareas={data.tasks} puedeEditar={puedeEditar} personId={personId} onAgendar={() => setAgendando(true)} />}
 
           <MensajesDestacados personId={person.id} puedeEditar={puedeEditar} />
           <Observaciones person={person} puedeEditar={puedeEditar} />
@@ -301,7 +301,7 @@ export function ContactProfilePage({ personId, variant = "page", onChat, canalId
                   <option value="all">Todo</option>
                   <option value="conversation">Mensajes</option>
                   <option value="opportunity">Etapas</option>
-                  <option value="task">Seguimientos</option>
+                  {account?.basico ? null : <option value="task">Seguimientos</option>}
                   <option value="call">Llamadas</option>
                   <option value="note">Notas</option>
                   <option value="identity">Identidad</option>
@@ -313,7 +313,7 @@ export function ContactProfilePage({ personId, variant = "page", onChat, canalId
               {/* Continuidad: una sola línea */}
               <ol className="relative space-y-4 border-l-2 border-border pl-5">
                 {timeline
-                  .filter((t) => filter === "all" || t.type === filter)
+                  .filter((t) => (filter === "all" || t.type === filter) && !(account?.basico && t.type === "task"))
                   .map((t, i) => {
                     const Icon = TIMELINE_ICON[t.type];
                     return (

@@ -1,5 +1,6 @@
 "use client";
 
+import { useActiveAccount } from "@/features/auth/store/session.store";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDown, Pencil, Plus, RefreshCw, Trash2, Upload, X } from "lucide-react";
@@ -68,6 +69,7 @@ function BorrarPlantilla({ template, onClose }: { template: MessageTemplate; onC
   const { borrar } = useTemplateMutations();
   const [fallo, setFallo] = useState<string | null>(null);
   const { uso, enUso } = useUso(template.id);
+  const basico = useActiveAccount()?.basico;
   return (
     <Dialog
       open
@@ -96,7 +98,7 @@ function BorrarPlantilla({ template, onClose }: { template: MessageTemplate; onC
         <p className="text-muted">Los mensajes que ya se enviaron con ella conservan su texto.</p>
         {enUso ? (
           <p role="alert" className="rounded-xl bg-warning/10 px-3 py-2 text-warning">
-            La usan {uso!.automations} {uso!.automations === 1 ? "automatización" : "automatizaciones"} y {uso!.reminders} {uso!.reminders === 1 ? "recordatorio pendiente" : "recordatorios pendientes"}: esos envíos dejarán de salir.
+            {basico ? `La usan ${uso!.reminders} ${uso!.reminders === 1 ? "mensaje programado" : "mensajes programados"}` : <>La usan {uso!.automations} {uso!.automations === 1 ? "automatización" : "automatizaciones"} y {uso!.reminders} {uso!.reminders === 1 ? "recordatorio pendiente" : "recordatorios pendientes"}</>}: esos envíos dejarán de salir.
           </p>
         ) : null}
         {fallo ? <p role="alert" className="rounded-xl bg-danger/10 px-3 py-2 break-words text-danger">{fallo}</p> : null}
@@ -109,6 +111,7 @@ function BorrarPlantilla({ template, onClose }: { template: MessageTemplate; onC
 function QuitarArchivoFijo({ template, onClose }: { template: MessageTemplate; onClose: () => void }) {
   const { quitarArchivo } = useTemplateMutations();
   const { uso, enUso } = useUso(template.id);
+  const basico = useActiveAccount()?.basico;
   return (
     <Dialog
       open
@@ -136,7 +139,7 @@ function QuitarArchivoFijo({ template, onClose }: { template: MessageTemplate; o
         <p className="text-muted">La plantilla sigue aprobada: no hay que esperar a Meta.</p>
         {enUso ? (
           <p role="alert" className="rounded-xl bg-warning/10 px-3 py-2 text-warning">
-            La usan {uso!.automations} {uso!.automations === 1 ? "automatización" : "automatizaciones"} y {uso!.reminders} {uso!.reminders === 1 ? "recordatorio pendiente" : "recordatorios pendientes"}: sin archivo fijo, esos envíos dejarán de salir.
+            {basico ? `La usan ${uso!.reminders} ${uso!.reminders === 1 ? "mensaje programado" : "mensajes programados"}` : <>La usan {uso!.automations} {uso!.automations === 1 ? "automatización" : "automatizaciones"} y {uso!.reminders} {uso!.reminders === 1 ? "recordatorio pendiente" : "recordatorios pendientes"}</>}: sin archivo fijo, esos envíos dejarán de salir.
           </p>
         ) : null}
       </div>

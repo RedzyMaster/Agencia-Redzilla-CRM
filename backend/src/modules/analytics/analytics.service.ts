@@ -237,13 +237,14 @@ export class AnalyticsService {
             select: { id: true, lastMessageAt: true, person: { select: { name: true } } },
             take: 10,
           }),
-      this.prisma.task.findMany({
+      // R1 · Sin seguimientos en el plan no hay avisos de vencidos ni de hoy.
+      scope.basico ? Promise.resolve([]) : this.prisma.task.findMany({
         where: { accountId, status: 'OPEN', dueAt: { lt: now }, ...(scope.role === 'ADVISOR' ? { assigneeId: scope.userId } : {}) },
         orderBy: { dueAt: 'asc' },
         take: 10,
         include: { person: { select: { name: true } } },
       }),
-      this.prisma.task.findMany({
+      scope.basico ? Promise.resolve([]) : this.prisma.task.findMany({
         where: { accountId, status: 'OPEN', dueAt: { gte: now, lt: endOfDay }, ...(scope.role === 'ADVISOR' ? { assigneeId: scope.userId } : {}) },
         orderBy: { dueAt: 'asc' },
         take: 10,

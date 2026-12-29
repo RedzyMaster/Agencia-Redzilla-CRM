@@ -2,6 +2,7 @@ import type { AuditOrigin } from '../audit/audit.service.js';
 import { Injectable, Logger } from '@nestjs/common';
 import { postJsonSafely } from '../../common/http/safe-post.js';
 import { estaBloqueada } from '../tenancy/cuenta-bloqueada.js';
+import { enVersionBasica } from '../tenancy/version-basica.js';
 import { OnEvent } from '@nestjs/event-emitter';
 import { InjectQueue } from '@nestjs/bullmq';
 import type { Queue } from 'bullmq';
@@ -99,9 +100,9 @@ export class AutomationsEngine {
     return this.prisma.automationRun.findUnique({ where: { id: runId }, select: { accountId: true } });
   }
 
-  /** A4 · ¿La cuenta venció sin pago? Los flujos no arrancan ni siguen. */
+  /** ¿Los flujos de la cuenta están detenidos? Vencida sin pago (A4) o plan sin flujos (R1): no arrancan ni siguen. */
   async bloqueada(accountId: string): Promise<boolean> {
-    return estaBloqueada(this.prisma, accountId);
+    return (await estaBloqueada(this.prisma, accountId)) || (await enVersionBasica(this.prisma, accountId));
   }
 
   private async fire(type: TriggerType, ctx: AutomationContext) {
@@ -156,6 +157,7 @@ export class AutomationsEngine {
   }
 
   private async lanzar(accountId: string, automationId: string, conversationId: string): Promise<{ ok: true; log: { result: string }[] } | { ok: false; reason: string; log?: { result: string }[] }> {
+    if (await enVersionBasica(this.prisma, accountId)) return { ok: false, reason: 'Los flujos no están incluidos en tu plan' };
     const automation = await this.prisma.automation.findFirst({ where: { id: automationId, accountId } });
     if (!automation) return { ok: false, reason: 'El flujo ya no existe' };
     if (!automation.isActive) return { ok: false, reason: 'El flujo está desactivado' };

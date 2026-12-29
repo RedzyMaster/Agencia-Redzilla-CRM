@@ -28,7 +28,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
     setSearch("");
     router.push(href);
   };
-  const nav = [...PRIMARY_NAV, ...entradasVisibles(SECONDARY_NAV, account?.role, { difusiones })];
+  const nav = [...entradasVisibles(PRIMARY_NAV, account?.role, { difusiones, basico: account?.basico }), ...entradasVisibles(SECONDARY_NAV, account?.role, { difusiones, basico: account?.basico })];
 
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>

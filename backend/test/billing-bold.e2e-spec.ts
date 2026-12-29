@@ -48,6 +48,9 @@ describe('Cobro con Bold', () => {
     return p;
   }
 
+  // Se deja la cuenta de demostración como estaba: otras pruebas cuentan con su plan.
+  let planInicial: { plan: string; planVenceEl: Date | null };
+
   beforeAll(async () => {
     process.env.BOLD_SANDBOX = 'true';
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
@@ -65,11 +68,12 @@ describe('Cobro con Bold', () => {
     manager = await login('gerente@redzilla.co');
     other = await login('dueno@sonrisa.co');
     operador = await login('operador@redzy.app');
+    planInicial = await prisma.account.findUniqueOrThrow({ where: { id: owner.accountId }, select: { plan: true, planVenceEl: true } });
   });
 
   afterAll(async () => {
     await prisma.subscriptionPayment.deleteMany({ where: { accountId: { in: [owner.accountId, other.accountId] } } });
-    await prisma.account.update({ where: { id: owner.accountId }, data: { plan: 'Básico', planVenceEl: null } });
+    await prisma.account.update({ where: { id: owner.accountId }, data: planInicial });
     await app.close();
   });
 

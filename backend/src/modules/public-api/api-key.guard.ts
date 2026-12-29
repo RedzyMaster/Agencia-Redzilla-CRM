@@ -36,6 +36,8 @@ const INVALID = 'Llave de API inválida';
  * este guard hace el trabajo equivalente y llena el contexto de la cuenta con rol de solo lectura,
  * así los servicios existentes filtran por accountId sin cambios.
  */
+import { esVersionBasica } from '../tenancy/version-basica.js';
+
 @Injectable()
 export class ApiKeyGuard implements CanActivate {
   constructor(
@@ -63,7 +65,7 @@ export class ApiKeyGuard implements CanActivate {
         revokedAt: true,
         expiresAt: true,
         lastUsedAt: true,
-        account: { select: { status: true, planVenceEl: true } },
+        account: { select: { status: true, planVenceEl: true, plan: true } },
       },
     });
     if (!key || !verifyApiKeySecret(parsed.secret, key.keyHash)) throw new UnauthorizedException(INVALID);
@@ -76,6 +78,8 @@ export class ApiKeyGuard implements CanActivate {
     if (key.account.status === 'SUSPENDED') throw new ForbiddenException('Esta cuenta está suspendida');
     // A4 · Vencida sin pago: la API tampoco envía ni lee hasta que pague.
     if (planVencido(key.account.planVenceEl)) throw new ForbiddenException({ message: MENSAJE_CUENTA_BLOQUEADA, code: CUENTA_BLOQUEADA });
+
+    if (esVersionBasica(key.account.plan)) throw new ForbiddenException('La API no está incluida en tu plan');
 
     const required = this.reflector.getAllAndOverride<ApiKeyScope | undefined>(REQUIRED_SCOPE, [
       context.getHandler(),

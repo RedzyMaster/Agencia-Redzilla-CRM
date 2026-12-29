@@ -1,9 +1,11 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
-import { Bot, CalendarPlus, MessageSquarePlus, Plus, Sparkles, UserPlus } from "lucide-react";
+import { Bot, CalendarPlus, MessageSquarePlus, Pencil, Plus, Sparkles, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, CardHeader, Skeleton } from "@/components/ui/primitives";
+import { Card, CardHeader, Field, Input, Skeleton } from "@/components/ui/primitives";
+import { useSettingsMutations } from "@/features/settings/hooks/use-settings";
 import { PageContainer } from "@/components/layout/page-header";
 import { Mascot } from "@/components/brand/brand";
 import { useActiveAccount, useSession } from "@/features/auth/store/session.store";
@@ -21,11 +23,48 @@ function greeting() {
   return h < 12 ? "Buenos días" : h < 19 ? "Buenas tardes" : "Buenas noches";
 }
 
+/** R1 · La meta del mes se cambia donde se ve: en el Básico no está «Cuenta y marca». */
+function MetaDelMes({ meta }: { meta: number | null }) {
+  const { updateAccount } = useSettingsMutations();
+  const [valor, setValor] = useState<string | null>(null);
+  if (valor === null) {
+    return (
+      <Button size="sm" variant="ghost" className="mt-3 min-h-11 md:min-h-0" onClick={() => setValor(meta ? String(meta) : "")}>
+        <Pencil /> Cambiar meta
+      </Button>
+    );
+  }
+  return (
+    <form
+      className="mt-4 flex flex-col gap-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (Number(valor) > 0) updateAccount.mutate({ monthlySalesGoal: Number(valor) }, { onSuccess: () => setValor(null) });
+      }}
+    >
+      <Field label="Meta de ventas del mes (COP)">
+        <Input autoFocus aria-label="Meta de ventas del mes (COP)" inputMode="numeric" value={valor} onChange={(e) => setValor(e.target.value.replace(/[^\d]/g, ""))} />
+      </Field>
+      <div className="flex gap-2">
+        <Button type="submit" size="sm" variant="primary" className="min-h-11 md:min-h-0" disabled={!Number(valor)} loading={updateAccount.isPending}>
+          Guardar meta
+        </Button>
+        <Button type="button" size="sm" variant="ghost" className="min-h-11 md:min-h-0" onClick={() => setValor(null)}>
+          Cancelar
+        </Button>
+      </div>
+    </form>
+  );
+}
+
 /** Inicio: cambia según el rol (personalización adaptativa). */
 export function HomePage() {
   const account = useActiveAccount();
   const user = useSession((s) => s.user);
   const isAdvisor = account?.role === "ADVISOR";
+  // R1 · En el Básico el Resumen no habla de seguimientos.
+  const basico = Boolean(account?.basico);
+  const cambiaLaMeta = basico && (account?.role === "OWNER" || account?.role === "ADMIN");
   const { data: o, isPending } = useOverview("30d", !isAdvisor);
   const { data: today } = useTasks({ bucket: "today", mine: true });
   // U10 · Mientras la cuenta esté incompleta (o no se sepa aún), los primeros pasos van arriba de todo y en celular el saludo se achica para que quepan en la primera vista.
@@ -47,7 +86,9 @@ export function HomePage() {
             <p className="text-sm text-zinc-400">{greeting()},</p>
             <h1 className={cn("font-display text-3xl font-extrabold tracking-tight", conPasos && "max-md:text-xl")}>{firstName} 👋</h1>
             <p className={cn("mt-2 max-w-xl text-sm text-zinc-300", conPasos && "max-md:hidden")}>
-              {isAdvisor
+              {isAdvisor && basico
+                ? "Empieza por los chats que están esperando respuesta."
+                : isAdvisor
                 ? `Hoy tienes ${today?.length ?? 0} seguimientos. Empieza por lo vencido y deja programada la siguiente acción en cada chat.`
                 : (insight ?? "Aquí tienes cómo va la cuenta y lo que necesita tu atención.")}
             </p>
@@ -67,11 +108,13 @@ export function HomePage() {
                   <Plus /> Nueva oportunidad
                 </Link>
               </Button>
-              <Button size="sm" className="border-white/10 bg-white/10 text-white hover:bg-white/15" asChild>
-                <Link href="/seguimientos">
-                  <CalendarPlus /> Programar seguimiento
-                </Link>
-              </Button>
+              {basico ? null : (
+                <Button size="sm" className="border-white/10 bg-white/10 text-white hover:bg-white/15" asChild>
+                  <Link href="/seguimientos">
+                    <CalendarPlus /> Programar seguimiento
+                  </Link>
+                </Button>
+              )}
             </div>
           </div>
           <Mascot pose="trabajando" size={136} className="hidden shadow-2xl ring-1 ring-white/10 md:block" />
@@ -79,9 +122,9 @@ export function HomePage() {
       </div>
 
       {isAdvisor ? (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1.4fr_1fr]">
+        <div className={cn("grid grid-cols-1 gap-6", !basico && "lg:grid-cols-[1.4fr_1fr]")}>
           <AttentionPanel title="Mi día" />
-          <Card>
+          {basico ? null : <Card>
             <CardHeader title="Seguimientos de hoy" description="Lo que prometiste hacer hoy" />
             <ul className="p-2">
               {today?.length ? (
@@ -100,7 +143,7 @@ export function HomePage() {
                 <p className="px-3 py-6 text-center text-sm text-muted">Sin seguimientos para hoy.</p>
               )}
             </ul>
-          </Card>
+          </Card>}
         </div>
       ) : isPending || !o ? (
         <div className="grid gap-4 md:grid-cols-4">
@@ -128,6 +171,7 @@ export function HomePage() {
               <CardHeader title="Meta del mes" description="Gradiente de objetivo: cada venta acerca la meta" />
               <div className="px-5 py-5">
                 <GoalRing achieved={o.goal.achieved} target={o.goal.target} expected={o.goal.expected} currency={currency} />
+                {cambiaLaMeta ? <MetaDelMes meta={o.goal.target} /> : null}
               </div>
             </Card>
           </div>

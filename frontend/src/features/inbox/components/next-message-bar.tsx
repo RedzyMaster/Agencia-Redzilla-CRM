@@ -1,5 +1,6 @@
 "use client";
 
+import { useActiveAccount } from "@/features/auth/store/session.store";
 import { useState } from "react";
 import { CalendarClock, Check, Send, Sparkles, Timer } from "lucide-react";
 import { format } from "date-fns";
@@ -35,6 +36,7 @@ export function NextMessageBar({
   abierto?: boolean;
   onAbiertoChange?: (v: boolean) => void;
 }) {
+  const basico = useActiveAccount()?.basico;
   const { data: programado, isLoading } = useSiguienteMensaje(conversationId);
   const { data: tarea } = useNextAction(conversationId);
   const { complete } = useTaskMutations();
@@ -84,8 +86,9 @@ export function NextMessageBar({
     );
   }
 
+  // R1 · En el Básico no hay seguimientos: la tarea no se muestra.
   // Una «siguiente acción» de antes (o la que sugiere la IA al entregar un chat) sigue a la vista hasta que se cierre.
-  if (tarea) {
+  if (tarea && !basico) {
     const vence = new Date(tarea.dueAt);
     return (
       <>
@@ -125,13 +128,13 @@ export function NextMessageBar({
         <span className="font-medium">Programar</span>
         <span className="text-warning/80 max-sm:hidden">
           {aunNoTeEscribio(ventana) ? (
-            "· Aún no te ha escrito: programa una plantilla o un flujo."
+            `· Aún no te ha escrito: programa una plantilla${basico ? "" : " o un flujo"}.`
           ) : cerrada ? (
             <>
-              <Timer className="mr-1 inline size-3.5 align-text-bottom" />· La ventana de 24 h cerró: programa una plantilla o un flujo.
+              <Timer className="mr-1 inline size-3.5 align-text-bottom" />· La ventana de 24 h cerró: programa una plantilla{basico ? "" : " o un flujo"}.
             </>
           ) : (
-            "· Un texto, una plantilla o un flujo que se envía solo a la hora que elijas."
+            basico ? "· Un texto o una plantilla que se envía solo a la hora que elijas." : "· Un texto, una plantilla o un flujo que se envía solo a la hora que elijas."
           )}
         </span>
       </button>

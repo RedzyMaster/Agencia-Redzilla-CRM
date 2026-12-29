@@ -13,8 +13,9 @@ import { AYUDA_CUENTA_MENSAJES } from "./editar-canal";
 
 /** Conectar un canal nuevo: un número de WhatsApp (real o de prueba) o el chat web. */
 export function ConectarCanal({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const basico = useActiveAccount()?.basico;
   return (
-    <Dialog open={open} onOpenChange={(v) => !v && onClose()} title="Conectar un canal" description="Un número de WhatsApp con su ID y token de Meta, un número de prueba o el chat de tu página web.">
+    <Dialog open={open} onOpenChange={(v) => !v && onClose()} title="Conectar un canal" description={basico ? "Un número de WhatsApp con su ID y token de Meta, o un número de prueba." : "Un número de WhatsApp con su ID y token de Meta, un número de prueba o el chat de tu página web."}>
       {/* El contenido se desmonta al cerrar: el token escrito no se conserva. */}
       <Formulario onClose={onClose} />
     </Dialog>
@@ -64,12 +65,14 @@ function Formulario({ onClose }: { onClose: () => void }) {
       <a href={enlaceDeAyuda(cuenta?.name, numeroSoporte)} target="_blank" rel="noopener noreferrer" className="flex min-h-11 items-center text-[13px] font-medium text-brand underline-offset-4 hover:underline">
         ¿Necesitas ayuda para conectar?
       </a>
-      <Field label="Tipo de canal">
-        <Select aria-label="Tipo de canal" value={form.type} onChange={(e) => cambiar({ type: e.target.value as ChannelType })}>
-          <option value="WHATSAPP">WhatsApp</option>
-          <option value="WEBCHAT">Chat web</option>
-        </Select>
-      </Field>
+      {cuenta?.basico ? null : (
+        <Field label="Tipo de canal">
+          <Select aria-label="Tipo de canal" value={form.type} onChange={(e) => cambiar({ type: e.target.value as ChannelType })}>
+            <option value="WHATSAPP">WhatsApp</option>
+            <option value="WEBCHAT">Chat web</option>
+          </Select>
+        </Field>
+      )}
       <Field label="Nombre" hint="Así lo verá tu equipo en la bandeja.">
         <Input aria-label="Nombre del canal" aria-invalid={invalido("name")} value={form.name} onChange={(e) => cambiar({ name: e.target.value })} placeholder="WhatsApp Ventas" />
         {error("name")}

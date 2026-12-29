@@ -1025,6 +1025,7 @@ Nada de lo ya construido se borra: lo que queda fuera del Básico se oculta o se
 
 **Ya decidido**
 
+- El plan Básico y la prueba no incluyen Seguimientos, Flujos, Secuencias, «Cuenta y marca», «API y webhooks» ni canales distintos de WhatsApp: se esconden y se frenan sin borrar nada. Donde este documento describe esas secciones, habla del producto completo; los textos de venta del Básico no las prometen.
 - Precio del Básico: 80.000 pesos al mes, con 5 días de prueba.
 - Cobro por calendario (de 1 a 1): primer pago proporcional, gracia del 1 al 5, corte el día 6, avisos por WhatsApp con plantillas desde el número de soporte. El cobro automático de Bold queda para después.
 - La cuenta nueva arranca con la IA de arranque de Redzy y puede conectar su propia llave.

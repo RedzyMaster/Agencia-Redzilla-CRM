@@ -28,6 +28,8 @@ export function conTelefono<T extends { id: string }>(cuentas: T[], lineas: Map<
 }
 
 
+import { esVersionBasica } from '../tenancy/version-basica.js';
+
 @Injectable()
 export class AuthService {
   constructor(
@@ -255,7 +257,8 @@ export class AuthService {
       whatsapp: user.whatsapp,
       tienePassword: user.passwordHash !== null,
       conGoogle: user.identities.some((i) => i.provider === 'google'),
-      accounts: conTelefono(accounts, lineas).map((a) => ({ ...a, grupoSoporteUrl: grupos.get(a.id) ?? null })),
+      // R1 · `basico`: la web esconde lo que el plan no incluye.
+      accounts: conTelefono(accounts, lineas).map((a) => ({ ...a, grupoSoporteUrl: grupos.get(a.id) ?? null, basico: esVersionBasica(a.plan) })),
       agencies: user.agencyMemberships.map((a) => a.agency),
     };
   }

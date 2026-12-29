@@ -67,6 +67,8 @@ async function main() {
       agencyId: agency.id,
       name: 'Redzilla Demo',
       internalTeam: true,
+      // La demo ve todo el producto; el Básico esconde secciones (tenancy/version-basica).
+      plan: 'Profesional',
       slug: 'redzilla-demo',
       niche: 'Servicios de marketing',
       monthlySalesGoal: 25_000_000,
@@ -74,7 +76,7 @@ async function main() {
     },
   });
   const otherAccount = await prisma.account.create({
-    data: { agencyId: agency.id, name: 'Clínica Sonrisa', internalTeam: true, slug: 'clinica-sonrisa', niche: 'Odontología', saleLabel: 'Cotización', branding: { primaryColor: '#0ea5e9' } },
+    data: { agencyId: agency.id, name: 'Clínica Sonrisa', internalTeam: true, plan: 'Profesional', slug: 'clinica-sonrisa', niche: 'Odontología', saleLabel: 'Cotización', branding: { primaryColor: '#0ea5e9' } },
   });
   await bootstrapAccountDefaults(prisma, account.id);
   await bootstrapAccountDefaults(prisma, otherAccount.id);

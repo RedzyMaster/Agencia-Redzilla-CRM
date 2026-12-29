@@ -79,6 +79,12 @@ export function MenuDeColumna({ stage, cards, otrasAbiertas, abiertasEnTotal }: 
   const puedeEliminar = stage.kind !== "OPEN" || abiertasEnTotal > 1;
   const cerrar = () => setDialogo(null);
   const nombreDestino = otrasAbiertas.find((s) => s.id === destino)?.name;
+  const abrirPersonalizar = () => {
+    setNombre(stage.name);
+    setColor(stage.color ?? COLORES[0]);
+    setProbTxt(String(stage.probability));
+    setDialogo("renombrar");
+  };
 
   return (
     <>
@@ -87,20 +93,14 @@ export function MenuDeColumna({ stage, cards, otrasAbiertas, abiertasEnTotal }: 
           <button
             type="button"
             aria-label={`Opciones de la columna ${stage.name}`}
-            className="grid size-7 shrink-0 cursor-pointer place-items-center rounded-full text-muted transition hover:bg-foreground/10 hover:text-foreground data-[state=open]:bg-foreground/10"
+            title="Editar columna, mover contactos o eliminarla"
+            className="grid size-7 shrink-0 cursor-pointer place-items-center rounded-full bg-brand text-brand-foreground transition hover:bg-brand/90 data-[state=open]:bg-brand/80"
           >
             <MoreVertical className="size-4" />
           </button>
         </DropdownTrigger>
         <DropdownContent align="end">
-          <DropdownItem
-            onSelect={() => {
-              setNombre(stage.name);
-              setColor(stage.color ?? COLORES[0]);
-              setProbTxt(String(stage.probability));
-              setDialogo("renombrar");
-            }}
-          >
+          <DropdownItem onSelect={abrirPersonalizar}>
             <Palette /> Personalizar columna…
           </DropdownItem>
           {otrasAbiertas.length > 0 ? (
@@ -291,7 +291,7 @@ export function BotonAgregarColumna({ pipelineId, libre = false }: { pipelineId:
       <button
         type="button"
         onClick={() => setAbierto(true)}
-        className="flex h-14 w-[220px] shrink-0 cursor-pointer items-center justify-center gap-2 rounded-2xl border border-dashed border-border-input/70 bg-foreground/[0.03] text-[13.5px] font-semibold text-muted transition hover:border-brand/50 hover:text-brand"
+        className="flex w-[288px] shrink-0 cursor-pointer items-center justify-center gap-2 self-stretch rounded-xl border-2 border-dashed border-border-input/60 bg-foreground/[0.02] text-[13.5px] font-semibold text-muted transition hover:border-brand/50 hover:bg-brand-soft/30 hover:text-brand"
       >
         <Plus className="size-4" /> Agregar columna
       </button>

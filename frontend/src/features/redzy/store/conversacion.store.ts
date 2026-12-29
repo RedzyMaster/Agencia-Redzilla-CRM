@@ -31,7 +31,7 @@ export interface TurnoPersona {
 export type TurnoRedzy = {
   id: string;
   de: "redzy";
-  /** Si sus botones siguen activos. El almacén solo lo apaga en las propuestas: vale la última. */
+  /** Si sigue esperando respuesta. El almacén lo apaga en las propuestas (vale la última) y «Cancelar», en la que se canceló. */
   viva: boolean;
   /** «La otra pregunta mándamela aparte.» */
   aviso?: string;

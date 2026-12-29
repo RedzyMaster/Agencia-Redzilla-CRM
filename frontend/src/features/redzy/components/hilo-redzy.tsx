@@ -1,8 +1,10 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { Button } from "@/components/ui/button";
 import { useConversacionRedzy, type TurnoRedzy } from "../store/conversacion.store";
 import { GloboRedzy, PASTILLA } from "./globo-redzy";
+import { turnoPendiente } from "./pendiente";
 import { PropuestaDeRedzy } from "./propuesta-redzy";
 import { RespuestaDeRedzy } from "./respuesta-redzy";
 import { TrabajandoRedzy } from "./trabajando-redzy";
@@ -15,7 +17,7 @@ interface Acciones {
   alElegirEjemplo: (ejemplo: string) => void;
 }
 
-function Contenido({ turno, ocupado, ejecutando, alAprobar, alCancelar, alElegirEjemplo }: Acciones & { turno: TurnoRedzy; ocupado: boolean }) {
+function Contenido({ turno, esperando, ocupado, ejecutando, alAprobar, alCancelar, alElegirEjemplo }: Acciones & { turno: TurnoRedzy; esperando: boolean; ocupado: boolean }) {
   const { consultar, reintentar, verMas } = useConversacionRedzy.getState();
   switch (turno.tipo) {
     case "respuesta":
@@ -44,6 +46,12 @@ function Contenido({ turno, ocupado, ejecutando, alAprobar, alCancelar, alElegir
                 </button>
               ))}
             </div>
+          ) : null}
+          {/* Suelta lo pendiente: el hilo queda y lo siguiente que se escriba va solo. */}
+          {esperando ? (
+            <Button variant="secondary" size="lg" className="h-11 self-start rounded-xl" onClick={() => alCancelar(turno.id)} disabled={ocupado}>
+              Cancelar
+            </Button>
           ) : null}
         </>
       );
@@ -95,6 +103,7 @@ export function HiloRedzy({ bienvenida, ...acciones }: Acciones & { bienvenida: 
   // Al reintentar, «Trabajando…» ocupa el lugar del turno que falló; si no, va al final.
   const reintentado = turnos.find((t) => t.id === enVuelo?.id);
   const alFinal = ocupado && !reintentado;
+  const pendiente = turnoPendiente(turnos)?.id;
   return (
     <div
       data-testid="redzy-hilo"
@@ -114,7 +123,7 @@ export function HiloRedzy({ bienvenida, ...acciones }: Acciones & { bienvenida: 
                   <TrabajandoRedzy />
                 ) : (
                   <>
-                    <Contenido turno={t} ocupado={ocupado} {...acciones} />
+                    <Contenido turno={t} esperando={t.id === pendiente} ocupado={ocupado} {...acciones} />
                     {t.aviso ? <GloboRedzy>{t.aviso}</GloboRedzy> : null}
                     {t.tipo === "respuesta" && t.respuesta.chips.length ? (
                       <div className="flex flex-wrap gap-2">

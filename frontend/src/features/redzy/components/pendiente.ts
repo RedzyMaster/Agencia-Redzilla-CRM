@@ -11,19 +11,23 @@ const esperaRespuesta = (i: VistaPreviaItem) => !!i.approved || (!!i.blocked && 
 export const quedaPendiente = (items: VistaPreviaItem[]) => items.some((i) => esperaRespuesta(i) || !!i.href);
 
 /**
- * Lo que se pidió y quedó esperando respuesta (preguntó, o propuso y no se ha hecho nada). `null` si lo siguiente es un
+ * El turno de Redzy que quedó esperando respuesta (preguntó, o propuso y no se ha hecho nada). `null` si lo siguiente es un
  * pedido nuevo: tras algo que solo informa, algo que se canceló o algo de lo que ya se hizo una parte.
  */
-export function pedidoPendiente(turnos: Turno[]): string | null {
+export function turnoPendiente(turnos: Turno[]) {
   for (let i = turnos.length - 1; i >= 0; i--) {
     const t = turnos[i]!;
     // Un fallo no cambia de qué se venía hablando.
     if (t.de === "persona" || t.tipo === "error") continue;
-    const pendiente = t.tipo === "pregunta" || (t.tipo === "propuesta" && t.viva && t.items.some(esperaRespuesta));
-    return pendiente && t.peticion.camino === "pedir" ? t.peticion.texto : null;
+    if (!t.viva || (t.tipo !== "pregunta" && t.tipo !== "propuesta")) return null;
+    const espera = t.tipo === "pregunta" || t.items.some(esperaRespuesta);
+    return espera && t.peticion.camino === "pedir" ? { id: t.id, tipo: t.tipo, texto: t.peticion.texto } : null;
   }
   return null;
 }
+
+/** Lo que se pidió en ese turno: lo que se escriba después se junta con ello. */
+export const pedidoPendiente = (turnos: Turno[]): string | null => turnoPendiente(turnos)?.texto ?? null;
 
 /** Lo que se le manda al responder: lo pedido antes más la respuesta. Si no cabe devuelve `null`: nunca se recorta a escondidas. */
 export function conRespuesta(anterior: string, respuesta: string) {

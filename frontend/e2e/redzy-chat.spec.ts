@@ -394,6 +394,24 @@ test.describe("Redzy · el hilo", () => {
 });
 
 test.describe("Redzy · aclaraciones y avisos", () => {
+  test("una pregunta de Redzy se puede cancelar: suelta lo pendiente, el hilo queda y lo siguiente va solo", async ({ app }) => {
+    await abrirRedzy(app);
+    await preguntar(app, "Programa un mensaje");
+    const aclaracion = deRedzy(app).last();
+    await expect(aclaracion).toContainText("¿De qué contacto?");
+    await aclaracion.getByRole("button", { name: "Cancelar" }).click();
+
+    await expect(aclaracion).toContainText("¿De qué contacto?");
+    await expect(dePersona(app)).toContainText("Programa un mensaje");
+    await expect(panel(app).getByRole("button", { name: "Cancelar" })).toHaveCount(0);
+    await expect(caja(app)).toHaveAttribute("placeholder", "Pregúntale o pídele algo");
+
+    const envio = app.waitForRequest("**/api/redzy/pedir");
+    const plan = await preguntar(app, "¿Cómo va el día?");
+    expect((await envio).postDataJSON()).toEqual({ text: "¿Cómo va el día?" });
+    await expect(respuesta(app)).toContainText(plan.answer!.sentence);
+  });
+
   test("A22 · dos asesores llamados Camilo: pregunta cuál y al tocar uno responde (la aclaración se simula)", async ({ app }) => {
     await abrirRedzy(app);
     const { members } = await api<{ members: { userId: string; name: string }[] }>(app.request, "GET", "/members");

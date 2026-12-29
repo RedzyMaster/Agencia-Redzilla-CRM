@@ -852,3 +852,9 @@ Contexto   — El panel anterior mostraba «Sí, hazlo» en blanco (la variante 
 Decisión   — Manda el boceto: botón principal con el color de la marca de cada empresa; «Cancelar» sigue en blanco.
 Why        — Es la pantalla que la persona responsable aprobó.
 
+## 2026-12-28 — «Cancelar» también en una pregunta de Redzy, y el panel es de una persona en una cuenta  (feature: redzy-preguntar, task: T020)
+
+Contexto   — La revisión halló que una aclaración de Redzy dejaba lo pendiente sin salida: lo siguiente que se escribía se juntaba con ella. Y que lo escrito, el «Deshacer» y la ejecución en curso seguían al cambiar de cuenta.
+Decisión   — La pregunta que está esperando respuesta lleva «Cancelar»: suelta solo lo pendiente, el hilo queda y lo siguiente va solo. El panel se monta de nuevo cuando cambia la persona o la cuenta, y entre una acción y otra se corta si cambiaron. Vaciar el hilo sigue siendo de T022.
+Why        — Es la misma salida que ya tiene una propuesta, y montar de nuevo cubre también lo que se agregue después al panel sin tener que acordarse de borrarlo.
+

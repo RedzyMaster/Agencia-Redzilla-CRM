@@ -219,6 +219,94 @@ test.describe("Redzy · cambiar de cuenta", () => {
   });
 });
 
+/* Lo que el panel recuerda fuera del hilo: lo escrito, el «Deshacer» y lo que está haciendo. Aquí lo que se propone y se hace va simulado. */
+const caja = (page: Page) => panel(page).getByRole("textbox", { name: "Tarea para Redzy" });
+const avisoDeshacer = (page: Page) => panel(page).getByTestId("redzy-aviso-deshacer");
+async function escribir(page: Page, frase: string) {
+  await caja(page).fill(frase);
+  await panel(page).getByRole("button", { name: "Enviar a Redzy" }).click();
+}
+const dosCuadros = (page: Page) => page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))));
+
+const tarea = (titulo: string) => ({ type: "CREATE_FOLLOWUP", title: titulo, count: null, examples: [], warnings: [], approved: { type: "CREATE_FOLLOWUP", title: titulo }, href: null, blocked: null });
+const hecha = (titulo: string) => ({ ok: true, changed: 1, message: `Listo: ${titulo}.`, title: `Creó ${titulo}`, actionId: titulo, reversible: true, undoUntil: new Date(Date.now() + 60_000).toISOString() });
+
+/** «pregunta…» devuelve una pregunta; «dos…», dos tareas; lo demás, una. */
+async function simularPedidos(page: Page) {
+  await page.route("**/api/redzy/pedir", (r) => {
+    const { text } = r.request().postDataJSON() as { text: string };
+    if (text.startsWith("pregunta")) return r.fulfill({ json: { kind: "clarify", message: "¿De cuál?", needsClarification: true, items: [] } });
+    const items = (text.startsWith("dos") ? ["la primera tarea", "la segunda tarea"] : ["la primera tarea"]).map(tarea);
+    return r.fulfill({ json: { kind: "plan", message: "Esto es lo que haría.", needsClarification: false, items } });
+  });
+}
+/** Retiene las ejecuciones hasta que la prueba las suelta y anota con qué cuenta salió cada una. */
+async function retenerEjecuciones(page: Page) {
+  const cuentas: string[] = [];
+  let soltar: () => void = () => undefined;
+  const compuerta = new Promise<void>((ok) => (soltar = ok));
+  await page.route("**/api/redzy/ejecutar", async (route) => {
+    cuentas.push(route.request().headers()["x-account-id"]!);
+    await compuerta;
+    const { action } = route.request().postDataJSON() as { action: { title: string } };
+    await route.fulfill({ json: hecha(action.title) });
+  });
+  return { cuentas, soltar: () => soltar() };
+}
+/** Aprueba, cierra el panel con la acción aún sin terminar, cambia de cuenta y solo entonces la deja terminar. */
+async function cambiarMientrasSeHace(page: Page, frase: string, soltar: () => void, de: Cuenta, a: Cuenta) {
+  await abrir(page, "/inicio");
+  await abrirPanel(page);
+  await escribir(page, frase);
+  const sale = page.waitForRequest("**/api/redzy/ejecutar");
+  await panel(page).getByRole("button", { name: "Sí, hazlo" }).click();
+  await sale;
+  await cerrarPanel(page);
+  await cambiarDeCuenta(page, de, a);
+  const llega = page.waitForResponse((r) => r.url().endsWith("/api/redzy/ejecutar"));
+  soltar();
+  await (await llega).finished();
+  // Dos cuadros: lo que la pantalla fuera a hacer con la respuesta ya lo hizo.
+  await dosCuadros(page);
+}
+
+test.describe("Redzy · lo que el panel recuerda es de una cuenta", () => {
+  test("A38 · lo escrito, el «Deshacer» y el aviso de «muy largo» no pasan a la otra cuenta", async ({ app }) => {
+    test.skip(enCelular(app), "El selector de cuenta está en la barra lateral, desde 768 px");
+    const { propia, otra } = await conDosCuentas(app);
+    await simularPedidos(app);
+    await app.route("**/api/redzy/ejecutar", (r) => r.fulfill({ json: hecha("la primera tarea") }));
+    await abrir(app, "/inicio");
+    await abrirPanel(app);
+    await escribir(app, "una tarea");
+    await panel(app).getByRole("button", { name: "Sí, hazlo" }).click();
+    await expect(avisoDeshacer(app)).toBeVisible();
+    // La hora se detiene: así el aviso no se vence solo mientras se cambia de cuenta.
+    await app.clock.setFixedTime(Date.now());
+    await escribir(app, "pregunta por algo");
+    await expect(turnos(app).last()).toContainText("¿De cuál?");
+    await escribir(app, "a".repeat(590));
+    await expect(panel(app).getByText(/queda muy largo/)).toBeVisible();
+    await cerrarPanel(app);
+    await cambiarDeCuenta(app, propia, otra);
+
+    await abrirPanel(app);
+    await expect(avisoDeshacer(app)).toHaveCount(0);
+    await expect(panel(app).getByText(/queda muy largo/)).toHaveCount(0);
+    await expect(caja(app)).toHaveValue("");
+  });
+
+  test("A38 · una acción que termina después de cambiar de cuenta no deja su «Deshacer» en la otra", async ({ app }) => {
+    test.skip(enCelular(app), "El selector de cuenta está en la barra lateral, desde 768 px");
+    const { propia, otra } = await conDosCuentas(app);
+    await simularPedidos(app);
+    const { soltar } = await retenerEjecuciones(app);
+    await cambiarMientrasSeHace(app, "una tarea", soltar, propia, otra);
+    await abrirPanel(app);
+    await expect(avisoDeshacer(app)).toHaveCount(0);
+  });
+});
+
 test.describe("Redzy · soporte entra a una cuenta", () => {
   test.use({ rol: "operador" });
 

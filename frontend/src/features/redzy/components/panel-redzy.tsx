@@ -40,6 +40,13 @@ const esBaja = () => window.matchMedia(PANTALLA_BAJA).matches;
  * solo se hace tras el «Sí, hazlo».
  */
 export function PanelRedzy() {
+  // Lo que el panel recuerda (lo escrito, el «Deshacer», lo que está haciendo) es de una persona en una cuenta: si cambia
+  // cualquiera de las dos, se monta de nuevo en blanco.
+  const dueno = useSession(duenoActual);
+  return <PanelDeUnDueno key={dueno} />;
+}
+
+function PanelDeUnDueno() {
   const abierto = useRedzy((s) => s.abierto);
   const cerrar = useRedzy((s) => s.cerrar);
   const qc = useQueryClient();

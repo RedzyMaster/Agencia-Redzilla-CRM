@@ -132,7 +132,11 @@ function PanelDeUnDueno() {
     const hechos: ResultadoRedzy[] = [];
     let fallo: string | null = null;
     try {
-      for (const item of aprobadas) hechos.push(await redzyService.ejecutar(item.approved!));
+      for (const item of aprobadas) {
+        // Si entre una acción y otra cambian la persona o la cuenta, lo que falta no se hace: saldría con la cuenta nueva.
+        if (hilo.dueno !== duenoActual()) break;
+        hechos.push(await redzyService.ejecutar(item.approved!));
+      }
     } catch (e) {
       fallo = e instanceof ApiError ? e.message : "Algo falló al hacerlo. No se completó todo.";
     }

@@ -305,6 +305,15 @@ test.describe("Redzy · lo que el panel recuerda es de una cuenta", () => {
     await abrirPanel(app);
     await expect(avisoDeshacer(app)).toHaveCount(0);
   });
+
+  test("A38 · si la cuenta cambia entre una acción y otra, lo que falta no se hace en la cuenta nueva", async ({ app }) => {
+    test.skip(enCelular(app), "El selector de cuenta está en la barra lateral, desde 768 px");
+    const { propia, otra } = await conDosCuentas(app);
+    await simularPedidos(app);
+    const { cuentas, soltar } = await retenerEjecuciones(app);
+    await cambiarMientrasSeHace(app, "dos tareas", soltar, propia, otra);
+    expect(cuentas).toEqual([propia.id]);
+  });
 });
 
 test.describe("Redzy · soporte entra a una cuenta", () => {

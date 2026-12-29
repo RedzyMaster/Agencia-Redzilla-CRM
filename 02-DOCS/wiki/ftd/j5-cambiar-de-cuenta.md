@@ -1,7 +1,7 @@
 ---
 author: RedzyIAjuanpablo
 branch: feat/j5-basico
-status: in-progress
+status: in-review
 ---
 
 # J5 · Cambiar de cuenta para quien administra varias
@@ -19,14 +19,15 @@ Decidido el 2026-12-29 por la persona responsable:
 Fuera: cobro, registro, entrada del equipo de Redzy (sigue pidiendo motivo).
 
 ## Lista
-- [ ] Avisos de todas las cuentas, con su nombre y enlace propio — Vitest `push.service.spec.ts`.
-- [ ] Cambio de cuenta en celular y computador — Playwright `cambiar-de-cuenta.spec.ts`.
-- [ ] Nombre de la cuenta siempre visible en celular (también en chat y bloqueada) — Playwright.
-- [ ] Al cambiar no queda nada de la anterior (panel de Redzy, listas) — Playwright.
-- [ ] Aviso o enlace de otra cuenta: la abre o lo dice claro — Playwright.
-- [ ] Controles de la constitución y capturas a 375 y 1366 px.
+- [x] Avisos de todas las cuentas, con su nombre y enlace propio — Vitest `push.service.spec.ts`.
+- [x] Cambio de cuenta en celular y computador — Playwright `cambiar-de-cuenta.spec.ts`.
+- [x] Nombre de la cuenta siempre visible en celular (también en chat y bloqueada) — Playwright.
+- [x] Al cambiar no queda nada de la anterior (panel de Redzy, listas) — Playwright.
+- [x] Aviso o enlace de otra cuenta: la abre o lo dice claro — Playwright.
+- [x] Controles de la constitución y capturas a 375 y 1366 px.
 
 ## Evidencia
+Ver `wiki/sdd/verifications/j5-cambiar-de-cuenta-2026-12-29.md`. Capturas en `j5-capturas/`. Los controles corrieron; quedan 16 fallas que ya están en `desarrollo`.
 
 ## Siguiente
-Programar la parte de la web.
+Revisar y fusionar el PR. Falta probar un aviso real en un teléfono.

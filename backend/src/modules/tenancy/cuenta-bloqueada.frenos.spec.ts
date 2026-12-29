@@ -33,7 +33,7 @@ describe('lo que se detiene con la cuenta bloqueada por falta de pago (A4)', () 
   });
 
   it('un turno de IA agendado antes del vencimiento tampoco corre', async () => {
-    const inbox = { findForSystem: vi.fn() };
+    const inbox = { findForSystem: vi.fn(), marcarSinResponder: vi.fn(async () => {}) };
     const agent = Object.create(AgentService.prototype) as AgentService;
     Object.assign(agent, { gateway: { bloqueada: vi.fn(async () => true) }, inbox });
     await agent.runTurn('a1', 'c1', 'reply');

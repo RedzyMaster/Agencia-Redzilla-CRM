@@ -5,3 +5,8 @@ allowBuilds:
   prisma: true
   "@prisma/engines": true
   "@scarf/scarf": false
+
+# Aviso de seguridad: @nestjs/mau fija una versión vieja de undici y el conector de OpenAI la reutiliza.
+# Quitar esta línea cuando @nestjs/mau pida 6.29.2 o posterior.
+overrides:
+  "undici@6.20.1": ^6.29.2

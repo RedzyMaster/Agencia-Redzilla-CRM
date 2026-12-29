@@ -593,3 +593,14 @@ Lo que T020 y T021 deben respetar para que estas pruebas pasen:
 - controls: pruebas ✅ compilación ✅ estilo ✅ (sin errores) seguridad: sin dependencias nuevas; avisos anteriores a la rama (servidor 7 altos en undici, web 1 alto en ws) trazabilidad ✅ (A52, A53)
 - pantallas con el código final: preguntar 15/15 en 1440 y 360; chat 26 (4 saltadas) y 30; privacidad 10/10. Recorrido en 375: 16/17, falla en la Bandeja, que la rama no toca (no comprobado en desarrollo).
 
+
+## T025 — 2026-12-28
+- status: complete
+- commits: 5ccbf9fe, 1c28a69a, dc9f5667, 2fb1a097
+- diseño contra el boceto, con revisor aparte mirando capturas: primera pasada «fix» (botones fuera de la tarjeta, atajos viejos que se quedaban, lista sin decir su orden, cifra sin negrita, tema oscuro sin borde, «espera» en minúscula); segunda «fix» (tarea de ejemplo tapada a 360, «respondida», encabezado «Chats»); tercera «ship»
+- red: cada ajuste con su prueba vista fallar (lo último: «Asesor 2» con el 2 en negrita)
+- green: chat 1440 28 (4 saltadas) y 360 32; preguntas 15/15 en 1440 y 360; redzy 1366 23 (2 saltadas) y 390 25; aspecto 1440, 390 y 360; privacidad 10; deshacer 9; servidor 65 con base real (8 saltadas) y 802 del módulo redzy (las 5470 completas, antes de los dos últimos cambios de texto)
+- capturas: `02-DOCS/wiki/sdd/verifications/redzy-preguntar-capturas/` (boceto y 30 pantallas, claro y oscuro)
+- risk: nivel 1 · review: 3 rondas; la tercera aprobó con 1 nit, corregido después (2fb1a097) sin otra ronda
+- sin captura: «pensando» y errores (los cubren pruebas); con la ventana entre 621 y unos 700 px de alto la tarea de ejemplo se ve al deslizar (L171, se deja así)
+- controls: pruebas ✅ compilación ✅ estilo ✅ seguridad ✅ (sin dependencias nuevas; el texto se parte en nodos de React) trazabilidad ✅ (boceto aprobado, A40)

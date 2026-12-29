@@ -879,3 +879,10 @@ Context   — una segunda revisión reprodujo cuatro salidas sin contestar que n
 Options    — marcar todo mensaje y borrar al contestar · avisar a la bandeja desde cada salida sin contestar.
 Decision   — lo segundo (`InboxService.marcarSinResponder`): marca solo si lo último que cuenta es del cliente. Activar Redzy ya no borra la espera: la borra la respuesta.
 Why        — lo primero mostraría como «sin responder», durante unos segundos, cada chat que la IA está contestando (A52).
+
+## 2026-12-28 — Qué va en negrita en las respuestas de Redzy  (feature: redzy-preguntar, task: T025)
+
+Context   — el boceto aprobado muestra las cifras en negrita dentro de la frase; buscar el valor de cada cifra marcaba fechas y «últimos 7 días».
+Options    — que el servidor marque las partes a resaltar · que la web reconozca cómo cuenta el servidor.
+Decision   — lo segundo (`CUENTAS` en `respuesta-redzy.tsx`); lo que va entre «» no se toca.
+Why        — no cambia el contrato de la respuesta, y lo que se escape sale sin negrita. Una frase nueva con cifras se agrega al patrón.

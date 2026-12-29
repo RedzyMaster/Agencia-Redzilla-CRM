@@ -604,3 +604,16 @@ Lo que T020 y T021 deben respetar para que estas pruebas pasen:
 - risk: nivel 1 · review: 3 rondas; la tercera aprobó con 1 nit, corregido después (2fb1a097) sin otra ronda
 - sin captura: «pensando» y errores (los cubren pruebas); con la ventana entre 621 y unos 700 px de alto la tarea de ejemplo se ve al deslizar (L171, se deja así)
 - controls: pruebas ✅ compilación ✅ estilo ✅ seguridad ✅ (sin dependencias nuevas; el texto se parte en nodos de React) trazabilidad ✅ (boceto aprobado, A40)
+
+## Cierre — 2026-12-29 · se junta desarrollo, T028 corregida y plan Básico
+- unión: `86c95daa` integra desarrollo con el PR 374; único choque, el registro de decisiones (se conservan las dos partes)
+- L165: el aviso de demora anterior se quita de la cola antes de poner el nuevo; comprobado con el Redis de pruebas que agregar dos veces el mismo identificador no cambia nada
+- L164: cualquier salida del turno de la IA sin escribirle al cliente, también un fallo, marca el chat como sin responder
+- plan Básico: Redzy no consulta, propone ni ejecuta seguimientos, embudo ni flujos; el asesor ve «Quién me escribió» en lugar de «Mis seguimientos»
+- red: 1 de aviso de demora, 4 de salidas de la IA, 15 del servidor de Redzy y 1 de pantalla, vistas fallar antes
+- autorización: la persona responsable, «sí, corrige y monta otro PR para todo»; `recover` no aplica a fallas `should-fix`, se anota en decisions.md
+- base de pruebas: las cuentas de demostración estaban sembradas antes del PR 374 (plan «Básico»); se pasaron a «Profesional», como hace hoy la siembra, solo en las bases `redzy_e2e_*`
+- T024 (frases contra IA real): **no ejecutada**, no hay llave de prueba
+- revisión de cierre: ronda 1 (L172–L178) corregida; ronda 2 aprobada, con 2 menores aparcados: en Básico un seguimiento sin fecha se pregunta antes de negarse (L179); un 403 al tocar «Sí, hazlo» deja la propuesta abierta (L180, ya pasaba)
+- controls: pruebas ✅ compilación ✅ estilo ✅ seguridad ✅ (sin dependencias nuevas) trazabilidad ✅; batería completa de pantallas y T024 **no ejecutadas**. Acta: `verifications/redzy-preguntar-2026-12-29.md`
+- visto en revisión, sin reproducir y anterior a la rama: un mensaje que llega mientras la IA contesta no agenda otro turno (`agent.service.ts`, `debounce`) y puede quedar sin contar

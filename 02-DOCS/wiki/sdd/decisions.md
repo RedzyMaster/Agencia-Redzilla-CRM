@@ -904,3 +904,27 @@ Context   — el boceto aprobado muestra las cifras en negrita dentro de la fras
 Options    — que el servidor marque las partes a resaltar · que la web reconozca cómo cuenta el servidor.
 Decision   — lo segundo (`CUENTAS` en `respuesta-redzy.tsx`); lo que va entre «» no se toca.
 Why        — no cambia el contrato de la respuesta, y lo que se escape sale sin negrita. Una frase nueva con cifras se agrega al patrón.
+
+## 2026-12-29 — Redzy respeta el plan Básico en esta misma rama  (feature: redzy-preguntar)
+
+Contexto — R1 (PR 374) se fusionó antes que Redzy y dejó el asistente «para R3 mientras la rama no esté fusionada»: al publicar, una cuenta Básico veía por Redzy seguimientos, embudo, ventas y flujos.
+Opciones — (a) publicar así y corregir en R3; (b) cerrar la puerta en esta rama.
+Decisión — (b). El servidor manda: la consulta, la vista previa y la ejecución miran `basico`; el informe y el resumen traen lo mismo que Informes en ese plan (sin ventas ni embudo, con «Lo que detectó la IA»). La IA no recibe los nombres de las etapas. «Qué hizo el equipo» sigue igual que la pantalla de auditoría, que no filtra.
+Por qué — Nada oculto debe alcanzarse por otra puerta. Lo que R3 traiga para Redzy solo queda por revisar.
+
+## 2026-12-29 — Las dos fallas de «sin responder» se corrigen fuera del mecanismo de excepción  (feature: redzy-preguntar, T028)
+
+Contexto — La persona responsable pidió corregir L164 y L165. `review ledger recover` solo admite fallas `blocker`; estas se anotaron `should-fix`.
+Decisión — Se corrigen por su orden expresa, sin cambiarles la gravedad ni abrir otra ronda de T028; las mira el revisor del cierre. La entrada `blocking` de T028 la cierra ella (fusionar el PR la da por cerrada).
+
+## 2026-12-29 — En el plan Básico no se deshace lo que el plan oculta  (feature: redzy-preguntar)
+
+Contexto — Una cuenta que baja a Básico conserva su historial de Redzy y podía deshacer movimientos de embudo o seguimientos.
+Opciones — (a) dejarlo; (b) bloquear el «Deshacer» de esos dos tipos; (c) además ocultarlos del historial.
+Decisión — (b). El historial se ve, como la auditoría.
+Por qué — Deshacer cambia datos de una sección que el plan no muestra; leer lo que pasó no.
+
+## 2026-12-29 — El PR se abre sin la tanda con IA real  (feature: redzy-preguntar, T024)
+
+Contexto — La cola de decisiones decía que sin T024 no se abría el PR. La persona responsable pidió corregir y abrir un PR con todo para poder actualizar.
+Decisión — Se abre, con T024 marcada como no ejecutada en el PR y en el acta. La spec la pide antes de publicar: fusionar es decisión de la persona.

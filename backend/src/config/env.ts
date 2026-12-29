@@ -62,6 +62,8 @@ const envSchema = z.object({
     .transform((v) => v?.trim().toLowerCase() !== 'false'),
   /** Conexiones que el servidor abre a la base como máximo (R35). Mínimo 12: el motor de difusiones usa hasta ~10 y el chat necesita las demás. */
   DB_POOL_MAX: z.coerce.number().int().min(12).max(100).default(20),
+  /** Prefijo de todas las colas en Redis. Quien comparte Redis con otro Redzilla (las pruebas e2e, otra copia local) usa el suyo, o se quitan los trabajos entre sí. */
+  QUEUE_PREFIX: z.string().trim().regex(/^[a-z0-9-]+$/, 'solo minúsculas, números y guiones').default('redzy'),
   /** Nombre de la cola del motor de difusiones. Solo se cambia en pruebas, para no compartir cola con otro proceso. */
   BROADCASTS_QUEUE_NAME: z.string().trim().regex(/^[a-z0-9-]+$/, 'solo minúsculas, números y guiones').default('broadcasts'),
   /**

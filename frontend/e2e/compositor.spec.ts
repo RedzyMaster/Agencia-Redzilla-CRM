@@ -1,5 +1,5 @@
 import type { Page, Locator } from "@playwright/test";
-import { abrir, abrirRapidas, expect, modoMensaje, modoNota, test } from "./fixtures";
+import { abrir, abrirRapidas, expect, modoMensaje, modoNota, simularVentana, test } from "./fixtures";
 
 /** P1-3 (parte): emojis, botón de respuestas rápidas con crear/editar/borrar y borradores separados por modo. */
 const caja = (page: Page) => page.getByPlaceholder(/Escribe un mensaje|Nota visible/);
@@ -188,6 +188,8 @@ test.describe("Compositor", () => {
 test.describe("Compositor como asesor", () => {
   test.use({ rol: "asesor" });
   test("ve las respuestas rápidas pero no el botón Nueva ni editar", async ({ app }) => {
+    // La caja solo sale con la ventana de 24 h abierta, y los datos de demostración envejecen.
+    await simularVentana(app, true);
     await abrir(app, "/bandeja?vista=todas");
     await app.locator('a[href^="/bandeja/"]').first().click();
     await expect(caja(app)).toBeVisible();

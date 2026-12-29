@@ -242,6 +242,8 @@ test.describe("El tono al llegar un mensaje", () => {
       w.AudioContext = AudioFalso;
     });
   }
+  /** Un toque en un sitio sin botones. No en la esquina misma: es curva y el clic cae fuera de `main`. */
+  const primerToque = (page: Page) => page.locator("main").first().click({ position: { x: 40, y: 5 } });
   const notas = (page: Page) => page.evaluate(() => (window as unknown as { __notas: number }).__notas);
 
   /**
@@ -270,7 +272,7 @@ test.describe("El tono al llegar un mensaje", () => {
     await abrir(app, "/bandeja?vista=todas");
     const id = await idDe(app, maria);
     // El primer toque de la persona despierta el audio (el navegador no deja sonar antes).
-    await app.locator("main").first().click({ position: { x: 5, y: 5 } });
+    await primerToque(app);
     await entregar(id, "Primer mensaje");
     await expect.poll(() => notas(app), { timeout: 15_000 }).toBe(2);
     await entregar(id, "Segundo mensaje enseguida");
@@ -284,7 +286,7 @@ test.describe("El tono al llegar un mensaje", () => {
     const entregar = await conSocket(app);
     await abrir(app, "/bandeja?vista=todas");
     const id = await idDe(app, maria);
-    await app.locator("main").first().click({ position: { x: 5, y: 5 } });
+    await primerToque(app);
     try {
       await menuSilencio(app, /^Silenciar todo/);
       await expect(tuerca(app)).toBeVisible();
@@ -306,7 +308,7 @@ test.describe("El tono al llegar un mensaje", () => {
     const entregar = await conSocket(app);
     await abrir(app, "/bandeja?vista=todas");
     const id = await idDe(app, maria);
-    await app.locator("main").first().click({ position: { x: 5, y: 5 } });
+    await primerToque(app);
     try {
       const menu = await menuDeFila(app, maria);
       await menu.getByRole("menuitem", { name: "Silenciar notificaciones" }).click();

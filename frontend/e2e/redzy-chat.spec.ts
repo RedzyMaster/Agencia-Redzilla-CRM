@@ -391,6 +391,15 @@ test.describe("Redzy · el hilo", () => {
     expect(cuerpos[1]).toEqual(cuerpos[0]);
     expect(escritas).toBe(0);
   });
+
+  test("el hilo es la región viva: está antes de preguntar y la respuesta entra en él", async ({ app }) => {
+    await abrirRedzy(app);
+    const registro = panel(app).getByRole("log", { name: "Conversación con Redzy" });
+    await expect(registro).toHaveAttribute("aria-live", "polite");
+    const plan = await preguntar(app, "¿Cómo va el día?");
+    await expect(registro).toContainText(plan.answer!.sentence);
+    await expect(registro).toHaveAttribute("aria-live", "polite");
+  });
 });
 
 test.describe("Redzy · aclaraciones y avisos", () => {

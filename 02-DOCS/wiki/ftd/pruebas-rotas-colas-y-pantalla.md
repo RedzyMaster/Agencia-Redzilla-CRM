@@ -1,7 +1,7 @@
 ---
 author: RedzyMaster
 branch: fix/pruebas-rotas
-status: pendiente-de-pr
+status: done
 ---
 # Pruebas que fallaban en `desarrollo` (colas, ventana de 24 h y tono)
 
@@ -32,4 +32,4 @@ La aplicación se comportaba bien en los tres casos.
 - No ejecutado: la batería completa de pantalla (`pnpm test:e2e` con todos los archivos).
 
 ## Next
-PR hacia `desarrollo`: el guardián de rsc marca la rama como riesgo nivel 2 (secretos) y pide una spec aprobada antes de subirla. Si dos copias locales de la API comparten Redis, cada una puede usar su `QUEUE_PREFIX`.
+PR hacia `desarrollo` (spec aprobada el 2026-12-29). Si dos copias locales de la API comparten Redis, cada una puede usar su `QUEUE_PREFIX`.

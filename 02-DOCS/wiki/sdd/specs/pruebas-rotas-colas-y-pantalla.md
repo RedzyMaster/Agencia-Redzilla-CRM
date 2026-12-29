@@ -6,13 +6,13 @@ tags: [sdd, spec, pruebas]
 timestamp: 2026-12-29T00:00:00Z
 topic: sdd
 slug: pruebas-rotas-colas-y-pantalla
-status: draft
+status: clarified
 branch: fix/pruebas-rotas
 ---
 
 # Spec — Pruebas que fallaban en desarrollo
 
-> Status: draft (pendiente de que la persona responsable la apruebe) · Inherits: [constitution](../constitution.md) · Seguimiento: [ftd/pruebas-rotas-colas-y-pantalla](../../ftd/pruebas-rotas-colas-y-pantalla.md)
+> Status: clarified (la persona responsable la aprobó el 2026-12-29) · Inherits: [constitution](../constitution.md) · Seguimiento: [ftd/pruebas-rotas-colas-y-pantalla](../../ftd/pruebas-rotas-colas-y-pantalla.md)
 
 ## Problem & why
 Hay pruebas que fallan en `desarrollo` sin que ningún cambio las toque, y así no se puede cumplir la regla 2 antes de una PR.

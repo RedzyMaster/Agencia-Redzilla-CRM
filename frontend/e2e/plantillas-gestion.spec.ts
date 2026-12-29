@@ -111,7 +111,7 @@ async function metaFalsa(page: Page, iniciales: Plantilla[], opciones: { uso?: {
 
 async function abrirPlantillas(page: Page) {
   await abrir(page, "/ajustes");
-  await page.getByRole("main").getByRole("button", { name: "Canales", exact: true }).click();
+  await page.getByRole("main").getByRole("button", { name: "Plantillas", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Plantillas de WhatsApp" })).toBeVisible();
 }
 

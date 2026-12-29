@@ -33,7 +33,7 @@ describe('lo que se detiene con la cuenta bloqueada por falta de pago (A4)', () 
   });
 
   it('un turno de IA agendado antes del vencimiento tampoco corre', async () => {
-    const inbox = { findForSystem: vi.fn() };
+    const inbox = { findForSystem: vi.fn(), marcarSinResponder: vi.fn(async () => {}) };
     const agent = Object.create(AgentService.prototype) as AgentService;
     Object.assign(agent, { gateway: { bloqueada: vi.fn(async () => true) }, inbox });
     await agent.runTurn('a1', 'c1', 'reply');
@@ -63,6 +63,14 @@ describe('lo que se detiene con la cuenta bloqueada por falta de pago (A4)', () 
     const job = { name: 'resume', data: { runId: 'r1', nodeId: 'n2' }, moveToDelayed: vi.fn() };
     await new AutomationsProcessor(engine as never).process(job as never, 'tok');
     expect(engine.continueRun).toHaveBeenCalledOnce();
+    expect(job.moveToDelayed).not.toHaveBeenCalled();
+  });
+
+  it('un paso de un flujo ya cancelado no se retoma ni se pospone (R1)', async () => {
+    const engine = { cuentaDelRun: vi.fn(async () => ({ accountId: 'a1', status: 'FAILED' })), bloqueada: vi.fn(async () => false), continueRun: vi.fn() };
+    const job = { name: 'resume', data: { runId: 'r1', nodeId: 'n2' }, moveToDelayed: vi.fn() };
+    await new AutomationsProcessor(engine as never).process(job as never, 'tok');
+    expect(engine.continueRun).not.toHaveBeenCalled();
     expect(job.moveToDelayed).not.toHaveBeenCalled();
   });
 

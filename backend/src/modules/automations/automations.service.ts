@@ -91,6 +91,8 @@ export class AutomationsProcessor extends WorkerHost {
   async process(job: Job<{ runId: string; nodeId: string; ctx?: AutomationContext }>, token?: string) {
     // A4 · Cuenta sin pagar: el paso espera (no se pierde ni se salta) y se mira de nuevo en una hora; al pagar sigue donde iba.
     const run = await this.engine.cuentaDelRun(job.data.runId);
+    // R1 · Una ejecución cancelada (al cambiar de plan) no se retoma.
+    if (run?.status === 'FAILED') return;
     if (run && (await this.engine.bloqueada(run.accountId))) {
       await job.moveToDelayed(Date.now() + PAUSA_BLOQUEADA_MS, token);
       throw new DelayedError();

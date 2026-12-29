@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { expect, test as base, type APIResponse, type Page } from "@playwright/test";
+import { expect, test as base, type APIResponse, type Locator, type Page } from "@playwright/test";
 import iniciarSesiones, { ARCHIVO_SESIONES } from "./global-setup";
 import type { Rol } from "./usuarios";
 
@@ -148,6 +148,13 @@ export async function modoMensaje(page: Page) {
   const mensaje = page.getByRole("button", { name: "Mensaje", exact: true });
   if (await mensaje.count()) await mensaje.click();
   else if ((await nota.getAttribute("aria-pressed")) === "true") await nota.click();
+}
+
+/** Toca un botón flotante cuando ya terminó de entrar: antes se mueve entre pulsar y soltar, y el toque se pierde. */
+export async function tocarAsentado(boton: Locator) {
+  await boton.waitFor();
+  await boton.evaluate((el) => Promise.all((el.closest(".ayuda-item")?.getAnimations() ?? []).map((a) => a.finished.catch(() => undefined))));
+  await boton.click();
 }
 
 /** Abre las respuestas rápidas: en el celular están en el «+» de la caja; en el escritorio tienen su botón. */

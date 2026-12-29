@@ -46,11 +46,12 @@ export interface GrupoMenu {
   items: NavItem[];
 }
 
-/** Menú corto (Hick-Hyman): cinco entradas de trabajo diario; el resto va en bloques por propósito. */
+/** Menú corto (Hick-Hyman): el trabajo diario primero; el resto va en bloques por propósito. */
 export const PRIMARY_NAV: NavItem[] = [
   { href: "/inicio", label: "Resumen", icon: Gauge },
   { href: "/bandeja", label: "Bandeja", icon: Inbox, badge: "inbox" },
   { href: "/contactos", label: "Contactos", icon: Contact },
+  { href: "/difusiones", label: "Difusiones", icon: Megaphone, roles: ["OWNER", "ADMIN", "MANAGER", "ADVISOR"], permiso: "difusiones" },
   { href: "/pipeline", label: "Embudo", icon: KanbanSquare },
   { href: "/seguimientos", label: "Seguimientos", icon: CalendarCheck, badge: "tasks" },
 ];
@@ -61,7 +62,7 @@ const INFORMES: NavItem = { href: "/informes", label: "Informes", icon: LineChar
 export const AJUSTES_NAV: NavItem = { href: "/ajustes", label: "Configuración", icon: Settings, roles: ["OWNER", "ADMIN"] };
 
 /**
- * Todos los bloques del menú, en orden. En la barra lateral van separados por una línea, sin títulos; los títulos
+ * Todos los bloques del menú, en orden. En la barra lateral cada bloque es un módulo con su propio fondo, sin títulos ni rayas; los títulos
  * solo se leen en el menú «Más» del celular. Aquí se define; la barra lateral, el celular y el buscador leen de este mismo lugar.
  */
 export const GRUPOS_MENU: GrupoMenu[] = [
@@ -73,7 +74,6 @@ export const GRUPOS_MENU: GrupoMenu[] = [
     items: [
       { href: "/automatizaciones", label: "Flujos", icon: Workflow, roles: ["OWNER", "ADMIN", "MANAGER"] },
       { href: "/secuencias", label: "Secuencias", icon: ListOrdered, roles: ["OWNER", "ADMIN", "MANAGER"] },
-      { href: "/difusiones", label: "Difusiones", icon: Megaphone, roles: ["OWNER", "ADMIN", "MANAGER", "ADVISOR"], permiso: "difusiones" },
       { href: "/agente-ia", label: "Redzy", icon: Bot, roles: ["OWNER", "ADMIN", "MANAGER", "ADVISOR"] },
       INFORMES,
     ],

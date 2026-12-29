@@ -169,7 +169,7 @@ test.describe("Plantillas en Ajustes", () => {
 
   test("A2: quien no es propietario ni administrador no ve el botón de actualizar", async ({ app }) => {
     await abrir(app, "/ajustes");
-    await app.getByRole("main").getByRole("button", { name: "Canales", exact: true }).click();
+    await app.getByRole("main").getByRole("button", { name: "Plantillas", exact: true }).click();
     await expect(app.getByRole("heading", { name: "Plantillas de WhatsApp" })).toBeVisible();
     await expect(app.getByRole("button", { name: "Actualizar plantillas" })).toHaveCount(0);
     await expect(app.getByRole("button", { name: "Nueva plantilla" })).toHaveCount(0);
@@ -181,7 +181,7 @@ test.describe("Plantillas en Ajustes (propietario)", () => {
 
   test("A1 y A23: ve la lista, la etiqueta de promoción y, sin números reales, se le explica al actualizar", async ({ app }) => {
     await abrir(app, "/ajustes");
-    await app.getByRole("main").getByRole("button", { name: "Canales", exact: true }).click();
+    await app.getByRole("main").getByRole("button", { name: "Plantillas", exact: true }).click();
     await expect(app.getByRole("listitem").filter({ hasText: "reactivacion" })).toContainText("Promoción");
     await app.getByRole("button", { name: "Actualizar plantillas" }).click();
     await expect(app.getByRole("status").filter({ hasText: "No hay números de WhatsApp reales" })).toBeVisible();
@@ -195,7 +195,7 @@ test.describe("Plantillas en Ajustes (propietario)", () => {
       await route.fulfill({ response: respuesta, json: [...(await respuesta.json()), conImagen] });
     });
     await abrir(app, "/ajustes");
-    await app.getByRole("main").getByRole("button", { name: "Canales", exact: true }).click();
+    await app.getByRole("main").getByRole("button", { name: "Plantillas", exact: true }).click();
     const fila = app.getByRole("listitem").filter({ hasText: "oferta_con_imagen" });
     await expect(fila).toContainText("Aún no disponible");
     // El motivo se lee al abrir la fila.
@@ -209,7 +209,7 @@ test.describe("Plantillas en Ajustes (propietario)", () => {
       route.fulfill({ json: { accounts: [{ wabaId: "1", channels: ["Ventas"], ok: false, error: "Meta rechazó el token de acceso del canal (vencido o inválido)." }, { wabaId: "2", channels: ["Soporte"], ok: true, count: 1 }] } }),
     );
     await abrir(app, "/ajustes");
-    await app.getByRole("main").getByRole("button", { name: "Canales", exact: true }).click();
+    await app.getByRole("main").getByRole("button", { name: "Plantillas", exact: true }).click();
     await app.getByRole("button", { name: "Actualizar plantillas" }).click();
     const resultado = app.getByRole("status").filter({ hasText: "Ventas" });
     await expect(resultado).toContainText("Meta rechazó el token");

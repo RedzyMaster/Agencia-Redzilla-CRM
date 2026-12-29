@@ -97,7 +97,7 @@ export class AutomationsEngine {
 
   /** A la cuenta a la que pertenece una ejecución (null si ya no existe). */
   cuentaDelRun(runId: string) {
-    return this.prisma.automationRun.findUnique({ where: { id: runId }, select: { accountId: true } });
+    return this.prisma.automationRun.findUnique({ where: { id: runId }, select: { accountId: true, status: true } });
   }
 
   /** ¿Los flujos de la cuenta están detenidos? Vencida sin pago (A4) o plan sin flujos (R1): no arrancan ni siguen. */

@@ -87,3 +87,16 @@ Un solo interruptor, `tenancy/version-basica.ts`: planes `Básico` y `Demo`. La 
 ## Points to clarify
 
 - Ninguno abierto.
+
+## Volver del Básico a un plan completo
+
+- Al subir desde Básico o Demo, lo que quedó a medias se cancela: secuencias en curso, flujos en espera, flujos programados ya vencidos y avisos de seguimientos vencidos (la tarea sigue abierta). No sale nada atrasado.
+- Secuencias y flujos siguen configurados y atienden lo que pase desde ese momento. Lo programado para más adelante se respeta.
+- Prueba: `backend/test/volver-de-plan.e2e-spec.ts`.
+
+## Ajustes de pantalla pedidos al probarlo
+
+- Las plantillas tienen su propia pestaña en Ajustes (`?tab=plantillas`), fuera de Canales.
+- En Ajustes → Etiquetas las del sistema llevan chispas, como en el chat; las propias, un punto.
+- El menú del computador va por módulos (bloques), sin líneas separadoras; Difusiones está con Bandeja y Contactos.
+- El plan se nombra entero («Plan Básico Activo») en el menú del computador y en «Más» del celular. En la prueba sigue «Plan Demo».

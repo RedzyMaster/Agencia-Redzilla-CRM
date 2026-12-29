@@ -341,7 +341,7 @@ test.describe("Canales (gerente)", () => {
     await expect(app.getByRole("button", { name: /Conectar/ })).toHaveCount(0);
   });
 
-  test("C27: Automatizaciones enlaza a Ajustes → Canales", async ({ app }) => {
+  test("C27: Automatizaciones enlaza a Ajustes → Plantillas", async ({ app }) => {
     const automatizacion = {
       id: "e2e-auto", name: "Prueba enlace", isActive: false, trigger: { type: "MESSAGE_RECEIVED", keywords: [] },
       graph: {
@@ -357,7 +357,7 @@ test.describe("Canales (gerente)", () => {
     await app.route("**/api/templates", (route) => route.fulfill({ json: [] }));
     await abrir(app, "/automatizaciones/e2e-auto");
     await app.getByText("Enviar plantilla: pausada").click();
-    await expect(app.getByRole("link", { name: "Ajustes → Canales" })).toHaveAttribute("href", "/ajustes?tab=canales");
-    await expect(app.locator("body")).not.toContainText("Ajustes → Plantillas");
+    await expect(app.getByRole("link", { name: "Ajustes → Plantillas" })).toHaveAttribute("href", "/ajustes?tab=plantillas");
+    await expect(app.locator("body")).not.toContainText("Ajustes → Canales");
   });
 });

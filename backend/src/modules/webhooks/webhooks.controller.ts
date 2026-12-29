@@ -24,6 +24,7 @@ import { Public } from '../../common/decorators/auth.decorators.js';
 import { CryptoService } from '../../infrastructure/crypto/crypto.service.js';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { env } from '../../config/env.js';
+import { enVersionBasica } from '../tenancy/version-basica.js';
 import { ChannelsService } from '../channels/channels.service.js';
 import { WhatsAppCloudAdapter, type WhatsAppWebhook } from '../channels/adapters/whatsapp-cloud.adapter.js';
 import { parseCoexistence } from '../channels/adapters/whatsapp-coexistencia.js';
@@ -144,7 +145,7 @@ export class WebchatController {
   @HttpCode(202)
   async send(@Param('channelId') channelId: string, @Body({ schema: webchatMessageSchema }) body: z.infer<typeof webchatMessageSchema>) {
     const channel = await this.prisma.channelConnection.findFirst({ where: { id: channelId, type: 'WEBCHAT', status: 'CONNECTED' } });
-    if (!channel) throw new NotFoundException('Chat no disponible');
+    if (!channel || (await enVersionBasica(this.prisma, channel.accountId))) throw new NotFoundException('Chat no disponible');
     const identifiers: InboundMessage['from']['identifiers'] = [
       { type: 'VISIT_ID', value: body.visitorId },
     ];
@@ -174,6 +175,9 @@ export class WebchatController {
   @Get(':channelId/messages')
   async history(@Param('channelId') channelId: string, @Query('visitorId') visitorId: string) {
     if (!visitorId) throw new BadRequestException('Falta visitorId');
+    // R1 · Apagado también para leer: si no, el visitante recibiría respuestas que el envío ya rechazó.
+    const channel = await this.prisma.channelConnection.findFirst({ where: { id: channelId }, select: { accountId: true } });
+    if (channel && (await enVersionBasica(this.prisma, channel.accountId))) throw new NotFoundException('Chat no disponible');
     const identifier = await this.prisma.personIdentifier.findFirst({
       where: { type: 'VISIT_ID', value: visitorId, person: { conversations: { some: { channelId } } } },
     });

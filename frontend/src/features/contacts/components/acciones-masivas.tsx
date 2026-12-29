@@ -1,5 +1,6 @@
 "use client";
 
+import { useActiveAccount } from "@/features/auth/store/session.store";
 import { useState, type ReactNode } from "react";
 import { Download, Tag, TagsIcon, Trash2, UserRound, X, Flag } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -83,6 +84,7 @@ export function AccionesMasivas({
   /** Solo cuando se eligieron contactos a mano: eliminar «todo lo filtrado» de un clic no se ofrece. */
   onEliminar?: () => void;
 }) {
+  const basico = useActiveAccount()?.basico;
   const { data } = useMembers();
   const bulk = useBulk();
   const [pendiente, setPendiente] = useState<Opcion | null>(null);
@@ -109,7 +111,7 @@ export function AccionesMasivas({
         <Elegir icono={<Tag />} titulo="Etiquetar" buscable opciones={etiquetaOps("addTag")} onElegir={pedir} />
         <Elegir icono={<TagsIcon />} titulo="Quitar etiqueta" buscable opciones={etiquetaOps("removeTag")} onElegir={pedir} />
         <Elegir icono={<UserRound />} titulo="Asignar a" buscable={equipo.length > 8} opciones={asignarOps} onElegir={pedir} />
-        <Elegir icono={<Flag />} titulo="Embudo" opciones={estadoOps} onElegir={pedir} />
+        {basico ? null : <Elegir icono={<Flag />} titulo="Embudo" opciones={estadoOps} onElegir={pedir} />}
         <Button size="sm" variant="ghost" className="rounded-full text-white hover:bg-white/15 hover:text-white" aria-label="Exportar" onClick={onExportar}>
           <Download /> <span className="hidden lg:inline">Exportar</span>
         </Button>

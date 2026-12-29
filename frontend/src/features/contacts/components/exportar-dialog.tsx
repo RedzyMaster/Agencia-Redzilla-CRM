@@ -1,5 +1,6 @@
 "use client";
 
+import { useActiveAccount } from "@/features/auth/store/session.store";
 import { useEffect, useState } from "react";
 import { Check, Download, FileText, Image as ImagenIcono, Link2, MessageSquareText, Mic, Video } from "lucide-react";
 import { toast } from "sonner";
@@ -30,6 +31,9 @@ export function ExportarDialog(props: Props) {
 }
 
 function ExportarContenido({ open, onOpenChange, elegidos, filtros, total }: Props) {
+  // R1 · Sin Embudo en el plan no se ofrece exportar la columna del embudo.
+  const basico = useActiveAccount()?.basico;
+  const todas = basico ? TODAS.filter((k) => k !== "status") : TODAS;
   const [datos, setDatos] = useState<ExportColumnKey[]>(EXPORT_BASICOS);
   const [medios, setMedios] = useState<ExportMedia>({});
   const conMedios = Object.values(medios).some(Boolean);
@@ -76,7 +80,7 @@ function ExportarContenido({ open, onOpenChange, elegidos, filtros, total }: Pro
     setError(null);
     setArchivo(`contactos-${new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Bogota" }).format(new Date())}.${conMedios ? "zip" : formato}`);
     try {
-      const columns = TODAS.filter((k) => datos.includes(k)); // en el orden de la pantalla
+      const columns = todas.filter((k) => datos.includes(k)); // en el orden de la pantalla
       const { blob, filename } = await contactsService.exportar(
         {
           columns,
@@ -159,7 +163,7 @@ function ExportarContenido({ open, onOpenChange, elegidos, filtros, total }: Pro
             <div role="group" aria-label="Qué datos llevar" className="flex flex-wrap gap-1.5">
               {[
                 { id: "principales", texto: "Datos Principales", on: mismos(datos, EXPORT_BASICOS), poner: () => setDatos(EXPORT_BASICOS) },
-                { id: "todo", texto: "Marcar todo", on: mismos(datos, TODAS), poner: () => setDatos(TODAS) },
+                { id: "todo", texto: "Marcar todo", on: mismos(datos, todas), poner: () => setDatos(todas) },
                 { id: "nada", texto: "Quitar todo", on: datos.length === 0, poner: () => setDatos([]) },
               ].map((o) => (
                 <button key={o.id} type="button" aria-pressed={o.on} onClick={o.poner} className={cn("cursor-pointer rounded-full border px-3.5 py-1.5 text-[13px] font-semibold transition", o.on ? "border-brand bg-brand text-white shadow-sm" : "border-border bg-surface text-muted hover:border-brand/40 hover:text-foreground")}>
@@ -170,7 +174,7 @@ function ExportarContenido({ open, onOpenChange, elegidos, filtros, total }: Pro
           }
         >
           <div className="grid gap-4 sm:grid-cols-2">
-            {EXPORT_GROUPS.map((grupo) => (
+            {EXPORT_GROUPS.map((g) => ({ ...g, columns: g.columns.filter((c) => todas.includes(c.key)) })).map((grupo) => (
               <fieldset key={grupo.title} className="space-y-1.5">
                 <legend className="mb-1 text-[12px] font-semibold tracking-wide text-muted uppercase">{grupo.title || "Datos básicos"}</legend>
                 {grupo.columns.map((c) => (

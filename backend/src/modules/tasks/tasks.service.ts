@@ -72,6 +72,8 @@ function resumenDeCambios(tarea: Record<string, unknown>, data: Cambios) {
 }
 
 /** Seguimientos y «siguiente acción» de cada conversación (inspirado en Pipedrive). */
+import { cuentasEnVersionBasica } from '../tenancy/version-basica.js';
+
 @Injectable()
 export class TasksService {
   constructor(
@@ -199,8 +201,12 @@ export class TasksService {
   }
 
   /** Recordatorios que ya llegaron a su hora y todavía no avisaron (los más antiguos primero). */
-  dueReminders(now: Date, take: number) {
-    return this.prisma.task.findMany({ where: { isReminder: true, status: 'OPEN', remindedAt: null, dueAt: { lte: now } }, orderBy: { dueAt: 'asc' }, take });
+  async dueReminders(now: Date, take: number) {
+    const where = { isReminder: true, status: 'OPEN' as const, remindedAt: null, dueAt: { lte: now } };
+    // R1 · Sin seguimientos en el plan no se avisa. Se apartan en la consulta para que no tapen los avisos de las demás cuentas.
+    const conAviso = await this.prisma.task.groupBy({ by: ['accountId'], where });
+    const sinSeguimientos = await cuentasEnVersionBasica(this.prisma, conAviso.map((c) => c.accountId));
+    return this.prisma.task.findMany({ where: { ...where, accountId: { notIn: sinSeguimientos } }, orderBy: { dueAt: 'asc' }, take });
   }
 
   /** Toma un recordatorio para avisarlo: si otro servidor lo tomó antes, devuelve falso. */

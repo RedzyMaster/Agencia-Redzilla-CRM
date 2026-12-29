@@ -1,5 +1,6 @@
 "use client";
 
+import { useActiveAccount } from "@/features/auth/store/session.store";
 import { Search, Star, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Avatar, Input, Segmented } from "@/components/ui/primitives";
@@ -15,6 +16,7 @@ import { OrigenIcono } from "./origen-icono";
  * derecha. «Limpiar» quita todo de una vez. Quien es asesor solo ve lo suyo, así que no se le ofrece filtrar por asignado.
  */
 export function FiltrosContactos({ filtros, onChange, etiquetas, puedeFiltrarResponsable }: { filtros: ContactFilters; onChange: (f: ContactFilters) => void; etiquetas: { id: string; name: string; color: string }[]; puedeFiltrarResponsable: boolean }) {
+  const basico = useActiveAccount()?.basico;
   const { data } = useMembers();
   const equipo = (data?.members ?? []).filter((m) => m.isActive && m.role !== "VIEWER");
   // La pestaña de número (canal) es una vista, no un filtro: no cuenta ni se quita con «Limpiar».
@@ -42,7 +44,7 @@ export function FiltrosContactos({ filtros, onChange, etiquetas, puedeFiltrarRes
             ) : null
           }
         />
-        <MultiFiltro titulo="Embudo" opciones={STATUS_ORDER.map((s) => ({ value: s, label: STATUS_LABEL[s], color: STATUS_COLOR[s] }))} elegidas={filtros.statuses} onChange={(v) => set("statuses", v as PersonStatus[])} />
+        {basico ? null : <MultiFiltro titulo="Embudo" opciones={STATUS_ORDER.map((s) => ({ value: s, label: STATUS_LABEL[s], color: STATUS_COLOR[s] }))} elegidas={filtros.statuses} onChange={(v) => set("statuses", v as PersonStatus[])} />}
         <MultiFiltro
          
           titulo="Origen"

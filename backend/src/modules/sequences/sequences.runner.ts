@@ -100,6 +100,7 @@ export class SequencesRunner {
       select: { id: true, accountId: true, tagId: true, activatedAt: true, tagScanAt: true },
     });
     for (const s of sequences) {
+      if (await this.tenancy.tieneVersionBasica(s.accountId)) continue;
       const rows = await this.tags.personIdsTaggedSince(s.accountId, s.tagId!, s.tagScanAt ?? s.activatedAt!, TAG_PAGE);
       if (!rows.length) continue;
       const ids = [...new Set(rows.map((r) => r.personId))];
@@ -136,7 +137,8 @@ export class SequencesRunner {
       return false;
     }
     // Revisión de «cuenta bloqueada»: se pausa (no se saca a nadie) y se reintenta más tarde.
-    if (!(await this.tenancy.canSendAutomatically(accountId))) {
+    // R1 · Un plan sin secuencias las deja igual, en pausa.
+    if (!(await this.tenancy.canSendAutomatically(accountId)) || (await this.tenancy.tieneVersionBasica(accountId))) {
       await this.prisma.sequenceEnrollment.updateMany({ where: { id, status: 'ACTIVE' }, data: { nextRunAt: new Date(now.getTime() + PAUSE_MS) } });
       return false;
     }

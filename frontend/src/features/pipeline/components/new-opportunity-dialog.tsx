@@ -92,7 +92,7 @@ export function NewOpportunityDialog({ open, onOpenChange, personId: fixedPerson
           </Field>
         ) : null}
         <Field label="Título">
-          <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Plan Pro · 3 números" />
+          <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Plan anual · 3 números" />
         </Field>
         <Field label={`Valor (${account?.currency ?? "COP"})`}>
           <Input inputMode="numeric" value={value} onChange={(e) => setValue(e.target.value)} placeholder="0" />

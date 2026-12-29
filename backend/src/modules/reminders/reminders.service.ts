@@ -32,6 +32,8 @@ type Resultado = { ok: true } | { ok: false; reason: string; /** El cliente escr
  * Recordatorios programados: a la hora indicada se ejecuta un flujo o se envía una plantilla en la conversación. Se
  * guardan en la base de datos y un programador los revisa cada minuto, así sobreviven a un reinicio del servidor.
  */
+import { cuentasEnVersionBasica } from '../tenancy/version-basica.js';
+
 @Injectable()
 export class RemindersService {
   private readonly logger = new Logger(RemindersService.name);
@@ -47,15 +49,17 @@ export class RemindersService {
 
   /** Flujos que se pueden elegir: los activos de la empresa (la lista se lee en el momento, siempre al día). */
   async activeFlows() {
-    const { accountId } = TenantContext.current();
+    const { accountId, basico } = TenantContext.current();
+    if (basico) return [];
     return this.prisma.automation.findMany({ where: { accountId, isActive: true }, select: { id: true, name: true }, orderBy: { name: 'asc' } });
   }
 
   async list(conversationId: string) {
-    const { accountId } = TenantContext.current();
+    const { accountId, basico } = TenantContext.current();
     await this.inbox.get(conversationId);
     return this.prisma.scheduledReminder.findMany({
-      where: { accountId, conversationId, status: { in: ['PENDING', 'SENDING', 'FAILED'] } },
+      // R1 · En el Básico los flujos programados siguen guardados, pero no se ven.
+      where: { accountId, conversationId, status: { in: ['PENDING', 'SENDING', 'FAILED'] }, ...(basico ? { kind: { not: 'FLOW' as const } } : {}) },
       orderBy: { runAt: 'asc' },
     });
   }
@@ -70,6 +74,7 @@ export class RemindersService {
 
     let datos: Pick<ScheduledReminder, 'kind' | 'automationId' | 'templateName' | 'templateLanguage' | 'label'>;
     if (input.kind === 'FLOW') {
+      if (scope.basico) throw new UnprocessableEntityException('Los flujos no están incluidos en tu plan');
       const flow = await this.prisma.automation.findFirst({ where: { id: input.automationId, accountId: scope.accountId } });
       if (!flow) throw new UnprocessableEntityException('Ese flujo ya no existe');
       if (!flow.isActive) throw new UnprocessableEntityException('Ese flujo está desactivado: actívalo en Automatizaciones o elige otro');
@@ -257,7 +262,13 @@ export class RemindersService {
     // A4 · Cuenta sin pagar: sus recordatorios y textos programados esperan (siguen pendientes) y salen cuando pague.
     const conPendientes = await this.prisma.scheduledReminder.groupBy({ by: ['accountId'], where: { status: 'PENDING', runAt: { lte: now } } });
     const sinPagar = await cuentasBloqueadas(this.prisma, conPendientes.map((c) => c.accountId), now);
-    const due = await this.prisma.scheduledReminder.findMany({ where: { status: 'PENDING', runAt: { lte: now }, accountId: { notIn: sinPagar } }, orderBy: { runAt: 'asc' }, take: POR_VUELTA });
+    // R1 · En el Básico los flujos programados esperan, pendientes, a que la cuenta cambie de plan.
+    const sinFlujos = await cuentasEnVersionBasica(this.prisma, conPendientes.map((c) => c.accountId));
+    const due = await this.prisma.scheduledReminder.findMany({
+      where: { status: 'PENDING', runAt: { lte: now }, accountId: { notIn: sinPagar }, ...(sinFlujos.length ? { NOT: { kind: 'FLOW' as const, accountId: { in: sinFlujos } } } : {}) },
+      orderBy: { runAt: 'asc' },
+      take: POR_VUELTA,
+    });
     let tomados = 0;
     for (const r of due) {
       // Se toma con una condición: si otro servidor lo tomó antes, aquí no cuenta.

@@ -248,10 +248,14 @@ export function ContactSidebar({ conversation, modo = "columna", onCerrar }: { c
         <FichaHistorial conversationId={conversation.id} mensajes={mensajes ?? []} cargando={cargandoMensajes} fallo={falloMensajes} />
       </Block>
 
+      {account?.basico ? null : (
+        <>
       {/* En qué etapa está en cada embudo (puede estar en varios) */}
       <Block id="etapas" icon={<Trophy />} title="Etapa del pipeline">
         <EtapasDelEmbudo personId={conversation.personId} conversationId={conversation.id} nombre={nombre} opportunities={profile?.opportunities ?? []} score={person?.score} readOnly={readOnly} />
       </Block>
+        </>
+      )}
 
       {/* Precalificación y notas fijas del cliente */}
       <Block id="notas" icon={<StickyNote />} title="Notas">

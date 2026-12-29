@@ -38,6 +38,7 @@ export function ConversationList({ activeId }: { activeId?: string }) {
   const { data: tags } = useTags();
   const { data: channels } = useChannels();
   const { data: embudos } = usePipelines();
+  const basico = useActiveAccount()?.basico;
   const items = query.data?.pages.flatMap((p) => p.items) ?? [];
 
   // Elegir varios chats para actuar sobre todos a la vez. Se sale al cambiar de vista o de filtro, al terminar y con Escape.
@@ -192,7 +193,7 @@ export function ConversationList({ activeId }: { activeId?: string }) {
     ),
     etapas: (
       <SeccionDeEtapas
-        embudos={embudos}
+        embudos={basico ? [] : embudos}
         elegidas={idsDelFiltro(filtros.stageId)}
         onAlternar={(id) => cambiar((actuales) => ({ stageId: alternarIdDelFiltro(actuales.stageId, id) }))}
         onQuitar={() => cambiar({ stageId: undefined })}

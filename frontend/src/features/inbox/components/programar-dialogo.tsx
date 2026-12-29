@@ -1,5 +1,6 @@
 "use client";
 
+import { useActiveAccount } from "@/features/auth/store/session.store";
 import { useState, type ReactNode } from "react";
 import { addDays, addHours, format, setHours, setMinutes, startOfDay } from "date-fns";
 import { es } from "date-fns/locale";
@@ -107,13 +108,15 @@ export function ProgramarDialogo({ open, onOpenChange, ...props }: Props) {
 }
 
 function Contenido({ conversationId, channelType, window: ventana, inicial, onListo }: Omit<Props, "open" | "onOpenChange" | "nombre"> & { onListo: () => void }) {
+  const basico = useActiveAccount()?.basico;
+  const tipos = basico ? TIPOS.filter((t) => t.valor !== "FLOW") : TIPOS;
   const cerrada = useVentanaCerrada(ventana);
   const tope = topeDe(ventana);
   // El texto libre solo se puede programar con la ventana abierta y con tiempo antes del cierre.
   const [ahoraInicial] = useState(reloj);
   const textoDisponible = !cerrada && !(tope && tope.getTime() <= ahoraInicial);
 
-  const [tipo, setTipo] = useState<Tipo>(inicial || textoDisponible ? "TEXT" : channelType === "WHATSAPP" ? "TEMPLATE" : "FLOW");
+  const [tipo, setTipo] = useState<Tipo>(inicial || textoDisponible ? "TEXT" : channelType === "WHATSAPP" || basico ? "TEMPLATE" : "FLOW");
   const [texto, setTexto] = useState(inicial?.texto ?? "");
   const [hora, setHora] = useState(() => format(inicial?.hora ?? horaPropuesta(textoDisponible ? tope : null), FORMATO_LOCAL));
   const [elegido, setElegido] = useState("");
@@ -166,8 +169,8 @@ function Contenido({ conversationId, channelType, window: ventana, inicial, onLi
     <div className="space-y-5">
       <section aria-label="Qué se envía" className="space-y-2.5">
         <p className="text-xs font-semibold tracking-wide text-muted uppercase">¿Qué se envía?</p>
-        <div role="radiogroup" aria-label="Qué se envía" className="grid grid-cols-3 gap-2">
-          {TIPOS.map((t) => {
+        <div role="radiogroup" aria-label="Qué se envía" className={cn("grid gap-2", basico ? "grid-cols-2" : "grid-cols-3")}>
+          {tipos.map((t) => {
             const bloqueado = t.valor === "TEXT" && !textoDisponible && !inicial;
             return (
               <button
@@ -194,7 +197,7 @@ function Contenido({ conversationId, channelType, window: ventana, inicial, onLi
         </div>
         {!textoDisponible && !inicial ? (
           <p className="flex items-start gap-1.5 text-xs text-muted">
-            <Timer className="mt-0.5 size-3.5 shrink-0" /> {aunNoTeEscribio(ventana) ? "Aún no te ha escrito: no se le puede programar un texto libre." : `La ventana de 24 h ${cerrada ? "cerró" : "está por cerrar"}: con texto libre ya no da tiempo.`} Elige una plantilla o un flujo.
+            <Timer className="mt-0.5 size-3.5 shrink-0" /> {aunNoTeEscribio(ventana) ? "Aún no te ha escrito: no se le puede programar un texto libre." : `La ventana de 24 h ${cerrada ? "cerró" : "está por cerrar"}: con texto libre ya no da tiempo.`} Elige una plantilla{basico ? "" : " o un flujo"}.
           </p>
         ) : null}
       </section>

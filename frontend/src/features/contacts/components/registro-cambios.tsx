@@ -1,5 +1,6 @@
 "use client";
 
+import { useActiveAccount } from "@/features/auth/store/session.store";
 import type { ReactNode } from "react";
 import { ArrowRightLeft, Bot, CreditCard, History, Phone, Pencil, Tag, UserCog, Users } from "lucide-react";
 import { Card, CardHeader, Skeleton } from "@/components/ui/primitives";
@@ -72,16 +73,29 @@ export function describir(c: Pick<PersonChange, "action" | "diff">, quien: (id: 
  * «Registro de cambios»: quién cambió qué en la ficha del contacto y cuándo, lo más reciente primero y agrupado por día.
  * Lo que no hizo una persona (la IA o el sistema) se dice así.
  */
+/** Sin Embudo: fuera los movimientos de etapa y los cambios de estado; lo demás de cada cambio se conserva. */
+function sinEmbudo(cambios: PersonChange[]): PersonChange[] {
+  return cambios.flatMap((c) => {
+    if (c.action.startsWith("opportunity.")) return [];
+    if (c.action !== "person.updated" || !c.diff || !("status" in c.diff)) return [c];
+    const diff = Object.fromEntries(Object.entries(c.diff).filter(([campo]) => campo !== "status")) as PersonChange["diff"];
+    return Object.keys(diff ?? {}).length ? [{ ...c, diff }] : [];
+  });
+}
+
 export function RegistroCambios({ personId, activo }: { personId: string; activo: boolean }) {
   const { data, isPending, isError } = useChanges(personId, activo);
   const miembros = useMemberMap();
+  const basico = useActiveAccount()?.basico;
   const quien = (id: string) => miembros.get(id)?.name ?? "alguien del equipo";
 
   if (isPending) return <Skeleton className="h-40 rounded-2xl" />;
   if (isError || !data) return <p className="text-sm text-danger">No se pudo cargar el registro de cambios.</p>;
 
   const dias: { clave: string; fecha: Date; items: PersonChange[] }[] = [];
-  for (const c of data) {
+  // R1 · Sin Embudo en el plan, sus movimientos no se muestran (no se borran).
+  const visibles = basico ? sinEmbudo(data) : data;
+  for (const c of visibles) {
     const f = new Date(c.at);
     const clave = claveDia(f);
     const grupo = dias.find((g) => g.clave === clave);
@@ -92,7 +106,7 @@ export function RegistroCambios({ personId, activo }: { personId: string; activo
   return (
     <Card>
       <CardHeader title="Registro de cambios" description="Quién cambió qué en esta ficha y cuándo" />
-      {data.length === 0 ? (
+      {visibles.length === 0 ? (
         <p className="flex items-center gap-2 px-5 py-6 text-sm text-muted">
           <History className="size-4" aria-hidden /> Todavía no hay cambios anotados en esta ficha.
         </p>

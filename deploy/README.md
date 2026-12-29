@@ -25,6 +25,7 @@ Los nombres y su explicación están en `deploy/.env.production.example`. Los va
 - [ ] Avisos push: `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` (las tres o ninguna).
 - [ ] Solo para la semilla (una vez): `SEED_PASSWORD`.
 - [ ] Opcionales: `API_RATE_LIMIT_PER_MINUTE`, `PUBLIC_API_DOCS`, llaves de IA, `GOOGLE_MAPS_API_KEY`.
+- [ ] Administrador: `ADMIN_AUDIENCE_ENFORCED` (la leen la API **y la web** al arrancar; no se incrusta al compilar) y `ADMIN_LOGIN_PER_MINUTE`. Ver «Dirección propia del administrador».
 
 ## Requisitos
 - Registro DNS `A` del dominio (`redzy.agenciaredzilla.cloud`) apuntando a la IP del VPS.
@@ -340,25 +341,57 @@ Variables nuevas, opcionales, en las variables de entorno de Dokploy: `FACEBOOK_
 5. Con la aplicación en modo «Desarrollo» solo entran quienes tengan rol en ella (Roles de la app). `email` empieza con acceso estándar: para que cualquier persona entre con su correo hace falta pedir el acceso avanzado y pasar la aplicación a «Activo».
 6. Dar permiso a Facebook y conectar WhatsApp siguen siendo dos permisos distintos, de dos aplicaciones distintas: no se pueden unir.
 
-## Dirección propia del administrador (X3)
+## Dirección propia del administrador (X3 y X6)
 
-El administrador de la plataforma entra por su propia dirección, `https://admin.<dominio>`, con su propia sesión. Es la misma web: `docker-compose.prod.yml` ya le pide a Traefik enrutar ese nombre (web, `/api` y `/socket.io`) con su certificado.
+El administrador de la plataforma es otra plataforma: vive en `https://admin.<dominio>`, con su propio ingreso, su propia sesión y su propia cookie. Es la misma web y la misma API: `docker-compose.prod.yml` ya le pide a Traefik enrutar ese nombre (web, `/api` y `/socket.io`) con su certificado. El nombre es siempre `admin.` delante de `DOMAIN`; no hay una variable aparte para él.
 
-1. Registro DNS `A` de `admin.<dominio>` hacia la IP del VPS (con el dominio `redzy.agenciaredzilla.cloud`, el nombre del registro en la zona es `admin.redzy`).
-2. **Deploy** en Dokploy y comprobar `https://admin.<dominio>`: debe mostrar el ingreso del administrador con candado válido.
-3. Cuando los operadores ya entren por esa dirección, agregar `ADMIN_AUDIENCE_ENFORCED=true` en Environment y volver a desplegar. Desde ese momento las rutas de operador solo aceptan la sesión del administrador.
-4. Volver atrás: quitar `ADMIN_AUDIENCE_ENFORCED` (o ponerlo en `false`) y volver a desplegar; los operadores entran como antes por el ingreso de clientes.
+### El interruptor `ADMIN_AUDIENCE_ENFORCED`
 
-En `admin.<dominio>` Traefik quita los permisos de CORS, para que la app de clientes no pueda leer la sesión del administrador. Si el equipo va a usar «Conectar WhatsApp» desde una sesión de soporte en esa dirección, hay que añadirla también a los dominios permitidos de la app de Meta.
+Una sola variable de Environment. La reciben la API y la web, y las dos la leen al arrancar: tras cambiarla basta volver a desplegar, sin recompilar nada a mano.
 
-`ADMIN_LOGIN_PER_MINUTE` (por defecto 5) limita los intentos de ese ingreso; no hace falta tocarlo.
+| | Apagado (`false` o sin definir) | Encendido (`true`) |
+|---|---|---|
+| Pantallas del administrador (`/admin/...`) | Se ven en las dos direcciones | Solo en `admin.<dominio>`. En la dirección de clientes: «Esta página no existe» |
+| Portada de `admin.<dominio>` | La de la app de clientes | Lleva al administrador (a su ingreso si no hay sesión) |
+| Ingreso y sesión del administrador (`/api/admin-auth`, `/api/admin`) | Responden en las dos direcciones | Solo en `admin.<dominio>`. En la de clientes: 404 |
+| Ingreso de clientes, registro, avisos de Meta y Bold, API pública (`/api/auth`, `/api/webhooks`, `/api/webchat`, `/api/v1`) | Responden en las dos direcciones | Solo en la dirección de clientes. En `admin.<dominio>`: 404 |
+| Una sesión del administrador usada en la dirección de clientes, o una de cliente en `admin.<dominio>` | Vale | Se rechaza (403), también en el tiempo real |
+| Rutas de operador con una sesión de la app de clientes | Valen | Se rechazan: solo vale la sesión que pasó por el ingreso propio y su código |
+
+Siempre, encendido o apagado: en `admin.<dominio>` nadie de fuera puede leer respuestas (la API no da permisos de CORS allí y Traefik, además, los quita), la cookie del administrador (`redzy_art`) vale solo en la dirección que la entregó, y el tiempo real del administrador se conecta a `admin.<dominio>`.
+
+### Pasos, en este orden
+
+1. **DNS.** Registro `A` de `admin.<dominio>` hacia la IP del VPS (con el dominio `redzy.agenciaredzilla.cloud`, el nombre del registro en la zona es `admin.redzy`).
+2. **Deploy** en Dokploy y comprobar `https://admin.<dominio>`: debe mostrar el ingreso del administrador («Ingreso de operadores») con candado válido. **No sigas si esto falla.**
+3. **Cada operador entra una vez por `admin.<dominio>`** y activa su segundo factor (más abajo).
+4. **Encender:** agregar `ADMIN_AUDIENCE_ENFORCED=true` en Environment y volver a desplegar.
+5. **Comprobar**, desde el computador y desde el celular:
+   - `https://admin.<dominio>` lleva al ingreso; se entra con contraseña y código y se ve «Empresas».
+   - En «Empresas», «Entrar» a una empresa con su motivo: aparece la franja «Estás en la cuenta de…». Escribirle un mensaje a esa empresa desde un teléfono: debe aparecer sin recargar (es el tiempo real).
+   - `https://<dominio>/admin/empresas` muestra «Esta página no existe».
+   - `https://<dominio>/api/admin-auth/me` responde 404 con `"message":"No existe"`, y `https://admin.<dominio>/api/auth/me` también.
+   - `https://<dominio>/api/health` y `https://admin.<dominio>/api/health` responden 200.
+   - Un cliente entra por `https://<dominio>` como siempre.
+
+### Volver atrás
+
+Quitar `ADMIN_AUDIENCE_ENFORCED` (o ponerlo en `false`) y volver a desplegar. Todo responde como con el interruptor apagado (primera columna de la tabla): los operadores vuelven a poder entrar por el ingreso de clientes. No hay migración ni datos que deshacer, y las sesiones abiertas siguen valiendo.
+
+### Cuidado
+
+- **No enciendas el interruptor sin haber comprobado el paso 2.** Encendido, el ingreso del administrador no existe en la dirección de clientes: si `admin.<dominio>` no carga (DNS o certificado), los operadores no tienen por dónde entrar hasta que se apague.
+- **Meta, Bold, Google y Facebook usan siempre la dirección principal.** Nunca registres `admin.<dominio>` como dirección de avisos (webhook) ni de regreso de un ingreso: con el interruptor encendido responde 404.
+- Los enlaces para clientes (invitación de dueño, conectar WhatsApp) salen con la dirección de clientes aunque se creen desde `admin.<dominio>`.
+- Si el equipo va a usar «Conectar WhatsApp» desde una sesión de soporte en `admin.<dominio>`, hay que añadir esa dirección a los dominios permitidos de la app de Meta.
+- `ADMIN_LOGIN_PER_MINUTE` (por defecto 5) limita los intentos del ingreso del administrador; no hace falta tocarlo.
 
 ### Segundo factor de los operadores (X7)
 
 Al entrar en `admin.<dominio>`, además de la contraseña se pide un código de una aplicación de códigos.
 
 1. Apenas se publique, **cada operador entra una vez y lo activa** (mientras no lo haga, su cuenta la protege solo la contraseña). Debe guardar sus 10 códigos de recuperación.
-2. Después, encender `ADMIN_AUDIENCE_ENFORCED=true` (paso 3 de arriba). **Hasta entonces un operador todavía puede entrar por la app de clientes sin código.**
+2. Después, encender `ADMIN_AUDIENCE_ENFORCED=true` (paso 4 de arriba). **Hasta entonces un operador todavía puede entrar por la app de clientes sin código.**
 3. Si alguien pierde el teléfono: usa un código de recuperación; si no le quedan, otro operador lo reinicia en «Operadores».
 4. Si no hay otro operador, en la terminal del contenedor de la API:
 

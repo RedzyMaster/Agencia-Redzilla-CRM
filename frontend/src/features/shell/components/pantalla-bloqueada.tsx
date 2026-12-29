@@ -47,7 +47,7 @@ export function PantallaBloqueada() {
       <div className="max-w-md space-y-1.5">
         <h1 className="font-display text-xl font-bold sm:text-2xl">Tu cuenta está en pausa</h1>
         <p className="text-sm text-foreground/80">
-          {demo ? "Tu prueba gratuita terminó y no vimos el pago." : cuenta?.planVenceEl ? `Tu servicio se cortó el ${fecha(cuenta.planVenceEl)} por falta de pago.` : "Tu servicio se cortó por falta de pago."} La IA, los flujos y los envíos están detenidos.
+          {demo ? "Tu prueba gratuita terminó y no vimos el pago." : cuenta?.planVenceEl ? `Tu servicio se cortó el ${fecha(cuenta.planVenceEl)} por falta de pago.` : "Tu servicio se cortó por falta de pago."} {cuenta?.basico ? "La IA y los envíos están detenidos." : "La IA, los flujos y los envíos están detenidos."}
         </p>
         <p className="text-sm text-foreground/80">Al pagar todo vuelve solo: tus chats, contactos y automatizaciones siguen aquí.</p>
       </div>

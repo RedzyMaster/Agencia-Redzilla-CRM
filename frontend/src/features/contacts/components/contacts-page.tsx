@@ -175,7 +175,7 @@ export function ContactsPage() {
                 <th className="px-2 py-2.5 font-medium sm:px-4">Nombre</th>
                 <th className="hidden px-4 py-2.5 font-medium md:table-cell">Celular</th>
                 <th className="hidden px-4 py-2.5 font-medium lg:table-cell">Etiquetas</th>
-                <th className="px-2 py-2.5 font-medium sm:px-4">Embudo</th>
+                {account?.basico ? null : <th className="px-2 py-2.5 font-medium sm:px-4">Embudo</th>}
                 <th className="hidden px-3 py-2.5 text-center font-medium sm:table-cell">Origen</th>
                 <th className="hidden px-4 py-2.5 font-medium sm:table-cell">Asignado</th>
                 <th className="hidden px-4 py-2.5 font-medium lg:table-cell">Fecha de ingreso</th>
@@ -224,9 +224,11 @@ export function ContactsPage() {
                   <td className="hidden px-4 py-3 lg:table-cell">
                     <EtiquetasCelda contacto={c} catalogo={tags ?? []} puedeEditar={puedeEtiquetar} />
                   </td>
-                  <td className="px-2 py-3 sm:px-4">
-                    <EstadoSelect personId={c.id} status={c.status} puedeEditar={puedeEtiquetar} />
-                  </td>
+                  {account?.basico ? null : (
+                    <td className="px-2 py-3 sm:px-4">
+                      <EstadoSelect personId={c.id} status={c.status} puedeEditar={puedeEtiquetar} />
+                    </td>
+                  )}
                   <td className="hidden px-3 py-3 text-center sm:table-cell">
                     <OrigenChip source={c.source} />
                   </td>

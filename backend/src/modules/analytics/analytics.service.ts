@@ -121,7 +121,15 @@ export class AnalyticsService {
         AND ${noEsChatSilenciosoSql}
       GROUP BY 1 ORDER BY 2 DESC LIMIT 8`;
 
+    // Lo que la IA fue marcando en los chats (etiquetas del sistema): cuántos clientes en el periodo. Así se mide la intención de compra sin Embudo.
+    const marcas = await this.prisma.tag.findMany({
+      where: { accountId, systemKey: { not: null } },
+      orderBy: { createdAt: 'asc' },
+      select: { id: true, name: true, color: true, _count: { select: { persons: { where: { createdAt: win(from, to), person: { mergedIntoId: null, ...personMine } } } } } },
+    });
+
     return {
+      signals: marcas.map((t) => ({ tagId: t.id, name: t.name, color: t.color, people: t._count.persons })),
       period: { key: r.period, days: r.days, from, to },
       currency: account.currency,
       kpis: {
@@ -257,19 +265,21 @@ export class AnalyticsService {
             select: { id: true, lastMessageAt: true, person: { select: { name: true } } },
             take: 10,
           }),
-      this.prisma.task.findMany({
+      // R1 · Sin seguimientos en el plan no hay avisos de vencidos ni de hoy.
+      scope.basico ? Promise.resolve([]) : this.prisma.task.findMany({
         where: { accountId, status: 'OPEN', dueAt: { lt: now }, ...(scope.role === 'ADVISOR' ? { assigneeId: scope.userId } : {}) },
         orderBy: { dueAt: 'asc' },
         take: 10,
         include: { person: { select: { name: true } } },
       }),
-      this.prisma.task.findMany({
+      scope.basico ? Promise.resolve([]) : this.prisma.task.findMany({
         where: { accountId, status: 'OPEN', dueAt: { gte: now, lt: endOfDay }, ...(scope.role === 'ADVISOR' ? { assigneeId: scope.userId } : {}) },
         orderBy: { dueAt: 'asc' },
         take: 10,
         include: { person: { select: { name: true } } },
       }),
-      this.prisma.$queryRaw<{ id: string; title: string; days: number; stage: string }[]>`
+      // Sin Embudo en el plan no hay aviso de oportunidades estancadas.
+      scope.basico ? Promise.resolve([]) : this.prisma.$queryRaw<{ id: string; title: string; days: number; stage: string }[]>`
         SELECT o.id, o.title, EXTRACT(DAY FROM now() - o."stageEnteredAt")::int AS days, s.name AS stage
         FROM "Opportunity" o JOIN "Stage" s ON s.id = o."stageId"
         WHERE o."accountId" = ${accountId} AND s.kind = 'OPEN' AND o."closedAt" IS NULL

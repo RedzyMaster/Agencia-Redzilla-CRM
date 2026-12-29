@@ -13,6 +13,7 @@ import {
   sesionDeSoporte,
   type SesionDeSoporte,
 } from '../../modules/audit/entrada-de-operador.js';
+import { enVersionBasica } from '../../modules/tenancy/version-basica.js';
 import { CUENTA_BLOQUEADA, MENSAJE_CUENTA_BLOQUEADA, estaBloqueada } from '../../modules/tenancy/cuenta-bloqueada.js';
 
 /** X5 · Métodos que no cambian nada: es lo único que hace sin permiso el operador en la cuenta de otro. */
@@ -70,7 +71,8 @@ export class AccountGuard implements CanActivate {
       }
     }
 
-    TenantContext.set({ userId: user.id, accountId, role, isPlatformAdmin: user.isPlatformAdmin, bloqueada, ...(soporte ? { soporte: { escritura } } : {}) });
+    const basico = await enVersionBasica(this.prisma, accountId);
+    TenantContext.set({ userId: user.id, accountId, role, isPlatformAdmin: user.isPlatformAdmin, bloqueada, basico, ...(soporte ? { soporte: { escritura } } : {}) });
     return true;
   }
 

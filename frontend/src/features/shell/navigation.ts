@@ -25,11 +25,18 @@ export interface NavItem {
 
 export interface PermisosDeMenu {
   difusiones: boolean;
+  /** R1 · Versión recortada: sin lo que está en `RUTAS_FUERA_DEL_BASICO`. */
+  basico?: boolean;
 }
+
+/** R1 · Secciones que el plan Básico (y la prueba) no muestra: ni en el menú, ni en el buscador, ni escribiendo la dirección. */
+const RUTAS_FUERA_DEL_BASICO = ["/pipeline", "/seguimientos", "/automatizaciones", "/secuencias"];
+
+export const fueraDelBasico = (ruta: string) => RUTAS_FUERA_DEL_BASICO.some((r) => ruta === r || ruta.startsWith(`${r}/`));
 
 /** Las entradas que esta persona puede ver: por cargo y, donde se pide, por permiso. */
 export function entradasVisibles(items: NavItem[], role: AccountRole | undefined, permisos: PermisosDeMenu): NavItem[] {
-  return items.filter((i) => (!i.roles || (!!role && i.roles.includes(role))) && (!i.permiso || permisos[i.permiso]));
+  return items.filter((i) => (!i.roles || (!!role && i.roles.includes(role))) && (!i.permiso || permisos[i.permiso]) && !(permisos.basico && fueraDelBasico(i.href)));
 }
 
 /** Un bloque del menú con su título (en el menú de solo íconos va solo una raya entre bloques). */

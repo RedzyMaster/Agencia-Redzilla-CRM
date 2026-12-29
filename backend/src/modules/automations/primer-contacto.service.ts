@@ -25,7 +25,8 @@ export class PrimerContactoService {
   ) {}
 
   async flows(conversationId: string) {
-    const { accountId } = TenantContext.current();
+    const { accountId, basico } = TenantContext.current();
+    if (basico) return [];
     // `get` da 404 si el chat es de otra cuenta o quien pregunta no lo puede ver.
     const conversation = await this.inbox.get(conversationId);
     const templates = await this.inbox.sendableTemplates(conversationId);

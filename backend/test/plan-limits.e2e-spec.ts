@@ -29,6 +29,8 @@ describe('Límites del plan (A5)', () => {
   const topes = (maxChannels: number, maxUsers: number, maxActiveContacts: number) =>
     prisma.planLimit.upsert({ where: { plan: 'Básico' }, create: { plan: 'Básico', maxChannels, maxUsers, maxActiveContacts }, update: { maxChannels, maxUsers, maxActiveContacts } });
 
+  let planInicial: string;
+
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = moduleRef.createNestApplication({ rawBody: true });
@@ -40,9 +42,13 @@ describe('Límites del plan (A5)', () => {
     original = await prisma.planLimit.findUnique({ where: { plan: 'Básico' }, select: { maxChannels: true, maxUsers: true, maxActiveContacts: true } });
     owner = await login('daniel@redzilla.co');
     other = await login('dueno@sonrisa.co');
+    // Los topes se prueban sobre el Básico: la demostración nace en «Profesional».
+    planInicial = (await prisma.account.findUniqueOrThrow({ where: { id: owner.accountId } })).plan;
+    await prisma.account.update({ where: { id: owner.accountId }, data: { plan: 'Básico' } });
   });
 
   afterAll(async () => {
+    await prisma.account.update({ where: { id: owner.accountId }, data: { plan: planInicial } });
     if (original) await topes(original.maxChannels, original.maxUsers, original.maxActiveContacts);
     await prisma.channelConnection.deleteMany({ where: { OR: [{ id: { in: canalesCreados } }, { name: 'Otro', externalId: { startsWith: 'a5-' } }] } });
     await prisma.invitation.deleteMany({ where: { email: { startsWith: 'a5-limites-' } } });

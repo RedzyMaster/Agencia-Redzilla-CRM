@@ -380,7 +380,7 @@ export class InboxService {
       this.slaConfig(scope),
       // Recordatorios del equipo: los que esperan su hora y los que fallaron (esos piden atención).
       this.prisma.scheduledReminder.findMany({
-        where: { accountId: scope.accountId, conversationId: { in: ids }, status: { in: ['PENDING', 'SENDING', 'FAILED'] } },
+        where: { accountId: scope.accountId, conversationId: { in: ids }, status: { in: ['PENDING', 'SENDING', 'FAILED'] }, ...(scope.basico ? { kind: { not: 'FLOW' as const } } : {}) },
         select: { conversationId: true, status: true, runAt: true },
         orderBy: { runAt: 'asc' },
       }),

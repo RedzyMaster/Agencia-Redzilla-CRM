@@ -32,7 +32,9 @@ export function PerfilMenu({
   align?: "start" | "center" | "end";
   "aria-label"?: string;
 }) {
-  const insignia = insigniaDePlan(useActiveAccount()?.plan);
+  const cuenta = useActiveAccount();
+  // R1 · El Básico no tiene API: su insignia «API» no se muestra.
+  const insignia = cuenta?.basico ? null : insigniaDePlan(cuenta?.plan);
   const numeroSoporte = useNumeroSoporte();
   const cerrarSesion = useCerrarSesion();
   const router = useRouter();

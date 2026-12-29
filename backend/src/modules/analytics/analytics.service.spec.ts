@@ -27,6 +27,7 @@ function armar(opts: { dailyCap?: number | null; ownKey?: boolean; llamadas?: nu
     redzyAction: { count: vi.fn(async (_a: any) => opts.tareasRedzy ?? 0) },
     conversation: conv,
     opportunity: opp,
+    tag: { findMany: vi.fn(async (_a: any) => [{ id: 't1', name: 'Quiere comprar', color: '#16a34a', _count: { persons: 3 } }]) },
     stage: { findMany: vi.fn(async (_a: any) => [{ id: 's1', name: 'Nuevo', kind: 'OPEN', color: null }, { id: 's2', name: 'Ganado', kind: 'WON', color: null }]) },
     account: { findUniqueOrThrow: vi.fn(async (_a: any) => ({ monthlySalesGoal: 1000, currency: 'COP', timezone: 'America/Bogota', plan: 'PRO' })) },
     aiUsage: { count: vi.fn(async (_a: any) => opts.llamadas ?? 0) },
@@ -53,6 +54,21 @@ const valores = (llamada: any[]): unknown[] =>
 const wheres = (fn: { mock: { calls: any[][] } }) => fn.mock.calls.map((c) => c[0]?.where);
 
 describe('AnalyticsService.overview (G1)', () => {
+  it('cuenta los clientes que la IA marcó en el periodo con cada etiqueta del sistema, y solo los propios si es asesor', async () => {
+    const { svc, prisma } = armar();
+    const o = await como(owner, () => svc.overview('7d'));
+    expect(o.signals).toEqual([{ tagId: 't1', name: 'Quiere comprar', color: '#16a34a', people: 3 }]);
+    const consulta = prisma.tag.findMany.mock.calls[0][0];
+    expect(consulta.where).toEqual({ accountId: CUENTA, systemKey: { not: null } });
+    const marcas = consulta.select._count.select.persons.where;
+    expect(marcas.createdAt).toMatchObject({ gte: o.period.from, lt: o.period.to });
+    expect(marcas.person).toEqual({ mergedIntoId: null });
+
+    const suyo = armar();
+    await como(asesor, () => suyo.svc.overview('7d'));
+    expect(suyo.prisma.tag.findMany.mock.calls[0][0].select._count.select.persons.where.person).toEqual({ mergedIntoId: null, ownerId: ASESOR });
+  });
+
   it('«resueltas sin humano» pide chats resueltos donde la IA respondió y nunca un asesor, ni abiertos ni pasados a humano', async () => {
     const { svc, prisma } = armar();
     await como(owner, () => svc.overview('7d'));

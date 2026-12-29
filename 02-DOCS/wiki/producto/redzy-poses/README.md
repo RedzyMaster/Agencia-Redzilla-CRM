@@ -4,7 +4,7 @@ Diseño de referencia: `diseno-resumen.html` (en esta carpeta). Las genera Claud
 
 ## Cómo generarlas
 
-Con `generate-image-from-images` de Cloudinary (antes sirvió el modelo `nano-banana-3-edit`), usar como referencias `frontend/public/redzy/saluda.webp` y `frontend/public/redzy/atiende.webp`, el texto base y una línea de la tabla. Mirar el saldo de créditos antes. Una imagen por pose.
+Con `generate-image-from-images` de Cloudinary (antes sirvió el modelo `nano-banana-3-edit`), usar como referencias `frontend/public/redzy/saluda.webp` y `frontend/public/redzy/atiende.webp`, el texto base y una línea de la tabla. Mirar el saldo de créditos antes. Las diez ya están generadas (2026-12-29): `surf` y `reloj` una por imagen; las otras ocho en dos hojas de cuatro (`redzy-resumen/hoja-1` y `hoja-2` en Cloudinary), recortadas por cuadrante. Hacerlo en hojas gasta mucho menos.
 
 ### Texto base
 

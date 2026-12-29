@@ -73,7 +73,7 @@ export function PasoPlantilla({ borrador, onCambio }: { borrador: Borrador; onCa
             <p className="rounded-xl bg-surface-2 px-4 py-6 text-center text-[13px] text-muted">Elige primero el número de WhatsApp para ver sus plantillas.</p>
           ) : !ofrecidas.length ? (
             <p className="rounded-xl bg-surface-2 px-4 py-6 text-center text-[13px] text-muted">
-              Este número no tiene plantillas aprobadas que Redzy sepa enviar. Un propietario o administrador puede traerlas desde Meta en Ajustes → Canales, con «Actualizar plantillas».
+              Este número no tiene plantillas aprobadas que Redzy sepa enviar. Un propietario o administrador puede traerlas desde Meta en Ajustes → Plantillas, con «Actualizar plantillas».
             </p>
           ) : (
             <div className="space-y-2">

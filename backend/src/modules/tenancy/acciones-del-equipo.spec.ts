@@ -12,6 +12,11 @@ function build() {
     account: { update: vi.fn(async () => ({ id: 'a1' })), findUnique: vi.fn(async () => ({ id: 'a1', status: 'ACTIVE', plan: 'Básico', planVenceEl: null })), count: vi.fn(async () => 0) },
     agency: { create: vi.fn(async () => ({ id: 'ag1' })), update: vi.fn(async () => ({ id: 'ag1' })), count: vi.fn(async () => 0) },
     invitation: { create: vi.fn() },
+    sequenceEnrollment: { updateMany: vi.fn() },
+    sequence: { updateMany: vi.fn() },
+    scheduledReminder: { updateMany: vi.fn() },
+    task: { updateMany: vi.fn() },
+    automationRun: { findMany: vi.fn(async () => []) },
     $transaction: vi.fn(async (fn: (tx: unknown) => unknown) => fn({ account: { create: vi.fn(async () => ({ id: 'a1' })) }, invitation: { create: vi.fn() } })),
   };
   const service = new TenancyService(prisma as unknown as PrismaService, { randomToken: () => 't', sha256: () => 'h' } as never, {} as never, { logPlatform } as unknown as AuditService, { bootstrap: vi.fn() } as unknown as AccountBootstrapService, {} as never);

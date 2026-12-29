@@ -692,6 +692,12 @@ Límite     — Toda cuenta sin otro plan nace «Básico», así que aplica a la
 - El acceso «Correo» se oculta con un interruptor (`ACCESO_CON_ENLACE`), sin borrar su código.
 - Motivo: decisión de la persona responsable; no anunciar lo que el plan no tiene.
 
+## 2026-12-29 · R1 · Al volver a un plan completo, lo atrasado se cancela
+
+Opciones   — (a) enviar lo atrasado al subir, (b) cancelar lo atrasado y dejar flujos y secuencias encendidos, (c) además apagarlos.
+Decisión   — (b), elegida por la persona responsable.
+Why        — Quien baja al Básico y vuelve no debe disparar de golpe mensajes viejos. Sustituye a «vuelve solo» de la decisión de R1. Sin migración: las inscripciones quedan detenidas como «a mano» con el motivo guardado.
+
 ## 2026-12-22 — Redzy como asistente completo, por entregas  (feature: redzy-preguntar)
 
 Contexto   — Redzy no responde preguntas como «las conversaciones de hoy» y no dice cuando no sabe hacer algo. La persona responsable pide un asistente completo: estadísticas y las tareas que se hacen a mano.

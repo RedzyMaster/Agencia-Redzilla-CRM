@@ -35,6 +35,12 @@ function alCambiarDeAlto(avisar: () => void) {
 }
 const esBaja = () => window.matchMedia(PANTALLA_BAJA).matches;
 
+/** Baja hasta el turno marcado; si es más alto que la zona, se ve desde su comienzo. */
+function mostrarElUltimo(zona: HTMLElement | null) {
+  const destino = zona?.querySelector("[data-redzy-ultimo]");
+  if (zona && destino) zona.scrollBy(0, destino.getBoundingClientRect().top - zona.getBoundingClientRect().top - 8);
+}
+
 /**
  * El panel de Redzy: un chat. Se le pregunta o se le pide una tarea escribiendo, dictando o tocando; lo que cambia algo
  * solo se hace tras el «Sí, hazlo».
@@ -81,12 +87,12 @@ function PanelDeUnDueno() {
   const conEscenario = vacio && !baja;
   const saludo = `¡Hola, ${nombre}!`;
 
-  // Al llegar un turno (o al abrir) baja hasta él; si es más alto que la zona, se ve desde su comienzo.
-  const marca = `${turnos.length}:${enVuelo?.id ?? ""}:${ejecutando ?? ""}`;
+  // Baja hasta lo último al abrir, al llegar un turno y al hacer algo.
+  useLayoutEffect(() => mostrarElUltimo(zona), [zona, turnos.length, ejecutando, pestana]);
+  // Y al empezar a buscar. Al terminar no: reintentar algo de más arriba no agrega turnos y la vista se queda en ello.
   useLayoutEffect(() => {
-    const destino = zona?.querySelector("[data-redzy-ultimo]");
-    if (zona && destino) zona.scrollBy(0, destino.getBoundingClientRect().top - zona.getBoundingClientRect().top - 8);
-  }, [zona, marca, pestana]);
+    if (enVuelo) mostrarElUltimo(zona);
+  }, [zona, enVuelo]);
 
   function pararDictado() {
     dictando.current = false;

@@ -400,6 +400,37 @@ test.describe("Redzy · el hilo", () => {
     await expect(registro).toContainText(plan.answer!.sentence);
     await expect(registro).toHaveAttribute("aria-live", "polite");
   });
+
+  test("A43 · al reintentar una pregunta de más arriba la vista se queda en ella, no salta a lo último (las respuestas se simulan)", async ({ app }) => {
+    const conLista = (frase: string) => ({
+      kind: "answer",
+      message: frase,
+      needsClarification: false,
+      items: [],
+      answer: { query: { type: "CONTACTS" }, sentence: frase, figures: [], chips: [], list: { title: "Contactos", total: 8, items: Array.from({ length: 8 }, (_, i) => ({ key: `${frase}-${i}`, kind: "contact", title: `Persona ${i}` })) } },
+    });
+    let veces = 0;
+    await app.route("**/api/redzy/pedir", (r) => {
+      if (++veces === 1) return r.fulfill({ status: 500, json: { message: "caída" } });
+      return r.fulfill({ json: conLista(`Respuesta a ${(r.request().postDataJSON() as { text: string }).text}`) });
+    });
+    await abrirRedzy(app);
+    await escribir(app, "la primera");
+    await expect(panel(app).getByRole("button", { name: "Reintentar" })).toBeVisible();
+    for (const frase of ["la segunda", "la tercera"]) {
+      await escribir(app, frase);
+      await expect(respuesta(app)).toContainText(`Respuesta a ${frase}`);
+    }
+    const reintentada = turnos(app).nth(1);
+    await expect(reintentada).not.toBeInViewport();
+
+    await panel(app).getByRole("button", { name: "Reintentar" }).click();
+    await expect(reintentada).toContainText("Respuesta a la primera");
+    // Dos cuadros: si la pantalla fuera a moverse al llegar la respuesta, ya lo hizo.
+    await app.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))));
+    await expect(reintentada.getByText("Respuesta a la primera")).toBeInViewport();
+    await expect(turnos(app).last().getByText("Respuesta a la tercera")).not.toBeInViewport();
+  });
 });
 
 test.describe("Redzy · aclaraciones y avisos", () => {

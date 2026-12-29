@@ -17,6 +17,11 @@ source_state: 9693fe41 + cambios de J1 sin confirmar al medir
 - Playwright, código final, 375 y 1366 px (Google, Facebook, registro, ingreso): 78 pasan, 4 se saltan, 0 fallan.
 - Playwright, seis anchos (ingreso, términos, cuenta vacía, administrador): 329 pasan, 49 se saltan, 6 fallan. Las 6 son `ingreso-admin.spec.ts:175`, que recibe 429 (límite de intentos) tras las pruebas anteriores del archivo; sola, en 1366, pasa. Después de esta corrida se ajustó el ingreso con pantalla baja.
 
+## Repetición tras integrar desarrollo (e1f9766d, con el PR 375)
+- backend: `pnpm lint` sin errores (solo avisos); `pnpm build` limpio; `pnpm test` 5578 de 5578.
+- frontend: `pnpm lint` 0 errores, 5 avisos; `next build` limpio.
+- Playwright, 375 y 1366 px (Google, Facebook, registro, ingreso, términos, cuenta vacía): 145 pasan, 6 se saltan, 1 falla. La fallida (`inicio-cuenta-vacia.spec.ts:364`, escritorio-1366) pasa sola 3 de 3: intermitente.
+
 ## Estándar de celular
 - 375 y 1366 px: probado. Sin desplazamiento lateral ni botones de menos de 44 px (medido en ingreso, crear, verificar y contraseña nueva).
 - Botón principal con pantalla de 460 px de alto: «Ingresar» termina en 438 y «Crear cuenta» en 455.

@@ -62,6 +62,8 @@ export function isMuted(state: { mutedUntil?: Date | null; mutedForever?: boolea
 
 /** Del archivo de un mensaje, al cliente solo le llega esto (nunca el id interno de Meta). */
 const ADJUNTO_VISIBLE = { select: { id: true, kind: true, mimeType: true, fileName: true } } as const;
+/** En el hilo del chat el equipo ve además lo que la IA entendió del archivo, o por qué no pudo. */
+const ADJUNTO_DEL_HILO = { select: { ...ADJUNTO_VISIBLE.select, readText: true, readError: true } } as const;
 /**
  * Tipos de archivo que se sirven tal cual, por clase. SVG queda fuera a propósito (puede llevar código); de los documentos entran solo los formatos de oficina. Lo que llega tiene que corresponder a la clase anunciada: un «audio» que llega como imagen no pasa.
  */
@@ -846,7 +848,7 @@ export class InboxService {
       where: { conversationId, ...(before ? { createdAt: { lt: new Date(before) } } : {}) },
       orderBy: { createdAt: 'desc' },
       take: 60,
-      include: { reactions: { select: { emoji: true, actor: true } }, attachment: ADJUNTO_VISIBLE },
+      include: { reactions: { select: { emoji: true, actor: true } }, attachment: ADJUNTO_DEL_HILO },
     });
     return this.conNombreDeAutor(items.reverse());
   }
@@ -2667,8 +2669,32 @@ export class InboxService {
 
   recentMessages(accountId: string, conversationId: string, take = 20) {
     return this.prisma.message
-      .findMany({ where: { accountId, conversationId }, orderBy: { createdAt: 'desc' }, take })
+      .findMany({ where: { accountId, conversationId }, orderBy: { createdAt: 'desc' }, take, include: { attachment: { select: { kind: true, readText: true } } } })
       .then((m) => m.reverse());
+  }
+
+  /** El archivo de un mensaje del cliente, para que la IA lo lea (sin sesión de usuario: siempre por cuenta y conversación). */
+  async attachmentForSystem(accountId: string, conversationId: string, messageId: string) {
+    const message = await this.prisma.message.findFirst({ where: { id: messageId, accountId, conversationId, direction: 'INBOUND' }, include: { attachment: true } });
+    return message?.attachment ?? null;
+  }
+
+  /** El contenido del archivo: el guardado en disco o, si no, pedido al canal. */
+  async attachmentData(accountId: string, conversationId: string, attachment: { storageRef: string | null; providerMediaId: string | null }): Promise<Uint8Array> {
+    if (attachment.storageRef) return this.storage.read(accountId, attachment.storageRef);
+    if (!attachment.providerMediaId) throw new NotFoundException('Este mensaje no tiene un archivo disponible');
+    const conversation = await this.prisma.conversation.findFirstOrThrow({ where: { id: conversationId, accountId }, include: { channel: true } });
+    const adapter = this.channels.adapter(conversation.channel.type);
+    if (!adapter.fetchMedia) throw new UnprocessableEntityException('Este canal todavía no entrega archivos');
+    return (await adapter.fetchMedia(conversation.channel, attachment.providerMediaId)).data;
+  }
+
+  /** Lo que la IA entendió del archivo, o por qué no se puede leer. */
+  async saveReading(accountId: string, attachmentId: string, reading: { text: string } | { error: string }): Promise<void> {
+    await this.prisma.messageAttachment.updateMany({
+      where: { id: attachmentId, accountId },
+      data: { readText: 'text' in reading ? reading.text : null, readError: 'error' in reading ? reading.error : null, readAt: new Date() },
+    });
   }
 
   async updateForSystem(

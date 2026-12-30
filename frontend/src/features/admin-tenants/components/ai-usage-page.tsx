@@ -11,7 +11,7 @@ import { PageContainer, PageHeader } from "@/components/layout/page-header";
 import { formatNumber, formatUsd } from "@/lib/format";
 import { useAdminAccounts, useAdminMutations, useModelPrices, usePlatformUsage } from "../hooks/use-admin";
 
-const TASK_LABEL: Record<string, string> = { REPLY: "Responder", SUGGEST: "Sugerir", SUMMARIZE: "Resumir", TAG: "Etiquetar", QUALIFY: "Calificar", LAB: "Laboratorio" };
+const TASK_LABEL: Record<string, string> = { REPLY: "Responder", SUGGEST: "Sugerir", SUMMARIZE: "Resumir", TAG: "Etiquetar", QUALIFY: "Calificar", LAB: "Laboratorio", READ: "Leer archivos" };
 
 /** Gasto de IA por empresa, modelo y conversación, con la tabla de precios vigente. */
 export function AiUsagePage() {

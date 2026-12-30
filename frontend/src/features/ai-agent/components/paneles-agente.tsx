@@ -15,7 +15,7 @@ import { ConsumoIa } from "./consumo-ia";
 import { ROLES } from "./proveedores-card";
 import type { PestanaId } from "./pestanas-agente";
 
-const TASK_LABEL: Record<string, string> = { REPLY: "Responder", SUGGEST: "Sugerir", SUMMARIZE: "Resumir", TAG: "Etiquetar", QUALIFY: "Calificar", LAB: "Laboratorio" };
+const TASK_LABEL: Record<string, string> = { REPLY: "Responder", SUGGEST: "Sugerir", SUMMARIZE: "Resumir", TAG: "Etiquetar", QUALIFY: "Calificar", LAB: "Laboratorio", READ: "Leer archivos" };
 
 /** Lo que cada panel necesita: la configuración (con lo editado sin guardar), cómo cambiarla y si puede hacerlo. */
 export interface ContextoAgente {

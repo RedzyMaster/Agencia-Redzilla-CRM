@@ -14,6 +14,7 @@ import { EventsService } from '../events/events.service.js';
 import { TenantContext } from '../../common/context/tenant-context.js';
 import { onDomain, type DomainEventEnvelope } from '../events/domain-events.js';
 import type { Prisma } from '../../generated/prisma/client.js';
+import { FileReaderService } from './file-reader.service.js';
 import { AiBudgetExceededError, AiDailyCapExceededError, AiGatewayService, AiUnavailableError } from './ai-gateway.service.js';
 import { agentTurnSchema, buildAgentSystem, buildPersonContext, toChatHistory, textoParaLaIa, type AgentTurn } from './agent.prompts.js';
 import { SUGGESTED_MODELS } from './providers/ai-provider.js';
@@ -44,6 +45,11 @@ const VUELTAS_PENDIENTES = 3;
 
 /** Un turno en el que la IA contestó: si salió hacia el cliente y qué mensajes tenía delante. */
 type Contestado = { enviado: boolean; vistos: Set<string> };
+type MensajeDelHistorial = Awaited<ReturnType<InboxService['recentMessages']>>[number];
+
+/** Un archivo que mandó el cliente. Los stickers no dicen nada que haya que leer. */
+const esArchivoDelCliente = (m: MensajeDelHistorial) =>
+  m.direction === 'INBOUND' && !m.imported && !!m.attachment && (m.payload as { kind?: string } | null)?.kind !== 'sticker';
 
 /** El toque de un botón de un flujo lo atiende ese flujo: la IA no lo contesta. */
 const esToqueDeFlujo = (chosenId: string | undefined) => !!chosenId?.startsWith(FLOW_BUTTON_PREFIX);
@@ -67,6 +73,7 @@ export class AgentService {
     private readonly suggestions: AiSuggestionsService,
     private readonly lessons: AiLessonsService,
     private readonly questions: AiQuestionsService,
+    private readonly files: FileReaderService,
   ) {}
 
   // ───────────── Disparadores ─────────────
@@ -123,8 +130,8 @@ export class AgentService {
       if (!sinVer.length) return;
       // Queda contado desde ya: si la vuelta siguiente no logra contestar, no se pierde.
       await this.inbox.marcarSinResponder(accountId, conversationId, sinVer[0].createdAt);
-      // Un audio o una foto sin texto la IA no los puede leer: quedan contados para una persona, sin contestar a ciegas.
-      if (vuelta === VUELTAS_PENDIENTES || !sinVer.some(textoParaLaIa)) return;
+      // Lo que no trae texto ni se puede leer (un sticker) queda contado para una persona, sin contestar a ciegas.
+      if (vuelta === VUELTAS_PENDIENTES || !sinVer.some((m) => textoParaLaIa(m) || esArchivoDelCliente(m))) return;
       pendientes = new Set(sinVer.map((m) => m.id));
     }
   }
@@ -141,6 +148,18 @@ export class AgentService {
     const history = [...recientes.filter((m) => !pendientes.has(m.id)), ...recientes.filter((m) => pendientes.has(m.id))];
     const last = history.filter((m) => m.type !== 'NOTE').at(-1);
     if (!last || last.direction !== 'INBOUND') return; // nada nuevo que responder
+
+    // Antes de responder se lee lo que el cliente mandó y aún no tiene respuesta.
+    if (mode === 'reply') {
+      const fallo = await this.leerArchivos(accountId, conversationId, history);
+      if (fallo) {
+        const ahora = await this.inbox.findForSystem(accountId, conversationId);
+        if (ahora?.status === 'BOT' && ahora.aiEnabled && ahora.aiState === 'ATTENDING') {
+          await this.routing.handoff(accountId, conversationId, { reason: `No se pudo leer un archivo del cliente: ${fallo}` });
+        }
+        return;
+      }
+    }
 
     const [cfg, account, catalog, lessons] = await Promise.all([
       this.gateway.config(accountId),
@@ -228,6 +247,18 @@ export class AgentService {
       }
       return contesto ? { enviado, vistos: new Set(history.map((m) => m.id)) } : undefined;
     }
+  }
+
+  /** Lee los archivos del cliente posteriores a la última respuesta y los deja en el historial. Devuelve el motivo del primero que no se pueda leer. */
+  private async leerArchivos(accountId: string, conversationId: string, history: MensajeDelHistorial[]): Promise<string | null> {
+    const desde = history.findLastIndex((m) => m.direction === 'OUTBOUND' && m.type !== 'NOTE') + 1;
+    for (const m of history.slice(desde)) {
+      if (!esArchivoDelCliente(m) || m.attachment!.readText) continue;
+      const lectura = await this.files.read(accountId, conversationId, m.id);
+      if (!lectura.ok) return lectura.reason;
+      m.attachment!.readText = lectura.text;
+    }
+    return null;
   }
 
   /** Lo que la IA necesita para escribirle al asesor: el contexto de la cuenta (con sus lecciones) y el chat. Quien pide debe poder ver el chat. */

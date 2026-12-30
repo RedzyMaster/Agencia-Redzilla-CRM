@@ -1,0 +1,77 @@
+import { describe, expect, it, vi } from 'vitest';
+import { FileReaderService } from './file-reader.service.js';
+import { AiBudgetExceededError, AiDailyCapExceededError, AiUnavailableError } from './ai-gateway.service.js';
+
+type Adjunto = { id: string; kind: string; mimeType: string; sizeBytes: number | null; readText: string | null; readError: string | null };
+const adjunto = (a: Partial<Adjunto> = {}): Adjunto => ({ id: 'a1', kind: 'AUDIO', mimeType: 'audio/ogg; codecs=opus', sizeBytes: 100, readText: null, readError: null, ...a });
+
+/** Cabecera mínima de una página OGG con la posición final (muestras a 48 kHz), que es lo que mide la duración. */
+function ogg(segundos: number) {
+  const b = Buffer.alloc(64);
+  b.write('OggS', 0);
+  b.writeBigUInt64LE(BigInt(segundos * 48_000), 6);
+  return new Uint8Array(b);
+}
+const pdf = (paginas: number) => new TextEncoder().encode(`%PDF-1.7\n${'<< /Type /Page >>\n'.repeat(paginas)}<< /Type /Pages >>`);
+
+function montar(a: Adjunto, data: Uint8Array = ogg(8), readFile: () => Promise<string> = async () => ' ¿Hasta qué hora atienden? ') {
+  const inbox = { attachmentForSystem: vi.fn(async () => a), attachmentData: vi.fn(async () => data), saveReading: vi.fn(async () => {}) };
+  const gateway = { readFile: vi.fn(readFile) };
+  const reader = new FileReaderService(inbox as never, gateway as never);
+  return { inbox, gateway, leer: () => reader.read('acc-1', 'c1', 'm1') };
+}
+
+describe('Lector de archivos del cliente', () => {
+  it('transcribe un audio de WhatsApp y lo guarda para no volver a enviarlo', async () => {
+    const { leer, gateway, inbox } = montar(adjunto());
+    expect(await leer()).toEqual({ ok: true, text: '¿Hasta qué hora atienden?' });
+    expect(gateway.readFile).toHaveBeenCalledWith({ accountId: 'acc-1', conversationId: 'c1' }, expect.objectContaining({ kind: 'audio', mimeType: 'audio/ogg' }));
+    expect(inbox.saveReading).toHaveBeenCalledWith('acc-1', 'a1', { text: '¿Hasta qué hora atienden?' });
+  });
+
+  it('lo ya leído no se vuelve a enviar', async () => {
+    const { leer, gateway } = montar(adjunto({ readText: 'hola' }));
+    expect(await leer()).toEqual({ ok: true, text: 'hola' });
+    expect(gateway.readFile).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['IMAGE', 'image/jpeg', 'image', 'image/jpeg'],
+    ['DOCUMENT', 'application/pdf', 'document', 'application/pdf'],
+    ['AUDIO', 'audio/mp4', 'audio', 'audio/m4a'],
+  ])('envía %s %s como %s', async (kind, mimeType, tipo, enviado) => {
+    const { leer, gateway } = montar(adjunto({ kind, mimeType }), pdf(1));
+    expect((await leer()).ok).toBe(true);
+    expect(gateway.readFile).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ kind: tipo, mimeType: enviado }));
+  });
+
+  it.each([
+    ['un video', adjunto({ kind: 'VIDEO', mimeType: 'video/mp4' }), ogg(1), /video/],
+    ['un Word', adjunto({ kind: 'DOCUMENT', mimeType: 'application/msword' }), ogg(1), /formato/],
+    ['un archivo enorme', adjunto({ sizeBytes: 15 * 1024 * 1024 }), ogg(1), /pesa demasiado/],
+    ['un audio de más de 5 minutos', adjunto(), ogg(301), /5 minutos/],
+    ['un PDF de más de 20 páginas', adjunto({ kind: 'DOCUMENT', mimeType: 'application/pdf' }), pdf(21), /20 páginas/],
+  ])('no envía %s y explica por qué', async (_caso, a, data, motivo) => {
+    const { leer, gateway, inbox } = montar(a, data);
+    const r = await leer();
+    expect(r).toMatchObject({ ok: false, reason: expect.stringMatching(motivo) });
+    expect(gateway.readFile).not.toHaveBeenCalled();
+    expect(inbox.saveReading).toHaveBeenCalledWith('acc-1', 'a1', { error: (r as { reason: string }).reason });
+  });
+
+  it.each([
+    [new AiDailyCapExceededError(['tope']), /tope de hoy/],
+    [new AiBudgetExceededError(), /gasto/],
+    [new AiUnavailableError(['caída']), /no está disponible/],
+  ])('si la IA no puede ahora, no guarda el fallo para poder reintentar', async (error, motivo) => {
+    const { leer, inbox } = montar(adjunto(), ogg(3), async () => Promise.reject(error));
+    expect(await leer()).toMatchObject({ ok: false, reason: expect.stringMatching(motivo) });
+    expect(inbox.saveReading).not.toHaveBeenCalled();
+  });
+
+  it('si el archivo no se puede descargar, lo dice sin romper el turno', async () => {
+    const m = montar(adjunto());
+    m.inbox.attachmentData.mockRejectedValueOnce(new Error('enlace vencido'));
+    expect(await m.leer()).toMatchObject({ ok: false, reason: expect.stringMatching(/descargar/) });
+  });
+});

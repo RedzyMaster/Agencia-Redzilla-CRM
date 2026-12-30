@@ -15,6 +15,8 @@ import { AiSuggestionsService } from './ai-suggestions.service.js';
 import { AiLessonsService } from './ai-lessons.service.js';
 import { AiQuestionsService } from './ai-questions.service.js';
 import { PlatformAiKeysService } from './platform-ai-keys.service.js';
+import { FileReaderService } from './file-reader.service.js';
+import { GeminiReader } from './providers/gemini-reader.js';
 import { AiProcessor } from './ai.processor.js';
 import { AI_PROVIDERS } from './providers/ai-provider.js';
 import { AnthropicProvider } from './providers/anthropic.provider.js';
@@ -38,6 +40,8 @@ const providers = [AnthropicProvider, OpenAiProvider, GeminiProvider, OpenRouter
     AiProvidersService,
     PlatformAiKeysService,
     OpenRouterModelsService,
+    FileReaderService,
+    GeminiReader,
     AgentService,
     AiProcessor,
     AiInsightsService,

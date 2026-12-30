@@ -11,6 +11,8 @@ enum AiTask {
   LESSONS
   /// Informes: leer de noche los chats que cambiaron (papel INTERNO)
   ANALYZE
+  /// Leer un archivo del cliente: audio, imagen o PDF
+  READ
 }
 
 model AiAgentConfig {

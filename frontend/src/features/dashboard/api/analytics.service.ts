@@ -55,7 +55,9 @@ export interface Resumen {
   equipo: { personas: { userId: string; name: string; waiting: number; chats: number; minutos: number | null }[]; sinAsignar: number } | null;
   /** Lo de las pestañas Clientes, Atención y Mensajes. Nulo para el asesor. */
   detalle: {
-    porDia: { dia: string; nuevos: number; recurrentes: number; recibidos: number; enviados: number; minutos: number | null }[];
+    porDia: { dia: string; nuevos: number; recurrentes: number; recibidos: number; enviados: number; minutos: number | null; pronto: number | null; quieren: number; creados: number }[];
+    /** Mensajes del periodo anterior. */
+    antes: { recibidos: number; enviados: number };
     contactos: number;
     volvieron: number;
     interes: { escribieron: number; duda: number; precio: number; comprar: number; reclamo: number };

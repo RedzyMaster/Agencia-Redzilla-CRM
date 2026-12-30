@@ -164,6 +164,16 @@ describe('Resumen del Básico (HTTP)', () => {
     const suma = (k: string) => d.porDia.reduce((s: number, x: Record<string, number>) => s + (x[k] ?? 0), 0);
     expect([suma('nuevos'), suma('recurrentes'), suma('recibidos'), suma('enviados')]).toEqual([4, 0, 4, 1]);
     expect(d.porDia.map((x: { minutos: number | null }) => x.minutos).filter((x: number | null) => x != null)).toEqual([30]);
+    expect(d.antes).toEqual({ recibidos: 0, enviados: 0 });
+    expect([suma('creados'), suma('quieren')]).toEqual([4, 1]);
+    // Alguien marcado que no escribió no mueve la línea.
+    const callado = await prisma.person.create({ data: { accountId: cuenta, name: 'Callado', createdAt: hace(2000) } });
+    const etiqueta = await prisma.tag.findFirstOrThrow({ where: { accountId: cuenta, systemKey: 'QUIERE_COMPRAR' } });
+    await prisma.personTag.create({ data: { accountId: cuenta, personId: callado.id, tagId: etiqueta.id } });
+    const conCallado = (await pedir(duena).expect(200)).body.detalle;
+    expect(conCallado.porDia.reduce((s: number, x: { quieren: number }) => s + x.quieren, 0)).toBe(1);
+    await prisma.person.delete({ where: { id: callado.id } });
+    expect(d.porDia.map((x: { pronto: number | null }) => x.pronto).filter((x: number | null) => x != null).length).toBeGreaterThan(0);
     const yo = r.equipo.personas.find((p: { userId: string }) => p.userId === duena.userId);
     expect(yo).toMatchObject({ chats: 1, minutos: 30 });
   });
@@ -173,7 +183,7 @@ describe('Resumen del Básico (HTTP)', () => {
     expect(r.periodo).toEqual({ desde: '2020-01-01', hasta: '2020-01-01', unidad: 'day' });
     expect(r.cifras.escribieron.value).toBe(0);
     expect(r.cifras.contactosNuevos.value).toBe(0);
-    expect(r.detalle.porDia).toEqual([{ dia: '2020-01-01', nuevos: 0, recurrentes: 0, recibidos: 0, enviados: 0, minutos: null }]);
+    expect(r.detalle.porDia).toEqual([{ dia: '2020-01-01', nuevos: 0, recurrentes: 0, recibidos: 0, enviados: 0, minutos: null, pronto: null, quieren: 0, creados: 0 }]);
     expect(r.porResponder.waiting).toBe(3);
   });
 

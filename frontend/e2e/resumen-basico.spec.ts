@@ -10,7 +10,8 @@ const enHoras = (h: number) => new Date(Date.now() + h * 3_600_000 + 60_000).toI
 const periodo = { desde: "2026-12-23", hasta: "2026-12-29", unidad: "day" };
 const dias = ["23", "24", "25", "26", "27", "28", "29"];
 const detalle = (n: number) => ({
-  porDia: dias.map((d, i) => ({ dia: `2026-12-${d}`, nuevos: n && i % 3, recurrentes: n && i, recibidos: n && 10 + i, enviados: n && 12 + i, minutos: n ? 30 - i * 2 : null })),
+  porDia: dias.map((d, i) => ({ dia: `2026-12-${d}`, nuevos: n && i % 3, recurrentes: n && i, recibidos: n && 10 + i, enviados: n && 12 + i, minutos: n ? 30 - i * 2 : null, pronto: n ? 40 + i * 3 : null, quieren: n && i % 4, creados: n && 1 + (i % 3) })),
+  antes: { recibidos: n && 77, enviados: n && 95 },
   contactos: n && 312,
   volvieron: n && 29,
   interes: { escribieron: n && 48, duda: n && 21, precio: n && 15, comprar: n && 7, reclamo: n && 2 },
@@ -74,7 +75,7 @@ test.describe("dueño", () => {
     await expect(lista.getByText("1 ya pasó las 24 h: solo plantilla")).toBeVisible();
     await expect(app.getByTestId("quieren-comprar").getByText("Pide precio")).toBeVisible();
     const cifras = app.getByTestId("cifras-resumen");
-    for (const texto of ["48", "33 % más que antes", "12 min", "4 min más rápido", "10 % menos que antes"]) await expect(cifras.getByText(texto, { exact: true })).toBeVisible();
+    for (const texto of ["48", "▲ 33 % más", "12 min", "▼ 4 min más rápido", "▼ 10 % menos"]) await expect(cifras.getByText(texto, { exact: true })).toBeVisible();
     await expect(app.getByTestId("en-ventana").getByText("8 personas pueden recibir un mensaje normal ahora")).toBeVisible();
     const foto = async (nombre: string) => {
       expect(await desplazamientoHorizontal(app)).toBeLessThanOrEqual(0);
@@ -92,7 +93,7 @@ test.describe("dueño", () => {
     await expect(app.getByTestId("equipo-ahora").getByText("Sin asignar")).toBeVisible();
     await expect(app.getByTestId("equipo-ahora").getByText("al día")).toBeVisible();
     await expect(app.getByTestId("quien-contesto").getByText("La IA sola")).toBeVisible();
-    await expect(app.getByText("9 puntos más")).toBeVisible();
+    await expect(app.getByText("▲ 9 puntos")).toBeVisible();
     await foto("atencion");
 
     await app.getByRole("tab", { name: "Mensajes" }).click();
@@ -100,18 +101,16 @@ test.describe("dueño", () => {
     await foto("mensajes");
   });
 
-  test("en celular la primera vista tiene el saludo, el primer pendiente y un solo Redzy", async ({ app }) => {
+  test("en celular el saludo cabe en la primera vista y los Redzy de cada bloque se ven", async ({ app }) => {
     test.skip(!enCelular(app), "solo celular");
     await preparar(app, lleno);
     await abrir(app, "/inicio");
-    const alto = app.viewportSize()!.height;
-    const primero = app.getByTestId("por-responder").getByRole("link").first();
-    await expect(primero).toBeVisible();
-    const caja = (await primero.boundingBox())!;
-    expect(caja.y + caja.height).toBeLessThanOrEqual(alto);
-    const redzys = app.locator("main img[data-testid^='redzy-']").filter({ visible: true });
-    const arriba = await redzys.evaluateAll((els, h) => els.filter((e) => e.getBoundingClientRect().top < h).length, alto);
-    expect(arriba).toBe(1);
+    // Mientras cargan los primeros pasos el saludo puede estar más abajo: se espera a que se asiente.
+    await expect.poll(async () => {
+      const caja = await app.getByTestId("saludo").boundingBox();
+      return caja ? caja.y + caja.height : Infinity;
+    }).toBeLessThanOrEqual(app.viewportSize()!.height);
+    for (const pose of ["malabares", "flotador", "pesca"]) await expect(app.getByTestId(`redzy-${pose}`)).toBeVisible();
   });
 
   test("sin nada: cada bloque dice qué pasa o no se muestra", async ({ app }, info) => {

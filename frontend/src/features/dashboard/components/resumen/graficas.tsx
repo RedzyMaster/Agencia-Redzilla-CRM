@@ -106,8 +106,16 @@ export function Evolucion({ etiquetas, valores, texto }: { etiquetas: string[]; 
   const linea = puntos.map((p) => `${p.x},${p.y}`).join(" ");
   return (
     <div className="flex min-h-48 flex-1 flex-col">
-      <p className="text-[11px] text-muted">{texto(max)}</p>
-      <div className="relative flex-1 border-b border-border">
+      <div className="relative ml-[4.5rem] flex-1">
+        {/* Líneas guía con sus minutos, como en la maqueta. */}
+        {[0, 1, 2, 3].map((i) => {
+          const v = Math.round((max * i) / 3);
+          return (
+            <div key={i} className="absolute inset-x-0 border-t border-border" style={{ top: `${100 - (v / max) * 92}%` }}>
+              <span className="absolute -left-[4.5rem] -translate-y-1/2 text-[11px] whitespace-nowrap text-muted">{texto(v)}</span>
+            </div>
+          );
+        })}
         <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden className="absolute inset-0 size-full text-brand">
           <polygon points={`${puntos[0].x},100 ${linea} ${puntos[puntos.length - 1].x},100`} fill="currentColor" opacity={0.08} />
           <polyline points={linea} fill="none" stroke="currentColor" strokeWidth={3} vectorEffect="non-scaling-stroke" />
@@ -117,7 +125,7 @@ export function Evolucion({ etiquetas, valores, texto }: { etiquetas: string[]; 
         ))}
       </div>
       {/* Cada fecha va debajo de su punto. */}
-      <div className="relative mt-1.5 h-4 text-[11px] whitespace-nowrap text-muted">
+      <div className="relative mt-1.5 ml-[4.5rem] h-4 text-[11px] whitespace-nowrap text-muted">
         {etiquetas.map((e, i) =>
           i % paso === 0 ? (
             <span key={e} className="absolute -translate-x-1/2" style={{ left: `${equis(i)}%` }}>
@@ -131,7 +139,7 @@ export function Evolucion({ etiquetas, valores, texto }: { etiquetas: string[]; 
 }
 
 const DIAS = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
-const DIAS_LARGOS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábados", "domingos"];
+const DIAS_LARGOS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"];
 const FRANJAS = [
   { corto: "Mañana", frase: "en la mañana" },
   { corto: "Mediodía", frase: "al mediodía" },
@@ -170,7 +178,7 @@ export function Calor({ horas }: { horas: number[][] }) {
         ))}
       </div>
       <p className="mt-3 rounded-xl bg-surface-2 px-3 py-2 text-[13px]">
-        Cuando más te escriben es los <b>{DIAS_LARGOS[d]} {FRANJAS[f].frase}</b>.
+        Tu mejor momento: <b>{DIAS_LARGOS[d]} {FRANJAS[f].frase}</b>. Ten a alguien pendiente.
       </p>
     </>
   );

@@ -95,7 +95,7 @@ async function request<T>(method: string, path: string, opts: RequestOptions = {
     signal: opts.signal,
   });
 
-  if (res.status === 401 && !retried && !path.startsWith("/auth/") && !path.startsWith("/admin-auth/")) {
+  if (res.status === 401 && !retried && (!path.startsWith("/auth/") || path.startsWith("/auth/sesiones/")) && !path.startsWith("/admin-auth/")) {
     if (await refreshSession()) return request<T>(method, path, opts, true);
   }
   if (res.status === 204) return undefined as T;

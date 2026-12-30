@@ -1058,3 +1058,12 @@ Why        — La persona responsable aprobó el boceto con «Agentes» y «Crea
 Context   — La prueba anterior usaba siempre el primer agente y un solo mensaje.
 Decision   — `POST /ai/agents/:id/preview` con hasta 20 turnos anteriores; no guarda nada ni escribe a nadie. Archivos en la parte 4.
 
+
+## 2026-12-30 — Cuenta: comprobante, preguntas y cierre de otras sesiones  (feature: cuenta-y-ayuda)
+
+Contexto   — Perfil, Suscripción y Ayuda eran listas planas: sin comprobante ni forma de cerrar una sesión olvidada.
+Opciones   — (a) solo cambiar la apariencia; (b) historial con comprobante, preguntas frecuentes, reporte por WhatsApp y cierre de sesiones.
+Decisión   — (b), aprobada con la maqueta `raw/maquetas/cuenta/cuenta.html`.
+Why        — Que las dudas de pago y uso no dependan de escribir a soporte.
+Límite     — El comprobante no es factura electrónica. El reporte no se guarda en el CRM. Las preguntas y novedades son texto fijo en `features/ayuda/preguntas.ts`.
+Regla      — Cerrar otras sesiones también quita sus avisos y corta su tiempo real; el acceso ya emitido vence solo.

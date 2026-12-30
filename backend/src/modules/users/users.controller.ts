@@ -8,6 +8,7 @@ const roleEnum = z.enum(['OWNER', 'ADMIN', 'MANAGER', 'ADVISOR', 'VIEWER']);
 const inviteSchema = z.object({ email: z.string().trim().toLowerCase().email(), role: roleEnum });
 const updateMemberSchema = z.object({ role: roleEnum.optional(), isActive: z.boolean().optional(), canManageTemplates: z.boolean().optional(), canSendBroadcasts: z.boolean().optional() });
 const viewSchema = z.object({ ficha: z.boolean().nullable().optional(), menuCompacto: z.boolean().nullable().optional() });
+const nombreSchema = z.object({ name: z.string().trim().min(2).max(80) });
 const presenceSchema = z.object({ presence: z.enum(['ONLINE', 'BUSY', 'OFFLINE']) });
 
 @Controller('members')
@@ -51,11 +52,16 @@ export class UsersController {
   }
 }
 
-/** P4 · Lo que es de la persona y no de una cuenta: su WhatsApp. Sin X-Account-Id, y solo toca su propia fila. Sigue abierto con la cuenta bloqueada. */
+/** P4 · Lo que es de la persona y no de una cuenta: su nombre y su WhatsApp. Sin X-Account-Id, y solo toca su propia fila. Sigue abierto con la cuenta bloqueada. */
 @PermitidoBloqueada()
 @Controller('perfil')
 export class PerfilController {
   constructor(private readonly users: UsersService) {}
+
+  @Patch('nombre')
+  nombre(@CurrentUser() user: AuthUser, @Body({ schema: nombreSchema }) body: z.infer<typeof nombreSchema>) {
+    return this.users.guardarNombre(user.id, body.name);
+  }
 
   @Patch('whatsapp')
   whatsapp(@CurrentUser() user: AuthUser, @Body({ schema: whatsappDuenoSchema }) body: WhatsappDuenoInput) {

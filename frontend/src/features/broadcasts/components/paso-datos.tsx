@@ -51,7 +51,7 @@ function ElegirArchivo({ tipo, elegidoId, onElegir }: { tipo: "IMAGE" | "VIDEO" 
   return (
     <div className="space-y-2">
       <p className="text-[13px] font-medium">
-        Esta plantilla lleva {tipo === "IMAGE" ? "una" : "un"} {nombre}. Es el mismo para todos.
+        Esta plantilla lleva {tipo === "IMAGE" ? "una" : "un"} {nombre}. {tipo === "IMAGE" ? "Es la misma" : "Es el mismo"} para todos.
       </p>
       <p className="text-[12px] text-muted">Elige uno de tu biblioteca o sube uno nuevo. {ARCHIVOS[tipo].ayuda}.</p>
       {biblioteca.isPending ? (
@@ -114,6 +114,38 @@ function ElegirArchivo({ tipo, elegidoId, onElegir }: { tipo: "IMAGE" | "VIDEO" 
   );
 }
 
+/** La plantilla ya trae su archivo: se envía ese, salvo que se elija otro solo para esta difusión. */
+function ArchivoDeLaPlantilla({ tipo, original, elegidoId, onElegir }: { tipo: "IMAGE" | "VIDEO" | "DOCUMENT"; original: string | null; elegidoId: string | null; onElegir: (id: string | null) => void }) {
+  const [abierto, setAbierto] = useState(!!elegidoId);
+  const nombre = NOMBRE_ARCHIVO[tipo];
+  const femenino = tipo === "IMAGE";
+  const Icono = ICONO[tipo];
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-surface-2 p-3">
+        <span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-xl bg-surface text-muted">
+          <Icono className="size-5" />
+        </span>
+        <p className="min-w-0 flex-1 text-[13px] break-words">
+          {elegidoId ? `Vas a enviar ${femenino ? "otra" : "otro"} ${nombre} en lugar ${femenino ? "de la" : "del"} de la plantilla.` : `Se envía ${femenino ? "la" : "el"} ${nombre} de la plantilla${original ? `: ${original}` : ""}.`}
+        </p>
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          onClick={() => {
+            if (abierto) onElegir(null);
+            setAbierto(!abierto);
+          }}
+        >
+          {abierto ? (femenino ? "Usar la original" : "Usar el original") : `Cambiar ${nombre}`}
+        </Button>
+      </div>
+      {abierto ? <ElegirArchivo tipo={tipo} elegidoId={elegidoId} onElegir={onElegir} /> : null}
+    </div>
+  );
+}
+
 interface BotonDeMeta {
   type?: string;
   text?: string;
@@ -163,13 +195,9 @@ export function PasoDatos({ plantilla, borrador, onCambio }: { plantilla: Messag
 
   return (
     <div className="grid gap-3.5">
-      <Bloque letra="A" titulo={media ? TITULO_DE_ARCHIVO[media] : "Encabezado"} aparte={media ? "Obligatorio" : "No lleva"}>
+      <Bloque letra="A" titulo={media ? TITULO_DE_ARCHIVO[media] : "Encabezado"} aparte={media ? (structure.needsMedia ? "Obligatorio" : "Puedes cambiarlo") : "No lleva"}>
         {media && structure.needsMedia ? <ElegirArchivo tipo={media} elegidoId={borrador.archivoId} onElegir={(id) => onCambio({ archivoId: id })} /> : null}
-        {media && !structure.needsMedia ? (
-          <p className="rounded-xl bg-surface-2 px-3 py-2 text-[13px] break-words">
-            Esta plantilla ya trae su {NOMBRE_ARCHIVO[media]} fijo{plantilla.media?.fileName ? `: ${plantilla.media.fileName}` : ""}. Se envía el mismo a todos.
-          </p>
-        ) : null}
+        {media && !structure.needsMedia ? <ArchivoDeLaPlantilla key={plantilla.name} tipo={media} original={plantilla.media?.fileName ?? null} elegidoId={borrador.archivoId} onElegir={(id) => onCambio({ archivoId: id })} /> : null}
         {!media ? <p className="text-[13px] text-muted">Esta plantilla es solo texto: no tienes que subir nada.</p> : null}
       </Bloque>
 
@@ -195,29 +223,30 @@ export function PasoDatos({ plantilla, borrador, onCambio }: { plantilla: Messag
           const e = guardado.tipo === "COLUMN" && !columnas ? SIN_ORIGEN : guardado;
           const etiqueta = slotLabel(slot);
           return (
-            <fieldset key={slot.key} className="grid min-w-0 gap-2.5 border-t border-border py-3 first-of-type:border-t-0 sm:grid-cols-[64px_minmax(0,1fr)_minmax(0,1fr)] sm:items-start">
+            <fieldset key={slot.key} className="mb-3 grid min-w-0 gap-2.5 rounded-2xl border border-border p-3 last:mb-0">
               <legend className="sr-only">{etiqueta}</legend>
-              <span aria-hidden className="justify-self-start rounded-md bg-brand-soft px-2.5 py-2 text-center text-[13px] font-bold break-all text-brand sm:mt-6 sm:justify-self-stretch">{`{{${slot.name}}}`}</span>
-              <Field label={`${etiqueta} · sale de`}>
-                <Select aria-label={`${etiqueta}: de dónde sale`} value={e.tipo} onChange={(ev) => cambiar(slot.key, { tipo: ev.target.value as TipoDeOrigen })}>
-                  <option value="">Elige de dónde sale</option>
-                  {(columnas ? [...OPCIONES, COLUMNA] : OPCIONES).map((o) => (
-                    <option key={o.valor} value={o.valor}>
-                      {o.texto}
+              <p aria-hidden className="flex flex-wrap items-center gap-2 text-[13.5px] font-bold">
+                <span className="rounded-md bg-brand-soft px-2.5 py-1 break-all text-brand">{`{{${slot.name}}}`}</span>
+                {etiqueta}: ¿qué va aquí?
+              </p>
+              <div role="radiogroup" aria-label={`${etiqueta}: de dónde sale`} className="flex flex-wrap gap-2">
+                {(columnas ? [...OPCIONES, COLUMNA] : OPCIONES).map((o) => (
+                  <label key={o.valor} className={cn("flex min-h-10 cursor-pointer items-center gap-2 rounded-xl border-[1.5px] px-3 text-[13px] font-medium", e.tipo === o.valor ? "border-brand bg-brand-soft/50 ring-2 ring-brand/20" : "border-border hover:border-brand/40")}>
+                    <input type="radio" className="size-4 accent-[var(--brand)]" name={`origen-${slot.key}`} checked={e.tipo === o.valor} onChange={() => cambiar(slot.key, { tipo: o.valor })} />
+                    {o.texto}
+                  </label>
+                ))}
+              </div>
+              {e.tipo === "COLUMN" && columnas ? (
+                <Select aria-label={`${etiqueta}: columna del archivo`} value={columnas.includes(e.columna) ? e.columna : ""} onChange={(ev) => cambiar(slot.key, { columna: ev.target.value })}>
+                  <option value="">Elige la columna</option>
+                  {columnas.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
                     </option>
                   ))}
                 </Select>
-                {e.tipo === "COLUMN" && columnas ? (
-                  <Select className="mt-2" aria-label={`${etiqueta}: columna del archivo`} value={columnas.includes(e.columna) ? e.columna : ""} onChange={(ev) => cambiar(slot.key, { columna: ev.target.value })}>
-                    <option value="">Elige la columna</option>
-                    {columnas.map((c) => (
-                      <option key={c} value={c}>
-                        {c}
-                      </option>
-                    ))}
-                  </Select>
-                ) : null}
-              </Field>
+              ) : null}
               {e.tipo === "COLUMN" && columnas ? (
                 <Field label="Si la celda está vacía, usar" hint="Obligatorio. Por ejemplo: «cliente».">
                   <Input aria-label={`${etiqueta}: texto de respaldo`} value={e.reserva} maxLength={200} onChange={(ev) => cambiar(slot.key, { reserva: ev.target.value })} />

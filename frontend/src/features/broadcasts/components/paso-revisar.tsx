@@ -8,7 +8,8 @@ import { destinoDe, hoyEnColombia, type ArchivoConfirmado, type Borrador } from 
 import { esCargaPerdida, TEXTO_CARGA_PERDIDA, textoDeTope } from "../lib/errores";
 import { type FaltaDeDifusion, type VistaPreviaDeDifusion } from "../types";
 import { motivosDeFuera } from "./paso-audiencia";
-import { Bloque, dolares, Elegir, entero, linea, personas } from "./piezas";
+import { cn } from "@/lib/utils";
+import { Bloque, dolares, Elegir, entero, personas, RedzyDeDifusion } from "./piezas";
 
 export const TEXTO_CASILLA = "Confirmo que tengo permiso de estas personas para escribirles y que soy responsable de este envío";
 
@@ -64,13 +65,18 @@ function Destino({ filtros, archivo }: { filtros: string; archivo: ArchivoConfir
   );
 }
 
-function Fila({ titulo, testId, children }: { titulo: string; testId?: string; children: React.ReactNode }) {
+function Dato({ dibujo, titulo, testId, grande, roja, ancha, children }: { dibujo: string; titulo: string; testId?: string; grande?: boolean; roja?: boolean; ancha?: boolean; children: React.ReactNode }) {
   return (
-    <div className={linea}>
-      <dt className="shrink-0 text-muted">{titulo}</dt>
-      <dd data-testid={testId} className="min-w-0 text-right font-semibold break-words">
-        {children}
-      </dd>
+    <div className={cn("flex min-w-0 items-start gap-3 rounded-2xl border p-3", roja ? "border-transparent bg-linear-to-br from-[#ee3a3f] to-[#a50f14] text-white" : "border-border", ancha && "sm:col-span-2")}>
+      <span aria-hidden className={cn("grid size-10 shrink-0 place-items-center rounded-xl text-lg", roja ? "bg-white/15" : "bg-surface-2")}>
+        {dibujo}
+      </span>
+      <div className="min-w-0">
+        <dt className={cn("text-[12px]", roja ? "text-[#ffd9da]" : "text-muted")}>{titulo}</dt>
+        <dd data-testid={testId} className={cn("break-words", grande ? "font-display text-2xl font-extrabold tabular" : "text-[14px] font-bold")}>
+          {children}
+        </dd>
+      </div>
     </div>
   );
 }
@@ -114,23 +120,40 @@ export function PasoRevisar(p: Props) {
           ) : p.error ? (
             <Aviso action={<button type="button" className="font-medium underline" onClick={p.onReintentar}>Reintentar</button>}>No pudimos contar a quién le llega. Inténtalo de nuevo en un momento.</Aviso>
           ) : null}
-          <dl aria-label="Resumen">
-            <Fila titulo="Difusión">{p.borrador.name.trim()}</Fila>
-            <Fila titulo="Número">{p.nombreDelCanal}</Fila>
-            <Fila titulo="Categoría">{p.plantilla.category === "MARKETING" ? "Marketing" : "Utilidad"}</Fila>
-            <Fila titulo="Plantilla">{nombreLegible(p.plantilla.name)}</Fila>
-            <Fila titulo="Va a" testId="audiencia">
-              {destino.todos ? <span className="rounded-lg bg-warning/15 px-2 py-0.5">Todos los contactos</span> : destino.grupo || <Destino filtros={destino.filtros} archivo={destino.archivo} />}
-            </Fila>
-            <Fila titulo="Personas" testId="destinatarios">
+          <div className="flex items-center gap-3 rounded-[22px] bg-linear-to-r from-[#201417] from-45% to-[#8d1217] px-4 py-2 text-white">
+            <RedzyDeDifusion pose="meta" />
+            <p className="min-w-0 flex-1">
+              <b className="block font-display text-base">Último vistazo antes de enviar</b>
+              <span className="block text-[13px] text-[#f0cccc]">Revisa que todo esté como quieres.</span>
+            </p>
+          </div>
+          <dl aria-label="Resumen" className="grid gap-2.5 sm:grid-cols-2">
+            <Dato dibujo="👥" titulo="Personas" testId="destinatarios" grande roja>
               {vista ? personas(vista.recipients) : "…"}
-            </Fila>
+            </Dato>
+            <Dato dibujo="💵" titulo="Costo aproximado" grande>
+              {vista?.cost ? dolares(vista.cost.usd) : "—"}
+            </Dato>
+            <Dato dibujo="🎯" titulo="Va a" testId="audiencia" ancha>
+              {destino.todos ? <span className="rounded-lg bg-warning/15 px-2 py-0.5">Todos los contactos</span> : destino.grupo || <Destino filtros={destino.filtros} archivo={destino.archivo} />}
+            </Dato>
+            <Dato dibujo="📣" titulo="Difusión">
+              {p.borrador.name.trim()}
+            </Dato>
+            <Dato dibujo="📱" titulo="Número">
+              {p.nombreDelCanal}
+            </Dato>
+            <Dato dibujo="💬" titulo="Plantilla">
+              {nombreLegible(p.plantilla.name)}
+            </Dato>
+            <Dato dibujo="🏷️" titulo="Categoría">
+              {p.plantilla.category === "MARKETING" ? "Marketing" : "Utilidad"}
+            </Dato>
             {vista ? (
-              <Fila titulo="Quedan fuera" testId="fuera">
+              <Dato dibujo="🚫" titulo="Quedan fuera" testId="fuera" ancha>
                 {fuera.length ? `${personas(Object.values(vista.excluded).reduce((n, x) => n + (x ?? 0), 0))}: ${fuera.join(", ")}` : "Nadie queda fuera"}
-              </Fila>
+              </Dato>
             ) : null}
-            <Fila titulo="Costo aproximado">{vista?.cost ? dolares(vista.cost.usd) : "—"}</Fila>
           </dl>
           {!vista && !p.error ? (
             <div role="status" aria-label="Contando">

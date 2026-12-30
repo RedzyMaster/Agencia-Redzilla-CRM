@@ -50,7 +50,7 @@ describe('Resumen del Básico (HTTP)', () => {
     });
     for (const [direction, horas, body] of mensajes)
       await prisma.message.create({
-        data: { accountId: cuenta, conversationId: conv.id, direction, senderType: direction === 'INBOUND' ? 'CONTACT' : 'USER', body, status: 'SENT', createdAt: hace(horas) },
+        data: { accountId: cuenta, conversationId: conv.id, direction, senderType: direction === 'INBOUND' ? 'CONTACT' : 'USER', senderUserId: direction === 'INBOUND' ? null : duena.userId, body, status: 'SENT', createdAt: hace(horas) },
       });
     return { person, conv };
   };
@@ -145,6 +145,48 @@ describe('Resumen del Básico (HTTP)', () => {
     expect(r.cifras.escribieron.value).toBe(1);
     expect(r.cifras.respuesta.minutes).toBeNull();
     expect(r.equipo).toBeNull();
+    expect(r.detalle).toBeNull();
+    expect(r.enVentana).toBe(1);
+  });
+
+  it('las pestañas: rapidez, quién contestó, interés, de dónde llegaron y las barras por día', async () => {
+    const r = (await pedir(duena).expect(200)).body;
+    const d = r.detalle;
+    expect(r.enVentana).toBe(3);
+    expect(r.cifras.respuesta.pronto).toBe(0);
+    expect(r.cifras.quieren.value).toBe(1);
+    expect(d.rapidez).toEqual({ menos15: 0, hasta60: 1, mas60: 0, sin: 3 });
+    expect(d.quien).toEqual({ equipo: 1, ia: 0, automatico: 0, sin: 3 });
+    expect(d.interes).toEqual({ escribieron: 4, duda: 0, precio: 0, comprar: 1, reclamo: 0 });
+    expect(d.origen).toEqual([{ fuente: 'Escribió directo', chats: 4 }]);
+    expect(d).toMatchObject({ contactos: 4, volvieron: 0, aPersona: 0 });
+    expect(d.porDia).toHaveLength(7);
+    const suma = (k: string) => d.porDia.reduce((s: number, x: Record<string, number>) => s + (x[k] ?? 0), 0);
+    expect([suma('nuevos'), suma('recurrentes'), suma('recibidos'), suma('enviados')]).toEqual([4, 0, 4, 1]);
+    expect(d.porDia.map((x: { minutos: number | null }) => x.minutos).filter((x: number | null) => x != null)).toEqual([30]);
+    const yo = r.equipo.personas.find((p: { userId: string }) => p.userId === duena.userId);
+    expect(yo).toMatchObject({ chats: 1, minutos: 30 });
+  });
+
+  it('las fechas elegidas filtran las cifras; lo de ahora no cambia', async () => {
+    const r = (await pedir(duena).query({ desde: '2020-01-01', hasta: '2020-01-01' }).expect(200)).body;
+    expect(r.periodo).toEqual({ desde: '2020-01-01', hasta: '2020-01-01', unidad: 'day' });
+    expect(r.cifras.escribieron.value).toBe(0);
+    expect(r.cifras.contactosNuevos.value).toBe(0);
+    expect(r.detalle.porDia).toEqual([{ dia: '2020-01-01', nuevos: 0, recurrentes: 0, recibidos: 0, enviados: 0, minutos: null }]);
+    expect(r.porResponder.waiting).toBe(3);
+  });
+
+  it('con más de un mes las barras van por semanas', async () => {
+    const desde = new Date(Date.now() - 60 * 24 * HORA).toISOString().slice(0, 10);
+    const r = (await pedir(duena).query({ desde }).expect(200)).body;
+    expect(r.periodo.unidad).toBe('week');
+    expect(r.detalle.porDia.reduce((s: number, x: { recibidos: number }) => s + x.recibidos, 0)).toBe(4);
+  });
+
+  it('rechaza una fecha mal escrita o más de un año', async () => {
+    await pedir(duena).query({ desde: 'ayer' }).expect(400);
+    await pedir(duena).query({ desde: '2020-01-01' }).expect(400);
   });
 
   it('lo que alguien archivó no le cuenta, como en la bandeja; a los demás sí', async () => {
@@ -159,6 +201,37 @@ describe('Resumen del Básico (HTTP)', () => {
     const { equipo } = (await pedir(duena).expect(200)).body;
     expect(equipo.sinAsignar).toBe(2);
     await prisma.membership.updateMany({ where: { accountId: cuenta, userId: asesor.userId }, data: { isActive: true } });
+  });
+
+  it('quién contestó mira todo el chat; el paso a una persona, solo el de las fechas', async () => {
+    const respuesta = (conversationId: string, senderType: 'AI' | 'SYSTEM' | 'USER', horas: number, body = 'Hola', type: 'TEXT' | 'NOTE' = 'TEXT') =>
+      prisma.message.create({ data: { accountId: cuenta, conversationId, direction: 'OUTBOUND', senderType, type, body, status: 'SENT', createdAt: hace(horas) } });
+    const antes = (await pedir(duena).expect(200)).body.detalle.quien;
+    // La IA contestó primero y una persona siguió: es del equipo, no de la IA sola.
+    const mixto = await chat('Mixto', [['INBOUND', 3, 'Quiero hablar con alguien']], { esperando: false });
+    await respuesta(mixto.conv.id, 'AI', 2.9);
+    await respuesta(mixto.conv.id, 'AI', 2.8, '🤝 Paso a asesor · Motivo: lo pidió', 'NOTE');
+    await respuesta(mixto.conv.id, 'USER', 2.5);
+    // Solo un flujo le contestó.
+    const flujo = await chat('Flujo', [['INBOUND', 3, 'Info']], { esperando: false });
+    await respuesta(flujo.conv.id, 'SYSTEM', 2.9);
+    // Lo pasaron hace meses y sigue en manos de una persona: hoy no cuenta.
+    const viejo = await chat('Viejo', [['INBOUND', 2, 'Gracias']], { esperando: false });
+    await respuesta(viejo.conv.id, 'AI', 2000, '🤝 Paso a asesor · Motivo: reclamo', 'NOTE');
+    await prisma.conversation.update({ where: { id: viejo.conv.id }, data: { aiState: 'HANDED_OFF' } });
+
+    const d = (await pedir(duena).expect(200)).body.detalle;
+    expect(d.quien).toEqual({ equipo: antes.equipo + 1, ia: antes.ia, automatico: antes.automatico + 1, sin: antes.sin + 1 });
+    expect(d.aPersona).toBe(1);
+  });
+
+  it('por semanas, un contacto anterior al rango no sale como nuevo', async () => {
+    const desde = new Date(Date.now() - 40 * 24 * HORA);
+    const { person } = await chat('Antigua', [['INBOUND', 39 * 24, 'Hola']], { esperando: false });
+    await prisma.person.update({ where: { id: person.id }, data: { createdAt: new Date(desde.getTime() - 24 * HORA) } });
+    const d = (await pedir(duena).query({ desde: desde.toISOString().slice(0, 10) }).expect(200)).body.detalle;
+    expect(d.volvieron).toBe(1);
+    expect(d.porDia.reduce((t: number, x: { recurrentes: number }) => t + x.recurrentes, 0)).toBeGreaterThanOrEqual(1);
   });
 
   it('otra cuenta no puede pedirlo ni ve estos chats en el suyo', async () => {

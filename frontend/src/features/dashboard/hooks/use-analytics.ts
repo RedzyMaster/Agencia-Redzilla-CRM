@@ -2,7 +2,7 @@
 
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useSession } from "@/features/auth/store/session.store";
-import { analyticsService, type InformePeriodo } from "../api/analytics.service";
+import { analyticsService, type Fechas, type InformePeriodo } from "../api/analytics.service";
 
 export function useOverview(period: InformePeriodo, enabled = true) {
   const acc = useSession((s) => s.activeAccountId);
@@ -19,7 +19,7 @@ export function useAttention() {
   return useQuery({ queryKey: ["analytics", acc, "attention"], queryFn: analyticsService.attention, enabled: !!acc, refetchInterval: 60_000 });
 }
 
-export function useResumen() {
+export function useResumen(fechas: Fechas = {}) {
   const acc = useSession((s) => s.activeAccountId);
-  return useQuery({ queryKey: ["analytics", acc, "resumen"], queryFn: analyticsService.resumen, enabled: !!acc, refetchInterval: 60_000 });
+  return useQuery({ queryKey: ["analytics", acc, "resumen", fechas.desde ?? "", fechas.hasta ?? ""], queryFn: () => analyticsService.resumen(fechas), enabled: !!acc, refetchInterval: 60_000, placeholderData: keepPreviousData });
 }

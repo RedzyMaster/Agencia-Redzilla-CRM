@@ -25,7 +25,14 @@ export interface Overview {
   sources: { source: string; conversations: number }[];
 }
 
+/** Días «AAAA-MM-DD» del calendario de la cuenta. Sin ellos, el servidor usa los últimos 7. */
+export interface Fechas {
+  desde?: string;
+  hasta?: string;
+}
+
 export interface Resumen {
+  periodo: { desde: string; hasta: string; unidad: "day" | "week" };
   porResponder: {
     chats: { conversationId: string; name: string | null; preview: string | null; closesAt: string; urgent: boolean }[];
     waiting: number;
@@ -36,13 +43,27 @@ export interface Resumen {
   cifras: {
     escribieron: { value: number; change: number };
     esperando: number;
-    respuesta: { minutes: number | null; previous: number | null };
+    respuesta: { minutes: number | null; previous: number | null; pronto: number | null; prontoAntes: number | null };
     contactosNuevos: { value: number; change: number };
+    quieren: { value: number; previous: number };
   };
+  /** Clientes a los que hoy se les puede escribir sin plantilla. */
+  enVentana: number;
   /** 7 días (lunes primero) × mañana, mediodía, tarde y noche. */
   horas: number[][];
   /** Nulo para el asesor. */
-  equipo: { personas: { userId: string; name: string; waiting: number }[]; sinAsignar: number } | null;
+  equipo: { personas: { userId: string; name: string; waiting: number; chats: number; minutos: number | null }[]; sinAsignar: number } | null;
+  /** Lo de las pestañas Clientes, Atención y Mensajes. Nulo para el asesor. */
+  detalle: {
+    porDia: { dia: string; nuevos: number; recurrentes: number; recibidos: number; enviados: number; minutos: number | null }[];
+    contactos: number;
+    volvieron: number;
+    interes: { escribieron: number; duda: number; precio: number; comprar: number; reclamo: number };
+    origen: { fuente: string; chats: number }[];
+    rapidez: { menos15: number; hasta60: number; mas60: number; sin: number };
+    quien: { equipo: number; ia: number; automatico: number; sin: number };
+    aPersona: number;
+  } | null;
 }
 
 export interface TeamRow {
@@ -70,6 +91,6 @@ export interface Attention {
 export const analyticsService = {
   overview: (period: InformePeriodo) => api.get<Overview>("/analytics/overview", { query: { period } }),
   team: (period: InformePeriodo) => api.get<TeamRow[]>("/analytics/team", { query: { period } }),
-  resumen: () => api.get<Resumen>("/analytics/resumen"),
+  resumen: (fechas: Fechas = {}) => api.get<Resumen>("/analytics/resumen", { query: { ...fechas } }),
   attention: () => api.get<Attention>("/analytics/attention"),
 };

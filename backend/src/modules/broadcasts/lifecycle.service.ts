@@ -5,7 +5,7 @@ import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { Prisma, type Broadcast } from '../../generated/prisma/client.js';
 import { AuditService } from '../audit/audit.service.js';
 import { UsersService } from '../users/users.service.js';
-import { AudienceService, type ExclusionReason } from './audience.service.js';
+import { AudienceService, type Excluded } from './audience.service.js';
 import { audienceSpecOf } from './audience-spec.js';
 import { memberCanSend } from './broadcasts-access.service.js';
 import { BroadcastDefinitionService, type Missing } from './definition.service.js';
@@ -30,7 +30,6 @@ const maxScheduleDate = () => {
 /** JSON con las llaves ordenadas: la base (jsonb) no conserva el orden en que se guardaron. */
 const canonical = (v: unknown): string => JSON.stringify(v, (_k, val: unknown) => (val && typeof val === 'object' && !Array.isArray(val) ? Object.fromEntries(Object.entries(val).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : val));
 
-type Excluded = Record<ExclusionReason, number>;
 type Rows = Prisma.BroadcastRecipientCreateManyInput[];
 
 export type LaunchResult =

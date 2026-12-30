@@ -1,9 +1,15 @@
-import { Body, Controller, Get, HttpCode, Param, Post } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Post, Query } from '@nestjs/common';
+import { z } from 'zod';
+import { TenantContext } from '../../common/context/tenant-context.js';
+import { BroadcastReportService } from './report.service.js';
+import { BroadcastTestService } from './test-send.service.js';
 import { AccountScoped, LecturaDeSoporte } from '../../common/decorators/auth.decorators.js';
 import { BroadcastsAccessService } from './broadcasts-access.service.js';
 import { BroadcastsService } from './broadcasts.service.js';
 import { BroadcastLifecycleService } from './lifecycle.service.js';
-import { createSchema, definitionSchema, type CreateInput, type Definition } from './definition.schema.js';
+import { createSchema, definitionSchema, testSchema, type CreateInput, type Definition, type TestInput } from './definition.schema.js';
+
+const recipientsQuery = z.object({ filter: z.enum(['ALL', 'REPLIED', 'UNREAD', 'FAILED']).default('ALL'), cursor: z.string().max(64).optional() });
 
 @Controller('broadcasts')
 export class BroadcastsController {
@@ -11,6 +17,8 @@ export class BroadcastsController {
     private readonly broadcasts: BroadcastsService,
     private readonly access: BroadcastsAccessService,
     private readonly lifecycle: BroadcastLifecycleService,
+    private readonly reports: BroadcastReportService,
+    private readonly tests: BroadcastTestService,
   ) {}
 
   /** Lo que la pantalla necesita para mostrar u ocultar la sección: cualquier miembro puede preguntarlo. */
@@ -25,6 +33,45 @@ export class BroadcastsController {
   async list() {
     await this.access.assertCanSend();
     return this.broadcasts.list();
+  }
+
+  /** El resumen de 30 días. Va antes de `:id`. */
+  @AccountScoped()
+  @Get('overview')
+  async overview() {
+    await this.access.assertCanSend();
+    return this.reports.overview(TenantContext.current());
+  }
+
+  /** Manda la plantilla a un número para verla antes. No crea difusión. */
+  @AccountScoped()
+  @HttpCode(200)
+  @Post('test')
+  async test(@Body({ schema: testSchema }) body: TestInput) {
+    await this.access.assertCanSend();
+    return this.tests.send(body);
+  }
+
+  @AccountScoped()
+  @Get(':id/report')
+  async report(@Param('id') id: string) {
+    await this.access.assertCanSend();
+    return this.reports.report(id, TenantContext.current());
+  }
+
+  @AccountScoped()
+  @Get(':id/recipients')
+  async recipients(@Param('id') id: string, @Query({ schema: recipientsQuery }) query: z.infer<typeof recipientsQuery>) {
+    await this.access.assertCanSend();
+    return this.reports.recipients(id, TenantContext.current(), query.filter, query.cursor);
+  }
+
+  /** La descarga para Excel, como texto: la pantalla arma el archivo. Lleva teléfonos: como en Contactos, solo quien gestiona el equipo. */
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
+  @Get(':id/export')
+  async export(@Param('id') id: string) {
+    await this.access.assertCanSend();
+    return this.reports.csv(id, TenantContext.current());
   }
 
   /** Qué falta y cuántos reciben o quedan fuera. No escribe nada (R37). */

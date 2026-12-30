@@ -1022,3 +1022,12 @@ Options   — llave de la plataforma (plan gratuito o de pago); solo cuentas con
 Decision  — la persona responsable aceptó la llave de la plataforma, con plan de pago.
 Why       — en el plan de pago Google no usa el contenido para mejorar sus productos (condiciones vigentes desde 2026-03-23, https://ai.google.dev/gemini-api/terms).
 Pendiente — activar la facturación en el proyecto de Google de la llave ANTES de desplegar; el aviso de privacidad ya lo afirma.
+
+## 2026-12-30 — Difusiones: se ve qué pasó con cada persona y cuánto puede costar  (feature: difusiones-rediseno)
+
+Contexto   — La lista solo daba cifras; no se sabía quién respondió ni por qué falló un envío, y armar una difusión mezclaba todo en una pantalla.
+Opciones   — (a) solo cambiar la apariencia; (b) informe, prueba a un número propio, audiencias nuevas y asistente en bloques.
+Decisión   — (b), aprobada con la maqueta `raw/maquetas/difusiones/difusiones.html`.
+Why        — El dueño necesita saber a quién volver a escribir y revisar el mensaje antes de pagar el envío.
+Límite     — El costo es aproximado, en US$, con tarifa de Colombia (marketing 0,0125; utilidad 0,0008 y 0,002 desde 2027-01-01). Son fuentes secundarias: la tabla oficial de Meta se descarga de su página de precios. «No repetir» viene apagado. No hay borradores.
+Regla      — El mensaje de prueba no cuenta en ninguna cifra; máximo 10 por hora. Solo se envían plantillas aprobadas por Meta.

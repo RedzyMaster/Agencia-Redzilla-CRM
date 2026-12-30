@@ -1,9 +1,16 @@
 import { api } from "@/lib/api/client";
-import type { Broadcast, BroadcastsAccess, ConfirmacionDeArchivo, DefinicionDeDifusion, EnvioDeDifusion, LecturaDeArchivo, VistaPreviaDeDifusion } from "../types";
+import type { Broadcast, BroadcastsAccess, ConfirmacionDeArchivo, DefinicionDeDifusion, Destinatario, DifusionDefinida, EnvioDeDifusion, FiltroDeDestinatarios, InformeDeDifusion, LecturaDeArchivo, ResumenDeDifusiones, VistaPreviaDeDifusion } from "../types";
 
 export const broadcastsService = {
   access: () => api.get<BroadcastsAccess>("/broadcasts/access"),
   list: () => api.get<{ broadcasts: Broadcast[] }>("/broadcasts").then((r) => r.broadcasts),
+  overview: () => api.get<ResumenDeDifusiones>("/broadcasts/overview"),
+  detail: (id: string) => api.get<DifusionDefinida>(`/broadcasts/${encodeURIComponent(id)}`),
+  report: (id: string) => api.get<InformeDeDifusion>(`/broadcasts/${encodeURIComponent(id)}/report`),
+  recipients: (id: string, filter: FiltroDeDestinatarios, cursor?: string) => api.get<{ recipients: Destinatario[]; nextCursor: string | null }>(`/broadcasts/${encodeURIComponent(id)}/recipients?filter=${filter}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`),
+  export: (id: string) => api.get<{ name: string; content: string }>(`/broadcasts/${encodeURIComponent(id)}/export`),
+  /** Manda la plantilla a un número, para verla antes. */
+  test: (envio: Pick<DefinicionDeDifusion, "channelId" | "template" | "variables" | "mediaFileId"> & { phone: string }) => api.post<{ sent: true }>("/broadcasts/test", envio),
   cancel: (id: string) => api.post<Broadcast>(`/broadcasts/${id}/cancel`),
   /** No escribe nada en el servidor: solo cuenta. */
   preview: (definicion: DefinicionDeDifusion) => api.post<VistaPreviaDeDifusion>("/broadcasts/preview", definicion),

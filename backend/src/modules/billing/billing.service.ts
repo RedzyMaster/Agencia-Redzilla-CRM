@@ -38,7 +38,7 @@ export class BillingService {
 
   /** Precio (el de su plan, null si está por definir) y últimos pagos de la cuenta: el comprobante que ve la persona. */
   async resumen(accountId: string, precioMensualCop: number | null) {
-    const pagos = await this.prisma.subscriptionPayment.findMany({ where: { accountId, status: { not: 'PENDING' } }, orderBy: { createdAt: 'desc' }, take: 24, select: PUBLICO });
+    const pagos = await this.prisma.subscriptionPayment.findMany({ where: { accountId, status: { not: 'PENDING' } }, orderBy: { createdAt: 'desc' }, take: 100, select: PUBLICO });
     return { precioMensualCop, meses: MESES_POR_PAGO, pagos };
   }
 

@@ -63,7 +63,7 @@ export function UsoDelPlan() {
   const llenos = data?.limits.filter((l) => l.level === "full") ?? [];
   const casi = data?.limits.filter((l) => l.level === "warning") ?? [];
   return (
-    <section className="max-w-xl space-y-3" aria-labelledby="titulo-uso-del-plan" data-testid="uso-del-plan">
+    <section className="min-w-0 space-y-3" aria-labelledby="titulo-uso-del-plan" data-testid="uso-del-plan">
       <h2 id="titulo-uso-del-plan" className="text-sm font-semibold">Uso de tu plan</h2>
       <Card className="space-y-5 p-4 sm:p-6">
         {isLoading || !data ? (

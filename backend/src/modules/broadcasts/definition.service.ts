@@ -9,6 +9,8 @@ import { UsersService } from '../users/users.service.js';
 import { AudienceService } from './audience.service.js';
 import type { Definition } from './definition.schema.js';
 import { audienceSpecOf } from './audience-spec.js';
+import { IdentityService } from '../identity/identity.service.js';
+import { estimateCost } from './pricing.js';
 
 /** `AUDIENCE_TOO_LARGE`: a quien se puede enviar pasa el tope de destinatarios (R45); solo lo dicen `preview` y el reloj. */
 export type Missing = 'TEMPLATE' | 'VARIABLES' | 'MEDIA' | 'AUDIENCE' | 'AUDIENCE_TOO_LARGE';
@@ -29,6 +31,7 @@ export class BroadcastDefinitionService {
     private readonly pipeline: PipelineService,
     private readonly users: UsersService,
     private readonly limits: MessagingLimitService,
+    private readonly identity: IdentityService,
   ) {}
 
   /**
@@ -38,10 +41,14 @@ export class BroadcastDefinitionService {
   async preview(def: Definition) {
     const scope = TenantContext.current();
     const { missing } = await this.inspect(scope, def);
-    const summary = await this.audience.preview(audienceSpecOf(def.audience), scope);
+    const { sendable, excluded } = await this.audience.classify(audienceSpecOf(def.audience), scope);
+    const summary = { recipients: sendable.length, excluded };
+    const template = await this.inbox.templatePreview(scope.accountId, def.channelId, def.template.name, def.template.language);
+    const phones = await this.identity.phonesFor(scope.accountId, sendable);
+    const cost = estimateCost(template?.category, sendable.map((id) => phones.get(id) ?? null));
     const cap = await this.limits.recipientCap(scope.accountId, def.channelId);
     const over = Math.max(0, summary.recipients - cap);
-    return { missing: over > 0 ? [...missing, 'AUDIENCE_TOO_LARGE' as const] : missing, ...summary, cap, over };
+    return { missing: over > 0 ? [...missing, 'AUDIENCE_TOO_LARGE' as const] : missing, ...summary, cap, over, cost };
   }
 
   /**

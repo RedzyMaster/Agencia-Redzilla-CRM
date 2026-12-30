@@ -53,15 +53,15 @@ describe('createSchema (R37, R40)', () => {
 function setup(over: { template?: unknown; fileKind?: string | null; imp?: unknown; recipients?: number; cap?: number } = {}) {
   const template = 'template' in over ? over.template : { status: 'APPROVED', structure: { unsupported: null, headerMedia: null, needsMedia: false, slots: [{ key: 'body.1' }] } };
   const prisma = { broadcast: { create: vi.fn(), updateMany: vi.fn() } };
-  const inbox = { broadcastTemplate: vi.fn(async () => template), libraryFileKind: vi.fn(async () => ('fileKind' in over ? over.fileKind : 'IMAGE')) };
+  const inbox = { templatePreview: vi.fn(async () => null), broadcastTemplate: vi.fn(async () => template), libraryFileKind: vi.fn(async () => ('fileKind' in over ? over.fileKind : 'IMAGE')) };
   const channels = { findById: vi.fn(async () => ({ id: 'c1', status: 'CONNECTED' })), idsInAccount: vi.fn(async (_a: string, ids: string[]) => ids) };
   const audience = {
     findImport: vi.fn(async () => over.imp ?? null),
     requireImport: vi.fn(async () => over.imp ?? null),
-    preview: vi.fn(async () => ({ recipients: over.recipients ?? 10, excluded: { NO_IDENTIFIER: 1, OPTED_OUT: 0, BLOCKED: 0 } })),
+    classify: vi.fn(async () => ({ sendable: Array.from({ length: over.recipients ?? 10 }, (_, i) => `p${i}`), excluded: { NO_IDENTIFIER: 1, OPTED_OUT: 0, BLOCKED: 0 } })),
   };
   const limits = { recipientCap: vi.fn(async (_accountId: string, _channelId: string) => over.cap ?? 5_000) };
-  const service = new BroadcastDefinitionService(audience as never, inbox as never, channels as never, {} as never, {} as never, {} as never, limits as never);
+  const service = new BroadcastDefinitionService(audience as never, inbox as never, channels as never, {} as never, {} as never, {} as never, limits as never, { phonesFor: vi.fn(async () => new Map()) } as never);
   return { service, inbox, prisma, channels, audience, limits };
 }
 const inspect = (service: BroadcastDefinitionService, def: Record<string, unknown> = {}) => TenantContext.run(owner, () => service.inspect(owner, { ...body, ...def } as never));

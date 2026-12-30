@@ -22,13 +22,20 @@ export interface AudienceSpec {
   importId?: string;
   /** Todos los contactos que quien pregunta puede ver. Debe ir solo (la validación de entrada lo exige). */
   all?: boolean;
+  followUp?: boolean;
+  fromBroadcast?: { id: string; group: 'UNREAD' | 'UNANSWERED' };
+  skipRecent?: boolean;
 }
 
 export type ExclusionReason = 'NO_IDENTIFIER' | 'OPTED_OUT' | 'BLOCKED';
+/** `RECENT` solo aparece cuando se pide no repetir. */
+export type Excluded = Record<ExclusionReason, number> & { RECENT?: number };
+/** Cuántos días atrás cuenta «recibió una difusión hace poco». */
+export const RECENT_DAYS = 3;
 
 export interface AudiencePreview {
   recipients: number;
-  excluded: Record<ExclusionReason, number>;
+  excluded: Excluded;
 }
 
 const has = <T>(list: T[] | undefined): list is T[] => !!list?.length;
@@ -71,6 +78,17 @@ export class AudienceService {
 
     const audience = new Set<string>();
     if (spec.all) return this.identity.findPersonIds(accountId, { restrictOwnerId });
+    if (spec.followUp || spec.fromBroadcast) {
+      let ids = [
+        ...(spec.followUp ? await this.inbox.personIdsWithFollowUp(accountId) : []),
+        ...(spec.fromBroadcast ? await this.byBroadcast(spec.fromBroadcast, viewer) : []),
+      ];
+      if (restrictOwnerId) {
+        const mine = new Set(await this.identity.findPersonIds(accountId, { restrictOwnerId }));
+        ids = ids.filter((id) => mine.has(id));
+      }
+      for (const id of ids) audience.add(id);
+    }
     if (spec.filters) for (const id of await this.byFilters(accountId, spec.filters, restrictOwnerId)) audience.add(id);
     if (spec.importId) {
       let fromFile = await this.byImport(accountId, spec.importId);
@@ -88,17 +106,22 @@ export class AudienceService {
    * Cada persona cuenta en un solo motivo. Quien ya no existe en la cuenta (fusionado, borrado) no vuelve de
    * `sendability`: ni se envía ni se cuenta.
    */
-  async classify(spec: AudienceSpec, viewer: TenantScope): Promise<{ sendable: string[]; excluded: Record<ExclusionReason, number> }> {
+  async classify(spec: AudienceSpec, viewer: TenantScope): Promise<{ sendable: string[]; excluded: Excluded }> {
     const ids = await this.resolve(spec, viewer);
     const sendable: string[] = [];
-    const excluded: Record<ExclusionReason, number> = { NO_IDENTIFIER: 0, OPTED_OUT: 0, BLOCKED: 0 };
+    const excluded: Excluded = { NO_IDENTIFIER: 0, OPTED_OUT: 0, BLOCKED: 0 };
     for (const p of await this.identity.sendability(viewer.accountId, ids)) {
       if (!p.hasIdentifier) excluded.NO_IDENTIFIER++;
       else if (p.optedOut) excluded.OPTED_OUT++;
       else if (p.blocked) excluded.BLOCKED++;
       else sendable.push(p.personId);
     }
-    return { sendable, excluded };
+    if (!spec.skipRecent) return { sendable, excluded };
+    const since = new Date(Date.now() - RECENT_DAYS * 86_400_000);
+    const rows = await this.prisma.broadcastRecipient.findMany({ where: { accountId: viewer.accountId, sentAt: { gte: since } }, select: { personId: true }, distinct: ['personId'] });
+    const recent = new Set(rows.map((r) => r.personId));
+    const kept = sendable.filter((id) => !recent.has(id));
+    return { sendable: kept, excluded: { ...excluded, RECENT: sendable.length - kept.length } };
   }
 
   /** Cuántos reciben y cuántos quedan fuera por cada motivo. */
@@ -123,6 +146,18 @@ export class AudienceService {
       throw new UnprocessableEntityException({ message: 'Esta carga venció; sube el archivo otra vez.', code: 'IMPORT_EXPIRED' });
     }
     return found;
+  }
+
+  /** El grupo pedido de una difusión que quien pregunta puede ver (un asesor, solo las suyas). */
+  private async byBroadcast(from: NonNullable<AudienceSpec['fromBroadcast']>, viewer: TenantScope): Promise<string[]> {
+    const { accountId } = viewer;
+    const found = await this.prisma.broadcast.findFirst({ where: { id: from.id, accountId, ...(isAdvisorScoped(viewer) ? { createdById: viewer.userId } : {}) }, select: { id: true } });
+    if (!found) throw new NotFoundException('Difusión no encontrada');
+    const rows = await this.prisma.broadcastRecipient.findMany({
+      where: { accountId, broadcastId: from.id, failedAt: null, repliedAt: null, ...(from.group === 'UNREAD' ? { sentAt: { not: null }, readAt: null } : { readAt: { not: null } }) },
+      select: { personId: true },
+    });
+    return rows.map((r) => r.personId);
   }
 
   private async byImport(accountId: string, importId: string): Promise<string[]> {

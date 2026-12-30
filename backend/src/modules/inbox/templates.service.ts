@@ -185,6 +185,16 @@ export class TemplatesService {
     return template ? { status: template.status, structure: withStructure(template).structure } : null;
   }
 
+  /** Lo que se ve de una plantilla (para el informe de una difusión), aunque ya no esté aprobada. */
+  async preview(accountId: string, channelId: string, name: string, language: string) {
+    const scope = await this.scopeOf(accountId, channelId);
+    if (!scope) return null;
+    const template = await this.prisma.messageTemplate.findFirst({ where: { accountId, wabaId: scope.wabaId, name, language }, include: { media: MEDIA_INFO } });
+    if (!template) return null;
+    const { body, footer, buttons, headerMedia } = withStructure(template).structure;
+    return { category: template.category, body, footer: footer ?? null, buttons, headerMedia: headerMedia ?? null };
+  }
+
   /** Las que se pueden enviar por un canal: de su cuenta, aprobadas y admitidas. */
   async sendable(accountId: string, channelId: string): Promise<TemplateView[]> {
     const scope = await this.scopeOf(accountId, channelId);

@@ -358,6 +358,7 @@ export class AdminAiController {
 }
 
 const keyBody = z.object({ key: z.string().trim().min(8).max(300) });
+const modelBody = z.object({ model: z.string().trim().min(1).max(100) });
 const capBody = z.object({ dailyCap: z.coerce.number().int().min(0).max(1_000_000) });
 
 /**
@@ -389,6 +390,12 @@ export class AdminPlatformAiController {
   @HttpCode(200)
   testKey(@Param() params: Record<string, string>, @CurrentUser() user: AuthUser) {
     return this.keys.testKey(params.provider, params.slot, user.id);
+  }
+
+  @Put('models/:provider')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  setModel(@Param('provider') provider: string, @Body({ schema: modelBody }) body: z.infer<typeof modelBody>, @CurrentUser() user: AuthUser) {
+    return this.keys.setModel(provider, body.model, user.id);
   }
 
   @Get('plan-caps')

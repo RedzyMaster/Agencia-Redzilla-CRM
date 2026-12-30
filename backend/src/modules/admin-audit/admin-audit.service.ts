@@ -124,7 +124,8 @@ export class AdminAuditService {
       if (f.origen === 'llave') {
         const accion = ACCION_DE_LLAVE[f.datos.action as string] ?? `ia.${String(f.datos.action).toLowerCase()}`;
         const ok = f.datos.ok as boolean | null;
-        const detalle = `${f.datos.provider as string} · ${f.datos.slot === 'BACKUP' ? 'respaldo' : 'principal'}${accion === 'ia.llave_probada' && ok !== null ? (ok ? ' · funcionó' : ' · falló') : ''}`;
+        const puesto = accion === 'ia.modelo_cambiado' ? (f.datos.slot as string) : f.datos.slot === 'BACKUP' ? 'respaldo' : 'principal';
+      const detalle = `${f.datos.provider as string} · ${puesto}${accion === 'ia.llave_probada' && ok !== null ? (ok ? ' · funcionó' : ' · falló') : ''}`;
         return { id: f.clave, at, accion, etiqueta: ETIQUETAS_DE_LLAVES[accion] ?? 'Cambió una llave de IA', persona: personas.find((p) => p.id === f.datos.userId) ?? null, cuenta: null, motivo: null, detalle };
       }
       const accion = f.datos.action as string;

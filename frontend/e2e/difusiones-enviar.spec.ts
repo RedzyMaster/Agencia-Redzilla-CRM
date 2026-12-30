@@ -203,7 +203,7 @@ async function hacerPaso1(page: Page, o: Paso1) {
 
 /** Dato 1 = nombre de pila del contacto, con «cliente» de reserva. */
 async function datoNombre(page: Page, reserva = "cliente") {
-  await page.getByLabel("Dato 1: de dónde sale").selectOption({ label: "Nombre del contacto" });
+  await page.getByLabel("Dato 1: de dónde sale").getByRole("radio", { name: "Nombre del contacto" }).check();
   await page.getByLabel("Dato 1: texto de reserva").fill(reserva);
 }
 
@@ -376,18 +376,18 @@ test.describe("El asistente", () => {
     await irANueva(app);
     await hacerPaso1(app, { plantilla: "reactivacion" });
     const origen = app.getByLabel("Dato 1: de dónde sale");
-    await expect(origen).toHaveValue("");
+    await expect(origen.locator("input:checked")).toHaveCount(0);
     await expect(siguiente(app)).toBeDisabled();
     await expect(app.getByText(/Falta:.*Dato 1/)).toBeVisible();
     // No se ofrece «columna del archivo»: la carga de archivo es otra entrega.
-    const opciones = (await origen.locator("option").allTextContents()).join("|");
+    const opciones = (await origen.locator("label").allTextContents()).join("|");
     expect(opciones).not.toMatch(/columna|archivo/i);
     expect(opciones).toMatch(/Nombre del contacto/);
     expect(opciones).toMatch(/Nombre completo/);
     expect(opciones).toMatch(/Texto fijo/);
 
     // Dato del contacto: sin reserva no avanza.
-    await origen.selectOption({ label: "Nombre del contacto" });
+    await origen.getByRole("radio", { name: "Nombre del contacto" }).check();
     await expect(app.getByLabel("Dato 1: texto de reserva")).toBeVisible();
     await expect(siguiente(app)).toBeDisabled();
     await app.getByLabel("Dato 1: texto de reserva").fill("   ");
@@ -399,7 +399,7 @@ test.describe("El asistente", () => {
     await expect(vista).toContainText("«cliente»");
 
     // Texto fijo: la vista previa lo muestra tal cual y cambia al editarlo.
-    await origen.selectOption({ label: "Texto fijo" });
+    await origen.getByRole("radio", { name: "Texto fijo" }).check();
     await expect(siguiente(app)).toBeDisabled();
     await app.getByLabel("Dato 1: texto fijo").fill("Ana");
     await expect(vista).toContainText("Ana");
@@ -747,7 +747,7 @@ test.describe("El asistente", () => {
     await crearFingido(app, (cuerpo) => ({ status: 201, json: filaDeLista("n1", String(cuerpo.name), { status: "SCHEDULED", scheduledAt: cuerpo.at }) }));
     await irANueva(app);
     await hacerPaso1(app, { nombre: "Con texto fijo", plantilla: "seguimiento_general" });
-    await app.getByLabel("Dato 1: de dónde sale").selectOption({ label: "Texto fijo" });
+    await app.getByLabel("Dato 1: de dónde sale").getByRole("radio", { name: "Texto fijo" }).check();
     await app.getByLabel("Dato 1: texto fijo").fill("  Hola   a todos \n ");
     await siguiente(app).click();
     await app.getByRole("group", { name: "Quién recibe" }).getByRole("button", { name: /^Todos/ }).click();
@@ -1024,7 +1024,7 @@ test.describe("El asistente", () => {
       await crearFingido(app, () => ({ status: 201, json: filaDeLista("n1", "ok") }));
       await irANueva(app);
       await hacerPaso1(app, { plantilla: "reactivacion" });
-      await app.getByLabel("Dato 1: de dónde sale").selectOption({ label: c.opcion });
+      await app.getByLabel("Dato 1: de dónde sale").getByRole("radio", { name: c.opcion, exact: true }).check();
       await app.getByLabel("Dato 1: texto de reserva").fill("cliente");
       await siguiente(app).click();
       await app.getByRole("group", { name: "Quién recibe" }).getByRole("button", { name: /^Todos/ }).click();
@@ -1042,13 +1042,13 @@ test.describe("El asistente", () => {
     await conPlantillas(app, [plantilla("x-cab", "con_cabecera_variable", "APPROVED", { headerSlot: true, slots: 1 })]);
     await irANueva(app);
     await hacerPaso1(app, { plantilla: "reactivacion" });
-    await app.getByLabel("Dato 1: de dónde sale").selectOption({ label: "Nombre del contacto" });
+    await app.getByLabel("Dato 1: de dónde sale").getByRole("radio", { name: "Nombre del contacto" }).check();
     const reserva = app.getByLabel("Dato 1: texto de reserva");
     await ponerSinLimite(reserva, "r".repeat(200));
     await expect(siguiente(app)).toBeEnabled();
     await ponerSinLimite(reserva, "r".repeat(201));
     await expect(siguiente(app)).toBeDisabled();
-    await app.getByLabel("Dato 1: de dónde sale").selectOption({ label: "Texto fijo" });
+    await app.getByLabel("Dato 1: de dónde sale").getByRole("radio", { name: "Texto fijo" }).check();
     const texto = app.getByLabel("Dato 1: texto fijo");
     await ponerSinLimite(texto, "t".repeat(1000));
     await expect(siguiente(app)).toBeEnabled();
@@ -1059,8 +1059,8 @@ test.describe("El asistente", () => {
     await atras(app).click();
     await app.getByRole("button", { name: /Con cabecera variable/ }).click();
     await siguiente(app).click();
-    await app.getByLabel("Encabezado · dato 1: de dónde sale").selectOption({ label: "Texto fijo" });
-    await app.getByLabel("Dato 1: de dónde sale", { exact: true }).selectOption({ label: "Texto fijo" });
+    await app.getByLabel("Encabezado · dato 1: de dónde sale").getByRole("radio", { name: "Texto fijo" }).check();
+    await app.getByLabel("Dato 1: de dónde sale", { exact: true }).getByRole("radio", { name: "Texto fijo" }).check();
     await app.getByLabel("Dato 1: texto fijo", { exact: true }).fill("ok");
     const cabecera = app.getByLabel("Encabezado · dato 1: texto fijo");
     await ponerSinLimite(cabecera, "h".repeat(60));
@@ -1102,7 +1102,7 @@ test.describe("El asistente", () => {
     await expect(siguiente(app)).toBeDisabled();
     await app.getByRole("button", { name: /Reactivacion/ }).click();
     await siguiente(app).click();
-    await expect(app.getByLabel("Dato 1: de dónde sale")).toHaveValue("");
+    await expect(app.getByLabel("Dato 1: de dónde sale").locator("input:checked")).toHaveCount(0);
     await expect(app.getByLabel("Dato 1: texto de reserva")).toHaveCount(0);
   });
 

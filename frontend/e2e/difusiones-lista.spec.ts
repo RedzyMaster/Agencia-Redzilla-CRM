@@ -215,7 +215,7 @@ test.describe("Permiso de difusiones en Equipo", () => {
       await expect(app.locator(ENLACE)).toHaveCount(1);
       if ((app.viewportSize()?.width ?? 0) >= 768) await expect(app.locator(ENLACE)).toBeVisible();
       await abrir(app, "/difusiones");
-      await expect(app.getByRole("heading", { name: "Difusiones" })).toBeVisible();
+      await expect(app.getByRole("heading", { name: /muchos clientes/ })).toBeVisible();
       await expect(app.getByText("No tienes permiso para usar difusiones")).toHaveCount(0);
       await expect(app.getByRole("link", { name: "Nueva difusión" }).first()).toBeVisible(); // con la lista vacía hay dos: arriba y en el aviso
     } finally {

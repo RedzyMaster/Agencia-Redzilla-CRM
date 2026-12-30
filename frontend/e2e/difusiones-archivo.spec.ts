@@ -198,7 +198,7 @@ async function hastaAudiencia(page: Page, o: { plantilla?: string; nombre?: stri
   const plantilla = o.plantilla ?? "aviso_horario";
   await paso1(page, plantilla, o.nombre);
   if (plantilla === "reactivacion") {
-    await page.getByLabel("Dato 1: de dónde sale").selectOption({ label: "Nombre del contacto" });
+    await page.getByLabel("Dato 1: de dónde sale").getByRole("radio", { name: "Nombre del contacto" }).check();
     await page.getByLabel("Dato 1: texto de reserva").fill("cliente");
   }
   await siguiente(page).click();
@@ -249,8 +249,8 @@ test.describe("Con el servidor real", () => {
       await irANueva(app);
       await paso1(app, "reactivacion", nombre);
       // Sin archivo, «columna del archivo» no se ofrece.
-      await expect(app.getByLabel("Dato 1: de dónde sale").locator("option", { hasText: "Columna del archivo" })).toHaveCount(0);
-      await app.getByLabel("Dato 1: de dónde sale").selectOption({ label: "Texto fijo" });
+      await expect(app.getByLabel("Dato 1: de dónde sale").getByRole("radio", { name: "Columna del archivo" })).toHaveCount(0);
+      await app.getByLabel("Dato 1: de dónde sale").getByRole("radio", { name: "Texto fijo" }).check();
       await app.getByLabel("Dato 1: texto fijo").fill("hola");
       await siguiente(app).click();
 
@@ -291,7 +291,7 @@ test.describe("Con el servidor real", () => {
       // Con archivo, el hueco ya puede salir de una columna.
       await atras(app).click();
       const origen = app.getByLabel("Dato 1: de dónde sale");
-      await origen.selectOption({ label: "Columna del archivo" });
+      await origen.getByRole("radio", { name: "Columna del archivo" }).check();
       await expect(siguiente(app)).toBeDisabled();
       await app.getByLabel("Dato 1: columna del archivo").selectOption({ label: "Nombre" });
       await expect(siguiente(app)).toBeDisabled(); // falta el texto de respaldo
@@ -702,15 +702,15 @@ test.describe("La columna del archivo como dato del mensaje", () => {
     await archivoFingido(app);
     await abrirDatos(app);
     const origen = app.getByLabel("Dato 1: de dónde sale");
-    await expect(origen.locator("option", { hasText: "Columna del archivo" })).toHaveCount(0);
-    await origen.selectOption({ label: "Texto fijo" });
+    await expect(origen.getByRole("radio", { name: "Columna del archivo" })).toHaveCount(0);
+    await origen.getByRole("radio", { name: "Texto fijo" }).check();
     await app.getByLabel("Dato 1: texto fijo").fill("hola");
     await siguiente(app).click();
     await subirYConfirmar(app);
     // Subido pero sin confirmar tampoco cuenta: se comprueba en la prueba siguiente.
     await atras(app).click();
-    await expect(origen.locator("option", { hasText: "Columna del archivo" })).toHaveCount(1);
-    await origen.selectOption({ label: "Columna del archivo" });
+    await expect(origen.getByRole("radio", { name: "Columna del archivo" })).toHaveCount(1);
+    await origen.getByRole("radio", { name: "Columna del archivo" }).check();
     const columna = app.getByLabel("Dato 1: columna del archivo");
     await expect(columna.locator("option")).toHaveText(["Elige la columna", "Nombre", "Celular", "Ciudad"]);
     await expect(siguiente(app)).toBeDisabled();
@@ -732,26 +732,26 @@ test.describe("La columna del archivo como dato del mensaje", () => {
   test("un archivo leído pero sin confirmar no ofrece la columna", async ({ app }) => {
     await archivoFingido(app);
     await abrirDatos(app);
-    await app.getByLabel("Dato 1: de dónde sale").selectOption({ label: "Texto fijo" });
+    await app.getByLabel("Dato 1: de dónde sale").getByRole("radio", { name: "Texto fijo" }).check();
     await app.getByLabel("Dato 1: texto fijo").fill("hola");
     await siguiente(app).click();
     await listaPropia(app).click();
     await entradaDeArchivo(app).setInputFiles(csv("a,b\n1,2\n"));
     await expect(app.getByRole("button", { name: "Confirmar columnas" })).toBeVisible();
     await atras(app).click();
-    await expect(app.getByLabel("Dato 1: de dónde sale").locator("option", { hasText: "Columna del archivo" })).toHaveCount(0);
+    await expect(app.getByLabel("Dato 1: de dónde sale").getByRole("radio", { name: "Columna del archivo" })).toHaveCount(0);
   });
 
   test("el respaldo pasa con 200 caracteres y no con 201; el cuerpo lleva kind COLUMN con el título exacto", async ({ app }) => {
     const cuerpos = await vistaPreviaFingida(app, { recipients: 3 });
     await archivoFingido(app, { lectura: { ...LECTURA, columns: ["Nombre completo", "Celular"], suggested: { phoneColumn: "Celular" } } });
     await abrirDatos(app);
-    await app.getByLabel("Dato 1: de dónde sale").selectOption({ label: "Texto fijo" });
+    await app.getByLabel("Dato 1: de dónde sale").getByRole("radio", { name: "Texto fijo" }).check();
     await app.getByLabel("Dato 1: texto fijo").fill("hola");
     await siguiente(app).click();
     await subirYConfirmar(app);
     await atras(app).click();
-    await app.getByLabel("Dato 1: de dónde sale").selectOption({ label: "Columna del archivo" });
+    await app.getByLabel("Dato 1: de dónde sale").getByRole("radio", { name: "Columna del archivo" }).check();
     await app.getByLabel("Dato 1: columna del archivo").selectOption({ label: "Nombre completo" });
     const respaldo = app.getByLabel("Dato 1: texto de respaldo");
     await respaldo.evaluate((el, v) => {
@@ -769,12 +769,12 @@ test.describe("La columna del archivo como dato del mensaje", () => {
     await vistaPreviaFingida(app, { recipients: 3 });
     await archivoFingido(app);
     await abrirDatos(app);
-    await app.getByLabel("Dato 1: de dónde sale").selectOption({ label: "Texto fijo" });
+    await app.getByLabel("Dato 1: de dónde sale").getByRole("radio", { name: "Texto fijo" }).check();
     await app.getByLabel("Dato 1: texto fijo").fill("hola");
     await siguiente(app).click();
     await subirYConfirmar(app);
     await atras(app).click();
-    await app.getByLabel("Dato 1: de dónde sale").selectOption({ label: "Columna del archivo" });
+    await app.getByLabel("Dato 1: de dónde sale").getByRole("radio", { name: "Columna del archivo" }).check();
     await app.getByLabel("Dato 1: columna del archivo").selectOption({ label: "Nombre" });
     await app.getByLabel("Dato 1: texto de respaldo").fill("cliente");
     await expect(siguiente(app)).toBeEnabled();
@@ -784,12 +784,12 @@ test.describe("La columna del archivo como dato del mensaje", () => {
     await app.getByRole("group", { name: "Etiquetas" }).getByRole("button", { name: "Interesado" }).click();
     await atras(app).click();
     // El hueco vuelve a pedirse: sin origen, sin la opción de columna.
-    await expect(app.getByLabel("Dato 1: de dónde sale")).toHaveValue("");
-    await expect(app.getByLabel("Dato 1: de dónde sale").locator("option", { hasText: "Columna del archivo" })).toHaveCount(0);
+    await expect(app.getByLabel("Dato 1: de dónde sale").locator("input:checked")).toHaveCount(0);
+    await expect(app.getByLabel("Dato 1: de dónde sale").getByRole("radio", { name: "Columna del archivo" })).toHaveCount(0);
     await expect(siguiente(app)).toBeDisabled();
     await expect(app.getByText(/Falta:.*Dato 1/)).toBeVisible();
     // Un hueco de texto fijo no se toca.
-    await app.getByLabel("Dato 1: de dónde sale").selectOption({ label: "Texto fijo" });
+    await app.getByLabel("Dato 1: de dónde sale").getByRole("radio", { name: "Texto fijo" }).check();
     await app.getByLabel("Dato 1: texto fijo").fill("hola");
     await expect(siguiente(app)).toBeEnabled();
   });
@@ -800,12 +800,12 @@ test.describe("La columna del archivo como dato del mensaje", () => {
     const segundo: Lectura = { importId: "imp-2", fileName: "otro.csv", columns: ["Teléfono", "Empresa"], sample: [["3009990000", "ACME"]], rows: 1, suggested: { phoneColumn: "Teléfono" } };
     await archivoFingido(app, { lectura: () => (++n === 1 ? LECTURA : segundo) });
     await abrirDatos(app);
-    await app.getByLabel("Dato 1: de dónde sale").selectOption({ label: "Texto fijo" });
+    await app.getByLabel("Dato 1: de dónde sale").getByRole("radio", { name: "Texto fijo" }).check();
     await app.getByLabel("Dato 1: texto fijo").fill("hola");
     await siguiente(app).click();
     await subirYConfirmar(app);
     await atras(app).click();
-    await app.getByLabel("Dato 1: de dónde sale").selectOption({ label: "Columna del archivo" });
+    await app.getByLabel("Dato 1: de dónde sale").getByRole("radio", { name: "Columna del archivo" }).check();
     await app.getByLabel("Dato 1: columna del archivo").selectOption({ label: "Ciudad" });
     await app.getByLabel("Dato 1: texto de respaldo").fill("cliente");
     await siguiente(app).click();
@@ -815,8 +815,8 @@ test.describe("La columna del archivo como dato del mensaje", () => {
     await expect(app.getByTestId("aceptados")).toBeVisible();
     await atras(app).click();
     // No se arrastra nada del archivo anterior: el hueco se pide de nuevo y las columnas son las del archivo nuevo.
-    await expect(app.getByLabel("Dato 1: de dónde sale")).toHaveValue("");
-    await app.getByLabel("Dato 1: de dónde sale").selectOption({ label: "Columna del archivo" });
+    await expect(app.getByLabel("Dato 1: de dónde sale").locator("input:checked")).toHaveCount(0);
+    await app.getByLabel("Dato 1: de dónde sale").getByRole("radio", { name: "Columna del archivo" }).check();
     await expect(app.getByLabel("Dato 1: columna del archivo")).toHaveValue("");
     await expect(app.getByLabel("Dato 1: columna del archivo").locator("option")).toHaveText(["Elige la columna", "Teléfono", "Empresa"]);
     await expect(app.getByLabel("Dato 1: texto de respaldo")).toHaveValue("");
@@ -921,7 +921,7 @@ async function conPlantillas(page: Page, extras: ReturnType<typeof plantillaCon>
 async function hastaAudienciaConHueco(page: Page) {
   await irANueva(page);
   await paso1(page, "reactivacion");
-  await page.getByLabel("Dato 1: de dónde sale").selectOption({ label: "Texto fijo" });
+  await page.getByLabel("Dato 1: de dónde sale").getByRole("radio", { name: "Texto fijo" }).check();
   await page.getByLabel("Dato 1: texto fijo").fill("hola");
   await siguiente(page).click();
   await expect(page.getByRole("heading", { name: "A quién", level: 2 })).toBeVisible();
@@ -931,7 +931,7 @@ async function hastaAudienciaConHueco(page: Page) {
 /** Con el archivo ya confirmado, vuelve al paso de datos y deja «Dato 1» saliendo de una columna. */
 async function datoDesdeColumna(page: Page, columna = "Nombre") {
   await atras(page).click();
-  await page.getByLabel("Dato 1: de dónde sale").selectOption({ label: "Columna del archivo" });
+  await page.getByLabel("Dato 1: de dónde sale").getByRole("radio", { name: "Columna del archivo" }).check();
   await page.getByLabel("Dato 1: columna del archivo").selectOption({ label: columna });
   await page.getByLabel("Dato 1: texto de respaldo").fill("cliente");
   await siguiente(page).click();
@@ -976,8 +976,8 @@ test.describe("Un dato de columna con «Todos los contactos»", () => {
     await todos(app).click();
     await expect(siguiente(app)).toBeDisabled();
     await atras(app).click();
-    await expect(app.getByLabel("Dato 1: de dónde sale")).toHaveValue("");
-    await app.getByLabel("Dato 1: de dónde sale").selectOption({ label: "Texto fijo" });
+    await expect(app.getByLabel("Dato 1: de dónde sale").locator("input:checked")).toHaveCount(0);
+    await app.getByLabel("Dato 1: de dónde sale").getByRole("radio", { name: "Texto fijo" }).check();
     await app.getByLabel("Dato 1: texto fijo").fill("hola");
     await siguiente(app).click();
     await expect(aviso).toHaveCount(0);
@@ -1109,7 +1109,7 @@ test.describe("Quitar y descartar", () => {
     await expect(siguiente(app)).toBeDisabled();
     await expect(app.getByText(/Falta:.*Dato 1/)).toBeVisible();
     await atras(app).click();
-    await expect(app.getByLabel("Dato 1: de dónde sale")).toHaveValue("");
+    await expect(app.getByLabel("Dato 1: de dónde sale").locator("input:checked")).toHaveCount(0);
   });
 
   test("los nombres de archivo y de columnas van aislados para que un nombre raro no desordene el texto", async ({ app }) => {
@@ -1255,12 +1255,12 @@ test.describe("Detalles que se vigilan", () => {
     await irANueva(app);
     await paso1(app, "con_cabecera_variable");
     const origen = app.getByLabel("Encabezado · dato 1: de dónde sale");
-    await origen.selectOption({ label: "Texto fijo" });
+    await origen.getByRole("radio", { name: "Texto fijo" }).check();
     await app.getByLabel("Encabezado · dato 1: texto fijo").fill("hola");
     await siguiente(app).click();
     await subirYConfirmar(app);
     await atras(app).click();
-    await origen.selectOption({ label: "Columna del archivo" });
+    await origen.getByRole("radio", { name: "Columna del archivo" }).check();
     await app.getByLabel("Encabezado · dato 1: columna del archivo").selectOption({ label: "Nombre" });
     const respaldo = app.getByLabel("Encabezado · dato 1: texto de respaldo");
     await respaldo.fill("r".repeat(60));

@@ -66,20 +66,26 @@ export class BroadcastReportService {
     private readonly audit: AuditService,
   ) {}
 
-  /** Los últimos 30 días y los 30 anteriores (`null` si entonces no salió nada), más cuántos esperan seguimiento. */
-  async overview(scope: TenantScope, now = new Date()) {
-    const since = new Date(now.getTime() - PERIOD_DAYS * DAY);
-    const before = new Date(now.getTime() - 2 * PERIOD_DAYS * DAY);
+  /**
+   * Las cifras de un periodo (días de Colombia; sin fechas, los últimos 30) y las del periodo anterior del mismo largo
+   * (`null` si entonces no salió nada), lo gastado en cada difusión y cuántos esperan seguimiento.
+   */
+  async overview(scope: TenantScope, query: { from?: string; to?: string; channelId?: string } = {}, now = new Date()) {
+    const until = query.to ? new Date(new Date(`${query.to}T00:00:00-05:00`).getTime() + DAY) : now;
+    const since = query.from ? new Date(`${query.from}T00:00:00-05:00`) : new Date(until.getTime() - PERIOD_DAYS * DAY);
+    const before = new Date(2 * since.getTime() - until.getTime());
     const rows = await this.prisma.broadcast.findMany({
-      where: { ...this.broadcasts.visibleWhere(scope), startedAt: { gte: before } },
+      where: { ...this.broadcasts.visibleWhere(scope), ...(query.channelId ? { channelId: query.channelId } : {}), startedAt: { gte: before, ...(query.to ? { lt: until } : {}) } },
       select: { id: true, channelId: true, templateName: true, templateLanguage: true, startedAt: true, sentCount: true, readCount: true, repliedCount: true },
     });
+    const costs: Record<string, number> = {};
     const period = async (list: typeof rows) => {
       const sum = (k: 'sentCount' | 'readCount' | 'repliedCount') => list.reduce((n, b) => n + b[k], 0);
       let usd = 0;
       let unpriced = 0;
       for (const b of list) {
         const cost = await this.costOf(scope.accountId, b);
+        costs[b.id] = cost.usd;
         usd += cost.usd;
         unpriced += cost.unpriced;
       }
@@ -87,7 +93,7 @@ export class BroadcastReportService {
     };
     const current = rows.filter((b) => b.startedAt! >= since);
     const previous = rows.filter((b) => b.startedAt! < since);
-    return { current: await period(current), previous: previous.length ? await period(previous) : null, followUp: await this.followUpCount(scope) };
+    return { current: await period(current), previous: previous.length ? await period(previous) : null, costs, followUp: await this.followUpCount(scope) };
   }
 
   /** Cuántos contactos (visibles) esperan un seguimiento según la IA. */

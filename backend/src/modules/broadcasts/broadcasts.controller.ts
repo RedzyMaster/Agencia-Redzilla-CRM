@@ -9,6 +9,10 @@ import { BroadcastsService } from './broadcasts.service.js';
 import { BroadcastLifecycleService } from './lifecycle.service.js';
 import { createSchema, definitionSchema, testSchema, type CreateInput, type Definition, type TestInput } from './definition.schema.js';
 
+const overviewQuery = z
+  .object({ from: z.iso.date().optional(), to: z.iso.date().optional(), channelId: z.string().max(64).optional() })
+  .refine((q) => !q.from || !q.to || q.from <= q.to, 'La fecha inicial va antes que la final');
+
 const recipientsQuery = z.object({ filter: z.enum(['ALL', 'REPLIED', 'UNREAD', 'FAILED']).default('ALL'), cursor: z.string().max(64).optional() });
 
 @Controller('broadcasts')
@@ -35,12 +39,12 @@ export class BroadcastsController {
     return this.broadcasts.list();
   }
 
-  /** El resumen de 30 días. Va antes de `:id`. */
+  /** Las cifras de un periodo (por defecto, 30 días). Va antes de `:id`. */
   @AccountScoped()
   @Get('overview')
-  async overview() {
+  async overview(@Query({ schema: overviewQuery }) query: z.infer<typeof overviewQuery>) {
     await this.access.assertCanSend();
-    return this.reports.overview(TenantContext.current());
+    return this.reports.overview(TenantContext.current(), query);
   }
 
   /** Manda la plantilla a un número para verla antes. No crea difusión. */

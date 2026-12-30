@@ -1,5 +1,7 @@
 "use client";
 
+import { useState } from "react";
+import { Check } from "lucide-react";
 import { useActiveAccount } from "@/features/auth/store/session.store";
 import { Aviso, Field, Input, Select, Skeleton } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
@@ -17,13 +19,30 @@ interface Opcion {
 }
 
 /** Varias opciones a la vez: basta con cumplir una de las marcadas (los filtros distintos, en cambio, se cruzan). */
-function Opciones({ titulo, opciones, marcadas, onCambio, vacio }: { titulo: string; opciones: Opcion[]; marcadas: string[]; onCambio: (ids: string[]) => void; vacio: string }) {
+function Opciones({ titulo, dibujo, iniciales, opciones, marcadas, onCambio, vacio }: { titulo: string; dibujo: string; /** Muestra las iniciales de cada opción (personas). */ iniciales?: boolean; opciones: Opcion[]; marcadas: string[]; onCambio: (ids: string[]) => void; vacio: string }) {
+  const [busqueda, setBusqueda] = useState("");
+  const buscado = busqueda.trim().toLowerCase();
+  const visibles = opciones.filter((o) => !buscado || marcadas.includes(o.id) || o.nombre.toLowerCase().includes(buscado));
   return (
-    <div role="group" aria-label={titulo} className="space-y-1.5">
-      <p className="text-[13px] font-medium">{titulo}</p>
-      {opciones.length ? (
-        <div className="flex flex-wrap gap-2">
-          {opciones.map((o) => {
+    <div role="group" aria-label={titulo} className={cn("space-y-2.5 rounded-2xl border p-3", marcadas.length ? "border-brand/50 bg-brand-soft/20" : "border-border")}>
+      <div className="flex flex-wrap items-center gap-2">
+        <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-xl bg-surface-2 text-base">
+          {dibujo}
+        </span>
+        <p className="text-[13.5px] font-bold">{titulo}</p>
+        {marcadas.length ? (
+          <>
+            <span className="rounded-full bg-brand px-2 py-0.5 text-[11px] font-bold text-brand-foreground">{marcadas.length}</span>
+            <button type="button" className="text-[12px] font-semibold text-brand underline" onClick={() => onCambio([])}>
+              Quitar
+            </button>
+          </>
+        ) : null}
+        {opciones.length > 8 ? <Input type="search" aria-label={`Buscar en ${titulo}`} placeholder="Buscar" className="h-9 w-full sm:ml-auto sm:w-44" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} /> : null}
+      </div>
+      {visibles.length ? (
+        <div className="flex max-h-44 flex-wrap gap-2 overflow-y-auto p-0.5">
+          {visibles.map((o) => {
             const activa = marcadas.includes(o.id);
             return (
               <button
@@ -31,15 +50,22 @@ function Opciones({ titulo, opciones, marcadas, onCambio, vacio }: { titulo: str
                 type="button"
                 aria-pressed={activa}
                 onClick={() => onCambio(activa ? marcadas.filter((id) => id !== o.id) : [...marcadas, o.id])}
-                className={cn("min-h-9 rounded-full border px-3.5 text-[13px] break-words transition", activa ? "border-foreground bg-foreground text-background" : "border-border bg-surface hover:bg-surface-2")}
+                className={cn("flex min-h-9 items-center gap-1.5 rounded-xl border px-3 text-[13px] font-medium break-all transition", activa ? "border-brand bg-brand text-brand-foreground" : "border-border bg-surface hover:border-brand/50")}
               >
+                {activa ? (
+                  <Check aria-hidden className="size-3.5 shrink-0" />
+                ) : iniciales ? (
+                  <span aria-hidden className="grid size-5 shrink-0 place-items-center rounded-full bg-brand-soft text-[10px] font-bold text-brand">
+                    {o.nombre.slice(0, 2).toUpperCase()}
+                  </span>
+                ) : null}
                 {o.nombre}
               </button>
             );
           })}
         </div>
       ) : (
-        <p className="text-[12px] text-muted">{vacio}</p>
+        <p className="text-[12px] text-muted">{opciones.length ? "Nada coincide con lo que buscas." : vacio}</p>
       )}
     </div>
   );
@@ -86,12 +112,12 @@ export function Conteo({ vista, calculando, error, onReintentar, onQuitarArchivo
   );
 }
 
-const FORMAS: { modo: Borrador["modo"]; nombre: string; detalle: string }[] = [
-  { modo: "FILTROS", nombre: "Por filtros", detalle: "Etiquetas, responsable, último mensaje" },
-  { modo: "SEGUIMIENTO", nombre: "Seguimiento pendiente", detalle: "Lo detecta la IA" },
-  { modo: "DIFUSION", nombre: "De otra difusión", detalle: "No leyeron o no respondieron" },
-  { modo: "ARCHIVO", nombre: "Subir lista", detalle: "Excel o CSV" },
-  { modo: "TODOS", nombre: "Todos", detalle: "Todos los contactos" },
+const FORMAS: { modo: Borrador["modo"]; dibujo: string; nombre: string; detalle: string }[] = [
+  { modo: "FILTROS", dibujo: "🏷️", nombre: "Por filtros", detalle: "Etiquetas, responsable o fecha" },
+  { modo: "SEGUIMIENTO", dibujo: "⏰", nombre: "Seguimiento pendiente", detalle: "Lo detecta la IA" },
+  { modo: "DIFUSION", dibujo: "🔁", nombre: "De otra difusión", detalle: "No leyeron o no respondieron" },
+  { modo: "ARCHIVO", dibujo: "📄", nombre: "Subir lista", detalle: "Excel o CSV" },
+  { modo: "TODOS", dibujo: "👥", nombre: "Todos", detalle: "Todos los contactos" },
 ];
 
 /** A qué grupo de qué difusión se le vuelve a escribir. */
@@ -138,7 +164,7 @@ export function PasoAudiencia({ borrador, onCambio, vista, calculando, error, on
   return (
     <div className="grid gap-3.5">
       <Bloque letra="A" titulo="A quién">
-        <div role="group" aria-label="Quién recibe" className="grid grid-cols-2 gap-2 md:grid-cols-3">
+        <div role="group" aria-label="Quién recibe" className="grid gap-2 sm:grid-cols-2">
           {FORMAS.map((f) => (
             <button
               key={f.modo}
@@ -146,10 +172,15 @@ export function PasoAudiencia({ borrador, onCambio, vista, calculando, error, on
               aria-pressed={modo === f.modo}
               disabled={ocupado}
               onClick={() => onCambio({ modo: f.modo })}
-              className={cn("min-w-0 rounded-2xl border-[1.5px] p-3 text-left disabled:opacity-60", modo === f.modo ? "border-brand bg-brand-soft/50 ring-2 ring-brand/20" : "border-border hover:border-brand/40")}
+              className={cn("flex min-w-0 items-center gap-3 rounded-2xl border-[1.5px] p-3 text-left transition disabled:opacity-60 sm:last:col-span-2", modo === f.modo ? "border-brand bg-brand-soft/50 ring-2 ring-brand/20" : "border-border hover:border-brand/40")}
             >
-              <b className="block text-[13.5px] break-words">{f.nombre}</b>
-              <span className="mt-0.5 block text-[12px] break-words text-muted">{f.modo === "SEGUIMIENTO" && seguimiento !== undefined ? `${f.detalle} · ${seguimiento}` : f.detalle}</span>
+              <span aria-hidden className={cn("grid size-11 shrink-0 place-items-center rounded-2xl text-xl", modo === f.modo ? "bg-brand" : "bg-surface-2")}>
+                {f.dibujo}
+              </span>
+              <span className="min-w-0">
+                <b className="block text-[13.5px] break-words">{f.nombre}</b>
+                <span className="mt-0.5 block text-[12px] break-words text-muted">{f.modo === "SEGUIMIENTO" && seguimiento !== undefined ? `${f.detalle} · ${seguimiento}` : f.detalle}</span>
+              </span>
             </button>
           ))}
         </div>
@@ -160,11 +191,14 @@ export function PasoAudiencia({ borrador, onCambio, vista, calculando, error, on
           {modo === "FILTROS" ? (
             <>
               <p className="text-[12.5px] text-muted">Cada contacto debe cumplir todos los filtros que marques. Dentro de un mismo filtro, basta con una de las opciones.</p>
-              <Opciones titulo="Etiquetas" opciones={opciones.etiquetas} marcadas={borrador.tagIds} onCambio={(tagIds) => onCambio({ tagIds })} vacio="Aún no hay etiquetas." />
-              {basico ? null : <Opciones titulo="Etapa del embudo" opciones={opciones.etapas} marcadas={borrador.stageIds} onCambio={(stageIds) => onCambio({ stageIds })} vacio="Aún no hay etapas." />}
-              <Opciones titulo="Responsable" opciones={opciones.responsables} marcadas={borrador.ownerIds} onCambio={(ownerIds) => onCambio({ ownerIds })} vacio="No hay personas del equipo." />
-              <Opciones titulo="Número de WhatsApp por el que habló" opciones={opciones.numeros} marcadas={borrador.channelIds} onCambio={(channelIds) => onCambio({ channelIds })} vacio="No hay números de WhatsApp." />
-              <div className="grid gap-3 sm:grid-cols-2">
+              <Opciones titulo="Etiquetas" dibujo="🏷️" opciones={opciones.etiquetas} marcadas={borrador.tagIds} onCambio={(tagIds) => onCambio({ tagIds })} vacio="Aún no hay etiquetas." />
+              {basico ? null : <Opciones titulo="Etapa del embudo" dibujo="🪜" opciones={opciones.etapas} marcadas={borrador.stageIds} onCambio={(stageIds) => onCambio({ stageIds })} vacio="Aún no hay etapas." />}
+              <Opciones titulo="Responsable" dibujo="🧑" iniciales opciones={opciones.responsables} marcadas={borrador.ownerIds} onCambio={(ownerIds) => onCambio({ ownerIds })} vacio="No hay personas del equipo." />
+              <Opciones titulo="Número de WhatsApp por el que habló" dibujo="📱" opciones={opciones.numeros} marcadas={borrador.channelIds} onCambio={(channelIds) => onCambio({ channelIds })} vacio="No hay números de WhatsApp." />
+              <div className="grid gap-3 rounded-2xl border border-border p-3 sm:grid-cols-2">
+                <p className="text-[13.5px] font-bold sm:col-span-2">
+                  <span aria-hidden>🗓️ </span>Cuándo habló por última vez
+                </p>
                 <Field label="Último mensaje antes de" hint="Antes de que empiece ese día (hora de Colombia).">
                   <Input type="date" aria-label="Último mensaje antes de" min={DIA_MINIMO} max={DIA_MAXIMO} value={borrador.antes} onChange={(e) => onCambio({ antes: e.target.value })} aria-invalid={!!errorDeFecha(borrador.antes)} />
                   <ErrorDeFecha texto={errorDeFecha(borrador.antes)} />

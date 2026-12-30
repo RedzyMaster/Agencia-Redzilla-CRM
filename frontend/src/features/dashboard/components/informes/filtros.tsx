@@ -28,9 +28,11 @@ export function listaDeFiltros(o: OpcionesDeInforme | undefined, asesor: boolean
   return asesor ? filtros.slice(1) : filtros;
 }
 
-/** Lo elegido en cada filtro, en palabras: para el botón y para el PDF. */
-export const elegido = (f: Filtro, valores: string[] | undefined) =>
-  valores?.length ? (valores.length > 2 ? `${valores.length} elegidos` : valores.map((v) => f.opciones.find((o) => o.id === v)?.nombre ?? v).join(", ")) : f.todos;
+/** Todos los nombres elegidos en un filtro: el PDF tiene que decir cuáles fueron. */
+export const nombresElegidos = (f: Filtro, valores: string[]) => valores.map((v) => f.opciones.find((o) => o.id === v)?.nombre ?? v).join(", ");
+
+/** Lo elegido, para el botón: con más de dos, solo cuántos. */
+export const elegido = (f: Filtro, valores: string[] | undefined) => (valores?.length ? (valores.length > 2 ? `${valores.length} elegidos` : nombresElegidos(f, valores)) : f.todos);
 
 export function Filtros({ filtros, valor, onCambio }: { filtros: Filtro[]; valor: FiltrosDeInforme; onCambio: (v: FiltrosDeInforme) => void }) {
   const hay = Object.values(valor).some((v) => v?.length);

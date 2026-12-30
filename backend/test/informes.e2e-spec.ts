@@ -2,6 +2,7 @@
  * Informes del Básico (`GET /api/analytics/informe`): cifras, filtros, quién respondió, aislamiento entre cuentas, el
  * asesor ve solo lo suyo y el análisis nocturno de la IA para Seguimiento.
  */
+import { vi } from 'vitest';
 import { Test } from '@nestjs/testing';
 import { StandardSchemaValidationPipe, type INestApplication } from '@nestjs/common';
 import cookieParser from 'cookie-parser';
@@ -145,5 +146,110 @@ describe('Informes del Básico (HTTP)', () => {
     const { body } = await request(app.getHttpServer()).get('/api/analytics/informe/opciones').set('authorization', `Bearer ${duena.token}`).set('x-account-id', cuenta).expect(200);
     expect(body.asesores).toHaveLength(2);
     expect(body.canales).toHaveLength(1);
+  });
+
+  const opciones = (s: Sesion) => request(app.getHttpServer()).get('/api/analytics/informe/opciones').set('authorization', `Bearer ${s.token}`).set('x-account-id', cuenta).expect(200);
+  const conversaciones = async (filtros: Record<string, string>) => (await pedir(duena, filtros).expect(200)).body.general.conversaciones.valor as number;
+  const dia = (horas: number) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tokyo' }).format(hace(horas));
+
+  it('cada filtro deja solo lo suyo', async () => {
+    const otro = (await prisma.channelConnection.create({ data: { accountId: cuenta, type: 'WHATSAPP', name: 'Segundo', externalId: `inf2-${Date.now()}` } })).id;
+    const dani = await chat('Dani', [['INBOUND', 2, 'Hola']]);
+    await prisma.conversation.update({ where: { id: dani.conv.id }, data: { channelId: otro, status: 'RESOLVED' } });
+    await prisma.personIdentifier.create({ data: { accountId: cuenta, personId: dani.person.id, type: 'PHONE', value: '18095550100' } });
+    const compra = await prisma.tag.findFirstOrThrow({ where: { accountId: cuenta, systemKey: 'QUIERE_COMPRAR' } });
+
+    expect(await conversaciones({})).toBe(5);
+    expect(await conversaciones({ canal: otro })).toBe(1);
+    expect(await conversaciones({ canal })).toBe(4);
+    expect(await conversaciones({ estado: 'RESOLVED' })).toBe(1);
+    expect(await conversaciones({ etiqueta: compra.id })).toBe(1);
+    expect(await conversaciones({ asesor: 'sin' })).toBe(3);
+    expect(await conversaciones({ pais: 'República Dominicana' })).toBe(1);
+    expect(await conversaciones({ pais: 'Estados Unidos / Canadá' })).toBe(0);
+    expect(await conversaciones({ desde: dia(24 * 10), hasta: dia(24 * 5) })).toBe(0);
+  });
+
+  it('cuenta al asesor que contesta después de la IA, y quién contestó tras lo enviado', async () => {
+    const eli = await chat('Eli', [['INBOUND', 3, 'Necesito ayuda']], { assigneeId: asesor.userId, esperando: false });
+    const base = { accountId: cuenta, conversationId: eli.conv.id, status: 'SENT' as const, direction: 'OUTBOUND' as const };
+    await prisma.message.create({ data: { ...base, senderType: 'AI', body: 'Te paso con un asesor', createdAt: hace(2.9) } });
+    await prisma.message.create({ data: { ...base, senderType: 'USER', senderUserId: asesor.userId, body: 'Hola Eli', createdAt: hace(2.5) } });
+    let { body } = await pedir(duena).expect(200);
+    const fila = body.equipo.personas.find((p: { userId: string }) => p.userId === asesor.userId);
+    expect(fila).toMatchObject({ contestadas: 1, minutos: 30 });
+    // A Ana y a Eli se les escribió, pero ninguno volvió a escribir.
+    expect(body.mensajes).toMatchObject({ chatsEscritos: 2, chatsQueContestaron: 0 });
+    await prisma.message.create({ data: { accountId: cuenta, conversationId: eli.conv.id, status: 'SENT', direction: 'INBOUND', senderType: 'CONTACT', body: 'Gracias', createdAt: hace(2) } });
+    ({ body } = await pedir(duena).expect(200));
+    expect(body.mensajes.chatsQueContestaron).toBe(1);
+  });
+
+  it('«Nuevos» se compara con los que eran nuevos en el periodo anterior', async () => {
+    await chat('Vieja', [['INBOUND', 24 * 40, 'Hola']], { esperando: false });
+    const { body } = await pedir(duena, { cliente: 'NUEVO' }).expect(200);
+    expect(body.general.conversaciones.antes).toBe(1);
+  });
+
+  it('nada de otra cuenta aparece en difusiones ni en las opciones', async () => {
+    const ajena = duena.accountId;
+    const suCanal = await prisma.channelConnection.create({ data: { accountId: ajena, type: 'WHATSAPP', name: 'Canal ajeno', externalId: `aj-${Date.now()}` } });
+    const difusion = await prisma.broadcast.create({
+      data: { accountId: ajena, name: 'Difusión ajena', channelId: suCanal.id, templateName: 'x', templateLanguage: 'es', audience: {}, status: 'FINISHED', startedAt: hace(1), createdById: duena.userId },
+    });
+    const etiqueta = await prisma.tag.create({ data: { accountId: ajena, name: `Ajena ${Date.now()}` } });
+    const { body } = await pedir(duena).expect(200);
+    expect(body.mensajes.difusiones).toEqual([]);
+    const o = (await opciones(duena)).body;
+    expect(o.etiquetas.map((t: { id: string }) => t.id)).not.toContain(etiqueta.id);
+    expect(o.canales.map((c: { id: string }) => c.id)).not.toContain(suCanal.id);
+    expect(o.paises).toEqual(['República Dominicana']);
+    // Ese país es de un cliente que no es del asesor.
+    expect((await opciones(asesor)).body.paises).toEqual([]);
+    await prisma.broadcast.delete({ where: { id: difusion.id } });
+    await prisma.tag.delete({ where: { id: etiqueta.id } });
+    await prisma.channelConnection.delete({ where: { id: suCanal.id } });
+  });
+
+  it('la IA respeta el tope del día y el interruptor, y vuelve a leer lo que cambió', async () => {
+    const ia = app.get(AiInsightsService);
+    await ia.analizar(cuenta);
+    const zora = await prisma.conversation.findFirstOrThrow({ where: { accountId: cuenta, person: { name: 'Zora' } } });
+    await prisma.conversation.update({ where: { id: zora.id }, data: { lastMessageAt: new Date() } });
+    const usados = await prisma.aiUsage.count({ where: { accountId: cuenta, task: 'ANALYZE' } });
+    await prisma.aiUsage.createMany({ data: Array.from({ length: 100 - usados }, () => ({ accountId: cuenta, task: 'ANALYZE' as const, provider: 'prueba', model: 'tope' })) });
+    expect(await ia.analizar(cuenta)).toBe(0);
+    await prisma.aiUsage.deleteMany({ where: { accountId: cuenta, model: 'tope' } });
+    await prisma.aiAgentConfig.upsert({ where: { accountId: cuenta }, create: { accountId: cuenta, enabled: false }, update: { enabled: false } });
+    expect(await ia.analizar(cuenta)).toBe(0);
+    await prisma.aiAgentConfig.update({ where: { accountId: cuenta }, data: { enabled: true } });
+    expect(await ia.analizar(cuenta)).toBe(1);
+  });
+
+  it('cada noche lee las cuentas Básico y de prueba, no las demás', async () => {
+    const ia = app.get(AiInsightsService);
+    const espia = vi.spyOn(ia, 'analizar').mockResolvedValue(0);
+    await prisma.account.update({ where: { id: cuenta }, data: { plan: 'Demo' } });
+    await ia.cadaNoche();
+    const leidas = espia.mock.calls.map((c) => c[0]);
+    espia.mockRestore();
+    await prisma.account.update({ where: { id: cuenta }, data: { plan: 'Básico' } });
+    expect(leidas).toContain(cuenta);
+    expect(leidas).not.toContain(duena.accountId);
+  });
+
+  it('vaciar un chat se lleva lo que la IA anotó de él', async () => {
+    const zora = await prisma.conversation.findFirstOrThrow({ where: { accountId: cuenta, person: { name: 'Zora' } } });
+    expect(await prisma.conversationInsight.count({ where: { conversationId: zora.id } })).toBe(1);
+    await request(app.getHttpServer()).post(`/api/conversations/${zora.id}/clear`).set('authorization', `Bearer ${duena.token}`).set('x-account-id', cuenta).expect(201);
+    expect(await prisma.conversationInsight.count({ where: { conversationId: zora.id } })).toBe(0);
+  });
+
+  it('anota el estado de conexión solo cuando cambia', async () => {
+    const poner = (presence: string) => request(app.getHttpServer()).patch('/api/members/me/presence').set('authorization', `Bearer ${duena.token}`).set('x-account-id', cuenta).send({ presence }).expect(200);
+    await poner('BUSY');
+    await poner('BUSY');
+    await poner('ONLINE');
+    expect(await prisma.presenceLog.count({ where: { accountId: cuenta, userId: duena.userId } })).toBe(2);
   });
 });

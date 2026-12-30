@@ -11,7 +11,7 @@ import type { FiltrosDeInforme, Informe } from "../../api/analytics.service";
 import { useInforme, useOpcionesDeInforme } from "../../hooks/use-analytics";
 import { FiltroDeFechas, type Eleccion } from "../resumen/fechas";
 import { VistaDelPdf } from "./exportar";
-import { elegido, Filtros, listaDeFiltros } from "./filtros";
+import { nombresElegidos, Filtros, listaDeFiltros } from "./filtros";
 import { Clientes, Equipo, General, IaYRedzy, Mensajes, Respuestas, Seguimiento } from "./pestanas";
 import { de100, tiempo } from "./piezas";
 
@@ -42,7 +42,7 @@ export function InformesBasico() {
   const { data: opciones } = useOpcionesDeInforme();
   const { data: i, isPlaceholderData, isError, refetch } = useInforme(eleccion.fechas, filtros);
   const lista = listaDeFiltros(opciones, asesor);
-  const puestos = lista.filter((f) => filtros[f.clave]?.length).map((f) => `${f.nombre}: ${elegido(f, filtros[f.clave])}`);
+  const puestos = lista.filter((f) => filtros[f.clave]?.length).map((f) => `${f.nombre}: ${nombresElegidos(f, filtros[f.clave] as string[])}`);
   const pestanas = i ? pestanasDe(i) : [];
   const activa = pestanas.some((p) => p.id === pestana) ? pestana : "general";
 

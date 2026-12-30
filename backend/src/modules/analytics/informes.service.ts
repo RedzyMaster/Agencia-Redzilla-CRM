@@ -27,8 +27,9 @@ interface Turno {
   dia: number;
   hora: number;
   minutos: number | null;
-  senderType: string | null;
-  senderUserId: string | null;
+  /** La persona del equipo que contestó ese turno, aunque antes hubiera contestado la IA. */
+  personaId: string | null;
+  minutosPersona: number | null;
 }
 
 interface Mensajes {
@@ -44,6 +45,8 @@ interface Mensajes {
   senderUserId: string | null;
   status: string;
   difusion: boolean;
+  primero: Date;
+  ultimo: Date;
   n: number;
 }
 
@@ -54,6 +57,8 @@ export class InformesService {
 
   async opciones() {
     const { accountId, role, userId } = TenantContext.current();
+    // El asesor solo conoce los países de sus propios clientes.
+    const soloSuyos = role === 'ADVISOR' ? Prisma.sql`AND "personId" IN (SELECT "personId" FROM "Conversation" WHERE "accountId" = ${accountId} AND "assigneeId" = ${userId})` : Prisma.empty;
     const [miembros, canales, etiquetas, telefonos] = await Promise.all([
       this.prisma.membership.findMany({
         where: { accountId, isActive: true, role: { not: 'VIEWER' }, ...(role === 'ADVISOR' ? { userId } : {}) },
@@ -64,7 +69,7 @@ export class InformesService {
       this.prisma.tag.findMany({ where: { accountId }, orderBy: { name: 'asc' }, select: { id: true, name: true } }),
       this.prisma.$queryRaw<{ inicio: string }[]>`
         SELECT DISTINCT LEFT(regexp_replace("value", '[^0-9]', '', 'g'), 4) || '0000000' AS inicio
-        FROM "PersonIdentifier" WHERE "accountId" = ${accountId} AND "type" = 'PHONE' AND "retiredAt" IS NULL`,
+        FROM "PersonIdentifier" WHERE "accountId" = ${accountId} AND "type" = 'PHONE' AND "retiredAt" IS NULL ${soloSuyos}`,
     ]);
     return {
       asesores: miembros.map((m) => ({ id: m.userId, nombre: m.user.name })),
@@ -87,12 +92,14 @@ export class InformesService {
     // El asesor ve solo lo asignado a él, pida lo que pida.
     const f: FiltrosDeInforme = asesor ? { ...filtros, asesor: [scope.userId!] } : filtros;
     const donde = this.donde(f, rango.from);
+    // «Nuevo» y «Antiguo» se miden desde el inicio de cada periodo, no desde el actual.
+    const dondeAntes = this.donde(f, rango.prevFrom);
 
     const [turnos, turnosAntes, mensajes, mensajesAntes, miembros] = await Promise.all([
       this.turnos(donde, rango.from, rango.to, tz, rango.unidad),
-      this.turnos(donde, rango.prevFrom, rango.prevTo, tz, rango.unidad),
+      this.turnos(dondeAntes, rango.prevFrom, rango.prevTo, tz, rango.unidad),
       this.mensajes(donde, rango.from, rango.to, tz, rango.unidad),
-      this.mensajes(donde, rango.prevFrom, rango.prevTo, tz, rango.unidad),
+      this.mensajes(dondeAntes, rango.prevFrom, rango.prevTo, tz, rango.unidad),
       this.prisma.membership.findMany({
         where: { accountId, isActive: true, role: { not: 'VIEWER' }, ...(f.asesor?.length ? { userId: { in: f.asesor } } : {}) },
         orderBy: { createdAt: 'asc' },
@@ -135,8 +142,14 @@ export class InformesService {
       entregados: salientes(lista, ['DELIVERED', 'READ']),
       leidos: salientes(lista, ['READ']),
     });
-    const respondieron = new Set(mensajes.filter((m) => m.direction === 'INBOUND').map((m) => m.conversationId));
-    const aQuienes = new Set(mensajes.filter((m) => m.direction === 'OUTBOUND').map((m) => m.conversationId));
+    // «Contestó» es escribir después de lo primero que se le envió, no haber escrito antes.
+    const enviadoA = new Map<string, Date>();
+    for (const m of mensajes) {
+      if (m.direction !== 'OUTBOUND' || m.status === 'FAILED') continue;
+      const antesEnviado = enviadoA.get(m.conversationId);
+      if (!antesEnviado || m.primero < antesEnviado) enviadoA.set(m.conversationId, m.primero);
+    }
+    const contestaron = new Set(mensajes.filter((m) => m.direction === 'INBOUND' && enviadoA.has(m.conversationId) && m.ultimo > enviadoA.get(m.conversationId)!).map((m) => m.conversationId));
 
     return {
       periodo: { desde: rango.desde, hasta: rango.hasta, unidad: rango.unidad },
@@ -172,8 +185,8 @@ export class InformesService {
       mensajes: {
         ...embudo(mensajes),
         antes: embudo(mensajesAntes),
-        chatsEscritos: aQuienes.size,
-        chatsQueContestaron: [...aQuienes].filter((id) => respondieron.has(id)).length,
+        chatsEscritos: enviadoA.size,
+        chatsQueContestaron: contestaron.size,
         fallidos,
         porDia: rango.cubos.map((cubo) => ({ cubo, ...embudo(mensajes.filter((m) => m.cubo === cubo)) })),
         difusiones,
@@ -250,14 +263,22 @@ export class InformesService {
       SELECT m."conversationId", ${this.cubo(Prisma.sql`m."createdAt"`, tz, unidad)} AS cubo,
         EXTRACT(ISODOW FROM ${this.local(Prisma.sql`m."createdAt"`, tz)})::int AS dia,
         EXTRACT(HOUR FROM ${this.local(Prisma.sql`m."createdAt"`, tz)})::int AS hora,
-        (EXTRACT(EPOCH FROM (r."createdAt" - m."createdAt")) / 60)::float AS minutos, r."senderType"::text AS "senderType", r."senderUserId"
+        (EXTRACT(EPOCH FROM (r."createdAt" - m."createdAt")) / 60)::float AS minutos, u."senderUserId" AS "personaId", (EXTRACT(EPOCH FROM (u."createdAt" - m."createdAt")) / 60)::float AS "minutosPersona"
       FROM m
       LEFT JOIN LATERAL (
-        SELECT o."createdAt", o."senderType", o."senderUserId" FROM "Message" o
+        SELECT o."createdAt" FROM "Message" o
         WHERE o."accountId" = ${accountId} AND o."conversationId" = m."conversationId" AND o."direction" = 'OUTBOUND'
           AND o."createdAt" > m."createdAt" AND o."type" <> 'NOTE' AND o."status" <> 'FAILED' AND (o."clientId" IS NULL OR o."clientId" NOT LIKE 'bc:%')
         ORDER BY o."createdAt" LIMIT 1
       ) r ON true
+      LEFT JOIN LATERAL (
+        SELECT o."createdAt", o."senderUserId" FROM "Message" o
+        WHERE o."accountId" = ${accountId} AND o."conversationId" = m."conversationId" AND o."direction" = 'OUTBOUND' AND o."senderType" = 'USER' AND o."senderUserId" IS NOT NULL
+          AND o."createdAt" > m."createdAt" AND o."type" <> 'NOTE' AND o."status" <> 'FAILED' AND (o."clientId" IS NULL OR o."clientId" NOT LIKE 'bc:%')
+          AND NOT EXISTS (SELECT 1 FROM "Message" i WHERE i."accountId" = ${accountId} AND i."conversationId" = m."conversationId" AND i."direction" = 'INBOUND'
+            AND i."type" <> 'NOTE' AND i."createdAt" > r."createdAt" AND i."createdAt" < o."createdAt")
+        ORDER BY o."createdAt" LIMIT 1
+      ) u ON true
       WHERE m."direction" = 'INBOUND' AND m.antes IS DISTINCT FROM 'INBOUND' AND m."createdAt" >= ${gte} AND m."createdAt" < ${lt}`;
   }
 
@@ -269,7 +290,7 @@ export class InformesService {
         EXTRACT(ISODOW FROM ${this.local(Prisma.sql`m."createdAt"`, tz)})::int AS dia,
         EXTRACT(HOUR FROM ${this.local(Prisma.sql`m."createdAt"`, tz)})::int AS hora,
         m."direction"::text AS direction, m."senderType"::text AS "senderType", m."senderUserId", m."status"::text AS status,
-        COALESCE(m."clientId" LIKE 'bc:%', false) AS difusion, COUNT(*)::int AS n
+        COALESCE(m."clientId" LIKE 'bc:%', false) AS difusion, MIN(m."createdAt") AS primero, MAX(m."createdAt") AS ultimo, COUNT(*)::int AS n
       FROM "Message" m
       JOIN "Conversation" c ON c."id" = m."conversationId" AND c."accountId" = m."accountId"
       JOIN "Person" p ON p."id" = c."personId" AND p."accountId" = m."accountId"
@@ -284,8 +305,16 @@ export class InformesService {
     const nuevos = new Set(entrantes.filter((m) => !m.antiguo).map((m) => m.personId));
     const con = turnos.map((t) => t.minutos).filter((m): m is number => m != null);
     const quien: Record<Quien, number> = { ia: 0, paso: 0, equipo: 0, sin: 0 };
+    // Un solo recorrido: buscar los mensajes de cada chat uno por uno frenaba el servidor en cuentas grandes.
+    const respuestas = new Map<string, Mensajes[]>();
+    for (const m of mensajes) {
+      if (m.direction !== 'OUTBOUND' || m.difusion || m.status === 'FAILED') continue;
+      const lista = respuestas.get(m.conversationId);
+      if (lista) lista.push(m);
+      else respuestas.set(m.conversationId, [m]);
+    }
     for (const id of chats) {
-      const suyos = mensajes.filter((m) => m.conversationId === id && m.direction === 'OUTBOUND' && !m.difusion && m.status !== 'FAILED');
+      const suyos = respuestas.get(id) ?? [];
       quien[quienContesto(suyos.some((m) => m.senderType === 'AI'), suyos.some((m) => m.senderType === 'USER'))]++;
     }
     return { conversaciones: chats.size, nuevos: nuevos.size, minutos: redondo(percentil(con, 0.5)), en5: porcentaje(con.filter((m) => m <= 5).length, turnos.length), quien };
@@ -317,12 +346,12 @@ export class InformesService {
       this.prisma.presenceLog.findFirst({ where: { accountId }, orderBy: { createdAt: 'asc' }, select: { createdAt: true } }),
     ]);
     const conectado = minutosConectado(cambios, r.to < now ? r.to : now);
-    const deUsuario = turnos.filter((t) => t.senderType === 'USER' && t.senderUserId);
+    const deUsuario = turnos.filter((t) => t.personaId);
     const totalContestadas = new Set(deUsuario.map((t) => t.conversationId)).size;
     const personas = miembros.map((m) => {
-      const suyos = deUsuario.filter((t) => t.senderUserId === m.userId);
+      const suyos = deUsuario.filter((t) => t.personaId === m.userId);
       const chats = new Set(suyos.map((t) => t.conversationId)).size;
-      const min = suyos.map((t) => t.minutos).filter((v): v is number => v != null);
+      const min = suyos.map((t) => t.minutosPersona).filter((v): v is number => v != null);
       const enviados = mensajes.filter((x) => x.senderUserId === m.userId && x.direction === 'OUTBOUND' && !x.difusion && x.status !== 'FAILED');
       const horas = [0, 0, 0, 0];
       for (const x of enviados) horas[franja(x.hora)] += x.n;
@@ -361,10 +390,10 @@ export class InformesService {
     const chats = [...new Set(entrantes.map((m) => m.conversationId))];
     const vacio = { escribieron: 0, nuevos: 0, volvieron: 0, quieren: 0, deAnuncios: 0, fuentes: [] as { nombre: string; n: number }[], etiquetas: [] as { nombre: string; n: number }[], paises: [] as { nombre: string; n: number }[] };
     if (!personas.length) return vacio;
-    const [fuentes, etiquetas, quieren, telefonos] = await Promise.all([
-      this.prisma.$queryRaw<{ nombre: string; n: number; anuncio: boolean }[]>`
+    const [fuentes, etiquetas, quieren, telefonos, deAnuncios] = await Promise.all([
+      this.prisma.$queryRaw<{ nombre: string; n: number }[]>`
         SELECT COALESCE(c."referral"->>'headline', CASE WHEN c."referral" IS NULL THEN 'Escribió directo' ELSE 'Anuncio' END) AS nombre,
-          COUNT(*)::int AS n, bool_or(c."referral" IS NOT NULL) AS anuncio
+          COUNT(*)::int AS n
         FROM "Conversation" c WHERE c."accountId" = ${accountId} AND c."id" IN (${Prisma.join(chats)}) GROUP BY 1 ORDER BY 2 DESC, 1`,
       this.prisma.$queryRaw<{ nombre: string; n: number }[]>`
         SELECT t."name" AS nombre, COUNT(DISTINCT pt."personId")::int AS n FROM "PersonTag" pt
@@ -377,6 +406,8 @@ export class InformesService {
         select: { personId: true },
       }),
       this.prisma.personIdentifier.findMany({ where: { accountId, personId: { in: personas }, type: 'PHONE', retiredAt: null }, select: { personId: true, value: true } }),
+      // Personas, no chats: una con dos chats de anuncio cuenta una vez.
+      this.prisma.conversation.findMany({ where: { accountId, id: { in: chats }, referral: { not: Prisma.DbNull } }, distinct: ['personId'], select: { personId: true } }),
     ]);
     const telefono = new Map(telefonos.map((t) => [t.personId, t.value]));
     const porPais = new Map<string, number>();
@@ -390,7 +421,7 @@ export class InformesService {
       nuevos,
       volvieron: personas.length - nuevos,
       quieren: quieren.length,
-      deAnuncios: fuentes.filter((x) => x.anuncio).reduce((s, x) => s + x.n, 0),
+      deAnuncios: deAnuncios.length,
       fuentes: fuentes.slice(0, 6).map(({ nombre, n }) => ({ nombre, n })),
       etiquetas,
       paises: [...porPais].map(([nombre, n]) => ({ nombre, n })).sort((a, b) => b.n - a.n).slice(0, 6),

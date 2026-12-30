@@ -26,7 +26,7 @@ Dejar Informes como está y descargar el CSV del equipo. No filtra, no sigue cli
 
 ## Goals
 - Pestañas General, Respuestas, Clientes, Mensajes, Equipo, IA y Redzy, Seguimiento.
-- Filtros de fechas, asesor, canal, etiqueta, origen, país, tipo de cliente y estado, que aplican a todo y al PDF.
+- Filtros de fechas, asesor, canal, etiqueta, origen, país, tipo de cliente y estado, que aplican a todo y al PDF. Excepción: la tabla de difusiones solo cambia con las fechas y el canal (una difusión no es de un asesor ni de un cliente), y la pantalla lo dice.
 - Seguimiento que arma la IA: a quién escribir, problemas frecuentes, ánimo del cliente y promesas del equipo.
 - Exportar PDF con diseño y CSV. Ocho o más poses nuevas de Redzy, cada una ligada a su bloque.
 - Pie del menú: «Plan Básico · Activo» con Redzy y el tema claro/oscuro abajo.

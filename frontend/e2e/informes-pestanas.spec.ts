@@ -1,6 +1,7 @@
 /**
  * Informes del plan Básico: pestañas, filtros, PDF y celular. Las cifras las prueba backend/test/informes.e2e-spec.ts.
  */
+import { readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
 import { abrir, desplazamientoHorizontal, expect, sesionDe, test, type Rol } from "./fixtures";
 
@@ -63,7 +64,12 @@ test.describe("dueño", () => {
     for (const sobra of libre) expect(sobra).toBeLessThanOrEqual(1);
     const bajada = app.waitForEvent("download");
     await vista.getByRole("button", { name: "Descargar Excel" }).click();
-    expect((await bajada).suggestedFilename()).toMatch(/^equipo-.*\.csv$/);
+    const archivo = await bajada;
+    expect(archivo.suggestedFilename()).toMatch(/^equipo-.*\.csv$/);
+    // Excel en español: marca de UTF-8 y columnas separadas por punto y coma.
+    const contenido = readFileSync(await archivo.path(), "utf8");
+    expect(contenido.charCodeAt(0)).toBe(0xfeff);
+    expect(contenido.split(/\r?\n/)[0]).toContain(";");
     if (info.project.name.startsWith("movil")) return;
     await app.emulateMedia({ media: "print" });
     const pdf = await app.pdf({ preferCSSPageSize: true, printBackground: true, path: "e2e/capturas/informes/informe.pdf" });

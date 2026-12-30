@@ -103,6 +103,8 @@ export function VistaDelPdf({ i, cuenta, filtros, cerrar }: { i: Informe; cuenta
   const pie = `${cuenta} · Informe del ${periodo}`;
   const g = i.general;
   const personas = i.equipo.personas.slice(0, 8);
+  // La hoja es de tamaño fijo: caben los primeros del equipo (ya vienen ordenados).
+  const enLaHoja = personas.slice(0, 5);
 
   return createPortal(
     <div className="informe-pdf fixed inset-0 z-[80] overflow-auto bg-[#2a2a2e]/95 p-3 md:p-5" role="dialog" aria-modal="true" aria-label="Vista previa del informe">
@@ -198,7 +200,7 @@ export function VistaDelPdf({ i, cuenta, filtros, cerrar }: { i: Informe; cuenta
                 </tr>
               </thead>
               <tbody>
-                {personas.map((p) => (
+                {enLaHoja.map((p) => (
                   <tr key={p.userId} className="border-t border-[#eee]">
                     {[p.nombre, p.contestadas, num(p.mensajes), tiempo(p.minutos), pct(p.en5), p.cerradas, p.esperando, p.reasignadas].map((v, k) => (
                       <td key={k} className="py-2">
@@ -209,9 +211,10 @@ export function VistaDelPdf({ i, cuenta, filtros, cerrar }: { i: Informe; cuenta
                 ))}
               </tbody>
             </table>
+            {personas.length > enLaHoja.length ? <p className="pt-1 text-[11px] text-[#8b8b93]">Y {personas.length - enLaHoja.length} más: el equipo completo sale en el Excel.</p> : null}
           </Caja>
           <Caja titulo="Conversaciones respondidas">
-            <Barras filas={personas.map((p) => ({ nombre: p.nombre, n: p.contestadas, parte: p.parte ?? 0 }))} />
+            <Barras filas={enLaHoja.map((p) => ({ nombre: p.nombre, n: p.contestadas, parte: p.parte ?? 0 }))} />
           </Caja>
           <Caja titulo="Qué hacer el próximo mes">
             {consejos(i).map((c, n) => (

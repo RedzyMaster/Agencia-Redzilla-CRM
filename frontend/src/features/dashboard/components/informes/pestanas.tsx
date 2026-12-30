@@ -224,7 +224,7 @@ export function Mensajes({ i }: { i: Informe }) {
           )}
         </Bloque>
       </div>
-      <Bloque titulo="Tus difusiones" detalle="Cómo le fue a cada una">
+      <Bloque titulo="Tus difusiones" detalle="Cómo le fue a cada una. Solo cambian con las fechas y el canal">
         <TablaDeDifusiones i={i} />
       </Bloque>
     </>
@@ -418,7 +418,7 @@ export function Seguimiento({ i }: { i: Informe }) {
   const s = i.seguimiento;
   if (!s.analizados)
     return (
-      <Bloque titulo="La IA todavía no ha leído estos chats" detalle="Lee cada noche las conversaciones que tuvieron mensajes nuevos." pose="llamada" testId="seguimiento-vacio">
+      <Bloque titulo="La IA todavía no ha leído estos chats" detalle="Lee cada noche las conversaciones que tuvieron mensajes nuevos, si tienes la IA encendida." pose="llamada" testId="seguimiento-vacio">
         <Vacio>Mañana verás aquí a quién escribir, qué problemas se repiten, cómo quedaron tus clientes y qué prometió tu equipo.</Vacio>
       </Bloque>
     );

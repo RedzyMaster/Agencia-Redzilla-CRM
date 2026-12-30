@@ -1,0 +1,10 @@
+## PR1 (la IA lee archivos y ubicaciones) — 2026-12-30
+- status: programada, sin publicar
+- commits: 7a59ce1c, 7dc3138e, 1f77f07a, 7bb504c2
+- risk: tier 2 (migración) — 3 revisores; aprobación humana obligatoria
+- review: ronda 1 (3 revisores) y ronda 2 (1 revisor, sin bloqueos); hallazgos corregidos. Sin consolidar ni verificar en el ledger.
+- controls: unitarias IA 981 ✅ · unitarias backend 5660 ✅ (antes de 7bb504c2) · e2e backend 977 ✅ 1 ❌ (resumen.e2e-spec «por semanas», código no tocado, causa sin confirmar) · pantallas: tanda de chat e IA en 2 anchos; suite completa NO ejecutada (este equipo no la aguanta) · llamada real a Gemini NO ejecutada
+
+## Decision queue
+- blocking · PR1 · tier 2: aprobar antes de push/PR a `desarrollo` (producción).
+- blocking · PR1: los archivos de clientes van a la llave de Gemini de la plataforma aunque la cuenta use otro proveedor. ¿Se acepta? Recomendación: aceptarlo solo con plan de pago de Gemini y el aviso de privacidad revisado.

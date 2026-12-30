@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { inflateSync } from 'node:zlib';
 import { InboxService } from '../inbox/inbox.service.js';
 import { AiBudgetExceededError, AiDailyCapExceededError, AiGatewayService } from './ai-gateway.service.js';
 import type { ArchivoParaLeer } from './providers/gemini-reader.js';
@@ -50,9 +51,34 @@ function motivoAudio(mimeType: string, data: Uint8Array): string | null {
   return segundos > MAX_SEGUNDOS ? 'El audio dura más de 5 minutos' : null;
 }
 
-/** Páginas declaradas a la vista. Un PDF que las guarda comprimidas da 0 y queda limitado solo por su peso. */
+/** Tope de lo que se descomprime de un PDF para contar, para que uno armado a propósito no llene la memoria. */
+const MAX_DESCOMPRIMIDO = 32 * 1024 * 1024;
+
+const contarPaginas = (texto: string) => texto.match(/\/Type\s*\/Page(?![a-zA-Z])/g)?.length ?? 0;
+
+/**
+ * Páginas declaradas, a la vista o dentro de un bloque de objetos comprimido (lo habitual en un PDF moderno).
+ * Uno cifrado o con otra compresión da 0 y queda limitado solo por su peso.
+ */
 function paginasPdf(data: Uint8Array): number {
-  return Buffer.from(data).toString('latin1').match(/\/Type\s*\/Page(?![a-zA-Z])/g)?.length ?? 0;
+  const b = Buffer.from(data.buffer, data.byteOffset, data.byteLength);
+  const texto = b.toString('latin1');
+  let paginas = contarPaginas(texto);
+  let cupo = MAX_DESCOMPRIMIDO;
+  for (const bloque of texto.matchAll(/\/Type\s*\/ObjStm\b[\s\S]{0,400}?stream\r?\n/g)) {
+    if (paginas > MAX_PAGINAS || cupo <= 0) break;
+    const desde = bloque.index + bloque[0].length;
+    const hasta = texto.indexOf('endstream', desde);
+    if (hasta < 0) break;
+    try {
+      const suelto = inflateSync(b.subarray(desde, hasta), { maxOutputLength: cupo });
+      cupo -= suelto.length;
+      paginas += contarPaginas(suelto.toString('latin1'));
+    } catch {
+      // No es un bloque que sepamos abrir, o es desmesurado: cuenta lo que haya a la vista.
+    }
+  }
+  return paginas;
 }
 
 /** Cómo se llama en el chat un archivo según su tipo. */

@@ -228,11 +228,13 @@ function Formulario({ agente, agentes, canEdit, volver, abrir }: Props & { agent
                       )
                     }
                     className="w-32"
+                    maxLength={30}
                     disabled={!canEdit}
                   />
                   <Input
                     aria-label={`Pregunta ${i + 1}`}
                     value={c.question}
+                    maxLength={200}
                     onChange={(e) =>
                       set(
                         "qualificationCriteria",

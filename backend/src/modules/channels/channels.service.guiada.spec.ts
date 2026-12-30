@@ -63,6 +63,16 @@ describe('ChannelsService.conectarWhatsappGuiado', () => {
     expect(canal).toMatchObject({ name: 'Mi Negocio', displayIdentifier: '573001234567', status: 'CONNECTED' });
   });
 
+  it('con un solo agente de IA, el canal nuevo queda con él', async () => {
+    meta.conectar.mockResolvedValue(conexion());
+    const { service, prisma } = montar();
+    const enlazar = vi.fn(async () => ({ count: 1 }));
+    prisma.aiAgent.findMany = (async () => [{ id: 'ag1' }]) as never;
+    prisma.aiAgentChannel.createMany = enlazar;
+    await TenantContext.run(ctx('a1'), () => service.conectarWhatsappGuiado(guiada));
+    expect(enlazar).toHaveBeenCalledWith({ data: [{ channelId: 'nuevo', agentId: 'ag1', accountId: 'a1' }], skipDuplicates: true });
+  });
+
   it('marca la coexistencia para que B2, B3 y E4 la encuentren', async () => {
     meta.conectar.mockResolvedValue(conexion({ coexistencia: true, pin: undefined }));
     const { service, prisma } = montar();

@@ -1,3 +1,4 @@
+import { deflateSync } from 'node:zlib';
 import { describe, expect, it, vi } from 'vitest';
 import { FileReaderService } from './file-reader.service.js';
 import { AiBudgetExceededError, AiDailyCapExceededError, AiUnavailableError } from './ai-gateway.service.js';
@@ -108,5 +109,23 @@ describe('Lector de archivos: límites', () => {
   it('avisa cuando lo leído se recortó', async () => {
     const r = await montar(adjunto(), ogg(3), async () => 'a'.repeat(7000)).leer();
     expect((r as { text: string }).text).toMatch(/^a{6000} … \(recortado\)$/);
+  });
+});
+
+describe('PDF con las páginas comprimidas', () => {
+  const comprimido = (paginas: number) =>
+    new Uint8Array(Buffer.concat([Buffer.from('%PDF-1.7\n1 0 obj << /Type /ObjStm /Filter /FlateDecode >>\nstream\n'), deflateSync('<< /Type /Page >>\n'.repeat(paginas)), Buffer.from('\nendstream endobj\n')]));
+  const doc = adjunto({ kind: 'DOCUMENT', mimeType: 'application/pdf' });
+
+  it('más de 20 no se manda a leer', async () => {
+    const { leer, gateway } = montar(doc, comprimido(21));
+    expect(await leer()).toEqual({ ok: false, reason: 'El PDF tiene más de 20 páginas' });
+    expect(gateway.readFile).not.toHaveBeenCalled();
+  });
+
+  it('20 sí se lee', async () => {
+    const { leer, gateway } = montar(doc, comprimido(20));
+    expect((await leer()).ok).toBe(true);
+    expect(gateway.readFile).toHaveBeenCalledTimes(1);
   });
 });

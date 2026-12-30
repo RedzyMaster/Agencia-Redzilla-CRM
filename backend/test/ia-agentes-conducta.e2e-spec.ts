@@ -223,4 +223,84 @@ describe('Conducta con varios agentes', () => {
     canalesCreados.push(res.body.id as string);
     expect((await agentes())[0].channelIds).toContain(res.body.id);
   });
+
+  const entrena = (u: Sesion, enabled: boolean) => pedir(u, 'put', '/ai/training-mode').send({ enabled }).expect(200);
+  const estadoDelAgente = async (id: string) => (await agentes()).find((a) => a.id === id)!.state;
+
+  it('cada canal contesta con las instrucciones de su agente, no con las del primero', async () => {
+    const soporte = (await pedir(duena, 'post', '/ai/agents').send({ name: 'Soporte B' }).expect(201)).body as { id: string };
+    await poner(soporte.id, { state: 'ACTIVE', instructions: 'Atiende el canal B', knowledgeBase: 'Garantía de un año' });
+    await poner(ventas, { state: 'ACTIVE' });
+    await pedir(duena, 'put', `/ai/agents/${soporte.id}/channels`).send({ channelIds: [canalId] }).expect(200);
+    await prisma.conversation.update({ where: { id: conversationId }, data: { aiState: 'ATTENDING', status: 'BOT', aiEnabled: true, assigneeId: null } });
+    await prisma.message.create({ data: { accountId: duena.accountId, conversationId, direction: 'INBOUND', senderType: 'CONTACT', type: 'TEXT', body: '¿Tiene garantía?' } });
+    pedidos = [];
+    await turno();
+    expect(pedidos[0]).toContain('Atiende el canal B');
+    expect(pedidos[0]).toContain('Garantía de un año');
+    expect(pedidos[0]).not.toContain('Solo del agente');
+    await pedir(duena, 'delete', `/ai/agents/${soporte.id}`).expect(200);
+    await pedir(duena, 'put', `/ai/agents/${ventas}/channels`).send({ channelIds: [canalId] }).expect(200);
+  });
+
+  it('en pruebas, el número sin registrar queda esperando a una persona', async () => {
+    // Los ajustes viejos dicen «responde sola»: con agentes guardados no deben contar.
+    await prisma.aiAgentConfig.update({ where: { accountId: duena.accountId }, data: { enabled: true, autoReply: true, trainingMode: false } });
+    await poner(ventas, { state: 'TEST', testPhones: ['573000000000'] });
+    await prisma.conversation.update({ where: { id: conversationId }, data: { aiState: 'ATTENDING', status: 'BOT', aiEnabled: true, assigneeId: null, awaitingSince: null } });
+    await pedir(duena, 'post', '/dev/simulate/inbound').send({ channelId: canalId, phone: telefono, text: '¿Me atienden?' }).expect(202);
+    let esperando: Date | null = null;
+    for (let i = 0; i < 80 && !esperando; i++) {
+      await new Promise((r) => setTimeout(r, 100));
+      esperando = (await prisma.conversation.findUniqueOrThrow({ where: { id: conversationId } })).awaitingSince;
+    }
+    expect(esperando).not.toBeNull();
+    await prisma.aiAgentConfig.update({ where: { accountId: duena.accountId }, data: { enabled: false } });
+  });
+
+  it('el análisis nocturno sí lee lo que atiende un agente encendido', async () => {
+    await poner(ventas, { state: 'ACTIVE' });
+    await prisma.conversationInsight.deleteMany({ where: { accountId: duena.accountId, conversationId } });
+    const run = vi.spyOn(app.get(AiGatewayService), 'run');
+    run.mock.calls.length = 0;
+    await app.get(AiInsightsService).analizar(duena.accountId);
+    expect(run.mock.calls.length).toBeGreaterThan(0);
+  });
+
+  it('encender el entrenamiento despierta solo si lo pide el dueño y todos estaban apagados', async () => {
+    await poner(ventas, { state: 'OFF' });
+    await entrena(asesor, true);
+    expect(await estadoDelAgente(ventas)).toBe('OFF');
+    await entrena(duena, false);
+    await entrena(duena, true);
+    expect(await estadoDelAgente(ventas)).toBe('REVIEW');
+    await entrena(duena, false);
+    const aparte = (await pedir(duena, 'post', '/ai/agents').send({ name: 'Aparte' }).expect(201)).body as { id: string };
+    await poner(ventas, { state: 'ACTIVE' });
+    await entrena(duena, true);
+    expect(await estadoDelAgente(aparte.id)).toBe('OFF');
+    await entrena(duena, false);
+    await pedir(duena, 'delete', `/ai/agents/${aparte.id}`).expect(200);
+  });
+
+  it('lo que se elige en un agente durante el entrenamiento se queda al apagarlo', async () => {
+    const otro = (await pedir(duena, 'post', '/ai/agents').send({ name: 'Segundo' }).expect(201)).body as { id: string };
+    await poner(otro.id, { state: 'ACTIVE' });
+    await poner(ventas, { state: 'ACTIVE' });
+    await entrena(duena, true);
+    await poner(ventas, { state: 'REVIEW' });
+    await entrena(duena, false);
+    expect(await estadoDelAgente(ventas)).toBe('REVIEW');
+    expect(await estadoDelAgente(otro.id)).toBe('ACTIVE');
+    await pedir(duena, 'delete', `/ai/agents/${otro.id}`).expect(200);
+  });
+
+  it('el primer agente de una cuenta sin agentes conserva entrenamiento y «solo apoya»', async () => {
+    const { accountId } = duena;
+    await prisma.aiAgent.deleteMany({ where: { accountId } });
+    await prisma.aiAgentConfig.update({ where: { accountId }, data: { enabled: true, autoReply: false, trainingMode: true } });
+    const [{ id }] = await agentes();
+    expect(await prisma.aiAgent.findUniqueOrThrow({ where: { id } })).toMatchObject({ enabled: true, autoReply: false, trainingMode: true });
+    ventas = id;
+  });
 });

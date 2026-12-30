@@ -47,6 +47,19 @@ test.describe("Agente de IA en pestañas (dueño)", () => {
     }
   });
 
+  test("cambiar el tope mensual y guardar lo envía", async ({ app }) => {
+    await abrir(app, "/agente-ia?pestana=consumo");
+    let enviado: unknown = null;
+    await app.route(/\/api\/ai\/config$/, async (r) => {
+      if (r.request().method() !== "PUT") return r.fallback();
+      enviado = r.request().postDataJSON();
+      await r.fulfill({ json: {} });
+    });
+    await app.getByLabel("Tope mensual (USD)").fill("9");
+    await app.getByRole("button", { name: "Guardar cambios" }).click();
+    await expect.poll(() => enviado).toMatchObject({ monthlyBudgetUsd: 9 });
+  });
+
   test("«Guardar cambios» del encabezado solo está donde hay algo que guardar", async ({ app }) => {
     await abrir(app, "/agente-ia?pestana=consumo");
     await expect(app.getByRole("button", { name: "Guardar cambios" })).toBeDisabled();

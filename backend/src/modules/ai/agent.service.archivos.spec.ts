@@ -98,6 +98,12 @@ describe('Turno con archivos: casos de borde', () => {
     expect(r.routing.handoff).not.toHaveBeenCalled();
   });
 
+  it('cinco archivos juntos todavía se leen', async () => {
+    const r = await turno(['1', '2', '3', '4', '5'].map((id) => audio(id)), { ok: true, text: 'x' });
+    expect(r.reader.read).toHaveBeenCalledTimes(5);
+    expect(r.routing.handoff).not.toHaveBeenCalled();
+  });
+
   it('con demasiados archivos juntos pasa a una persona sin gastar en todos', async () => {
     const r = await turno(['1', '2', '3', '4', '5', '6'].map((id) => audio(id)), { ok: true, text: 'x' });
     expect(r.reader.read).not.toHaveBeenCalled();

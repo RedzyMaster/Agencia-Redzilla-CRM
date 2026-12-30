@@ -51,6 +51,9 @@ const conCobro = (page: Page, cobro: object | null) => page.route("**/api/billin
 const conCanales = (page: Page) => page.route("**/api/channels", (r) => r.fulfill({ json: [CANAL] }));
 const pagar = (page: Page) => page.getByRole("button", { name: /^Pagar/ });
 const celular = (page: Page) => (page.viewportSize()?.width ?? 1280) < 768;
+/** En Suscripción «Pagar» abre primero el detalle de lo que se cobra; desde ahí se sigue a Bold. */
+const verDetalle = (page: Page) => pagar(page).click();
+const continuar = (page: Page) => page.getByRole("button", { name: "Continuar a Bold" });
 /** ¿Algún texto de la caja se corta o se sale? (el contenido mide más que su caja) */
 const seCorta = (page: Page, testId: string) =>
   page.getByTestId(testId).first().evaluate((caja) => [caja, ...caja.querySelectorAll("*")].some((e) => e.scrollWidth > e.clientWidth + 1));
@@ -63,6 +66,11 @@ test.describe("Pago explicado: cuánto, por qué y hasta cuándo", () => {
     await conCobro(app, COBRO_DOS_MESES);
     await abrir(app, "/suscripcion");
     const desglose = app.getByTestId("desglose-de-cobro");
+    // El botón cobra el total real, no el precio del mes.
+    await expect(pagar(app)).toContainText("98.065");
+    expect((await pagar(app).boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await expect(desglose).toHaveCount(0);
+    await verDetalle(app);
     await expect(desglose).toBeVisible();
     await expect(desglose.getByTestId("renglon-de-cobro")).toHaveCount(2);
     await expect(desglose.getByTestId("renglon-de-cobro").nth(0)).toContainText("7 días de diciembre");
@@ -72,22 +80,23 @@ test.describe("Pago explicado: cuánto, por qué y hasta cuándo", () => {
     await expect(desglose.getByTestId("total-a-pagar")).toContainText("98.065");
     await expect(desglose).toContainText("Como faltan 7 días o menos para terminar diciembre, este pago incluye enero completo.");
     await expect(desglose.getByTestId("activo-hasta")).toHaveText("Tu plan queda activo hasta el 5 de febrero.");
-    // El botón cobra el total real, no el precio del mes, y el desglose va antes.
-    await expect(pagar(app)).toContainText("98.065");
-    await pagar(app).scrollIntoViewIfNeeded();
-    const cajaBoton = (await pagar(app).boundingBox())!;
+    // El desglose va antes del botón que lleva a Bold.
+    await continuar(app).scrollIntoViewIfNeeded();
+    const cajaBoton = (await continuar(app).boundingBox())!;
     const cajaDesglose = (await desglose.boundingBox())!;
     expect(cajaDesglose.y + cajaDesglose.height).toBeLessThanOrEqual(cajaBoton.y);
     expect(cajaBoton.height).toBeGreaterThanOrEqual(44);
     expect(await desplazamientoHorizontal(app)).toBeLessThanOrEqual(0);
     expect(await seCorta(app, "desglose-de-cobro")).toBe(false);
     // Palabras sencillas: nada de «prorrateo» ni de la cuenta con signos.
-    await expect(app.locator("main")).not.toContainText(/prorrat/i);
-    await expect(app.locator("main")).not.toContainText(/[×÷]/);
-    // Los textos del cobro de 30 días ya no salen.
-    await expect(app.locator("main")).not.toContainText("por un mes");
-    await expect(app.locator("main")).not.toContainText("Bold vuelve a cobrar");
-    await expect(app.locator("main")).toContainText("Es un pago de una sola vez: cada mes pagas desde aquí, del 1 al 5.");
+    for (const zona of [app.locator("main"), app.getByRole("dialog")]) {
+      await expect(zona).not.toContainText(/prorrat/i);
+      await expect(zona).not.toContainText(/[×÷]/);
+      // Los textos del cobro de 30 días ya no salen.
+      await expect(zona).not.toContainText("por un mes");
+      await expect(zona).not.toContainText("Bold vuelve a cobrar");
+    }
+    await expect(app.getByRole("dialog")).toContainText("Es un pago de una sola vez: cada mes pagas desde aquí, del 1 al 5.");
   });
 
   test("mientras el cobro no ha llegado el botón dice «Pagar» sin valor: nunca un total que no sea el del servidor", async ({ app }) => {
@@ -130,8 +139,9 @@ test.describe("Pago explicado: cuánto, por qué y hasta cuándo", () => {
     await conCuenta(app, { plan: "Básico", planVenceEl: dentroDe(20) });
     await conCobro(app, { ...COBRO_DOS_MESES, montoCop: 91_234, activoHasta: "5 de un mes inventado" });
     await abrir(app, "/suscripcion");
-    await expect(app.getByTestId("total-a-pagar")).toContainText("91.234");
     await expect(pagar(app)).toContainText("91.234");
+    await verDetalle(app);
+    await expect(app.getByTestId("total-a-pagar")).toContainText("91.234");
     await expect(app.getByTestId("activo-hasta")).toContainText("5 de un mes inventado");
   });
 
@@ -140,6 +150,8 @@ test.describe("Pago explicado: cuánto, por qué y hasta cuándo", () => {
     await conCobro(app, { ...COBRO_EN_GRACIA, gracia: null, alDia: "Ya estás al día: tienes pagado hasta enero. Si pagas ahora, adelantas febrero." });
     await abrir(app, "/suscripcion");
     const desglose = app.getByTestId("desglose-de-cobro");
+    await expect(pagar(app)).toContainText("80.000");
+    await verDetalle(app);
     await expect(desglose.getByTestId("al-dia")).toHaveText("Ya estás al día: tienes pagado hasta enero. Si pagas ahora, adelantas febrero.");
     await expect(desglose.getByRole("heading", { name: "Si pagas ahora" })).toBeVisible();
     await expect(desglose.getByRole("heading", { name: "Lo que pagas hoy" })).toHaveCount(0);
@@ -147,7 +159,6 @@ test.describe("Pago explicado: cuánto, por qué y hasta cuándo", () => {
     const frase = (await desglose.getByTestId("al-dia").boundingBox())!;
     const renglon = (await desglose.getByTestId("renglon-de-cobro").first().boundingBox())!;
     expect(frase.y + frase.height).toBeLessThanOrEqual(renglon.y);
-    await expect(pagar(app)).toContainText("80.000");
     expect(await desplazamientoHorizontal(app)).toBeLessThanOrEqual(0);
     expect(await seCorta(app, "desglose-de-cobro")).toBe(false);
   });
@@ -157,6 +168,7 @@ test.describe("Pago explicado: cuánto, por qué y hasta cuándo", () => {
     await conCobro(app, { ...COBRO_DOS_MESES, alDia: null });
     await abrir(app, "/suscripcion");
     const desglose = app.getByTestId("desglose-de-cobro");
+    await verDetalle(app);
     await expect(desglose.getByRole("heading", { name: "Lo que pagas hoy" })).toBeVisible();
     await expect(desglose.getByTestId("al-dia")).toHaveCount(0);
   });
@@ -165,10 +177,11 @@ test.describe("Pago explicado: cuánto, por qué y hasta cuándo", () => {
     await conCuenta(app, { plan: "Básico", planVenceEl: dentroDe(20) });
     await conCobro(app, { ...COBRO_EN_GRACIA, gracia: null });
     await abrir(app, "/suscripcion");
+    await expect(pagar(app)).toContainText("80.000");
+    await verDetalle(app);
     await expect(app.getByTestId("renglon-de-cobro")).toHaveCount(1);
     await expect(app.getByTestId("renglon-de-cobro")).toContainText("Febrero completo");
     await expect(app.getByTestId("desglose-de-cobro")).not.toContainText("Como faltan");
-    await expect(pagar(app)).toContainText("80.000");
   });
 
   test("al tocar «Pagar» el botón responde enseguida (menos de 400 ms) mientras Bold contesta", async ({ app }) => {
@@ -179,8 +192,9 @@ test.describe("Pago explicado: cuánto, por qué y hasta cuándo", () => {
       return r.fulfill({ status: 503, json: { message: "El pago en línea todavía no está disponible. Inténtalo más tarde." } });
     });
     await abrir(app, "/suscripcion");
-    await pagar(app).click();
-    await expect(pagar(app)).toBeDisabled({ timeout: 400 });
+    await verDetalle(app);
+    await continuar(app).click();
+    await expect(continuar(app)).toBeDisabled({ timeout: 400 });
   });
 
   test("si el cobro no se puede consultar lo dice con palabras claras, sin inventar un total", async ({ app }) => {
@@ -218,10 +232,11 @@ test.describe("Pago explicado: cuánto, por qué y hasta cuándo", () => {
     await app.route("**/api/auth/refresh", (route) => route.fulfill({ json: sesion }));
     await conCobro(app, COBRO_DOS_MESES);
     await abrir(app, "/suscripcion");
-    await expect(app.getByTestId("desglose-de-cobro")).toBeVisible();
-    await expect(app.getByText("Se cortó el")).toBeVisible();
+    await expect(app.getByText("Se cortó el").first()).toBeVisible();
     await expect(app.getByText("Fecha de corte si no pagas")).toHaveCount(0);
     await expect(app.getByText("Tu servicio se cortó por falta de pago.", { exact: false })).toBeVisible();
+    await verDetalle(app);
+    await expect(app.getByTestId("desglose-de-cobro")).toBeVisible();
   });
 
   test("un plan sin precio no muestra desglose y no deja pagar", async ({ app }) => {
@@ -290,7 +305,7 @@ test.describe("Aviso fijo de los días de gracia (del 1 al 5)", () => {
       await conCobro(app, { ...COBRO_EN_GRACIA, gracia: null });
       await abrir(app, "/suscripcion");
       // El desglose ya está pintado con ese mismo cobro: si el aviso fuera a salir, ya estaría.
-      await expect(app.getByTestId("desglose-de-cobro")).toBeVisible();
+      await expect(pagar(app)).toContainText("80.000");
       await expect(app.getByTestId("aviso-de-gracia")).toHaveCount(0);
     });
   }

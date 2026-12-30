@@ -223,6 +223,7 @@ test.describe("lo que ve el cliente", () => {
     await expect(app).toHaveURL(/\/ayuda$/);
     const panel = app.getByRole("main");
     await expect(panel.getByRole("link", { name: "Escribir por WhatsApp" })).toHaveAttribute("href", /^https:\/\/wa\.me\/573001234567\?text=/);
+    await panel.getByRole("tab", { name: "Aprende" }).click();
     await expect(panel.getByRole("group", { name: `${TEMA} Tema` })).toBeVisible();
     await expect(panel.getByRole("button", { name: /Video de prueba A7/ })).toBeVisible();
     expect(await desplazamientoHorizontal(app)).toBe(0);

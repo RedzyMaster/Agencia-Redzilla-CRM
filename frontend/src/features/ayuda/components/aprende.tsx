@@ -52,7 +52,8 @@ export function Aprende() {
           <TutorialConexion />
         </>
       ) : (
-        porTema(lista).map(([tema, items]) => (
+        <div className="grid items-start gap-4 lg:grid-cols-2">
+        {porTema(lista).map(([tema, items]) => (
           <div key={tema} role="group" aria-label={tema} className="space-y-1.5">
             <h4 className="text-[12px] font-semibold tracking-wide text-muted uppercase">{tema}</h4>
             <ul className="space-y-1.5">
@@ -93,7 +94,8 @@ export function Aprende() {
               })}
             </ul>
           </div>
-        ))
+        ))}
+        </div>
       )}
     </section>
   );

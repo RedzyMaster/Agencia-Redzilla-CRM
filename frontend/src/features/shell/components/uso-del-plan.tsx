@@ -1,11 +1,12 @@
 "use client";
 
-import { LifeBuoy } from "lucide-react";
+import { Gauge, LifeBuoy } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Aviso, Card, Skeleton } from "@/components/ui/primitives";
 import { useActiveAccount } from "@/features/auth/store/session.store";
 import type { ClaveDeLimite, NivelDeUso, UsoDeLimite } from "../api/billing.service";
 import { useUsoDelPlan } from "../hooks/use-cobro";
+import { Cabecera } from "./piezas-cuenta";
 import { useNumeroSoporte } from "../hooks/use-numero-soporte";
 import { enlaceDeAyuda } from "../soporte";
 
@@ -14,7 +15,7 @@ const NOMBRE: Record<ClaveDeLimite, { titulo: string; frase: string; unidad: str
   users: { titulo: "Personas del equipo", frase: "personas del equipo", unidad: "personas" },
   contacts: { titulo: "Contactos activos", frase: "contactos activos", unidad: "contactos" },
 };
-const RELLENO: Record<NivelDeUso, string> = { ok: "bg-success", warning: "bg-warning", full: "bg-danger" };
+const RELLENO: Record<NivelDeUso, string> = { ok: "bg-brand", warning: "bg-warning", full: "bg-danger" };
 const ESTADO: Record<NivelDeUso, string | null> = { ok: null, warning: "Casi lleno", full: "Tope alcanzado" };
 const n = (v: number) => v.toLocaleString("es-CO");
 
@@ -63,9 +64,10 @@ export function UsoDelPlan() {
   const llenos = data?.limits.filter((l) => l.level === "full") ?? [];
   const casi = data?.limits.filter((l) => l.level === "warning") ?? [];
   return (
-    <section className="min-w-0 space-y-3" aria-labelledby="titulo-uso-del-plan" data-testid="uso-del-plan">
-      <h2 id="titulo-uso-del-plan" className="text-sm font-semibold">Uso de tu plan</h2>
-      <Card className="space-y-5 p-4 sm:p-6">
+    <Card className="min-w-0">
+      <section aria-labelledby="titulo-uso-del-plan" data-testid="uso-del-plan">
+      <Cabecera id="titulo-uso-del-plan" icono={<Gauge />} titulo="Uso de tu plan" />
+      <div className="space-y-5 p-5">
         {isLoading || !data ? (
           <div className="space-y-4" aria-busy="true">
             <Skeleton className="h-10 w-full" />
@@ -93,7 +95,8 @@ export function UsoDelPlan() {
             ) : null}
           </>
         )}
-      </Card>
-    </section>
+      </div>
+      </section>
+    </Card>
   );
 }

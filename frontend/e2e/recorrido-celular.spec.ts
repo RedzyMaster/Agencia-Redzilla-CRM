@@ -82,6 +82,7 @@ test.describe("Pantallas del cliente", () => {
   test("tour de bienvenida, cada paso", async ({ app }, info) => {
     await conSesion(app, "propietario", { usuario: { bienvenidaVista: true, tourVisto: false } });
     await abrir(app, "/ayuda");
+    await app.getByRole("tab", { name: "Tour y grupo" }).click();
     await app.getByRole("button", { name: "Repetir tour" }).click();
     for (const [i, titulo] of ["Bandeja", "Contactos", "Embudo", "Redzy", "Ayuda"].entries()) {
       const tarjeta = app.getByRole("dialog", { name: titulo, exact: true });

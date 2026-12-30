@@ -58,6 +58,10 @@ test.describe("Suscripción: cobro con Bold", () => {
     await app.route("https://checkout.bold.co/**", (r) => r.fulfill({ contentType: "text/html", body: "<h1>Bold simulado</h1>" }));
     await abrir(app, "/suscripcion");
     await boton(app).click();
+    // Primero se ve el detalle de lo que se cobra: todavía no se pidió nada a Bold.
+    await expect(app.getByTestId("desglose-de-cobro")).toBeVisible();
+    expect(pedido).toBe(0);
+    await app.getByRole("button", { name: "Continuar a Bold" }).click();
     await expect(app).toHaveURL("https://checkout.bold.co/payment/LNK_prueba");
     expect(pedido).toBe(1);
   });
@@ -68,8 +72,10 @@ test.describe("Suscripción: cobro con Bold", () => {
     await app.route("**/api/billing/checkout", (r) => r.fulfill({ status: 503, json: { message: "El pago en línea todavía no está disponible. Inténtalo más tarde." } }));
     await abrir(app, "/suscripcion");
     await boton(app).click();
+    const continuar = app.getByRole("button", { name: "Continuar a Bold" });
+    await continuar.click();
     await expect(app.getByRole("alert").filter({ hasText: "todavía no está disponible" })).toBeVisible();
-    await expect(boton(app)).toBeEnabled();
+    await expect(continuar).toBeEnabled();
   });
 
   test("al volver de Bold espera la confirmación y entonces muestra «Pago recibido» con su comprobante", async ({ app }) => {

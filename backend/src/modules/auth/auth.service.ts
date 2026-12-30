@@ -207,10 +207,15 @@ export class AuthService {
         const blocker = await this.guards.roleChangeBlocker(invitation.accountId, existing!.id);
         if (blocker) throw new ConflictException(blocker);
       }
+      // Los permisos elegidos al invitar se suman; a quien ya era del equipo no se le quitan, salvo que pase a observador.
+      const permisos = {
+        ...(invitation.canManageTemplates ? { canManageTemplates: true } : {}),
+        ...(invitation.canSendBroadcasts ? { canSendBroadcasts: true } : {}),
+      };
       await tx.membership.upsert({
         where: { accountId_userId: { accountId: invitation.accountId, userId: u.id } },
-        create: { accountId: invitation.accountId, userId: u.id, role: invitation.role },
-        update: { role: invitation.role, isActive: true },
+        create: { accountId: invitation.accountId, userId: u.id, role: invitation.role, ...permisos },
+        update: { role: invitation.role, isActive: true, ...permisos, ...(invitation.role === 'VIEWER' ? { canManageTemplates: false, canSendBroadcasts: false } : {}) },
       });
       await tx.invitation.update({ where: { id: invitation.id }, data: { acceptedAt: new Date() } });
       if (aceptaTerminos) await guardarAceptacion(tx, { accountId: invitation.accountId, userId: u.id, version: VERSION_TERMINOS, via: 'invitacion' });

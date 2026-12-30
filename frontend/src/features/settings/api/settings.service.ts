@@ -58,6 +58,8 @@ export interface Tag {
   category: string | null;
   /** Etiqueta «del sistema» (la pone la IA; se renombra y recolorea, no se borra). Nula en las del equipo. */
   systemKey?: string | null;
+  /** Cuántos contactos la tienen. */
+  contactos?: number;
 }
 
 /** B1 · Lo que hace falta para abrir el asistente de Meta. Todo es público; el secreto de la app no sale del servidor. */

@@ -1,0 +1,131 @@
+"use client";
+
+import { useState } from "react";
+import { Copy } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/overlays";
+import { Aviso, Field, Input, Switch } from "@/components/ui/primitives";
+import { ROLE_LABEL, type AccountRole } from "@/features/auth/types";
+import { useTeamMutations } from "@/features/team";
+import { cn } from "@/lib/utils";
+import { conPermisosExtra, ROLES_PARA_INVITAR } from "../lib/roles";
+
+/** Separa lo que se escribió o pegó en correos sueltos, sin repetidos. */
+const separar = (texto: string) => [...new Set(texto.split(/[\s,;]+/).map((c) => c.trim().toLowerCase()).filter(Boolean))];
+const ES_CORREO = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+
+/** Los enlaces que quedaron listos, para compartirlos (en las cuentas que no los envían por correo). */
+export function EnlacesDeInvitacion({ enlaces }: { enlaces: { correo: string; enlace: string }[] }) {
+  const copiar = (enlace: string) =>
+    navigator.clipboard.writeText(enlace).then(
+      () => toast.success("Enlace copiado"),
+      () => toast.error("No se pudo copiar. Selecciónalo y cópialo a mano."),
+    );
+  return (
+    <ul className="space-y-2">
+      {enlaces.map((x) => (
+        <li key={x.correo} className="flex items-center gap-2 rounded-xl bg-success/10 px-3 py-2 text-[13px]">
+          <div className="min-w-0 flex-1">
+            <p className="font-semibold break-all">Enlace de invitación listo para {x.correo}</p>
+            <code className="block overflow-hidden text-ellipsis whitespace-nowrap text-muted select-all">{x.enlace}</code>
+          </div>
+          <Button size="sm" variant="secondary" className="min-h-11 sm:min-h-0" aria-label={`Copiar el enlace de ${x.correo}`} onClick={() => copiar(x.enlace)}>
+            <Copy /> Copiar
+          </Button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Invitar uno o varios correos eligiendo el rol (con lo que puede hacer a la vista) y, si aplica, permisos extra. */
+export function InvitarPersonas({ cupos, onClose }: { cupos: number | null; onClose: () => void }) {
+  const { invite } = useTeamMutations();
+  const [texto, setTexto] = useState("");
+  const [role, setRole] = useState<AccountRole>("ADVISOR");
+  const [plantillas, setPlantillas] = useState(false);
+  const [difusiones, setDifusiones] = useState(false);
+  const [enlaces, setEnlaces] = useState<{ correo: string; enlace: string }[]>([]);
+  const [fallos, setFallos] = useState<string[]>([]);
+  const [enviando, setEnviando] = useState(false);
+  const correos = separar(texto);
+  const malos = correos.filter((c) => !ES_CORREO.test(c));
+
+  async function enviar() {
+    setEnviando(true);
+    setFallos([]);
+    const pendientes: string[] = [];
+    const errores: string[] = [];
+    // Uno por uno: así cada correo respeta el cupo del plan y se sabe cuál falló.
+    for (const correo of correos) {
+      try {
+        const r = await invite.mutateAsync({ email: correo, role, permisos: { canManageTemplates: plantillas, canSendBroadcasts: difusiones } });
+        if (r.inviteUrl) setEnlaces((l) => [...l.filter((x) => x.correo !== correo), { correo, enlace: r.inviteUrl! }]);
+        else toast.success(`Le enviamos la invitación a ${correo}`);
+      } catch (e) {
+        pendientes.push(correo);
+        errores.push(`${correo}: ${(e as Error).message}`);
+      }
+    }
+    setTexto(pendientes.join(", "));
+    setFallos(errores);
+    setEnviando(false);
+  }
+
+  return (
+    <Dialog
+      open
+      onOpenChange={(v) => (v ? undefined : onClose())}
+      title="Invitar personas"
+      description={cupos === null ? "Cada persona crea su contraseña con el enlace." : cupos === 0 ? "No te quedan cupos en tu plan." : `Te ${cupos === 1 ? "queda 1 cupo" : `quedan ${cupos} cupos`} en tu plan.`}
+      className="max-w-2xl"
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            {enlaces.length ? "Listo" : "Cancelar"}
+          </Button>
+          <Button variant="primary" className="min-h-11" loading={enviando} disabled={!correos.length || malos.length > 0} onClick={enviar}>
+            Enviar invitación
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        <Field label="Correo (puedes pegar varios, separados por coma)">
+          <Input aria-label="Correo" inputMode="email" autoComplete="off" value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="correo@empresa.com" className="max-md:min-h-11 max-md:text-base" />
+        </Field>
+        {malos.length && /[\s,;]$/.test(texto) ? (
+          <p role="alert" className="text-[13px] text-danger">
+            Revisa: {malos.join(", ")}
+          </p>
+        ) : null}
+        <fieldset>
+          <legend className="mb-1.5 text-[13px] font-semibold">Rol</legend>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {ROLES_PARA_INVITAR.map((r) => (
+              <label key={r.rol} className={cn("cursor-pointer rounded-2xl border-2 p-3 has-focus-visible:ring-2 has-focus-visible:ring-brand", role === r.rol ? "border-brand bg-brand/5" : "border-border")}>
+                <input type="radio" name="rol" className="sr-only" checked={role === r.rol} onChange={() => setRole(r.rol)} />
+                <span className="block text-sm font-bold">{ROLE_LABEL[r.rol]}</span>
+                <span className="block text-[13px] text-muted">{r.puede}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        {conPermisosExtra(role) ? (
+          <fieldset className="space-y-2">
+            <legend className="mb-1.5 text-[13px] font-semibold">Permisos extra</legend>
+            <div className="flex items-center gap-3 text-sm">
+              <Switch checked={plantillas} onCheckedChange={setPlantillas} label="Podrá crear plantillas" /> Puede crear plantillas
+            </div>
+            <div className="flex items-center gap-3 text-sm">
+              <Switch checked={difusiones} onCheckedChange={setDifusiones} label="Podrá enviar difusiones" /> Puede enviar difusiones
+            </div>
+          </fieldset>
+        ) : null}
+        {fallos.length ? <Aviso tone="danger">{fallos.join(" · ")}</Aviso> : null}
+        {enlaces.length ? <EnlacesDeInvitacion enlaces={enlaces} /> : null}
+      </div>
+    </Dialog>
+  );
+}

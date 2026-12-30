@@ -84,7 +84,7 @@ export class UsersService {
     });
     const invitations = await this.prisma.invitation.findMany({
       where: { accountId, acceptedAt: null, expiresAt: { gt: new Date() } },
-      select: { id: true, email: true, role: true, expiresAt: true },
+      select: { id: true, email: true, role: true, expiresAt: true, canManageTemplates: true, canSendBroadcasts: true },
     });
     return {
       members: members.map((m) => ({
@@ -110,7 +110,7 @@ export class UsersService {
    * llega únicamente por correo a la persona invitada: con el registro abierto, quien invita puede ser cualquiera,
    * y con el enlace en la mano crearía un usuario con un correo que no es suyo.
    */
-  async invite(email: string, role: AccountRole) {
+  async invite(email: string, role: AccountRole, permisos: { canManageTemplates?: boolean; canSendBroadcasts?: boolean } = {}) {
     const { accountId, userId } = TenantContext.current();
     if (role === 'OWNER') throw new BadRequestException('Solo puede haber un propietario; invita como administrador');
     const destino = email.toLowerCase();
@@ -121,7 +121,11 @@ export class UsersService {
     const porCorreo = await this.tenancy!.isSelfService(accountId);
     if (porCorreo) this.mail!.assertEnabled();
     const token = this.crypto.randomToken();
+    // Propietario y administrador ya lo pueden todo; el observador no escribe: solo gerente y asesor guardan permisos.
+    const conPermisos = role === 'MANAGER' || role === 'ADVISOR';
     const data = {
+      canManageTemplates: conPermisos && Boolean(permisos.canManageTemplates),
+      canSendBroadcasts: conPermisos && Boolean(permisos.canSendBroadcasts),
       accountId,
       email: destino,
       role,
@@ -133,12 +137,16 @@ export class UsersService {
       await deAUno(this.prisma, `invitacion:${destino}`, async (tx) => {
         const recientes = await tx.invitation.count({ where: { email: destino, createdAt: { gt: new Date(Date.now() - VENTANA_DE_CORREOS_MS) } } });
         if (recientes >= MAX_CORREOS_POR_VENTANA) throw new HttpException('Ya le enviamos varias invitaciones. Espera unos minutos.', HttpStatus.TOO_MANY_REQUESTS);
+        await this.dejarSinEfecto(tx, accountId, destino);
         await tx.invitation.create({ data });
       });
     } else {
-      await this.prisma.invitation.create({ data });
+      await this.prisma.$transaction(async (tx) => {
+        await this.dejarSinEfecto(tx, accountId, destino);
+        await tx.invitation.create({ data });
+      });
     }
-    await this.audit.log('member.invited', 'Invitation', undefined, { email, role });
+    await this.audit.log('member.invited', 'Invitation', undefined, { email, role, canManageTemplates: data.canManageTemplates, canSendBroadcasts: data.canSendBroadcasts });
     await this.limits?.avisarSiToca(accountId, 'users');
     const enlace = `${env().APP_URL}/invitacion/${token}`;
     if (!porCorreo) return { inviteUrl: enlace, sentTo: null };
@@ -152,6 +160,26 @@ export class UsersService {
       enlaces: [{ texto: 'Aceptar la invitación', url: enlace }],
     });
     return { inviteUrl: null, sentTo: destino };
+  }
+
+  /**
+   * Cancela una invitación pendiente: se vence (no se borra, para que el tope de correos por hora la siga contando).
+   * La del propietario la maneja el equipo de la plataforma, no se toca desde aquí.
+   */
+  async cancelInvitation(invitationId: string) {
+    const { accountId } = TenantContext.current();
+    const invitacion = await this.prisma.invitation.findFirst({
+      where: { id: invitationId, accountId, role: { not: 'OWNER' }, acceptedAt: null, expiresAt: { gt: new Date() } },
+      select: { email: true, role: true },
+    });
+    if (!invitacion) throw new NotFoundException('Invitación no encontrada');
+    await this.dejarSinEfecto(this.prisma, accountId, invitacion.email);
+    await this.audit.log('member.invitation_cancelled', 'Invitation', invitationId, { email: invitacion.email, role: invitacion.role });
+  }
+
+  /** Vence las invitaciones pendientes de ese correo en la cuenta: solo sirve el enlace más reciente. */
+  private async dejarSinEfecto(db: Pick<PrismaService, 'invitation'>, accountId: string, email: string) {
+    await db.invitation.updateMany({ where: { accountId, email, role: { not: 'OWNER' }, acceptedAt: null, expiresAt: { gt: new Date() } }, data: { expiresAt: new Date() } });
   }
 
   async updateMember(membershipId: string, input: { role?: AccountRole; isActive?: boolean; canManageTemplates?: boolean; canSendBroadcasts?: boolean }) {

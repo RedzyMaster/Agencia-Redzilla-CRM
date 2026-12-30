@@ -16,7 +16,7 @@ export class TagsController {
   @AccountScoped()
   @Get()
   list() {
-    return this.tags.list();
+    return this.tags.listWithCounts();
   }
 
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER')

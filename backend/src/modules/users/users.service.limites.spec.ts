@@ -6,13 +6,15 @@ import { UsersService } from './users.service.js';
 /** A5 · Tope de personas: invitar y reactivar piden cupo; con el tope lleno no se crea nada. */
 function montar(hayCupo: boolean) {
   const prisma = {
-    invitation: { create: vi.fn(async () => ({})), count: vi.fn(async () => 0) },
+    invitation: { create: vi.fn(async () => ({})), count: vi.fn(async () => 0), updateMany: vi.fn(async () => ({ count: 0 })) },
+    $transaction: vi.fn(),
     membership: {
       findFirst: vi.fn(async () => ({ id: 'm1', role: 'ADVISOR', isActive: false, userId: 'u2', canManageTemplates: false, canSendBroadcasts: false })),
       update: vi.fn(async () => ({})),
     },
     user: { findUnique: vi.fn(async () => ({ email: 'dueno@x.co' })) },
   };
+  prisma.$transaction.mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) => fn(prisma));
   const limits = {
     asegurarCupo: vi.fn(async () => {
       if (!hayCupo) throw new ForbiddenException({ code: 'PLAN_LIMIT', message: 'tope' });

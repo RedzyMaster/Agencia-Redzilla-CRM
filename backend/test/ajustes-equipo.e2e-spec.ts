@@ -1,0 +1,104 @@
+/**
+ * Ajustes, de punta a punta contra la base de pruebas: invitar con permisos, cancelar y reenviar invitaciones
+ * (solo propietario y administrador, solo de su cuenta) y el conteo de contactos por etiqueta.
+ */
+import { Test } from '@nestjs/testing';
+import { StandardSchemaValidationPipe, type INestApplication } from '@nestjs/common';
+import cookieParser from 'cookie-parser';
+import request from 'supertest';
+import type { App } from 'supertest/types.js';
+import { AppModule } from '../src/app.module.js';
+import { PrismaService } from '../src/infrastructure/prisma/prisma.service.js';
+
+interface Session { token: string; accountId: string }
+
+describe('Ajustes: invitaciones y etiquetas', () => {
+  let app: INestApplication<App>;
+  let prisma: PrismaService;
+  let dueno: Session;
+  let gerente: Session;
+  let ajeno: Session;
+  const marca = Date.now();
+  // La cuenta de la demo ya está llena: mientras dura la prueba usa un plan propio con cupo.
+  const plan = `Prueba ajustes ${marca}`;
+  let planAnterior: string;
+  const correo = (n: string) => `ajustes-${n}-${marca}@example.co`;
+
+  const http = () => request(app.getHttpServer());
+  async function login(email: string): Promise<Session> {
+    const res = await http().post('/api/auth/login').send({ email, password: 'Redzy2026!' }).expect(200);
+    const token = res.body.accessToken as string;
+    const yo = await http().get('/api/auth/me').set('authorization', `Bearer ${token}`).expect(200);
+    return { token, accountId: (yo.body.accounts ?? yo.body.memberships)[0].accountId ?? (yo.body.accounts ?? yo.body.memberships)[0].id };
+  }
+  const como = (s: Session, m: 'get' | 'post' | 'delete', ruta: string) => http()[m](`/api${ruta}`).set('authorization', `Bearer ${s.token}`).set('x-account-id', s.accountId);
+  const invitar = (s: Session, body: Record<string, unknown>) => como(s, 'post', '/members/invite').send(body);
+  const pendientes = async (email: string) => ((await como(dueno, 'get', '/members').expect(200)).body.invitations as { id: string; email: string; canManageTemplates: boolean; canSendBroadcasts: boolean }[]).filter((i) => i.email === email);
+  const tokenDe = (url: string) => url.split('/').pop()!;
+
+  beforeAll(async () => {
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    app = moduleRef.createNestApplication({ rawBody: true });
+    app.setGlobalPrefix('api');
+    app.use(cookieParser());
+    app.useGlobalPipes(new StandardSchemaValidationPipe());
+    await app.init();
+    prisma = moduleRef.get(PrismaService);
+    dueno = await login('daniel@redzilla.co');
+    gerente = await login('gerente@redzilla.co');
+    ajeno = await login('dueno@sonrisa.co');
+    await prisma.planLimit.create({ data: { plan, maxUsers: 100, maxChannels: 10, maxActiveContacts: 100000 } });
+    planAnterior = (await prisma.account.findUniqueOrThrow({ where: { id: dueno.accountId } })).plan;
+    await prisma.account.update({ where: { id: dueno.accountId }, data: { plan } });
+  });
+
+  afterAll(async () => {
+    const usuarios = { email: { startsWith: 'ajustes-', contains: String(marca) } };
+    await prisma.invitation.deleteMany({ where: usuarios });
+    await prisma.membership.deleteMany({ where: { user: usuarios } });
+    await prisma.refreshToken.deleteMany({ where: { user: usuarios } });
+    await prisma.user.deleteMany({ where: usuarios });
+    await prisma.account.update({ where: { id: dueno.accountId }, data: { plan: planAnterior } });
+    await prisma.planLimit.delete({ where: { plan } });
+    await app.close();
+  });
+
+  it('los permisos elegidos al invitar quedan puestos al aceptar; el observador no los recibe', async () => {
+    for (const [n, role, esperado] of [['asesor', 'ADVISOR', true], ['observa', 'VIEWER', false]] as const) {
+      const res = await invitar(dueno, { email: correo(n), role, canManageTemplates: true, canSendBroadcasts: true }).expect(201);
+      expect((await pendientes(correo(n)))[0]).toMatchObject({ canManageTemplates: esperado, canSendBroadcasts: esperado });
+      await http().post('/api/auth/invitations/accept').send({ token: tokenDe(res.body.inviteUrl), name: 'Persona Nueva', password: 'Redzy2026!nueva' }).expect((r) => expect(r.status).toBeLessThan(300));
+      const miembro = await prisma.membership.findFirstOrThrow({ where: { accountId: dueno.accountId, user: { email: correo(n) } } });
+      expect(miembro).toMatchObject({ role, canManageTemplates: esperado, canSendBroadcasts: esperado });
+    }
+  });
+
+  it('volver a invitar deja una sola pendiente y el enlace anterior no sirve; cancelar tampoco deja entrar', async () => {
+    const email = correo('dos');
+    const primera = await invitar(dueno, { email, role: 'ADVISOR' }).expect(201);
+    const segunda = await invitar(dueno, { email, role: 'MANAGER' }).expect(201);
+    expect(await pendientes(email)).toHaveLength(1);
+    await http().post('/api/auth/invitations/preview').send({ token: tokenDe(primera.body.inviteUrl) }).expect(400);
+
+    const [{ id }] = await pendientes(email);
+    await como(gerente, 'delete', `/members/invitations/${id}`).expect(403);
+    await como(ajeno, 'delete', `/members/invitations/${id}`).expect(404);
+    await como(dueno, 'delete', `/members/invitations/${id}`).expect(204);
+    expect(await pendientes(email)).toHaveLength(0);
+    await http().post('/api/auth/invitations/accept').send({ token: tokenDe(segunda.body.inviteUrl), name: 'No Entra', password: 'Redzy2026!nueva' }).expect(400);
+    await como(dueno, 'delete', `/members/invitations/${id}`).expect(404);
+    // La fila se conserva: el tope de correos por hora la sigue contando.
+    expect(await prisma.invitation.count({ where: { email } })).toBe(2);
+  });
+
+  it('cada etiqueta dice cuántos contactos tiene, sin contar fichas fusionadas', async () => {
+    const tag = await prisma.tag.create({ data: { accountId: dueno.accountId, name: `Conteo ${marca}` } });
+    const [a, b] = await prisma.person.findMany({ where: { accountId: dueno.accountId, mergedIntoId: null }, take: 2 });
+    const fusionada = await prisma.person.create({ data: { accountId: dueno.accountId, mergedIntoId: a.id } });
+    await prisma.personTag.createMany({ data: [a, b, fusionada].map((p) => ({ accountId: dueno.accountId, personId: p.id, tagId: tag.id })) });
+    const res = await como(dueno, 'get', '/tags').expect(200);
+    expect((res.body as { id: string; contactos: number }[]).find((t) => t.id === tag.id)?.contactos).toBe(2);
+    await prisma.tag.delete({ where: { id: tag.id } });
+    await prisma.person.delete({ where: { id: fusionada.id } });
+  });
+});

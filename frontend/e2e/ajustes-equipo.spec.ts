@@ -1,0 +1,106 @@
+/**
+ * Ajustes como la maqueta: invitar con rol y permisos, cancelar una invitación, filtrar el equipo y descargar la auditoría.
+ * La lista del equipo y la invitación se simulan: la cuenta de la demo ya está llena y no se quiere dejar invitaciones sueltas.
+ */
+import { readFile } from "node:fs/promises";
+import type { Page } from "@playwright/test";
+import { expect, test } from "./fixtures";
+
+test.use({ rol: "propietario" });
+
+const miembro = (id: string, name: string, role: string, extra: Record<string, unknown> = {}) => ({
+  id,
+  userId: `u-${id}`,
+  name,
+  email: `${id}@ejemplo.co`,
+  avatarUrl: null,
+  role,
+  presence: "OFFLINE",
+  attentionScore: 80,
+  isActive: true,
+  canManageTemplates: false,
+  canSendBroadcasts: false,
+  lastSeenAt: null,
+  ...extra,
+});
+
+async function equipoSimulado(page: Page) {
+  const enviadas: Record<string, unknown>[] = [];
+  let invitaciones = [{ id: "inv1", email: "sofia@ejemplo.co", role: "ADVISOR", expiresAt: new Date(Date.now() + 5 * 86_400_000).toISOString(), canManageTemplates: false, canSendBroadcasts: true }];
+  await page.route(/\/api\/members(\?.*)?$/, (ruta) =>
+    ruta.fulfill({ json: { members: [miembro("daniel", "Daniel Gómez", "OWNER"), miembro("laura", "Laura Martínez", "MANAGER"), miembro("pedro", "Pedro Inactivo", "ADVISOR", { isActive: false })], invitations: invitaciones } }),
+  );
+  await page.route(/\/api\/members\/invite$/, (ruta) => {
+    enviadas.push(ruta.request().postDataJSON() as Record<string, unknown>);
+    return ruta.fulfill({ status: 201, json: { inviteUrl: "http://localhost/invitacion/abc", sentTo: null } });
+  });
+  await page.route(/\/api\/members\/invitations\/[^/]+$/, (ruta) => {
+    invitaciones = [];
+    return ruta.fulfill({ status: 204 });
+  });
+  return enviadas;
+}
+
+test("invitar varios correos con rol y permisos, y cancelar una invitación", async ({ app }) => {
+  const enviadas = await equipoSimulado(app);
+  await app.goto("/ajustes?tab=equipo");
+  const main = app.getByRole("main");
+  await expect(main.getByRole("heading", { level: 1, name: /Ajustes.*Tu equipo/ })).toBeVisible();
+
+  await main.getByRole("button", { name: "Invitar persona" }).click();
+  const ventana = app.getByRole("dialog", { name: "Invitar personas" });
+  await ventana.getByLabel("Correo").fill("uno@ejemplo.co, dos@ejemplo.co");
+  await ventana.getByText("Ve todos los chats y ordena el trabajo").click();
+  await expect(ventana.getByRole("radio", { name: /Gerente/ })).toBeChecked();
+  await ventana.getByRole("switch", { name: "Podrá enviar difusiones" }).click();
+  await ventana.getByRole("button", { name: "Enviar invitación" }).click();
+  await expect(ventana.getByText("Enlace de invitación listo para dos@ejemplo.co")).toBeVisible();
+  expect(enviadas).toEqual([
+    { email: "uno@ejemplo.co", role: "MANAGER", canManageTemplates: false, canSendBroadcasts: true },
+    { email: "dos@ejemplo.co", role: "MANAGER", canManageTemplates: false, canSendBroadcasts: true },
+  ]);
+  await ventana.getByRole("button", { name: "Listo" }).click();
+
+  await main.getByRole("button", { name: "Cancelar la invitación a sofia@ejemplo.co" }).click();
+  await app.getByRole("dialog", { name: "Cancelar invitación" }).getByRole("button", { name: "Cancelar invitación" }).click();
+  await expect(main.getByText("sofia@ejemplo.co")).toHaveCount(0);
+});
+
+test("el equipo se filtra por nombre, rol y acceso", async ({ app }) => {
+  await equipoSimulado(app);
+  await app.goto("/ajustes?tab=equipo");
+  const main = app.getByRole("main");
+  await expect(main.getByText("Laura Martínez")).toBeVisible();
+  await expect(main.getByText("Pedro Inactivo")).toHaveCount(0);
+  await main.getByLabel("Buscar persona").fill("gomez");
+  await expect(main.getByText("Daniel Gómez")).toBeVisible();
+  await expect(main.getByText("Laura Martínez")).toHaveCount(0);
+  await main.getByLabel("Buscar persona").fill("");
+  await main.getByLabel("Filtrar por rol").selectOption("MANAGER");
+  await expect(main.getByText("Daniel Gómez")).toHaveCount(0);
+  await expect(main.getByText("Laura Martínez")).toBeVisible();
+  await main.getByLabel("Filtrar por rol").selectOption("");
+  await main.getByRole("button", { name: "Sin acceso 1" }).click();
+  await expect(main.getByText("Pedro Inactivo")).toBeVisible();
+  // En el celular nada se sale de la pantalla.
+  expect(await app.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+});
+
+test("las etiquetas muestran sus contactos y la auditoría se descarga", async ({ app }) => {
+  await app.goto("/ajustes?tab=etiquetas");
+  const main = app.getByRole("main");
+  await expect(main.getByRole("region", { name: "Etiquetas del sistema" }).getByText(/\d+ contactos?/).first()).toBeVisible();
+
+  // Algo que anotar: se crea una etiqueta y se borra.
+  const nombre = `Auditable ${Date.now()}`;
+  await main.getByLabel("Nombre de la etiqueta nueva").fill(nombre);
+  await main.getByRole("button", { name: "Agregar" }).click();
+  await main.getByRole("button", { name: `Eliminar ${nombre}` }).click();
+
+  await main.getByRole("button", { name: "Auditoría", exact: true }).click();
+  await main.getByRole("button", { name: "30 días" }).click();
+  await expect(main.getByTestId("lista-auditoria")).toBeVisible();
+  const [archivo] = await Promise.all([app.waitForEvent("download"), main.getByRole("button", { name: "Descargar" }).click()]);
+  expect(archivo.suggestedFilename()).toMatch(/^auditoria-\d{4}-\d{2}-\d{2}\.csv$/);
+  expect(await readFile(await archivo.path(), "utf8")).toContain('"Cuándo";"Quién";"Qué hizo"');
+});

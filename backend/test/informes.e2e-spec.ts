@@ -194,15 +194,15 @@ describe('Informes del Básico (HTTP)', () => {
     const fer = await chat('Fer', [['INBOUND', 90, 'Precio']], { assigneeId: asesor.userId, esperando: false });
     await prisma.message.create({ data: { ...base, conversationId: fer.conv.id, direction: 'OUTBOUND', senderType: 'AI', body: 'Vale 10', createdAt: hace(89.9) } });
     await prisma.message.create({ data: { ...base, conversationId: fer.conv.id, direction: 'INBOUND', senderType: 'CONTACT', body: 'Quiero uno', createdAt: hace(89) } });
-    await prisma.message.create({ data: { ...base, conversationId: fer.conv.id, direction: 'OUTBOUND', senderType: 'USER', senderUserId: asesor.userId, body: 'Va', createdAt: hace(88.5) } });
+    await prisma.message.create({ data: { ...base, conversationId: fer.conv.id, direction: 'OUTBOUND', senderType: 'USER', senderUserId: asesor.userId, body: 'Va', createdAt: hace(89 - 1 / 6) } });
     // La IA resolvió y el asesor escribe tres días después.
     const gil = await chat('Gil', [['INBOUND', 100, 'Horario']], { assigneeId: asesor.userId, esperando: false });
     await prisma.message.create({ data: { ...base, conversationId: gil.conv.id, direction: 'OUTBOUND', senderType: 'AI', body: '8 a 6', createdAt: hace(99.9) } });
     await prisma.message.create({ data: { ...base, conversationId: gil.conv.id, direction: 'OUTBOUND', senderType: 'USER', senderUserId: asesor.userId, body: '¿Todo bien?', createdAt: hace(28) } });
     const ahora = (await pedir(duena).expect(200)).body.equipo.personas.find((p: { userId: string }) => p.userId === asesor.userId);
-    // Solo suma Fer, y con la espera de su segundo turno (30 min, como la de Eli).
+    // Solo suma Fer, y con la espera de su segundo turno (10 min; la de Eli fue de 30).
     expect(ahora.contestadas).toBe(antes.contestadas + 1);
-    expect(ahora.minutos).toBe(30);
+    expect(ahora.minutos).toBe(20);
   });
 
   it('la IA se detiene al llegar al tope en plena pasada y deja cupo para atender', async () => {

@@ -1000,3 +1000,4 @@ Decisión   — (b), aprobada con la maqueta: solo chats con mensajes nuevos, m�
 Why        — El Básico tiene 400 usos de IA al día; el informe no puede dejar sin IA a quien atiende.
 Límite     — «Seguimiento» aparece desde la primera noche. El horario es fijo, lunes a sábado de 8 a 18. «Tiempo conectado» cuenta desde que se publica.
 Alcance    — Las cuentas de prueba (Demo) ven la misma pantalla, así que sus chats también se analizan. Con la IA apagada no se lee nada.
+Regla      — En Equipo, una respuesta de persona posterior a la de la IA solo se le cuenta si llega dentro de las 24 h del mensaje del cliente. Un relevo más lento que eso no se le carga a nadie.

@@ -7,6 +7,8 @@ import { PipelineModule } from '../pipeline/pipeline.module.js';
 import { TagsModule } from '../tags/tags.module.js';
 import { UsersModule } from '../users/users.module.js';
 import { AudienceService } from './audience.service.js';
+import { BroadcastReportService } from './report.service.js';
+import { BroadcastTestService } from './test-send.service.js';
 import { BroadcastsAccessService } from './broadcasts-access.service.js';
 import { BROADCASTS_QUEUE, BROADCAST_ENGINE_OPTIONS, DEFAULT_ENGINE_OPTIONS } from './engine.constants.js';
 import { BroadcastCountersService } from './counters.service.js';
@@ -31,7 +33,7 @@ import { ImportsService } from './imports.service.js';
 @Module({
   imports: [UsersModule, IdentityModule, PipelineModule, InboxModule, ChannelsModule, TagsModule, BullModule.registerQueue({ name: BROADCASTS_QUEUE })],
   controllers: [BroadcastsController, ImportsController],
-  providers: [BroadcastsService, BroadcastDefinitionService, BroadcastLifecycleService, BroadcastsAccessService, AudienceService, VariablesService, BroadcastEngineService, BroadcastSenderService, BroadcastEngineProcessor, BroadcastClockService, BroadcastCountersService, BroadcastsMemberGuard, ImportsService, ImportRateLimiter, ImportReadGuard, ImportConfirmGuard, CanSendBroadcastsGuard, { provide: IMPORT_RATE_STORE, useFactory: () => new RedisWindowStore(env().REDIS_URL) }, { provide: BROADCAST_ENGINE_OPTIONS, useValue: DEFAULT_ENGINE_OPTIONS }, { provide: BROADCAST_NOTICE, useExisting: BroadcastCountersService }],
+  providers: [BroadcastsService, BroadcastReportService, BroadcastTestService, BroadcastDefinitionService, BroadcastLifecycleService, BroadcastsAccessService, AudienceService, VariablesService, BroadcastEngineService, BroadcastSenderService, BroadcastEngineProcessor, BroadcastClockService, BroadcastCountersService, BroadcastsMemberGuard, ImportsService, ImportRateLimiter, ImportReadGuard, ImportConfirmGuard, CanSendBroadcastsGuard, { provide: IMPORT_RATE_STORE, useFactory: () => new RedisWindowStore(env().REDIS_URL) }, { provide: BROADCAST_ENGINE_OPTIONS, useValue: DEFAULT_ENGINE_OPTIONS }, { provide: BROADCAST_NOTICE, useExisting: BroadcastCountersService }],
   exports: [AudienceService, VariablesService, BroadcastEngineService],
 })
 export class BroadcastsModule {}

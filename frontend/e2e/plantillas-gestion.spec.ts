@@ -128,15 +128,15 @@ test.describe("Gestión de plantillas (con permiso)", () => {
     const f = formulario(app);
     await f.getByRole("textbox", { name: "Nombre" }).fill("Promoción de Navidad!");
     await expect(f.getByRole("textbox", { name: "Nombre" })).toHaveValue("promocion_de_navidad_");
-    await f.getByRole("combobox", { name: "Categoría" }).selectOption("MARKETING");
+    await f.getByRole("button", { name: /^Marketing/ }).click();
 
     // Sin mensaje no se envía: dice qué falta.
-    await f.getByRole("button", { name: "Enviar a revisión" }).click();
+    await f.getByRole("button", { name: "Enviar a revisión de Meta" }).click();
     await expect(f.getByRole("alert", { name: "Qué falta" })).toContainText("Escribe el texto del mensaje");
     expect(enviados).toEqual([]);
 
     await f.getByRole("textbox", { name: "Mensaje" }).fill("Hola ");
-    await f.getByRole("button", { name: "Agregar dato {{1}}" }).click();
+    await f.getByRole("button", { name: "Agregar variable {{1}}" }).click();
     await f.getByRole("textbox", { name: "Mensaje" }).pressSequentially(", llegó la promoción.");
     await expect(f.getByRole("textbox", { name: "Mensaje" })).toHaveValue("Hola {{1}}, llegó la promoción.");
     await expect(f.getByRole("alert", { name: "Qué falta" })).toContainText("Falta el ejemplo del dato {{1}}");
@@ -154,7 +154,7 @@ test.describe("Gestión de plantillas (con permiso)", () => {
     expect(await sobra(app)).toBeLessThanOrEqual(0);
     expect(await desplazamientoHorizontal(app)).toBe(0);
 
-    await f.getByRole("button", { name: "Enviar a revisión" }).click();
+    await f.getByRole("button", { name: "Enviar a revisión de Meta" }).click();
     await expect(f).toBeHidden();
     expect(enviados).toEqual([
       {
@@ -186,9 +186,9 @@ test.describe("Gestión de plantillas (con permiso)", () => {
     await app.getByRole("button", { name: "Nueva plantilla" }).click();
     const f = formulario(app);
     await f.getByRole("textbox", { name: "Nombre" }).fill("catalogo");
-    await f.getByRole("combobox", { name: "Encabezado" }).selectOption("IMAGE");
+    await f.getByRole("button", { name: "Con imagen" }).click();
     await f.getByRole("textbox", { name: "Mensaje" }).fill("Mira nuestro catálogo.");
-    await f.getByRole("button", { name: "Enviar a revisión" }).click();
+    await f.getByRole("button", { name: "Enviar a revisión de Meta" }).click();
     await expect(f.getByRole("alert", { name: "Qué falta" })).toContainText("Sube la imagen del encabezado");
 
     // Un archivo que no es imagen se rechaza antes de salir del navegador.
@@ -199,7 +199,7 @@ test.describe("Gestión de plantillas (con permiso)", () => {
     await f.getByLabel("Archivo del encabezado").setInputFiles({ name: "catalogo.png", mimeType: "image/png", buffer: PNG });
     await expect(f.getByRole("img", { name: "Imagen del encabezado" })).toBeVisible();
     await expect(f.getByRole("alert", { name: "Qué falta" })).toHaveCount(0);
-    await f.getByRole("button", { name: "Enviar a revisión" }).click();
+    await f.getByRole("button", { name: "Enviar a revisión de Meta" }).click();
     await expect(f).toBeHidden();
     expect(enviados).toHaveLength(1);
     // Por defecto el archivo se elige en cada envío: la muestra va a Meta y no queda fija.
@@ -214,12 +214,12 @@ test.describe("Gestión de plantillas (con permiso)", () => {
     // Otra, con «Enviar siempre este archivo»: queda fija.
     await app.getByRole("button", { name: "Nueva plantilla" }).click();
     await f.getByRole("textbox", { name: "Nombre" }).fill("catalogo_fijo");
-    await f.getByRole("combobox", { name: "Encabezado" }).selectOption("IMAGE");
+    await f.getByRole("button", { name: "Con imagen" }).click();
     await f.getByRole("textbox", { name: "Mensaje" }).fill("Mira nuestro catálogo.");
     await f.getByLabel("Archivo del encabezado").setInputFiles({ name: "siempre.png", mimeType: "image/png", buffer: PNG });
     await f.getByRole("radio", { name: /Enviar siempre este archivo/ }).check();
     expect(await sobra(app)).toBeLessThanOrEqual(0);
-    await f.getByRole("button", { name: "Enviar a revisión" }).click();
+    await f.getByRole("button", { name: "Enviar a revisión de Meta" }).click();
     await expect(f).toBeHidden();
     expect(enviados[1]).toMatchObject({ metodo: "POST", archivo: "siempre.png", datos: { name: "catalogo_fijo", keepFile: true } });
     await expect(fila(app, "catalogo_fijo")).toContainText("Archivo fijo: siempre.png");
@@ -232,7 +232,7 @@ test.describe("Gestión de plantillas (con permiso)", () => {
     const f = formulario(app);
     await f.getByRole("textbox", { name: "Nombre" }).fill("aviso");
     await f.getByRole("textbox", { name: "Mensaje" }).fill("Hoy cerramos temprano.");
-    await f.getByRole("button", { name: "Enviar a revisión" }).click();
+    await f.getByRole("button", { name: "Enviar a revisión de Meta" }).click();
     await expect(f.getByRole("alert").filter({ hasText: "ya existe una con ese nombre" })).toBeVisible();
     await expect(f.getByRole("textbox", { name: "Mensaje" })).toHaveValue("Hoy cerramos temprano.");
   });
@@ -244,7 +244,7 @@ test.describe("Gestión de plantillas (con permiso)", () => {
     const f = formulario(app, "Editar plantilla");
     await expect(f.getByRole("textbox", { name: "Nombre" })).toBeDisabled();
     await expect(f.getByRole("combobox", { name: "Idioma" })).toBeDisabled();
-    await expect(f.getByRole("combobox", { name: "Categoría" })).toBeDisabled();
+    for (const opcion of [/^Marketing/, /^Utilidad/]) await expect(f.getByRole("button", { name: opcion })).toBeDisabled();
     await expect(f.getByRole("textbox", { name: "Ejemplo de {{1}}" })).toHaveValue("Ana");
     await f.getByRole("textbox", { name: "Mensaje" }).fill("Hola {{1}}, tu pedido ya salió.");
     expect(await sobra(app, "Editar plantilla")).toBeLessThanOrEqual(0);
@@ -372,7 +372,7 @@ test.describe("Gestión de plantillas: avisos", () => {
     await app.getByRole("button", { name: "Nueva plantilla" }).click();
     const f = formulario(app);
     await expect(f).toContainText("hace falta un número real de WhatsApp conectado");
-    await expect(f.getByRole("button", { name: "Enviar a revisión" })).toHaveCount(0);
+    await expect(f.getByRole("button", { name: "Enviar a revisión de Meta" })).toHaveCount(0);
     expect(enviados).toEqual([]);
   });
 });
@@ -653,7 +653,7 @@ test.describe("Plantillas en Ajustes: lista y formulario más claros", () => {
     const mensaje = f.getByRole("textbox", { name: "Mensaje" });
     await expect(mensaje).not.toHaveAttribute("aria-invalid", "true");
     await f.getByRole("button", { name: "Respuesta rápida" }).click();
-    await f.getByRole("button", { name: "Enviar a revisión" }).click();
+    await f.getByRole("button", { name: "Enviar a revisión de Meta" }).click();
     await expect(nombre).toBeFocused();
     await expect(nombre).toHaveAttribute("aria-invalid", "true");
     await expect(nombre).toHaveAccessibleDescription(/Escribe un nombre para la plantilla/);
@@ -662,10 +662,10 @@ test.describe("Plantillas en Ajustes: lista y formulario más claros", () => {
     await expect(f.getByRole("alert", { name: "Qué falta" })).toContainText("Escribe el texto del mensaje");
     await nombre.fill("aviso");
     await expect(nombre).not.toHaveAttribute("aria-invalid", "true");
-    await f.getByRole("button", { name: "Enviar a revisión" }).click();
+    await f.getByRole("button", { name: "Enviar a revisión de Meta" }).click();
     await expect(mensaje).toBeFocused();
     await mensaje.fill("Hola ");
-    await f.getByRole("button", { name: "Agregar dato {{1}}" }).click();
+    await f.getByRole("button", { name: "Agregar variable {{1}}" }).click();
     await mensaje.pressSequentially(" ya llegó.");
     await expect(mensaje).not.toHaveAttribute("aria-invalid", "true");
     await expect(f.getByRole("textbox", { name: "Ejemplo de {{1}}" })).toHaveAccessibleDescription(/Falta el ejemplo del dato \{\{1\}\}/);
@@ -678,25 +678,23 @@ test.describe("Plantillas en Ajustes: lista y formulario más claros", () => {
     await abrirPlantillas(app);
     await app.getByRole("button", { name: "Nueva plantilla" }).click();
     const f = formulario(app);
-    const enviar = () => f.getByRole("button", { name: "Enviar a revisión" }).click();
+    const enviar = () => f.getByRole("button", { name: "Enviar a revisión de Meta" }).click();
     await f.getByRole("textbox", { name: "Nombre" }).fill("aviso");
     await f.getByRole("textbox", { name: "Mensaje" }).fill("Hola, ya llegó.");
-    await f.getByRole("combobox", { name: "Encabezado" }).selectOption("TEXT");
     await f.getByRole("textbox", { name: "Pie" }).fill("Gracias {{1}}");
     await f.getByRole("button", { name: "Enlace" }).click();
     await f.getByRole("textbox", { name: "Texto del botón 1" }).fill("Ver");
     await f.getByRole("textbox", { name: "Enlace del botón 1" }).fill("tienda");
     await enviar();
     const encabezado = f.getByRole("textbox", { name: "Texto del encabezado" });
-    await expect(encabezado).toBeFocused();
-    await expect(encabezado).toHaveAccessibleDescription(/El encabezado está vacío/);
+    await expect(f.getByRole("textbox", { name: "Texto del botón 1" })).toHaveAttribute("aria-invalid", "true");
     await expect(f.getByRole("textbox", { name: "Pie" })).toHaveAccessibleDescription(/El pie no admite datos variables/);
     await expect(f.getByRole("textbox", { name: "Texto del botón 1" })).toHaveAccessibleDescription(/El enlace del botón 1 debe empezar por https/);
     await expect(f.getByRole("textbox", { name: "Mensaje" })).not.toHaveAttribute("aria-invalid", "true");
     await encabezado.fill("Pedido {{1}}");
     await expect(encabezado).not.toHaveAttribute("aria-invalid", "true");
     await expect(f.getByRole("textbox", { name: "Ejemplo del dato del encabezado" })).toHaveAccessibleDescription(/Falta el ejemplo del dato del encabezado/);
-    await f.getByRole("combobox", { name: "Encabezado" }).selectOption("IMAGE");
+    await f.getByRole("button", { name: "Con imagen" }).click();
     await expect(f.getByLabel("Archivo del encabezado")).toHaveAccessibleDescription(/Sube la imagen del encabezado/);
     await expect(f.getByRole("textbox", { name: "Mensaje" })).not.toHaveAttribute("aria-invalid", "true");
   });

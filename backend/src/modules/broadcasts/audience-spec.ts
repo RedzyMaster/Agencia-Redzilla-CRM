@@ -11,5 +11,5 @@ export function audienceSpecOf(stored: Definition['audience']): AudienceSpec {
     ...(f.channelIds ? { channelIds: f.channelIds } : {}),
     ...(f.lastMessage ? { lastMessage: { ...(f.lastMessage.before ? { before: new Date(f.lastMessage.before) } : {}), ...(f.lastMessage.after ? { after: new Date(f.lastMessage.after) } : {}) } } : {}),
   };
-  return { ...(stored.all ? { all: true } : {}), ...(stored.importId ? { importId: stored.importId } : {}), ...(filters ? { filters } : {}) };
+  return { ...(stored.all ? { all: true } : {}), ...(stored.followUp ? { followUp: true } : {}), ...(stored.fromBroadcast ? { fromBroadcast: stored.fromBroadcast } : {}), ...(stored.skipRecent ? { skipRecent: true } : {}), ...(stored.importId ? { importId: stored.importId } : {}), ...(filters ? { filters } : {}) };
 }

@@ -29,6 +29,7 @@ import {
   type TipoEncabezado,
 } from "@/features/inbox/lib/plantilla-borrador";
 import type { MessageTemplate, TemplateManagement } from "@/features/inbox/types";
+import { Bloque, Elegir, RedzyDeDifusion } from "@/features/broadcasts/components/piezas";
 
 interface Props {
   open: boolean;
@@ -36,10 +37,12 @@ interface Props {
   /** Con plantilla: editar. Sin ella: crear. */
   template?: MessageTemplate | null;
   accounts: TemplateManagement["accounts"];
+  /** Con qué categoría y tipo empieza una plantilla nueva. */
+  inicial?: Partial<Pick<Borrador, "category" | "headerType">>;
 }
 
 /** Crear una plantilla o editar una que ya existe, con la vista previa de lo que verá el cliente. */
-export function PlantillaForm({ open, onOpenChange, template, accounts }: Props) {
+export function PlantillaForm({ open, onOpenChange, template, accounts, inicial }: Props) {
   const [estado, setEstado] = useState<EstadoDelFormulario>("limpio");
   const [preguntando, setPreguntando] = useState(false);
   const cerrar = () => {
@@ -60,7 +63,7 @@ export function PlantillaForm({ open, onOpenChange, template, accounts }: Props)
         className="max-w-2xl lg:max-w-4xl"
       >
         {/* El contenido se desmonta al cerrar: cada apertura empieza de cero. */}
-        <Formulario template={template ?? null} accounts={accounts} alTerminar={cerrar} alCancelar={intentarCerrar} alCambiar={setEstado} />
+        <Formulario template={template ?? null} accounts={accounts} inicial={inicial} alTerminar={cerrar} alCancelar={intentarCerrar} alCambiar={setEstado} />
       </Dialog>
       <Dialog
         open={open && preguntando}
@@ -84,12 +87,17 @@ export function PlantillaForm({ open, onOpenChange, template, accounts }: Props)
 
 type EstadoDelFormulario = "limpio" | "sucio" | "guardando";
 
-const ENCABEZADOS: { value: TipoEncabezado; label: string }[] = [
-  { value: "NONE", label: "Sin encabezado" },
-  { value: "TEXT", label: "Texto" },
-  { value: "IMAGE", label: "Imagen" },
-  { value: "VIDEO", label: "Video" },
-  { value: "DOCUMENT", label: "Documento (PDF)" },
+const CATEGORIAS = [
+  { valor: "MARKETING", dibujo: "📣", nombre: "Marketing", detalle: "Promociones y novedades" },
+  { valor: "UTILITY", dibujo: "🧾", nombre: "Utilidad", detalle: "Avisos. Sin promociones" },
+] as const;
+
+/** «Solo texto» puede llevar además un título corto: por eso cubre los encabezados NONE y TEXT. */
+const TIPOS: { valor: TipoEncabezado; dibujo: string; nombre: string }[] = [
+  { valor: "NONE", dibujo: "💬", nombre: "Solo texto" },
+  { valor: "IMAGE", dibujo: "🖼️", nombre: "Con imagen" },
+  { valor: "VIDEO", dibujo: "🎬", nombre: "Con video" },
+  { valor: "DOCUMENT", dibujo: "📄", nombre: "Con documento" },
 ];
 
 const BOTON_NUEVO: Record<BotonBorrador["type"], BotonBorrador> = {
@@ -103,10 +111,10 @@ function Contador({ valor, max }: { valor: number; max: number }) {
   return <span className={valor > max ? "text-danger" : "text-muted"}>{valor}/{max}</span>;
 }
 
-function Formulario({ template, accounts, alTerminar, alCancelar, alCambiar }: { template: MessageTemplate | null; accounts: Props["accounts"]; alTerminar: () => void; alCancelar: () => void; alCambiar: (estado: EstadoDelFormulario) => void }) {
+function Formulario({ template, accounts, inicial, alTerminar, alCancelar, alCambiar }: { template: MessageTemplate | null; accounts: Props["accounts"]; inicial: Props["inicial"]; alTerminar: () => void; alCancelar: () => void; alCambiar: (estado: EstadoDelFormulario) => void }) {
   const uid = useId();
   const editando = Boolean(template);
-  const [b, setB] = useState<Borrador>(() => (template ? desdePlantilla(template) : borradorVacio()));
+  const [b, setB] = useState<Borrador>(() => (template ? desdePlantilla(template) : { ...borradorVacio(), ...inicial }));
   const [wabaId, setWabaId] = useState(template?.wabaId ?? accounts[0]?.wabaId ?? "");
   const [archivo, setArchivo] = useState<File | null>(null);
   const [intentado, setIntentado] = useState(false);
@@ -215,8 +223,9 @@ function Formulario({ template, accounts, alTerminar, alCancelar, alCambiar }: {
       <Button type="button" size="sm" variant="secondary" className="lg:hidden" onClick={() => vistaPrevia.current?.scrollIntoView({ block: "center" })}>
         <Eye /> Ver vista previa
       </Button>
+      <Bloque letra="A" titulo="Nombre">
       {!editando && accounts.length > 1 ? (
-        <Field label="Cuenta de WhatsApp">
+        <Field label="Cuenta de WhatsApp" className="mb-3">
           <Select aria-label="Cuenta de WhatsApp" value={wabaId} onChange={(e) => setWabaId(e.target.value)}>
             {accounts.map((a) => (
               <option key={a.wabaId} value={a.wabaId}>
@@ -226,9 +235,8 @@ function Formulario({ template, accounts, alTerminar, alCancelar, alCambiar }: {
           </Select>
         </Field>
       ) : null}
-
-      <div className="grid gap-3 sm:grid-cols-3">
-        <Field label="Nombre" hint={editando ? "No se puede cambiar" : "Minúsculas, números y guion bajo"} className="sm:col-span-1">
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Nombre" hint={editando ? "No se puede cambiar" : "Minúsculas, números y guion bajo"}>
           <Input aria-label="Nombre" {...marca("name")} value={b.name} disabled={editando} maxLength={200} placeholder="pedido_enviado" onChange={(e) => cambiar({ name: normalizarNombre(e.target.value) })} />
           {aviso("name")}
         </Field>
@@ -242,31 +250,32 @@ function Formulario({ template, accounts, alTerminar, alCancelar, alCambiar }: {
             ))}
           </Select>
         </Field>
-        <Field label="Categoría" hint={aprobada ? "Meta no deja cambiarla en una aprobada" : undefined}>
-          <Select aria-label="Categoría" value={b.category} disabled={aprobada} onChange={(e) => cambiar({ category: e.target.value as Borrador["category"] })}>
-            <option value="UTILITY">Utilidad (avisos y seguimiento)</option>
-            <option value="MARKETING">Promoción (ofertas y novedades)</option>
-          </Select>
-        </Field>
       </div>
+      </Bloque>
 
-      <Field label="Encabezado (opcional)">
-        <Select aria-label="Encabezado" value={b.headerType} onChange={(e) => (cambiar({ headerType: e.target.value as TipoEncabezado }), setArchivo(null))}>
-          {ENCABEZADOS.map((o) => (
-            <option key={o.value} value={o.value}>
-              {o.label}
-            </option>
+      <Bloque letra="B" titulo="Categoría" aparte={aprobada ? "Meta no deja cambiarla en una aprobada" : undefined}>
+        <div role="group" aria-label="Categoría" className="grid gap-2.5 sm:grid-cols-2">
+          {CATEGORIAS.map((c) => (
+            <Elegir key={c.valor} activa={b.category === c.valor} dibujo={c.dibujo} nombre={c.nombre} detalle={c.detalle} disabled={aprobada} onClick={() => cambiar({ category: c.valor })} />
           ))}
-        </Select>
-      </Field>
-      {b.headerType === "TEXT" ? (
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Texto del encabezado" hint={<Contador valor={b.headerText.trim().length} max={LIMITES.encabezado} />}>
-            <Input aria-label="Texto del encabezado" {...marca("header")} value={b.headerText} onChange={(e) => cambiar({ headerText: e.target.value })} placeholder="Pedido {{1}}" />
+        </div>
+      </Bloque>
+
+      <Bloque letra="C" titulo="Tipo">
+        <div role="group" aria-label="Tipo" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {TIPOS.map((t) => {
+            const activa = t.valor === "NONE" ? !llevaArchivo : b.headerType === t.valor;
+            return <Elegir key={t.valor} activa={activa} dibujo={t.dibujo} nombre={t.nombre} onClick={() => !activa && (cambiar({ headerType: t.valor }), setArchivo(null))} />;
+          })}
+        </div>
+      {!llevaArchivo ? (
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          <Field label="Título (opcional)" hint={<Contador valor={b.headerText.trim().length} max={LIMITES.encabezado} />}>
+            <Input aria-label="Texto del encabezado" {...marca("header")} value={b.headerType === "TEXT" ? b.headerText : ""} onChange={(e) => cambiar({ headerText: e.target.value, headerType: e.target.value ? "TEXT" : "NONE" })} placeholder="Pedido {{1}}" />
             {aviso("header")}
           </Field>
-          {b.headerText.includes("{{") ? (
-            <Field label="Ejemplo del dato del encabezado">
+          {b.headerType === "TEXT" && b.headerText.includes("{{") ? (
+            <Field label="Ejemplo del dato del título">
               <Input aria-label="Ejemplo del dato del encabezado" {...marca("headerExample")} value={b.headerExample} maxLength={60} onChange={(e) => cambiar({ headerExample: e.target.value })} placeholder="A-123" />
               {aviso("headerExample")}
             </Field>
@@ -274,7 +283,7 @@ function Formulario({ template, accounts, alTerminar, alCancelar, alCambiar }: {
         </div>
       ) : null}
       {llevaArchivo ? (
-        <div>
+        <div className="mt-3">
           <label className="flex cursor-pointer flex-wrap items-center gap-2 rounded-xl border border-dashed border-border px-3 py-2.5 text-[13px] hover:bg-surface-2/60">
             <Upload className="size-4 shrink-0" />
             <span className="font-medium">{archivo || guardado ? "Cambiar archivo" : "Subir archivo"}</span>
@@ -317,11 +326,14 @@ function Formulario({ template, accounts, alTerminar, alCancelar, alCambiar }: {
         </div>
       ) : null}
 
+      </Bloque>
+
+      <Bloque letra="D" titulo="Texto" aparte="Hasta 1.024 letras">
       <Field
         label="Mensaje"
         hint={
           <span className="flex flex-wrap items-center justify-between gap-2">
-            <span>Usa «Agregar dato» donde va algo que cambia, como el nombre.</span>
+            <span>Usa «Agregar variable» donde va algo que cambia, como el nombre.</span>
             <Contador valor={b.body.trim().length} max={LIMITES.cuerpo} />
           </span>
         }
@@ -330,8 +342,16 @@ function Formulario({ template, accounts, alTerminar, alCancelar, alCambiar }: {
         {aviso("body")}
       </Field>
       <Button type="button" size="sm" variant="secondary" onClick={agregarDato}>
-        <Plus /> Agregar dato {siguienteDato(b.body)}
+        <Plus /> Agregar variable {siguienteDato(b.body)}
       </Button>
+      <Field label="Pie de página (opcional)" className="mt-3" hint={<Contador valor={b.footer.trim().length} max={LIMITES.pie} />}>
+        <Input aria-label="Pie" {...marca("footer")} value={b.footer} onChange={(e) => cambiar({ footer: e.target.value })} placeholder="Escribe SALIR para no recibir más" />
+        {aviso("footer")}
+      </Field>
+      </Bloque>
+
+      <Bloque letra="E" titulo="Variables" aparte="Meta pide un ejemplo de cada una">
+      {datos.cuantos === 0 || datos.error ? <p className="text-[13px] text-muted">El texto no tiene variables.</p> : null}
       {datos.cuantos > 0 && !datos.error ? (
         <div className="grid gap-3 sm:grid-cols-2">
           {Array.from({ length: datos.cuantos }, (_, i) => (
@@ -349,13 +369,11 @@ function Formulario({ template, accounts, alTerminar, alCancelar, alCambiar }: {
         </div>
       ) : null}
 
-      <Field label="Pie (opcional)" hint={<Contador valor={b.footer.trim().length} max={LIMITES.pie} />}>
-        <Input aria-label="Pie" {...marca("footer")} value={b.footer} onChange={(e) => cambiar({ footer: e.target.value })} placeholder="Redzilla" />
-        {aviso("footer")}
-      </Field>
+      </Bloque>
 
+      <Bloque letra="F" titulo="Botones" aparte="Opcionales">
       <fieldset className="space-y-2">
-        <legend className="text-[13px] font-medium">Botones (opcional)</legend>
+        <legend className="sr-only">Botones (opcional)</legend>
         {b.buttons.map((boton, i) => (
           <div key={i} className="flex flex-wrap items-start gap-2 rounded-xl border border-border p-2">
             <span className="w-full text-[12px] text-muted">{BOTON_NOMBRE[boton.type]}</span>
@@ -379,11 +397,16 @@ function Formulario({ template, accounts, alTerminar, alCancelar, alCambiar }: {
         ) : null}
         {aviso("buttons")}
       </fieldset>
+      </Bloque>
       </div>
 
       <aside ref={vistaPrevia} className="min-w-0 space-y-1.5 self-start lg:sticky lg:top-4">
-        <p className="text-[11px] font-semibold tracking-wide text-muted uppercase">Así lo verá el cliente</p>
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="font-display text-base font-extrabold">Así se verá</h2>
+          <RedzyDeDifusion pose="cartero" />
+        </div>
         <VistaPlantilla template={vista} archivo={archivo} borrador />
+        <p className="text-[12px] text-muted">Meta la revisa. Cuando quede <b>Aprobada</b> aparece en Difusiones.</p>
       </aside>
 
       <div className="min-w-0 space-y-3 lg:col-span-2">
@@ -401,7 +424,7 @@ function Formulario({ template, accounts, alTerminar, alCancelar, alCambiar }: {
           Cancelar
         </Button>
         <Button type="submit" variant="primary" loading={guardando}>
-          {editando ? "Guardar y enviar a revisión" : "Enviar a revisión"}
+          {editando ? "Guardar y enviar a revisión" : "Enviar a revisión de Meta"}
         </Button>
       </div>
       </div>

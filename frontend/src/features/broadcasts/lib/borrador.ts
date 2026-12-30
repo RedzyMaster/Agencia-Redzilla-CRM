@@ -1,7 +1,7 @@
 import type { Channel } from "@/features/settings/api/settings.service";
 import type { MessageTemplate, TemplateSlot } from "@/features/inbox/types";
 import { slotLabel } from "@/features/inbox/lib/plantillas";
-import type { AudienciaDeDifusion, ConfirmacionDeArchivo, DefinicionDeDifusion, FiltrosDeAudiencia, LecturaDeArchivo, OrigenDeHueco } from "../types";
+import type { AudienciaDeDifusion, ConfirmacionDeArchivo, DefinicionDeDifusion, DifusionDefinida, FiltrosDeAudiencia, GrupoDeDifusion, LecturaDeArchivo, OrigenDeHueco } from "../types";
 
 /**
  * Lo que la persona va poniendo en el asistente. Vive solo en la pantalla: nada se guarda (ni en el servidor ni en el
@@ -40,7 +40,15 @@ export interface Borrador {
   /** El archivo de contactos: leído (por confirmar) y, después, confirmado. Solo uno a la vez. */
   lectura: ArchivoLeido | null;
   archivo: ArchivoConfirmado | null;
-  modo: "FILTROS" | "TODOS";
+  modo: "FILTROS" | "TODOS" | "SEGUIMIENTO" | "DIFUSION" | "ARCHIVO";
+  /** Con «De otra difusión»: cuál y qué grupo suyo. */
+  otraId: string;
+  grupo: GrupoDeDifusion;
+  /** No repetir a quien recibió una difusión en los últimos días. */
+  noRepetir: boolean;
+  /** Lo elegido en los bloques «Categoría» y «Tipo» (vacío: el primero que tenga plantillas). */
+  categoria: "" | "MARKETING" | "UTILITY";
+  tipo: "" | "TEXT" | "IMAGE" | "VIDEO" | "DOCUMENT";
   tagIds: string[];
   stageIds: string[];
   ownerIds: string[];
@@ -50,7 +58,7 @@ export interface Borrador {
   despues: string;
 }
 
-export const BORRADOR_VACIO: Borrador = { name: "", channelId: "", plantilla: "", origenes: {}, archivoId: null, lectura: null, archivo: null, modo: "FILTROS", tagIds: [], stageIds: [], ownerIds: [], channelIds: [], antes: "", despues: "" };
+export const BORRADOR_VACIO: Borrador = { name: "", channelId: "", plantilla: "", origenes: {}, archivoId: null, lectura: null, archivo: null, modo: "FILTROS", otraId: "", grupo: "UNREAD", noRepetir: false, categoria: "", tipo: "", tagIds: [], stageIds: [], ownerIds: [], channelIds: [], antes: "", despues: "" };
 
 export const claveDePlantilla = (t: Pick<MessageTemplate, "name" | "language">) => `${t.name}|${t.language}`;
 
@@ -78,11 +86,14 @@ export function plantillasDelCanal(plantillas: MessageTemplate[] | undefined, ca
   return plantillas.filter((t) => t.status === "APPROVED" && !t.structure.unsupported && (simulado ? t.wabaId === "" : Boolean(canal.wabaId) && t.wabaId === canal.wabaId));
 }
 
+/** «Por filtros» y «Subir lista» suman lo mismo (filtros y archivo); las demás formas van solas. */
+export const conArchivo = (b: Borrador) => b.modo === "FILTROS" || b.modo === "ARCHIVO";
+
 /**
  * El archivo que cuenta ahora: solo con filtros. «Todos los contactos» va solo, así que con él el archivo (que sigue
  * guardado) ni entra en la audiencia ni ofrece sus columnas.
  */
-export const archivoVigente = (b: Borrador): ArchivoConfirmado | null => (b.modo === "FILTROS" ? b.archivo : null);
+export const archivoVigente = (b: Borrador): ArchivoConfirmado | null => (conArchivo(b) ? b.archivo : null);
 
 /** Los títulos de las columnas que se pueden usar como dato; `null` si no hay archivo confirmado. */
 export const columnasDelArchivo = (b: Borrador): string[] | null => archivoVigente(b)?.columns ?? null;
@@ -146,7 +157,7 @@ export function diaValido(dia: string): boolean {
 export const errorDeFecha = (dia: string): string | null => (dia === "" || diaValido(dia) ? null : "Revisa esta fecha");
 
 /** ¿Alguna de las dos fechas del filtro está escrita pero no sirve? Entonces el paso no avanza: nunca se descarta en silencio. */
-export const hayFechaInvalida = (b: Borrador) => b.modo === "FILTROS" && (errorDeFecha(b.antes) !== null || errorDeFecha(b.despues) !== null);
+export const hayFechaInvalida = (b: Borrador) => conArchivo(b) && (errorDeFecha(b.antes) !== null || errorDeFecha(b.despues) !== null);
 
 /** El comienzo de un día de Colombia (UTC-5, sin horario de verano), como instante con zona. */
 export function inicioDeDia(dia: string, sumarDias = 0): string | undefined {
@@ -181,7 +192,14 @@ export function filtrosDe(b: Borrador): FiltrosDeAudiencia | null {
 }
 
 export function audienciaDe(b: Borrador): AudienciaDeDifusion | null {
+  const base = quienesDe(b);
+  return base && b.noRepetir ? { ...base, skipRecent: true } : base;
+}
+
+function quienesDe(b: Borrador): AudienciaDeDifusion | null {
   if (b.modo === "TODOS") return { all: true };
+  if (b.modo === "SEGUIMIENTO") return { followUp: true };
+  if (b.modo === "DIFUSION") return b.otraId ? { fromBroadcast: { id: b.otraId, group: b.grupo } } : null;
   if (hayFechaInvalida(b)) return null;
   const filters = filtrosDe(b);
   const importId = archivoVigente(b)?.importId;
@@ -250,6 +268,8 @@ const yLista = (v: string[]) => (v.length > 1 ? `${v.slice(0, -1).join(", ")} o 
 /** A quién va la difusión, en palabras, para el resumen del último paso. */
 export function audienciaEnPalabras(b: Borrador, n: NombresDeFiltros): string {
   if (b.modo === "TODOS") return "todos los contactos";
+  if (b.modo === "SEGUIMIENTO") return "seguimiento pendiente";
+  if (b.modo === "DIFUSION") return "personas de otra difusión";
   const de = (ids: string[], lista: { id: string; nombre: string }[]) => yLista(ids.map((id) => lista.find((o) => o.id === id)?.nombre).filter((x): x is string => !!x));
   const partes: string[] = [];
   if (b.tagIds.length) partes.push(`etiquetas ${de(b.tagIds, n.etiquetas)}`);
@@ -262,9 +282,46 @@ export function audienciaEnPalabras(b: Borrador, n: NombresDeFiltros): string {
 }
 
 /** A quién va, en piezas, para que el resumen pueda aislar el nombre del archivo: «todos», los filtros en palabras y el archivo. */
-export function destinoDe(b: Borrador, n: NombresDeFiltros): { todos: boolean; filtros: string; archivo: ArchivoConfirmado | null } {
-  if (b.modo === "TODOS") return { todos: true, filtros: "", archivo: null };
-  return { todos: false, filtros: audienciaEnPalabras(b, n), archivo: archivoVigente(b) };
+export function destinoDe(b: Borrador, n: NombresDeFiltros): { todos: boolean; grupo: string; filtros: string; archivo: ArchivoConfirmado | null } {
+  if (b.modo === "TODOS") return { todos: true, grupo: "", filtros: "", archivo: null };
+  if (b.modo === "SEGUIMIENTO") return { todos: false, grupo: "Quienes tienen un seguimiento pendiente", filtros: "", archivo: null };
+  if (b.modo === "DIFUSION") return { todos: false, grupo: b.grupo === "UNREAD" ? "Quienes no leyeron la otra difusión" : "Quienes la leyeron y no respondieron", filtros: "", archivo: null };
+  return { todos: false, grupo: "", filtros: audienciaEnPalabras(b, n), archivo: archivoVigente(b) };
+}
+
+/** El día de Colombia de un instante guardado (`AAAA-MM-DD`). */
+const diaDe = (iso: string, restar = 0) => new Date(new Date(iso).getTime() - (5 + 24 * restar) * 3_600_000).toISOString().slice(0, 10);
+
+/** La pantalla tal como estaba al definir una difusión, para «Repetir». El archivo subido no se copia. */
+export function borradorDeDefinicion(d: DifusionDefinida["definition"]): Borrador {
+  const a = d.audience;
+  const origenes: Record<string, OrigenEditable> = {};
+  for (const [clave, o] of Object.entries(d.variables)) {
+    origenes[clave] = {
+      tipo: o.kind === "TEXT" ? "TEXT" : o.kind === "COLUMN" ? "" : o.field === "name" ? "FIELD:name" : "FIELD:firstName",
+      texto: o.kind === "TEXT" ? o.text : "",
+      reserva: o.kind === "FIELD" ? o.fallback : "",
+      columna: "",
+    };
+  }
+  const filtros = "filters" in a ? a.filters : undefined;
+  return {
+    ...BORRADOR_VACIO,
+    name: d.name,
+    channelId: d.channelId,
+    plantilla: claveDePlantilla(d.template),
+    origenes,
+    archivoId: d.mediaFileId ?? null,
+    noRepetir: !!a.skipRecent,
+    modo: "all" in a ? "TODOS" : "followUp" in a ? "SEGUIMIENTO" : "fromBroadcast" in a ? "DIFUSION" : "FILTROS",
+    ...("fromBroadcast" in a ? { otraId: a.fromBroadcast.id, grupo: a.fromBroadcast.group } : {}),
+    tagIds: filtros?.tagIds ?? [],
+    stageIds: filtros?.stageIds ?? [],
+    ownerIds: filtros?.ownerIds ?? [],
+    channelIds: filtros?.channelIds ?? [],
+    antes: filtros?.lastMessage?.before ? diaDe(filtros.lastMessage.before) : "",
+    despues: filtros?.lastMessage?.after ? diaDe(filtros.lastMessage.after, 1) : "",
+  };
 }
 
 /** Los datos de la plantilla que salen de una columna del archivo (se guarden o no ahora mismo: con «todos» el archivo no se usa). */

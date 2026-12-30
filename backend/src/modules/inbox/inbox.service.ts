@@ -2226,6 +2226,44 @@ export class InboxService {
     return moved.count > 0;
   }
 
+  /**
+   * Prueba de una difusión: manda la plantilla a un número, sin crear contacto, chat ni mensaje. `values` por llave de hueco.
+   */
+  async sendTemplateTest(
+    accountId: string,
+    input: { channelId: string; phone: string; template: { name: string; language: string }; values: Record<string, string>; media?: BroadcastMedia },
+  ): Promise<{ ok: true } | { ok: false; reason: string; errorCode?: number }> {
+    const channel = await this.channels.findById(accountId, input.channelId);
+    if (!channel) return { ok: false, reason: 'El número de WhatsApp no existe' };
+    const archivo: SentMedia | undefined = input.media && { kind: input.media.kind, mimeType: input.media.mimeType, fileName: input.media.fileName, providerMediaId: input.media.handle };
+    const prepared = await this.templates.prepare(accountId, input.channelId, input.template, () => input.values, undefined, archivo);
+    if (!prepared.ok) return { ok: false, reason: prepared.reason };
+    try {
+      await this.channels.send(channel, { recipient: input.phone, recipientType: 'PHONE' }, {
+        type: 'TEMPLATE',
+        body: prepared.body,
+        templateName: prepared.name,
+        templateLanguage: prepared.language,
+        templateComponents: prepared.components,
+      });
+    } catch (e) {
+      const code = codigoDeError((e as { code?: unknown }).code);
+      return { ok: false, reason: 'WhatsApp no aceptó la prueba', ...(code !== undefined ? { errorCode: code } : {}) };
+    }
+    return { ok: true };
+  }
+
+  /** Personas con un seguimiento pendiente según la IA (Informes), sin repetidos. */
+  async personIdsWithFollowUp(accountId: string): Promise<string[]> {
+    const rows = await this.prisma.conversation.findMany({ where: { accountId, insight: { followUp: { not: null } } }, select: { personId: true }, distinct: ['personId'] });
+    return rows.map((r) => r.personId);
+  }
+
+  /** Cuerpo, pie, botones y archivo de una plantilla, para mostrarla en el informe. `null`: ya no existe. */
+  async templatePreview(accountId: string, channelId: string, name: string, language: string) {
+    return this.templates.preview(accountId, channelId, name, language);
+  }
+
   /** Estado y estructura de una plantilla en un canal de la cuenta (huecos, archivo que pide). `null`: no existe. */
   broadcastTemplate(accountId: string, channelId: string, name: string, language: string) {
     return this.templates.inspect(accountId, channelId, name, language);

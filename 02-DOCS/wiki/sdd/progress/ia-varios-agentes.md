@@ -50,3 +50,5 @@
 - **review-after** — Con un solo agente, apagar el entrenamiento lo deja respondiendo aunque se haya elegido «Con revisión» durante el entrenamiento.
 - **review-after** — Pruebas por añadir: PDF legítimo con muchos bloques o cabecera larga; resultado esperado ante un bloque dañado.
 - **review-after** — Menores: un PDF armado a propósito puede saltarse el tope de páginas (queda el tope de 14 MB); entrenar despierta también borradores apagados; dos borrados a la vez podrían dejar la cuenta sin agentes.
+
+- 2026-12-30 — **cerrada** la decisión de los chats sin agente o en Pruebas: la persona responsable respondió «Déjalo como está».

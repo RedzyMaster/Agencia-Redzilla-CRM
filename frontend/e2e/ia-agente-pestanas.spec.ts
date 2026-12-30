@@ -56,7 +56,7 @@ test.describe("Agente de IA en pestañas (dueño)", () => {
       await r.fulfill({ json: {} });
     });
     await app.getByTestId("avanzado-consumo").locator("summary").click();
-    await app.getByLabel("Tope mensual (USD)").fill("9");
+    await app.getByPlaceholder("Sin tope").fill("9");
     await app.getByRole("button", { name: "Guardar cambios" }).click();
     await expect.poll(() => enviado).toMatchObject({ monthlyBudgetUsd: 9 });
   });

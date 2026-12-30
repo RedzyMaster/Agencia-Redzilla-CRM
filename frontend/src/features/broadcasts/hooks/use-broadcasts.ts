@@ -1,11 +1,12 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useActiveAccount, useSession } from "@/features/auth/store/session.store";
 import { ApiError } from "@/lib/api/client";
 import { broadcastsService } from "../api/broadcasts.service";
 import { broadcastsKeys } from "../lib/live";
+import type { FiltroDeDestinatarios } from "../types";
 
 /**
  * ¿Puede esta persona usar difusiones? Propietario y administrador, siempre; observador, nunca; gerente y asesor,
@@ -62,4 +63,35 @@ export function useCancelBroadcast() {
     // Salga bien o mal (por ejemplo, ya había terminado), la lista se pone al día con lo que dice el servidor.
     onSettled: () => qc.invalidateQueries({ queryKey: broadcastsKeys.list(acc) }),
   });
+}
+
+/** El resumen de 30 días. La llave cuelga de la de difusiones. */
+export function useResumen(enabled: boolean) {
+  const acc = useSession((s) => s.activeAccountId);
+  return useQuery({ queryKey: [...broadcastsKeys.all(acc), "overview"], queryFn: broadcastsService.overview, enabled: !!acc && enabled, retry: 1 });
+}
+
+export function useDifusion(id: string | null) {
+  const acc = useSession((s) => s.activeAccountId);
+  return useQuery({ queryKey: [...broadcastsKeys.all(acc), "detail", id], queryFn: () => broadcastsService.detail(id!), enabled: !!acc && !!id, staleTime: 60_000, retry: false });
+}
+
+export function useInforme(id: string) {
+  const acc = useSession((s) => s.activeAccountId);
+  return useQuery({ queryKey: [...broadcastsKeys.all(acc), "report", id], queryFn: () => broadcastsService.report(id), enabled: !!acc, retry: false });
+}
+
+export function useDestinatarios(id: string, filtro: FiltroDeDestinatarios) {
+  const acc = useSession((s) => s.activeAccountId);
+  return useInfiniteQuery({
+    queryKey: [...broadcastsKeys.all(acc), "recipients", id, filtro],
+    queryFn: ({ pageParam }) => broadcastsService.recipients(id, filtro, pageParam),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (ultima) => ultima.nextCursor ?? undefined,
+    enabled: !!acc,
+  });
+}
+
+export function useEnviarPrueba() {
+  return useMutation({ mutationFn: broadcastsService.test, onSuccess: () => toast.success("Prueba enviada"), onError: (e) => toast.error(e.message) });
 }

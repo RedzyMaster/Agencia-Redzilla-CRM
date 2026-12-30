@@ -84,6 +84,8 @@ export const definitionSchema = z.object({
   /** Archivo de la biblioteca para la cabecera. El identificador de Meta no se guarda con la difusión (R34). */
   mediaFileId: z.string().min(1).max(64).nullish(),
   audience: audienceSchema,
+  /** Cuándo sale, con zona. En la vista previa fija la tarifa del costo; al crear, programa. */
+  at: z.iso.datetime({ offset: true }).optional(),
 });
 export type Definition = z.infer<typeof definitionSchema>;
 
@@ -95,7 +97,6 @@ export type Definition = z.infer<typeof definitionSchema>;
 export const createSchema = definitionSchema.extend({
   consent: z.boolean().optional(),
   requestKey: z.string().trim().min(1).max(128),
-  at: z.iso.datetime({ offset: true }).optional(),
 });
 export type CreateInput = z.infer<typeof createSchema>;
 

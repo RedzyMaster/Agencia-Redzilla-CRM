@@ -118,7 +118,7 @@ export class AudienceService {
     }
     if (!spec.skipRecent) return { sendable, excluded };
     const since = new Date(Date.now() - RECENT_DAYS * 86_400_000);
-    const rows = await this.prisma.broadcastRecipient.findMany({ where: { accountId: viewer.accountId, sentAt: { gte: since } }, select: { personId: true }, distinct: ['personId'] });
+    const rows = await this.prisma.broadcastRecipient.findMany({ where: { accountId: viewer.accountId, sentAt: { gte: since }, failedAt: null }, select: { personId: true }, distinct: ['personId'] });
     const recent = new Set(rows.map((r) => r.personId));
     const kept = sendable.filter((id) => !recent.has(id));
     return { sendable: kept, excluded: { ...excluded, RECENT: sendable.length - kept.length } };

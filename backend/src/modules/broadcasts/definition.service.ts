@@ -45,7 +45,7 @@ export class BroadcastDefinitionService {
     const summary = { recipients: sendable.length, excluded };
     const template = await this.inbox.templatePreview(scope.accountId, def.channelId, def.template.name, def.template.language);
     const phones = await this.identity.phonesFor(scope.accountId, sendable);
-    const cost = estimateCost(template?.category, sendable.map((id) => phones.get(id) ?? null));
+    const cost = estimateCost(template?.category, sendable.map((id) => phones.get(id) ?? null), def.at ? new Date(def.at) : undefined);
     const cap = await this.limits.recipientCap(scope.accountId, def.channelId);
     const over = Math.max(0, summary.recipients - cap);
     return { missing: over > 0 ? [...missing, 'AUDIENCE_TOO_LARGE' as const] : missing, ...summary, cap, over, cost };

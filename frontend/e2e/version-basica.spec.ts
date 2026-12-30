@@ -108,7 +108,7 @@ test("una difusión no ofrece elegir por etapa del embudo", async ({ app }) => {
   await app.getByLabel("Número de WhatsApp").selectOption({ label: "WhatsApp Ventas" });
   await app.getByRole("button", { name: /reactivacion/i }).first().click();
   await app.getByRole("button", { name: "Siguiente", exact: true }).click();
-  await app.getByLabel("Dato 1: de dónde sale").selectOption({ label: "Dato del contacto: nombre de pila" });
+  await app.getByLabel("Dato 1: de dónde sale").selectOption({ label: "Nombre del contacto" });
   await app.getByLabel("Dato 1: texto de reserva").fill("cliente");
   await app.getByRole("button", { name: "Siguiente", exact: true }).click();
   await expect(app.getByRole("group", { name: "Etiquetas" })).toBeVisible();

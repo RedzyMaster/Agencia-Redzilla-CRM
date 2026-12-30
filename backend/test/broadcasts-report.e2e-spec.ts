@@ -54,7 +54,6 @@ describe('Rediseño de Difusiones (e2e)', () => {
     request(server()).post('/api/broadcasts').set(as(fx, who)).send({ consent: true, requestKey: `crear-${suffix}-${++keys}`, at: inFuture(), ...(body as object) });
   const preview = (fx: Fx, who: Who, body: unknown) => request(server()).post('/api/broadcasts/preview').set(as(fx, who)).send(body as object);
   const countOf = (fx: Fx) => prisma.broadcast.count({ where: { accountId: fx.accountId } });
-  const get = (fx: Fx, who: Who, id: string) => request(server()).get(`/api/broadcasts/${id}`).set(as(fx, who));
 
   async function makeAccount(label: string): Promise<Fx> {
     const agencyId = (await prisma.account.findFirstOrThrow({ select: { agencyId: true } })).agencyId;
@@ -170,7 +169,7 @@ describe('Rediseño de Difusiones (e2e)', () => {
     const report = await api(A, 'owner', `/${sentId}/report`).expect(200);
     expect(report.body.failures).toEqual([{ reason: 'El número no recibe WhatsApp o no se pudo entregar', count: 1 }]);
     expect(report.body.replies).toEqual({ firstHour: 1, firstDay: 0, later: 0 });
-    expect(report.body.groups).toEqual({ unread: 0, unanswered: 0, replied: 1 });
+    expect(report.body.groups).toEqual({ unread: 0, unanswered: 0, replied: 1, failed: 1 });
     expect(report.body.message).toMatchObject({ body: 'Hola {{1}}' });
     expect(report.body.cost).toMatchObject({ priced: 1, unpriced: 0 });
 
@@ -194,6 +193,7 @@ describe('Rediseño de Difusiones (e2e)', () => {
     const csv = await api(A, 'owner', `/${sentId}/export`).expect(200);
     expect(csv.body.content).toContain('"\'=HYPERLINK(""x"")"');
     expect(csv.body.content.split('\r\n').filter(Boolean)).toHaveLength(3);
+    await api(A, 'adv1', `/${sentId}/export`).expect(403);
   });
 
   it('AC6, AC10, AC11: audiencias de otra difusión, de seguimiento y sin repetir', async () => {

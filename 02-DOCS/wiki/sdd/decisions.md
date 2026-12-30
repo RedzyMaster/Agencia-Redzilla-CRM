@@ -1001,3 +1001,12 @@ Why        — El Básico tiene 400 usos de IA al día; el informe no puede deja
 Límite     — «Seguimiento» aparece desde la primera noche. El horario es fijo, lunes a sábado de 8 a 18. «Tiempo conectado» cuenta desde que se publica.
 Alcance    — Las cuentas de prueba (Demo) ven la misma pantalla, así que sus chats también se analizan. Con la IA apagada no se lee nada.
 Regla      — En Equipo, una respuesta de persona posterior a la de la IA solo se le cuenta si llega dentro de las 24 h del mensaje del cliente. Un relevo más lento que eso no se le carga a nadie.
+
+## 2026-12-30 — Difusiones: se ve qué pasó con cada persona y cuánto puede costar  (feature: difusiones-rediseno)
+
+Contexto   — La lista solo daba cifras; no se sabía quién respondió ni por qué falló un envío, y armar una difusión mezclaba todo en una pantalla.
+Opciones   — (a) solo cambiar la apariencia; (b) informe, prueba a un número propio, audiencias nuevas y asistente en bloques.
+Decisión   — (b), aprobada con la maqueta `raw/maquetas/difusiones/difusiones.html`.
+Why        — El dueño necesita saber a quién volver a escribir y revisar el mensaje antes de pagar el envío.
+Límite     — El costo es aproximado, en US$, con tarifa de Colombia (marketing 0,0125; utilidad 0,0008 y 0,002 desde 2027-01-01). Son fuentes secundarias: la tabla oficial de Meta se descarga de su página de precios. «No repetir» viene apagado. No hay borradores.
+Regla      — El mensaje de prueba no cuenta en ninguna cifra; máximo 10 por hora. Solo se envían plantillas aprobadas por Meta.

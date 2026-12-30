@@ -66,8 +66,8 @@ export class BroadcastsController {
     return this.reports.recipients(id, TenantContext.current(), query.filter, query.cursor);
   }
 
-  /** La descarga para Excel, como texto: la pantalla arma el archivo. */
-  @AccountScoped()
+  /** La descarga para Excel, como texto: la pantalla arma el archivo. Lleva teléfonos: como en Contactos, solo quien gestiona el equipo. */
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
   @Get(':id/export')
   async export(@Param('id') id: string) {
     await this.access.assertCanSend();

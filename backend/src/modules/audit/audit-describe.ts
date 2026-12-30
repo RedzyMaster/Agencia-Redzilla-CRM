@@ -105,6 +105,10 @@ export function describirAccion(action: string, diffCrudo: unknown): AccionDescr
       return dar(`deshizo un pago en ${comillas(txt(d.plan), 'un cobro')}`, det(['Cobro', txt(d.plan)]));
     case 'contacts.bulk':
       return dar(`hizo un cambio masivo en contactos (${num(d.changed) ?? 0} cambiados)`, det(['Revisados', txt(num(d.matched))], ['Cambiados', txt(num(d.changed))]));
+    case 'broadcast.test':
+      return dar('envió una prueba de difusión', det(['Plantilla', txt(d.templateName)]));
+    case 'broadcast.exported':
+      return dar('descargó el informe de una difusión', det(['Personas', txt(num(d.rows))]));
     case 'contacts.exported':
       return dar('exportó contactos', det(['Archivo', txt(d.file)]));
     case 'contacts.imported':

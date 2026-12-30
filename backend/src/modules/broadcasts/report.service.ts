@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { isAdvisorScoped, type TenantScope } from '../../common/context/tenant-context.js';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import type { Prisma } from '../../generated/prisma/client.js';
+import { AuditService } from '../audit/audit.service.js';
 import { IdentityService } from '../identity/identity.service.js';
 import { InboxService } from '../inbox/inbox.service.js';
 import { BroadcastsService } from './broadcasts.service.js';
@@ -52,6 +53,9 @@ export function stateOf(r: Pick<Row, 'status' | 'sentAt' | 'deliveredAt' | 'read
 }
 
 /** Lo que se lee de las difusiones: resumen de 30 días, informe de una, sus destinatarios y la descarga. Nada se escribe. */
+/** Con espacios, para que Excel lo lea como texto. */
+const telefono = (digits: string | null | undefined) => (digits ? digits.replace(/^(\d{2})(\d{3})(\d{3})(\d+)$/, '$1 $2 $3 $4') : '');
+
 @Injectable()
 export class BroadcastReportService {
   constructor(
@@ -59,6 +63,7 @@ export class BroadcastReportService {
     private readonly broadcasts: BroadcastsService,
     private readonly identity: IdentityService,
     private readonly inbox: InboxService,
+    private readonly audit: AuditService,
   ) {}
 
   /** Los últimos 30 días y los 30 anteriores (`null` si entonces no salió nada), más cuántos esperan seguimiento. */
@@ -120,7 +125,7 @@ export class BroadcastReportService {
       cost: await this.costOf(scope.accountId, broadcast),
       failures: [...failures].map(([reason, count]) => ({ reason, count })).sort((a, b) => b.count - a.count),
       replies,
-      groups: { unread, unanswered, replied: rows.filter((r) => r.repliedAt && !r.failedAt).length },
+      groups: { unread, unanswered, replied: rows.filter((r) => r.repliedAt && !r.failedAt).length, failed: rows.filter((r) => r.failedAt).length },
       total: rows.length,
     };
   }
@@ -164,9 +169,10 @@ export class BroadcastReportService {
       ['Nombre', 'Teléfono', 'Estado', 'Enviado', 'Llegó', 'Leyó', 'Respondió', 'Motivo'],
       ...rows.map((r) => {
         const state = stateOf(r);
-        return [names.get(r.personId) ?? '', phones.get(r.personId) ?? '', STATE_LABEL[state], when(r.sentAt), when(r.deliveredAt), when(r.readAt), when(r.repliedAt), state === 'FAILED' ? failureLabel(r.metaCode, r.reason) : ''];
+        return [names.get(r.personId) ?? '', telefono(phones.get(r.personId)), STATE_LABEL[state], when(r.sentAt), when(r.deliveredAt), when(r.readAt), when(r.repliedAt), state === 'FAILED' ? failureLabel(r.metaCode, r.reason) : ''];
       }),
     ];
+    await this.audit.log('broadcast.exported', 'Broadcast', id, { rows: rows.length });
     return { name: broadcast.name, content: toCsv(table) };
   }
 

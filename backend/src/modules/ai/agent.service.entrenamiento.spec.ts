@@ -37,7 +37,7 @@ function setup(f: { cfg?: Record<string, unknown>; turn?: Record<string, unknown
   const prisma = {
     account: { findUniqueOrThrow: vi.fn(async () => ({ name: 'Redzilla' })) },
     // Guardar cambia lo que se lee después, como la base real.
-    aiAgentConfig: { upsert: vi.fn(async () => ({})), update: vi.fn(async ({ data }: { data: Record<string, unknown> }) => Object.assign(cfg, data)) },
+    aiAgentChannel: { findFirst: async () => null, createMany: async () => ({ count: 0 }) }, aiAgent: { count: async () => 0, findFirst: async () => null, findMany: async () => [] }, aiAgentConfig: { upsert: vi.fn(async () => ({})), update: vi.fn(async ({ data }: { data: Record<string, unknown> }) => Object.assign(cfg, data)) },
   };
   const tags = { catalog: vi.fn(async () => []), tagPersonByNames: vi.fn() };
   const identity = { findById: vi.fn(async () => null), updateFromAi: vi.fn() };

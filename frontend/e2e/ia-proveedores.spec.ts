@@ -231,6 +231,6 @@ test.describe("Proveedores de IA (gerente)", () => {
     await expect(app.getByRole("heading", { name: "Redzy", exact: true })).toBeVisible();
     await expect(app.getByRole("tab", { name: "Tu IA" })).toHaveCount(0);
     await expect(app.getByTestId("proveedores-atencion")).toHaveCount(0);
-    await expect(app.getByRole("tab", { name: "Resumen" })).toHaveAttribute("aria-selected", "true");
+    await expect(app.getByRole("tab", { name: "Agentes" })).toHaveAttribute("aria-selected", "true");
   });
 });

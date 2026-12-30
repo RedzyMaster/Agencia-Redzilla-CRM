@@ -36,7 +36,7 @@ function montar(opciones: { trainingMode?: boolean; alPensar?: (vuelta: number, 
     }),
   };
   const suggestions = { create: vi.fn() };
-  const prisma = { account: { findUniqueOrThrow: vi.fn(async () => ({ name: 'Redzilla' })) } };
+  const prisma = { aiAgentChannel: { findFirst: async () => null, createMany: async () => ({ count: 0 }) }, aiAgent: { count: async () => 0, findFirst: async () => null, findMany: async () => [] }, account: { findUniqueOrThrow: vi.fn(async () => ({ name: 'Redzilla' })) } };
   const identity = { findById: vi.fn(async () => ({ qualification: [] })), updateFromAi: vi.fn() };
   const agent = new AgentService(prisma as never, {} as never, gateway as never, inbox as never, identity as never, { catalog: vi.fn(async () => []), tagPersonByNames: vi.fn() } as never, {} as never, {} as never, { publish: vi.fn() } as never, {} as never, suggestions as never, { activeForPrompt: vi.fn(async () => []) } as never, {} as never);
   return { agent, inbox, gateway, suggestions, mensajes };

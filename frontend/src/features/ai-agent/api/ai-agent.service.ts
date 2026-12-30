@@ -72,19 +72,6 @@ export interface AgentConfig {
 
 export type AgentConfigUpdate = Partial<Omit<AgentConfig, "accountId" | "monthSpendUsd" | "providers">>;
 
-export interface PreviewResult {
-  reply: string;
-  handoff: boolean;
-  handoffReason: string | null;
-  tags: string[];
-  qualification: { key: string; answer: string; quote: string }[];
-  score: number;
-  summary: string;
-  model: string;
-  isFallback: boolean;
-  costUsd: number;
-}
-
 export interface UsageReport {
   totals: { costUsd: number; calls: number; inputTokens: number; outputTokens: number; cachedTokens: number; fallbackCalls: number; failedCalls: number };
   byModel: { provider: string; model: string; costUsd: number; calls: number; inputTokens: number; outputTokens: number }[];
@@ -182,7 +169,6 @@ export const aiAgentService = {
   testProvider: (body: { provider: Provider; model: string; apiKey?: string; stepId?: string }) => api.post<ProviderTestResult>("/ai/providers/test", body),
   config: () => api.get<AgentConfig>("/ai/config"),
   update: (data: AgentConfigUpdate) => api.put<AgentConfig>("/ai/config", data),
-  preview: (message: string) => api.post<PreviewResult>("/ai/preview", { message }),
   usage: () => api.get<UsageReport>("/ai/usage"),
   dailyUse: () => api.get<DailyUse>("/ai/daily-use"),
 };

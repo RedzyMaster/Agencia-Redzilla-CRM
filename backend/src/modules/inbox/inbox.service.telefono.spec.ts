@@ -33,7 +33,7 @@ function setup(f: { existente?: unknown; chat?: Record<string, unknown> | null; 
       update: vi.fn(async ({ data }: { data: Record<string, unknown> }) => ({ id: 'orig', ...data })),
     },
     conversation: { findFirst: vi.fn().mockResolvedValue(chat), findUniqueOrThrow: vi.fn().mockResolvedValue(chat ?? { lastInboundAt: null, lastMessageAt: new Date(0) }), create: conversationCreate, update: conversationUpdate, updateMany },
-    aiAgentConfig: { findUnique: vi.fn().mockResolvedValue(f.entrenando === undefined ? null : { trainingMode: f.entrenando }) },
+    aiAgentChannel: { findFirst: async () => null, createMany: async () => ({ count: 0 }) }, aiAgent: { count: async () => 0, findFirst: async () => null, findMany: async () => [] }, aiAgentConfig: { findUnique: vi.fn().mockResolvedValue(f.entrenando === undefined ? null : { trainingMode: f.entrenando }) },
     $executeRaw: vi.fn().mockResolvedValue(1),
   };
   prisma.$transaction = (fn: (tx: unknown) => unknown) => fn(prisma);

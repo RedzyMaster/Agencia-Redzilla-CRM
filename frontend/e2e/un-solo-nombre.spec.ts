@@ -9,6 +9,8 @@ const esMovil = (page: Page) => page.viewportSize()!.width < 768;
 const filas = (page: Page) => page.locator('a[href^="/bandeja/"]');
 /** Las formas de llamarlo que ya no se usan. «IA» a secas sigue valiendo para la tecnología (proveedores, gasto). */
 const NOMBRES_VIEJOS = /Agente|\bagente\b|IA atendiendo|\bel bot\b|Bot (des)?activado|Con la IA\b|\bla IA\b/;
+/** Desde que hay varios agentes, «agente» nombra a cada uno que la cuenta crea dentro de la pantalla; el asistente sigue siendo «Redzy». */
+const NOMBRES_VIEJOS_EN_SU_PANTALLA = /Agente IA|agente de (la )?IA|IA atendiendo|\bel bot\b|Bot (des)?activado|Con la IA\b|\bla IA\b/i;
 
 async function sinDesbordes(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
@@ -82,7 +84,7 @@ test.describe("Un solo nombre: Redzy", () => {
       await pestanas.nth(i).click();
       await expect(app.getByRole("tabpanel")).toBeVisible();
       // Solo los textos de la pantalla: lo que la cuenta escribió (instrucciones, lecciones) puede decir lo que quiera.
-      for (const rotulo of await app.getByRole("tabpanel").locator("h2, h3, label > span, button").allInnerTexts()) expect(rotulo).not.toMatch(NOMBRES_VIEJOS);
+      for (const rotulo of await app.getByRole("tabpanel").locator("h2, h3, label > span, button").allInnerTexts()) expect(rotulo).not.toMatch(NOMBRES_VIEJOS_EN_SU_PANTALLA);
       await sinDesbordes(app);
     }
   });

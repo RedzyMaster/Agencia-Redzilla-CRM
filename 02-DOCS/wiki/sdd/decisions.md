@@ -1002,6 +1002,27 @@ Límite     — «Seguimiento» aparece desde la primera noche. El horario es fi
 Alcance    — Las cuentas de prueba (Demo) ven la misma pantalla, así que sus chats también se analizan. Con la IA apagada no se lee nada.
 Regla      — En Equipo, una respuesta de persona posterior a la de la IA solo se le cuenta si llega dentro de las 24 h del mensaje del cliente. Un relevo más lento que eso no se le carga a nadie.
 
+## 2026-12-30 · IA conversacional: tres entregas y un agente por canal
+
+Contexto   — La persona comparó la IA de Redzy con whatchimp y lucidbot: quiere más funciones, fáciles de entender y sin carga visual.
+Opciones   — (a) un solo agente y solo leer archivos; (b) varios agentes por canal, en tres entregas.
+Decisión   — (b). 1) varios agentes, pantalla sencilla y leer ubicación, imágenes, PDF y audios; 2) enviar material, crear conversando, versiones e informe; 3) video, Word, Excel, sitio web, acciones y agentes de tarea.
+Why        — La persona aprobó ese orden. La spec `ia-varios-agentes` está en borrador, sin aprobar.
+
+## 2026-12-30 · ia-varios-agentes: cómo lee archivos la IA
+
+Contexto   — El primer modelo de la cadena gratuita solo lee texto.
+Opciones   — (a) enviar el archivo al modelo que contesta; (b) convertirlo en texto una vez con Gemini y dejar el turno igual.
+Decisión   — (b). La entrega 1 sale en cuatro PR; primero la lectura de archivos.
+Why        — Sirve con cualquier proveedor, se paga una lectura por archivo y el asesor ve qué se entendió.
+
+## 2026-12-30 — Los archivos de clientes se leen con Gemini de plan de pago  (feature: ia-varios-agentes, PR1)
+Context   — la lectura usa la llave de la plataforma aunque la cuenta use otro proveedor.
+Options   — llave de la plataforma (plan gratuito o de pago); solo cuentas con Gemini propio.
+Decision  — la persona responsable aceptó la llave de la plataforma, con plan de pago.
+Why       — en el plan de pago Google no usa el contenido para mejorar sus productos (condiciones vigentes desde 2026-03-23, https://ai.google.dev/gemini-api/terms).
+Pendiente — activar la facturación en el proyecto de Google de la llave ANTES de desplegar; el aviso de privacidad ya lo afirma.
+
 ## 2026-12-30 — Difusiones: se ve qué pasó con cada persona y cuánto puede costar  (feature: difusiones-rediseno)
 
 Contexto   — La lista solo daba cifras; no se sabía quién respondió ni por qué falló un envío, y armar una difusión mezclaba todo en una pantalla.
@@ -1010,6 +1031,33 @@ Decisión   — (b), aprobada con la maqueta `raw/maquetas/difusiones/difusiones
 Why        — El dueño necesita saber a quién volver a escribir y revisar el mensaje antes de pagar el envío.
 Límite     — El costo es aproximado, en US$, con tarifa de Colombia (marketing 0,0125; utilidad 0,0008 y 0,002 desde 2027-01-01). Son fuentes secundarias: la tabla oficial de Meta se descarga de su página de precios. «No repetir» viene apagado. No hay borradores.
 Regla      — El mensaje de prueba no cuenta en ninguna cifra; máximo 10 por hora. Solo se envían plantillas aprobadas por Meta.
+
+## 2026-12-30 — Cómo se guardan los varios agentes  (feature: ia-varios-agentes, PR2)
+Context   — la pantalla actual y el interruptor de entrenamiento deben seguir igual.
+Options   — estado + estado anterior (plan); los mismos tres interruptores de hoy más «solo pruebas».
+Decision  — interruptores (enabled, autoReply, trainingMode, testOnly); el estado se calcula. Mientras una cuenta no tenga agentes guardados valen sus ajustes de siempre. El único agente no se borra.
+Why       — la migración es una copia sin traducir estados y apagar el entrenamiento devuelve lo de antes sin guardar un «anterior».
+
+## 2026-12-30 — Entrenamiento de la cuenta y análisis nocturno con varios agentes  (feature: ia-varios-agentes, PR2, revisión)
+Context   — la revisión mostró que apagar el entrenamiento soltaba agentes que estaban «con revisión».
+Decision  — columna `trainingBefore` (migración aparte) para devolver a cada agente lo que tenía; el interruptor sale encendido solo si todos los que atienden clientes pasan por revisión; el análisis nocturno solo lee chats que atiende un agente encendido (en pruebas, solo números registrados).
+Queda     — para PR3: pedir el número de prueba con indicativo de país (sin él no coincide). Volver a una versión anterior y adelantar de nuevo no recopia ajustes ni enlaza canales creados entretanto.
+
+## 2026-12-30 — Apagar el entrenamiento puede no soltar a un agente  (feature: ia-varios-agentes, PR2, revisión ronda 2)
+Context   — si tras encender el entrenamiento se borra o apaga un agente, al apagar el interruptor puede quedar solo uno que ya estaba «con revisión», y el interruptor sigue encendido hasta un segundo clic.
+Decision  — se deja así: el fallo cae del lado seguro (nada sale sin revisar).
+Menores   — sin cambiar: un agente apagado que estaba en pruebas recibe el aviso de «está en pruebas»; encender y apagar con todos apagados los deja activos (igual que antes de esta entrega).
+
+## 2026-12-30 — La pantalla de Redzy dice «agente» para cada uno de los varios  (feature: ia-varios-agentes, task: T9)
+Context   — La regla «un solo nombre» (U7) prohibía la palabra «agente»; con varios agentes la pantalla necesita nombrarlos.
+Options    — Decir «asistentes» · decir «agentes», como el boceto aprobado.
+Decision   — «Agentes» dentro de la pantalla de Redzy; el menú y la bandeja siguen diciendo «Redzy».
+Why        — La persona responsable aprobó el boceto con «Agentes» y «Crear agente» (2026-12-30). La prueba se acota a esa pantalla.
+
+## 2026-12-30 — Chat de prueba por agente, solo texto  (feature: ia-varios-agentes, task: T9)
+Context   — La prueba anterior usaba siempre el primer agente y un solo mensaje.
+Decision   — `POST /ai/agents/:id/preview` con hasta 20 turnos anteriores; no guarda nada ni escribe a nadie. Archivos en la parte 4.
+
 
 ## 2026-12-30 — Cuenta: comprobante, preguntas y cierre de otras sesiones  (feature: cuenta-y-ayuda)
 

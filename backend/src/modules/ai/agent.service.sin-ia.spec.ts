@@ -12,12 +12,13 @@ vi.mock('../../common/context/tenant-context.js', () => ({ TenantContext: { curr
 function setup(fallo: Error) {
   const gateway = { bloqueada: vi.fn(async () => false), config: vi.fn(async () => ({})), run: vi.fn().mockRejectedValue(fallo) };
   const inbox = {
+    get: vi.fn(async () => ({})),
     findForSystem: vi.fn(async () => ({ id: 'c1', personId: 'p1', status: 'OPEN', aiEnabled: false, aiState: 'PAUSED' })),
     recentMessages: vi.fn(async () => [{ type: 'TEXT', direction: 'INBOUND', body: 'Hola' }]),
     updateForSystem: vi.fn(),
     marcarSinResponder: vi.fn(async () => {}),
   };
-  const prisma = { account: { findUniqueOrThrow: vi.fn(async () => ({ name: 'Redzilla' })) } };
+  const prisma = { aiAgentChannel: { findFirst: async () => null, createMany: async () => ({ count: 0 }) }, aiAgent: { count: async () => 0, findFirst: async () => null, findMany: async () => [] }, account: { findUniqueOrThrow: vi.fn(async () => ({ name: 'Redzilla' })) } };
   const tags = { catalog: vi.fn(async () => []) };
   const lessons = { activeForPrompt: async () => [] };
   const agent = new AgentService(prisma as never, {} as never, gateway as never, inbox as never, {} as never, tags as never, {} as never, {} as never, {} as never, {} as never, {} as never, lessons as never, { record: vi.fn() } as never);
@@ -65,7 +66,7 @@ describe('El chat de una cuenta sin IA', () => {
       sendAsAi: vi.fn(), marcarSinResponder: vi.fn(async () => {}),
     };
     const routing = { handoff: vi.fn() };
-    const prisma = { account: { findUniqueOrThrow: vi.fn(async () => ({ name: 'Redzilla' })) } };
+    const prisma = { aiAgentChannel: { findFirst: async () => null, createMany: async () => ({ count: 0 }) }, aiAgent: { count: async () => 0, findFirst: async () => null, findMany: async () => [] }, account: { findUniqueOrThrow: vi.fn(async () => ({ name: 'Redzilla' })) } };
     const agent = new AgentService(prisma as never, {} as never, gateway as never, inbox as never, {} as never, { catalog: vi.fn(async () => []) } as never, {} as never, routing as never, {} as never, {} as never, {} as never, { activeForPrompt: async () => [] } as never, { record: vi.fn() } as never);
     return { agent, inbox, routing };
   }

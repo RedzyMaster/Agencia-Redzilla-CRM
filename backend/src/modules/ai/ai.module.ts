@@ -1,3 +1,4 @@
+import { AiAgentsService } from './ai-agents.service.js';
 import { Module } from '@nestjs/common';
 import { BullModule } from '@nestjs/bullmq';
 import { InboxModule } from '../inbox/inbox.module.js';
@@ -15,6 +16,8 @@ import { AiSuggestionsService } from './ai-suggestions.service.js';
 import { AiLessonsService } from './ai-lessons.service.js';
 import { AiQuestionsService } from './ai-questions.service.js';
 import { PlatformAiKeysService } from './platform-ai-keys.service.js';
+import { FileReaderService } from './file-reader.service.js';
+import { GeminiReader } from './providers/gemini-reader.js';
 import { AiProcessor } from './ai.processor.js';
 import { AI_PROVIDERS } from './providers/ai-provider.js';
 import { AnthropicProvider } from './providers/anthropic.provider.js';
@@ -28,6 +31,7 @@ const providers = [AnthropicProvider, OpenAiProvider, GeminiProvider, OpenRouter
   imports: [InboxModule, IdentityModule, TagsModule, PipelineModule, RoutingModule, BullModule.registerQueue({ name: AI_QUEUE })],
   controllers: [AiController, AdminAiController, AdminPlatformAiController],
   providers: [
+    AiAgentsService,
     ...providers,
     { provide: AI_PROVIDERS, useFactory: (...p: unknown[]) => p, inject: providers },
     AiGatewayService,
@@ -38,6 +42,8 @@ const providers = [AnthropicProvider, OpenAiProvider, GeminiProvider, OpenRouter
     AiProvidersService,
     PlatformAiKeysService,
     OpenRouterModelsService,
+    FileReaderService,
+    GeminiReader,
     AgentService,
     AiProcessor,
     AiInsightsService,

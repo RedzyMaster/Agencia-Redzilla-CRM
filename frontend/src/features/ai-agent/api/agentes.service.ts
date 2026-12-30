@@ -1,0 +1,39 @@
+import { api } from "@/lib/api/client";
+
+export type EstadoAgente = "OFF" | "TEST" | "REVIEW" | "ACTIVE" | "ASSIST";
+
+export interface Agente {
+  id: string;
+  name: string;
+  state: EstadoAgente;
+  channelIds: string[];
+  testPhones: string[];
+  instructions: string;
+  tone: string | null;
+  knowledgeBase: string;
+  qualificationCriteria: { key: string; question: string }[];
+  replyDelaySeconds: number;
+}
+
+/** ASSIST no se elige: solo lo conservan las cuentas que ya lo tenían. */
+export type CambiosDeAgente = Partial<Omit<Agente, "id" | "channelIds" | "state">> & { state?: Exclude<EstadoAgente, "ASSIST"> };
+
+export interface TurnoDePrueba {
+  role: "user" | "assistant";
+  content: string;
+}
+
+/** Lo que se le manda a la prueba: un mensaje o un punto del mapa. */
+export type EntradaDePrueba = { message: string } | { location: { lat: number; lng: number } };
+
+export const agentesService = {
+  list: () => api.get<Agente[]>("/ai/agents"),
+  create: (name: string) => api.post<Agente>("/ai/agents", { name }),
+  update: (id: string, cambios: CambiosDeAgente) => api.put<Agente>(`/ai/agents/${id}`, cambios),
+  setChannels: (id: string, channelIds: string[]) => api.put<Agente>(`/ai/agents/${id}/channels`, { channelIds }),
+  duplicate: (id: string) => api.post<Agente>(`/ai/agents/${id}/duplicate`, {}),
+  remove: (id: string) => api.delete<{ deleted: boolean }>(`/ai/agents/${id}`),
+  /** `sent` es lo que leyó la IA: así se recuerda en el siguiente turno. */
+  preview: (id: string, entrada: EntradaDePrueba, history: TurnoDePrueba[]) => api.post<{ reply: string; sent: string; handoff: boolean; handoffReason: string | null }>(`/ai/agents/${id}/preview`, { ...entrada, history }),
+  previewFile: (id: string, file: File) => api.upload<{ ok: true; content: string } | { ok: false; reason: string }>(`/ai/agents/${id}/preview/file`, file),
+};

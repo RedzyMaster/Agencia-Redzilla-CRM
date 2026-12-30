@@ -73,7 +73,7 @@ test.describe("Entrenamiento del agente de IA (dueño)", () => {
     await expect(interruptor).toHaveAttribute("aria-checked", "true");
     await expect(app.getByText("Entrenamiento encendido")).toBeVisible();
     // Es un interruptor, no un formulario: no deja nada pendiente por guardar.
-    await expect(app.getByRole("button", { name: "Guardar cambios" })).toBeDisabled();
+    await expect(app.getByRole("button", { name: "Guardar cambios" })).toHaveCount(0);
   });
 
   test("si el agente está apagado en la cuenta lo avisa, porque entonces no propondría nada", async ({ app }) => {

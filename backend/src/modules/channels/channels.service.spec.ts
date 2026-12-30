@@ -17,7 +17,7 @@ describe('ChannelsService: credenciales de un canal', () => {
     const create = vi.fn().mockImplementation(({ data }) => Promise.resolve({ id: 'ch1', ...data }));
     const findFirst = vi.fn().mockResolvedValue(channel);
     const service = new ChannelsService(
-      { channelConnection: { findFirst, update, create } } as never,
+      { aiAgent: { findMany: async () => [] }, channelConnection: { findFirst, update, create } } as never,
       { encrypt, decrypt } as never,
       { log: vi.fn() } as never,
       [],

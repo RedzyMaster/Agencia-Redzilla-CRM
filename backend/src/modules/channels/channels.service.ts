@@ -33,6 +33,7 @@ export interface CreateChannelInput {
 const isSimulated = (channel: ChannelConnection) => Boolean((channel.settings as { simulated?: boolean } | null)?.simulated);
 
 import { enVersionBasica } from '../tenancy/version-basica.js';
+import { asignarCanalNuevo } from '../agents/agent-resolve.js';
 
 const SOLO_WHATSAPP = 'Tu plan incluye solo canales de WhatsApp';
 
@@ -117,6 +118,7 @@ export class ChannelsService {
         settings: { simulated: Boolean(input.simulated) } as Prisma.InputJsonValue,
       },
     });
+    await asignarCanalNuevo(this.prisma, accountId, channel.id);
     await this.audit.log('channel.created', 'ChannelConnection', channel.id, { type: input.type, name: input.name });
     if (esNumero) await this.limits?.avisarSiToca(accountId, 'channels');
     return this.toPublic(channel);
@@ -191,6 +193,7 @@ export class ChannelsService {
       if ((error as { code?: string }).code === 'P2002') throw ocupado;
       throw error;
     }
+    await asignarCanalNuevo(this.prisma, creado.accountId, creado.id);
     await this.audit.log('channel.created', 'ChannelConnection', creado.id, { type: 'WHATSAPP', name: creado.name, guided: true });
     await this.limits?.avisarSiToca(accountId, 'channels');
     return this.toPublic(await this.pedirHistorialSiToca(creado, conexion, modo));

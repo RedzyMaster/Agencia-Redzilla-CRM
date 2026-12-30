@@ -120,6 +120,7 @@ describe('flujos programados en un chat', () => {
 describe('canales que no son WhatsApp', () => {
   const montar = (plan: string, tipo = 'WEBCHAT') => {
     const prisma = {
+      aiAgentChannel: { findFirst: async () => null, createMany: async () => ({ count: 0 }) }, aiAgent: { count: async () => 0, findFirst: async () => null, findMany: async () => [] }, 
       channelConnection: {
         create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => ({ id: 'c1', ...data, credentials: null, status: 'CONNECTED' })),
         findFirst: vi.fn(async () => ({ id: 'c1', accountId: 'a1', type: tipo, credentials: null, status: 'DISCONNECTED' })),
@@ -246,6 +247,7 @@ describe('lo que sigue funcionando y lo que también se apaga', () => {
   const canal = (plan: string, tipo: string) => {
     const prisma = {
       account: cuentaDe(plan),
+      aiAgentChannel: { findFirst: async () => null, createMany: async () => ({ count: 0 }) }, aiAgent: { count: async () => 0, findFirst: async () => null, findMany: async () => [] }, 
       channelConnection: {
         create: vi.fn(),
         findFirst: vi.fn(async () => ({ id: 'c1', accountId: 'a1', type: tipo, credentials: null, status: 'CONNECTED' })),

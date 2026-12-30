@@ -15,7 +15,7 @@ import { TenantContext } from '../../common/context/tenant-context.js';
 import { onDomain, type DomainEventEnvelope } from '../events/domain-events.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { AiBudgetExceededError, AiDailyCapExceededError, AiGatewayService, AiUnavailableError } from './ai-gateway.service.js';
-import { agentTurnSchema, buildAgentSystem, buildPersonContext, toChatHistory, type AgentTurn } from './agent.prompts.js';
+import { agentTurnSchema, buildAgentSystem, buildPersonContext, toChatHistory, textoParaLaIa, type AgentTurn } from './agent.prompts.js';
 import { SUGGESTED_MODELS } from './providers/ai-provider.js';
 import { AiSuggestionsService } from './ai-suggestions.service.js';
 import { AiLessonsService } from './ai-lessons.service.js';
@@ -124,7 +124,7 @@ export class AgentService {
       // Queda contado desde ya: si la vuelta siguiente no logra contestar, no se pierde.
       await this.inbox.marcarSinResponder(accountId, conversationId, sinVer[0].createdAt);
       // Un audio o una foto sin texto la IA no los puede leer: quedan contados para una persona, sin contestar a ciegas.
-      if (vuelta === VUELTAS_PENDIENTES || !sinVer.some((m) => m.body)) return;
+      if (vuelta === VUELTAS_PENDIENTES || !sinVer.some(textoParaLaIa)) return;
       pendientes = new Set(sinVer.map((m) => m.id));
     }
   }
@@ -345,8 +345,8 @@ export class AgentService {
     if (!conversation) throw new NotFoundException('Conversación no encontrada');
     const history = await this.inbox.recentMessages(accountId, conversationId, 60);
     const transcript = history
-      .filter((m) => m.body)
-      .map((m) => `${m.type === 'NOTE' ? 'NOTA' : m.direction === 'INBOUND' ? 'Cliente' : m.senderType === 'AI' ? 'Redzy' : 'Asesor'}: ${m.body}`)
+      .filter((m) => textoParaLaIa(m))
+      .map((m) => `${m.type === 'NOTE' ? 'NOTA' : m.direction === 'INBOUND' ? 'Cliente' : m.senderType === 'AI' ? 'Redzy' : 'Asesor'}: ${textoParaLaIa(m)}`)
       .join('\n');
     const result = await this.conMensajeClaro('resumir la conversación', () =>
       this.gateway.run(

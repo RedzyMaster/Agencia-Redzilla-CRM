@@ -71,15 +71,27 @@ export function buildPersonContext(ctx: PromptContext): string {
   ].join('\n');
 }
 
+/** Lo que la IA lee de un mensaje: su texto y, si es una ubicación, dónde queda. */
+export function textoParaLaIa(m: Pick<Message, 'type' | 'direction' | 'body' | 'payload'>): string | null {
+  if (m.type !== 'LOCATION') return m.body;
+  const { lat, lng, name, address } = (m.payload ?? {}) as { lat?: number; lng?: number; name?: string; address?: string };
+  if (typeof lat !== 'number' || typeof lng !== 'number') return m.body;
+  const lugar = [name, address].filter(Boolean).join(', ');
+  const punto = `${lat}, ${lng}`;
+  const quien = m.direction === 'INBOUND' ? 'El cliente' : 'El equipo';
+  return `[${quien} envió una ubicación: ${lugar ? `${lugar} (${punto})` : punto}]`;
+}
+
 /** Historial del chat → mensajes para el modelo (sin notas internas). Empieza siempre en «user». */
 export function toChatHistory(messages: Message[], personContext: string): AiChatMessage[] {
   const out: AiChatMessage[] = [];
   for (const m of messages) {
-    if (m.type === 'NOTE' || !m.body) continue;
+    const texto = textoParaLaIa(m);
+    if (m.type === 'NOTE' || !texto) continue;
     const role = m.direction === 'INBOUND' ? 'user' : 'assistant';
     const last = out[out.length - 1];
-    if (last && last.role === role) last.content += `\n${m.body}`;
-    else out.push({ role, content: m.body });
+    if (last && last.role === role) last.content += `\n${texto}`;
+    else out.push({ role, content: texto });
   }
   while (out.length && out[0].role !== 'user') out.shift();
   if (out.length) out[0] = { role: 'user', content: `${CRM_CONTEXT_OPEN}\n${personContext}\n${CRM_CONTEXT_CLOSE}\n\n${out[0].content}` };

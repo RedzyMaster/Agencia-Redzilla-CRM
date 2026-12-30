@@ -174,6 +174,44 @@ describe('Conducta con varios agentes', () => {
     await pedir(ajena, 'post', `/ai/agents/${otro}/preview`).send({ message: 'x' }).expect(404);
   });
 
+  it('en pruebas responde al número registrado y a ningún otro', async () => {
+    await poner(ventas, { state: 'TEST', testPhones: [telefono] });
+    await prisma.conversation.update({ where: { id: conversationId }, data: { aiState: 'ATTENDING', status: 'BOT', aiEnabled: true, assigneeId: null } });
+    await prisma.message.create({ data: { accountId: duena.accountId, conversationId, direction: 'INBOUND', senderType: 'CONTACT', type: 'TEXT', body: '¿Siguen ahí?' } });
+    const antes = await mensajesDeIa();
+    await turno();
+    expect(await mensajesDeIa()).toBe(antes + 1);
+    await poner(ventas, { testPhones: ['573000000000'] });
+    await prisma.message.create({ data: { accountId: duena.accountId, conversationId, direction: 'INBOUND', senderType: 'CONTACT', type: 'TEXT', body: '¿Y ahora?' } });
+    pedidos = [];
+    await turno();
+    expect(pedidos).toEqual([]);
+    expect(await mensajesDeIa()).toBe(antes + 1);
+  });
+
+  it('el chat de prueba lee un archivo como en un chat real, sin guardar nada', async () => {
+    const leer = vi.spyOn(app.get(AiGatewayService), 'readFile').mockResolvedValue('Un comprobante [por 100]');
+    const contar = async () => [await prisma.message.count({ where: { accountId: duena.accountId } }), await prisma.messageAttachment.count({ where: { accountId: duena.accountId } })];
+    const antes = await contar();
+    const subir = (u: Sesion, tipo: string) => pedir(u, 'post', `/ai/agents/${ventas}/preview/file`).set('content-type', tipo).send(Buffer.from('datos'));
+    const res = await subir(gerente, 'image/png').expect(200);
+    expect(res.body).toEqual({ ok: true, content: '[El cliente envió una imagen. Lo que se ve: «Un comprobante (por 100)»]' });
+    expect((await subir(duena, 'video/mp4').expect(200)).body).toEqual({ ok: false, reason: 'La IA todavía no puede ver un video' });
+    expect(leer).toHaveBeenCalledTimes(1);
+    expect(await contar()).toEqual(antes);
+    await subir(asesor, 'image/png').expect(403);
+    await subir(ajena, 'image/png').expect(404);
+    expect(leer).toHaveBeenCalledTimes(1);
+  });
+
+  it('el chat de prueba entiende una ubicación', async () => {
+    const res = await pedir(duena, 'post', `/ai/agents/${ventas}/preview`).send({ location: { lat: 1.2136, lng: -77.2811 } }).expect(200);
+    expect(res.body.sent).toBe('[El cliente envió una ubicación: 1.2136, -77.2811]');
+    expect(vi.mocked(app.get(AiGatewayService).run).mock.lastCall![1].messages.at(-1)!.content).toBe(res.body.sent);
+    await pedir(duena, 'post', `/ai/agents/${ventas}/preview`).send({}).expect(400);
+    await pedir(duena, 'post', `/ai/agents/${ventas}/preview`).send({ location: { lat: 200, lng: 0 } }).expect(400);
+  });
+
   it('quitarle los canales a un agente lo deja sin ellos', async () => {
     await pedir(duena, 'put', `/ai/agents/${ventas}/channels`).send({ channelIds: [] }).expect(200);
     expect((await agentes()).find((a) => a.id === ventas)!.channelIds).toEqual([]);

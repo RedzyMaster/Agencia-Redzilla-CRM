@@ -1,4 +1,7 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put, Query } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, Headers, HttpCode, Param, Patch, PayloadTooLargeException, Post, Put, Query, Req } from '@nestjs/common';
+import type { Request } from 'express';
+import { UploadGate } from '../inbox/upload-gate.js';
+import { readLimitedBody } from '../inbox/read-limited-body.js';
 import { z } from 'zod';
 import { Throttle } from '@nestjs/throttler';
 import { AccountScoped, PlatformAdmin } from '../../common/decorators/auth.decorators.js';
@@ -72,10 +75,19 @@ const agentSchema = z
   })
   .partial();
 
-const previewSchema = z.object({
-  message: z.string().min(1).max(2000),
-  history: z.array(z.object({ role: z.enum(['user', 'assistant']), content: z.string().min(1).max(4000) })).max(20).default([]),
-});
+/** Un archivo leído llega a la prueba como una línea de texto: por eso el mensaje admite más que uno escrito. */
+const previewSchema = z
+  .object({
+    message: z.string().min(1).max(8000).optional(),
+    location: z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) }).optional(),
+    history: z.array(z.object({ role: z.enum(['user', 'assistant']), content: z.string().min(1).max(8000) })).max(20).default([]),
+  })
+  .refine((b) => !!b.message !== !!b.location, { message: 'Manda un mensaje o una ubicación' });
+
+/** El mismo tope que el lector: más grande no se le puede entregar a Gemini. */
+const MAX_PRUEBA = 14 * 1024 * 1024;
+/** Cada prueba retiene su turno mientras Gemini lee: con los suyos propios no frena los envíos de los chats reales. */
+const pruebas = new UploadGate(2);
 
 const priceSchema = z.object({
   provider: z.string().min(1),
@@ -132,8 +144,21 @@ export class AiController {
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
   @Post('agents/:id/preview')
   @HttpCode(200)
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
   previewAgent(@Param('id') id: string, @Body({ schema: previewSchema }) body: z.infer<typeof previewSchema>) {
-    return this.agent.preview(body.message, id, body.history);
+    return this.agent.preview((body.message ?? body.location)!, id, body.history);
+  }
+
+  /** Un archivo para el chat de prueba: el cuerpo es el archivo tal cual, con su `Content-Type`. No se guarda. */
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
+  @Post('agents/:id/preview/file')
+  @HttpCode(200)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  previewFile(@Param('id') id: string, @Req() req: Request, @Headers('content-type') tipo = 'application/octet-stream') {
+    // JSON y formularios los consume el servidor antes de llegar aquí: nunca son un archivo que se lea.
+    if (/json|urlencoded/i.test(tipo)) throw new BadRequestException('Ese archivo no se puede probar');
+    if (Number(req.headers['content-length'] ?? 0) > MAX_PRUEBA) throw new PayloadTooLargeException('El archivo pesa demasiado: el máximo es 14 MB');
+    return pruebas.limit(async () => this.agent.previewFile(id, tipo.split(';')[0].trim().toLowerCase(), await readLimitedBody(req, MAX_PRUEBA)));
   }
 
   @AccountScoped('OWNER', 'ADMIN')

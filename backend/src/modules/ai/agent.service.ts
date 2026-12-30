@@ -14,7 +14,7 @@ import { EventsService } from '../events/events.service.js';
 import { TenantContext } from '../../common/context/tenant-context.js';
 import { onDomain, type DomainEventEnvelope } from '../events/domain-events.js';
 import type { Prisma } from '../../generated/prisma/client.js';
-import { FileReaderService } from './file-reader.service.js';
+import { claseDeArchivo, FileReaderService } from './file-reader.service.js';
 import { agenteDelCanal, agenteDelChat, agentePrincipal } from '../agents/agent-resolve.js';
 import { AiBudgetExceededError, AiDailyCapExceededError, AiGatewayService, AiUnavailableError } from './ai-gateway.service.js';
 import { agentTurnSchema, buildAgentSystem, buildPersonContext, toChatHistory, textoParaLaIa, type AgentTurn } from './agent.prompts.js';
@@ -522,7 +522,19 @@ export class AgentService {
   }
 
   /** Prueba rápida del agente (sin enviar mensajes reales). */
-  async preview(message: string, agentId?: string, history: { role: 'user' | 'assistant'; content: string }[] = []) {
+  /** El archivo de una prueba: devuelve la línea que la IA vería en un chat real, o por qué pasaría a una persona. */
+  async previewFile(agentId: string, tipo: string, data: Uint8Array) {
+    const { accountId } = TenantContext.current();
+    if (!(await this.prisma.aiAgent.count({ where: { id: agentId, accountId } }))) throw new NotFoundException('Agente no encontrado');
+    const leido = await this.files.readLoose(accountId, tipo, data);
+    if (!leido.ok) return { ok: false as const, reason: leido.reason };
+    const content = textoParaLaIa({ type: 'DOCUMENT', direction: 'INBOUND', body: null, payload: null, attachment: { kind: claseDeArchivo(tipo), readText: leido.text } })!;
+    return { ok: true as const, content };
+  }
+
+  async preview(entrada: string | { lat: number; lng: number }, agentId?: string, history: { role: 'user' | 'assistant'; content: string }[] = []) {
+    // Una ubicación de prueba se le cuenta a la IA igual que la de un cliente.
+    const message = typeof entrada === 'string' ? entrada : textoParaLaIa({ type: 'LOCATION', direction: 'INBOUND', body: null, payload: entrada })!;
     const { accountId } = TenantContext.current();
     const [cfg, account, catalog, lessons] = await Promise.all([
       agentId
@@ -542,7 +554,7 @@ export class AgentService {
         { system: buildAgentSystem(ctx), messages: [...history, { role: 'user' as const, content: message }], schema: agentTurnSchema, maxTokens: 2000 },
       ),
     );
-    return { ...result.data, model: result.model, isFallback: result.isFallback, costUsd: result.costUsd };
+    return { ...result.data, sent: message, model: result.model, isFallback: result.isFallback, costUsd: result.costUsd };
   }
 }
 

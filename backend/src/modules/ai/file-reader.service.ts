@@ -13,10 +13,14 @@ const MAX_TEXTO = 6000;
 /** Audios que no dicen cuánto duran (mp3, aac, wav): 5 MB son unos 5 minutos a la calidad habitual. */
 const MAX_BYTES_SIN_DURACION = 5 * 1024 * 1024;
 
+const NO_ES_VIDEO = 'La IA todavía no puede ver un video';
+const FORMATO = 'Es un formato que la IA todavía no lee';
+const PESADO = 'El archivo pesa demasiado para leerlo';
+
 const ADMITIDOS: Record<string, { kind: ArchivoParaLeer['kind']; tipos: Record<string, string> }> = {
   IMAGE: { kind: 'image', tipos: { 'image/jpeg': 'image/jpeg', 'image/png': 'image/png', 'image/webp': 'image/webp' } },
   DOCUMENT: { kind: 'document', tipos: { 'application/pdf': 'application/pdf' } },
-  AUDIO: { kind: 'audio', tipos: { 'audio/ogg': 'audio/ogg', 'audio/mpeg': 'audio/mpeg', 'audio/mp3': 'audio/mp3', 'audio/aac': 'audio/aac', 'audio/wav': 'audio/wav', 'audio/mp4': 'audio/m4a', 'audio/m4a': 'audio/m4a' } },
+  AUDIO: { kind: 'audio', tipos: { 'audio/ogg': 'audio/ogg', 'audio/mpeg': 'audio/mpeg', 'audio/mp3': 'audio/mp3', 'audio/aac': 'audio/aac', 'audio/wav': 'audio/wav', 'audio/mp4': 'audio/m4a', 'audio/m4a': 'audio/m4a', 'audio/x-m4a': 'audio/m4a', 'audio/x-wav': 'audio/wav' } },
 };
 
 /** Duración de un OGG (las notas de voz de WhatsApp): la posición de la última página, en muestras a 48 kHz. */
@@ -51,6 +55,30 @@ function paginasPdf(data: Uint8Array): number {
   return Buffer.from(data).toString('latin1').match(/\/Type\s*\/Page(?![a-zA-Z])/g)?.length ?? 0;
 }
 
+/** Cómo se llama en el chat un archivo según su tipo. */
+export function claseDeArchivo(tipo: string): 'IMAGE' | 'AUDIO' | 'VIDEO' | 'DOCUMENT' {
+  if (tipo.startsWith('image/')) return 'IMAGE';
+  if (tipo.startsWith('audio/')) return 'AUDIO';
+  return tipo.startsWith('video/') ? 'VIDEO' : 'DOCUMENT';
+}
+
+/** Cómo se le entrega al lector un archivo de este tipo, o por qué no se puede. */
+function reglaPara(clase: string, tipo: string): { kind: ArchivoParaLeer['kind']; mimeType: string } | string {
+  const declarado = tipo.split(';')[0].trim().toLowerCase();
+  // Una foto enviada «como documento» se lee como foto.
+  const regla = ADMITIDOS[clase === 'DOCUMENT' && declarado.startsWith('image/') ? 'IMAGE' : clase];
+  if (!regla) return NO_ES_VIDEO;
+  const mimeType = regla.tipos[declarado];
+  return mimeType ? { kind: regla.kind, mimeType } : FORMATO;
+}
+
+/** Por qué un archivo ya descargado no entra, o nada si se puede leer. */
+function motivoContenido({ kind, mimeType, data }: ArchivoParaLeer): string | null {
+  if (data.byteLength > MAX_BYTES) return PESADO;
+  if (kind === 'audio') return motivoAudio(mimeType, data);
+  return kind === 'document' && paginasPdf(data) > MAX_PAGINAS ? 'El PDF tiene más de 20 páginas' : null;
+}
+
 /**
  * Convierte el archivo de un cliente en texto una sola vez. Lo que nunca se podrá leer queda guardado con su motivo;
  * un fallo pasajero (sin cupo, caído) no se guarda, para poder reintentar.
@@ -73,13 +101,9 @@ export class FileReaderService {
       return { ok: false, reason };
     };
 
-    const declarado = a.mimeType.split(';')[0].trim().toLowerCase();
-    // Una foto enviada «como documento» se lee como foto.
-    const regla = ADMITIDOS[a.kind === 'DOCUMENT' && declarado.startsWith('image/') ? 'IMAGE' : a.kind];
-    if (!regla) return nunca('La IA todavía no puede ver un video');
-    const mimeType = regla.tipos[declarado];
-    if (!mimeType) return nunca('Es un formato que la IA todavía no lee');
-    if ((a.sizeBytes ?? 0) > MAX_BYTES) return nunca('El archivo pesa demasiado para leerlo');
+    const regla = reglaPara(a.kind, a.mimeType);
+    if (typeof regla === 'string') return nunca(regla);
+    if ((a.sizeBytes ?? 0) > MAX_BYTES) return nunca(PESADO);
 
     let data: Uint8Array;
     try {
@@ -88,16 +112,28 @@ export class FileReaderService {
       this.logger.warn(`No se pudo descargar un archivo: ${(err as Error).message}`);
       return { ok: false, reason: 'No se pudo descargar el archivo' };
     }
-    if (data.byteLength > MAX_BYTES) return nunca('El archivo pesa demasiado para leerlo');
-    const largo = regla.kind === 'audio' ? motivoAudio(mimeType, data) : null;
-    if (largo) return nunca(largo);
-    if (regla.kind === 'document' && paginasPdf(data) > MAX_PAGINAS) return nunca('El PDF tiene más de 20 páginas');
+    const archivo = { ...regla, data };
+    const motivo = motivoContenido(archivo);
+    if (motivo) return nunca(motivo);
 
+    const leido = await this.pedir({ accountId, conversationId }, archivo);
+    if (leido.ok) await this.inbox.saveReading(accountId, a.id, { text: leido.text });
+    return leido;
+  }
+
+  /** Un archivo que no es de ningún chat (la prueba de un agente): mismas reglas y mismo tope, sin guardar nada. */
+  async readLoose(accountId: string, tipo: string, data: Uint8Array): Promise<Lectura> {
+    const regla = reglaPara(claseDeArchivo(tipo), tipo);
+    if (typeof regla === 'string') return { ok: false, reason: regla };
+    const archivo = { ...regla, data };
+    const motivo = motivoContenido(archivo);
+    return motivo ? { ok: false, reason: motivo } : this.pedir({ accountId }, archivo);
+  }
+
+  private async pedir(ctx: { accountId: string; conversationId?: string }, archivo: ArchivoParaLeer): Promise<Lectura> {
     try {
-      const leido = (await this.gateway.readFile({ accountId, conversationId }, { kind: regla.kind, mimeType, data })).trim();
-      const text = leido.length > MAX_TEXTO ? `${leido.slice(0, MAX_TEXTO)} … (recortado)` : leido;
-      await this.inbox.saveReading(accountId, a.id, { text });
-      return { ok: true, text };
+      const leido = (await this.gateway.readFile(ctx, archivo)).trim();
+      return { ok: true, text: leido.length > MAX_TEXTO ? `${leido.slice(0, MAX_TEXTO)} … (recortado)` : leido };
     } catch (err) {
       if (err instanceof AiDailyCapExceededError) return { ok: false, reason: 'Redzy agotó su tope de hoy' };
       if (err instanceof AiBudgetExceededError) return { ok: false, reason: 'Tope de gasto de IA alcanzado' };

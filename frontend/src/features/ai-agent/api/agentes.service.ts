@@ -23,6 +23,9 @@ export interface TurnoDePrueba {
   content: string;
 }
 
+/** Lo que se le manda a la prueba: un mensaje o un punto del mapa. */
+export type EntradaDePrueba = { message: string } | { location: { lat: number; lng: number } };
+
 export const agentesService = {
   list: () => api.get<Agente[]>("/ai/agents"),
   create: (name: string) => api.post<Agente>("/ai/agents", { name }),
@@ -30,5 +33,7 @@ export const agentesService = {
   setChannels: (id: string, channelIds: string[]) => api.put<Agente>(`/ai/agents/${id}/channels`, { channelIds }),
   duplicate: (id: string) => api.post<Agente>(`/ai/agents/${id}/duplicate`, {}),
   remove: (id: string) => api.delete<{ deleted: boolean }>(`/ai/agents/${id}`),
-  preview: (id: string, message: string, history: TurnoDePrueba[]) => api.post<{ reply: string; handoff: boolean; handoffReason: string | null }>(`/ai/agents/${id}/preview`, { message, history }),
+  /** `sent` es lo que leyó la IA: así se recuerda en el siguiente turno. */
+  preview: (id: string, entrada: EntradaDePrueba, history: TurnoDePrueba[]) => api.post<{ reply: string; sent: string; handoff: boolean; handoffReason: string | null }>(`/ai/agents/${id}/preview`, { ...entrada, history }),
+  previewFile: (id: string, file: File) => api.upload<{ ok: true; content: string } | { ok: false; reason: string }>(`/ai/agents/${id}/preview/file`, file),
 };

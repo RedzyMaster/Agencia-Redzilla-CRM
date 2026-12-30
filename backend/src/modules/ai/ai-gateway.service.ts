@@ -177,7 +177,7 @@ export class AiGatewayService {
    * Lee un archivo del cliente con Gemini (el único de la cadena que admite audio, imagen y PDF).
    * Usa la llave de la cuenta si la tiene y, si no, la incluida; cuenta para los mismos topes que una respuesta.
    */
-  async readFile(ctx: { accountId: string; conversationId: string }, file: ArchivoParaLeer): Promise<string> {
+  async readFile(ctx: { accountId: string; conversationId?: string }, file: ArchivoParaLeer): Promise<string> {
     if (await this.bloqueada(ctx.accountId)) throw new AiCuentaBloqueadaError();
     const cfg = await this.config(ctx.accountId);
     if (cfg.monthlyBudgetUsd && (await this.monthSpendUsd(ctx.accountId)) >= Number(cfg.monthlyBudgetUsd)) throw new AiBudgetExceededError();

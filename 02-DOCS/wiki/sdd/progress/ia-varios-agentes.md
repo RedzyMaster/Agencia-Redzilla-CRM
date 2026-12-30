@@ -30,3 +30,10 @@
 - servidor: 5675 unitarias y 131 e2e `ia-*`
 - risk: tier 1 — un revisor
 - abierto: el fallo previo de `resumen.e2e-spec.ts` (ajeno) sigue sin diagnosticar; llamada real a Gemini pendiente
+
+## T11 (parte 4) — 2026-12-30
+- status: complete
+- red: 2 e2e de servidor y 2 de pantalla fallaban antes de construir; AC4 ya pasaba
+- risk: tier 1 — un revisor; 2 hallazgos corregidos
+- controles: ver `verifications/ia-varios-agentes-parte-4-2026-12-30.md`
+- con esto queda construida la entrega 1 (T1–T11); falta la prueba real con Gemini

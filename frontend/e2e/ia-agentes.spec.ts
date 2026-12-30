@@ -52,11 +52,20 @@ async function simular(app: Page) {
     const peticion = route.request();
     const metodo = peticion.method();
     const [, id, accion] = /\/api\/ai\/agents(?:\/([^/?]+))?(?:\/([^/?]+))?/.exec(peticion.url()) ?? [];
+    if (accion === "preview" && peticion.url().endsWith("/preview/file")) {
+      const tipo = peticion.headers()["content-type"];
+      estado.enviados.push({ metodo, ruta: `${id}/preview/file`, cuerpo: tipo });
+      return route.fulfill({ json: tipo.startsWith("video") ? { ok: false, reason: "La IA todavía no puede ver un video" } : { ok: true, content: "[El cliente envió una imagen. Lo que se ve: «Un recibo»]" } });
+    }
     const cuerpo = peticion.postDataJSON() as Record<string, never> | null;
     if (metodo !== "GET") estado.enviados.push({ metodo, ruta: `${id ?? ""}${accion ? `/${accion}` : ""}`, cuerpo });
     const uno = estado.agentes.find((a) => a.id === id);
     if (metodo === "GET") return route.fulfill({ json: estado.agentes });
-    if (accion === "preview") return route.fulfill({ json: { reply: `Respuesta a: ${cuerpo!.message}`, handoff: false, handoffReason: null } });
+    if (accion === "preview") {
+      const punto = (cuerpo as unknown as { location?: { lat: number; lng: number } }).location;
+      const sent = punto ? `[El cliente envió una ubicación: ${punto.lat}, ${punto.lng}]` : String(cuerpo!.message);
+      return route.fulfill({ json: { reply: `Respuesta a: ${sent}`, sent, handoff: false, handoffReason: null } });
+    }
     if (accion === "channels") {
       const ids = (cuerpo as unknown as { channelIds: string[] }).channelIds;
       for (const a of estado.agentes) a.channelIds = a.id === id ? ids : a.channelIds.filter((c) => !ids.includes(c));
@@ -143,7 +152,7 @@ test.describe("Agentes (dueño)", () => {
     const chat = app.getByTestId("chat-de-prueba");
     for (const texto of ["Hola", "¿Cuánto vale?"]) {
       await chat.getByLabel("Mensaje de prueba").fill(texto);
-      await chat.getByRole("button", { name: "Enviar" }).click();
+      await chat.getByRole("button", { name: "Enviar", exact: true }).click();
       await expect(chat).toContainText(`Respuesta a: ${texto}`);
     }
     expect(estado.enviados[1].cuerpo).toEqual({
@@ -201,6 +210,35 @@ test.describe("Agentes (dueño)", () => {
     await app.route(/\/api\/ai\/agents$/, (r) => r.fulfill({ status: 500, json: { message: "falla" } }));
     await abrir(app, "/agente-ia");
     await expect(app.getByRole("alert").filter({ hasText: "No pudimos cargar los agentes" })).toBeVisible();
+  });
+
+  test("el chat de prueba recibe un archivo y dice qué entendió; lo que no puede leer pasaría a una persona", async ({ app }) => {
+    const estado = await simular(app);
+    await abrir(app, "/agente-ia?agente=a1");
+    const chat = app.getByTestId("chat-de-prueba");
+    await chat.getByTestId("archivo-de-prueba").setInputFiles({ name: "recibo.png", mimeType: "image/png", buffer: Buffer.from("x") });
+    await expect(chat).toContainText("recibo.png");
+    await expect(chat).toContainText("Lo que se ve: «Un recibo»");
+    await expect(chat).toContainText("Respuesta a: [El cliente envió una imagen");
+    await chat.getByTestId("archivo-de-prueba").setInputFiles({ name: "clip.mp4", mimeType: "video/mp4", buffer: Buffer.from("x") });
+    await expect(chat).toContainText("Pasaría a una persona: La IA todavía no puede ver un video");
+    await chat.getByTestId("archivo-de-prueba").setInputFiles({ name: "enorme.pdf", mimeType: "application/pdf", buffer: Buffer.alloc(15 * 1024 * 1024) });
+    await expect(chat).toContainText("Pasaría a una persona: El archivo pesa demasiado para leerlo");
+    expect(estado.enviados.map((x) => x.ruta)).toEqual(["a1/preview/file", "a1/preview", "a1/preview/file"]);
+  });
+
+  test("el chat de prueba recibe una ubicación pegada de Google Maps", async ({ app }) => {
+    const estado = await simular(app);
+    await abrir(app, "/agente-ia?agente=a1");
+    const chat = app.getByTestId("chat-de-prueba");
+    await chat.getByRole("button", { name: "Enviar una ubicación" }).click();
+    const dialogo = app.getByRole("dialog");
+    await dialogo.getByLabel("Coordenadas").fill("Pasto");
+    await expect(dialogo.getByRole("button", { name: "Enviar" })).toBeDisabled();
+    await dialogo.getByLabel("Coordenadas").fill("1.2136, -77.2811");
+    await dialogo.getByRole("button", { name: "Enviar" }).click();
+    await expect(chat).toContainText("Respuesta a: [El cliente envió una ubicación: 1.2136, -77.2811]");
+    expect(estado.enviados[0].cuerpo).toEqual({ location: { lat: 1.2136, lng: -77.2811 }, history: [] });
   });
 
   test("borrar pide confirmar y dice qué canales se quedan sin agente", async ({ app }) => {

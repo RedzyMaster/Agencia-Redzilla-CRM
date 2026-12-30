@@ -134,7 +134,7 @@ function Formulario({ agente, agentes, canEdit, volver, abrir }: Props & { agent
         <Segmented label="Estado del agente" value={v.state} onChange={(e) => set("state", e === "ASSIST" ? undefined : e)} options={estados} disabled={!canEdit} className="max-w-full flex-wrap" />
         <p className="text-[13px] text-muted">{ESTADOS[v.state].que}</p>
         {v.state === "TEST" ? (
-          <Field label="Números de prueba" hint="Con el indicativo del país, separados por coma. Ejemplo: +57 300 111 2233">
+          <Field label="Números de prueba" hint="Con el indicativo del país, separados por coma. Ejemplo: +57 300 111 2233. Un chat sin teléfono, como el de la web, no puede ser de prueba.">
             <Input aria-label="Números de prueba" value={textoDeNumeros} onChange={(e) => setNumeros(e.target.value)} inputMode="tel" disabled={!canEdit} />
           </Field>
         ) : null}

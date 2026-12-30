@@ -59,6 +59,28 @@ describe('Archivos del agente: volver a leer, copiar y lo que ve la pantalla', (
     expect(m.loGuardado()).toBe('Abierto el Sábado');
   });
 
+  it('un texto muy largo se guarda recortado y con la marca, para poder avisarlo', async () => {
+    const m = montar({ kind: 'TEXT', mimeType: 'text/plain' });
+    await m.subirTexto(Buffer.from('a'.repeat(20_000)));
+    expect(m.loGuardado()).toBe(`${'a'.repeat(12_000)}${MARCA_RECORTADO}`);
+  });
+
+  it('mientras se sube y se lee no se puede pedir otra lectura', async () => {
+    const m = montar();
+    let terminar: (v: { ok: boolean; text: string }) => void = () => undefined;
+    m.reader.readLoose.mockImplementation(() => new Promise((r) => (terminar = r)));
+    const subida = m.como(() => m.servicio.upload('ag1', { data: Buffer.from('%PDF-1.4'), mimeType: 'application/pdf', fileName: 'a.pdf' }));
+    await vi.waitFor(() => expect(m.reader.readLoose).toHaveBeenCalled());
+    await expect(m.como(() => m.servicio.retry('ag1', 'f1'))).rejects.toThrow('Ya se está leyendo');
+    terminar({ ok: true, text: 'x' });
+    await subida;
+    // Terminada la subida el archivo queda libre.
+    m.reader.readLoose.mockResolvedValue({ ok: true, text: 'x' });
+    await m.como(() => m.servicio.retry('ag1', 'f1'));
+    await m.como(() => m.servicio.retry('ag1', 'f1'));
+    expect(m.reader.readLoose).toHaveBeenCalledTimes(3);
+  });
+
   it('quita el carácter nulo, que la base no admite', async () => {
     const m = montar({ kind: 'TEXT', mimeType: 'text/plain' });
     await m.subirTexto(Buffer.from(`${'a'.repeat(2000)}\0b`));

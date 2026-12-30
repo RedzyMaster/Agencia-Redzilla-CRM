@@ -1037,3 +1037,8 @@ Context   — la pantalla actual y el interruptor de entrenamiento deben seguir 
 Options   — estado + estado anterior (plan); los mismos tres interruptores de hoy más «solo pruebas».
 Decision  — interruptores (enabled, autoReply, trainingMode, testOnly); el estado se calcula. Mientras una cuenta no tenga agentes guardados valen sus ajustes de siempre. El único agente no se borra.
 Why       — la migración es una copia sin traducir estados y apagar el entrenamiento devuelve lo de antes sin guardar un «anterior».
+
+## 2026-12-30 — Entrenamiento de la cuenta y análisis nocturno con varios agentes  (feature: ia-varios-agentes, PR2, revisión)
+Context   — la revisión mostró que apagar el entrenamiento soltaba agentes que estaban «con revisión».
+Decision  — columna `trainingBefore` (migración aparte) para devolver a cada agente lo que tenía; el interruptor sale encendido solo si todos los que atienden clientes pasan por revisión; el análisis nocturno solo lee chats que atiende un agente encendido (en pruebas, solo números registrados).
+Queda     — para PR3: pedir el número de prueba con indicativo de país (sin él no coincide). Volver a una versión anterior y adelantar de nuevo no recopia ajustes ni enlaza canales creados entretanto.

@@ -17,3 +17,8 @@
 - status: programada, en revisión, sin publicar; rama feat/ia-agentes-p2 (sale de feat/ia-agentes)
 - controls: unitarias backend ✅ · e2e backend en base nueva 995 ✅ 1 ❌ (resumen «por semanas», ya fallaba) · pantallas ia-* 215 ✅ 1 ❌ (ia-entrenamiento:59 en 1440: los botones de ayuda tapan el interruptor; web sin cambios en PR2; no comprobado en desarrollo)
 - nota: la guarda del proyecto bloqueó una prueba que borraba filas dentro de una transacción; se reescribió sin borrar.
+
+## PR2 — revisión, 2026-12-30
+- panel de 3 (correctness/security/tests): fallos confirmados leyendo el código y con pruebas en rojo; corregidos en bedebab3; segunda ronda sobre ese cambio
+- controls: unitarias 5675 ✅ · e2e base nueva 1006 ✅ 1 ❌ (resumen «por semanas») 8 omitidas, y ia-* 130 ✅ tras el último ajuste · build ✅ · lint ✅
+- sin hacer: publicar la rama (sale de feat/ia-agentes, PR 389 sin unir); aprobación humana (tier 2: migraciones)

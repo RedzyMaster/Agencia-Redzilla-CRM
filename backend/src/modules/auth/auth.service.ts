@@ -142,6 +142,25 @@ export class AuthService {
     });
   }
 
+  /**
+   * Perfil · «Cerrar las demás sesiones»: la persona conserva la de este navegador y pierde el resto (solo las de la app de clientes).
+   * Las llaves se BORRAN, no se revocan: una llave revocada que vuelve a llegar se toma como robo y cerraría también la sesión que se quedó.
+   */
+  async cerrarOtrasSesiones(userId: string, rawToken: string | undefined) {
+    const actual = rawToken ? await this.prisma.refreshToken.findUnique({ where: { tokenHash: this.crypto.sha256(rawToken) } }) : null;
+    // Sin saber cuál es la de este navegador no se borra nada: se cerrarían todas, incluida la suya.
+    if (!actual || actual.userId !== userId) throw new UnauthorizedException('Inicia sesión de nuevo');
+    const borradas = await this.prisma.refreshToken.deleteMany({
+      where: {
+        userId,
+        audience: 'cliente',
+        id: { not: actual.id },
+        OR: [{ revokedAt: null }, { revokedAt: { gt: new Date(Date.now() - REFRESH_GRACE_MS) } }],
+      },
+    });
+    return { cerradas: borradas.count };
+  }
+
   private async invitacionVigente(token: string) {
     const invitation = await this.prisma.invitation.findUnique({
       where: { tokenHash: this.crypto.sha256(token) },

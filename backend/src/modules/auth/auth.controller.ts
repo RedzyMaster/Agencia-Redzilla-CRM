@@ -52,6 +52,13 @@ export class AuthController {
     res.clearCookie(REFRESH_COOKIE, { path: '/api/auth' });
   }
 
+  /** Perfil · Cierra la sesión en los demás navegadores y celulares. Pide sesión y la llave de este navegador. */
+  @Post('sesiones/cerrar-otras')
+  @HttpCode(200)
+  cerrarOtras(@CurrentUser() user: AuthUser, @Req() req: Request) {
+    return this.auth.cerrarOtrasSesiones(user.id, req.cookies?.[REFRESH_COOKIE]);
+  }
+
   @Public()
   @Post('invitations/preview')
   @HttpCode(200)

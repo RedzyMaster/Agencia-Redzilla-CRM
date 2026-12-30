@@ -681,3 +681,17 @@ html.tema-cambiando *::after {
   0%, 60%, 100% { opacity: 0.3; transform: none; }
   30% { opacity: 1; transform: translateY(-3px); }
 }
+
+/* Suscripción · Al imprimir con el comprobante abierto, sale solo el comprobante. */
+@media print {
+  body:has([data-imprimible]) * {
+    visibility: hidden;
+  }
+  body:has([data-imprimible]) [data-imprimible],
+  body:has([data-imprimible]) [data-imprimible] * {
+    visibility: visible;
+  }
+  [data-imprimible] button {
+    display: none;
+  }
+}

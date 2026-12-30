@@ -1042,3 +1042,8 @@ Why       — la migración es una copia sin traducir estados y apagar el entren
 Context   — la revisión mostró que apagar el entrenamiento soltaba agentes que estaban «con revisión».
 Decision  — columna `trainingBefore` (migración aparte) para devolver a cada agente lo que tenía; el interruptor sale encendido solo si todos los que atienden clientes pasan por revisión; el análisis nocturno solo lee chats que atiende un agente encendido (en pruebas, solo números registrados).
 Queda     — para PR3: pedir el número de prueba con indicativo de país (sin él no coincide). Volver a una versión anterior y adelantar de nuevo no recopia ajustes ni enlaza canales creados entretanto.
+
+## 2026-12-30 — Apagar el entrenamiento puede no soltar a un agente  (feature: ia-varios-agentes, PR2, revisión ronda 2)
+Context   — si tras encender el entrenamiento se borra o apaga un agente, al apagar el interruptor puede quedar solo uno que ya estaba «con revisión», y el interruptor sigue encendido hasta un segundo clic.
+Decision  — se deja así: el fallo cae del lado seguro (nada sale sin revisar).
+Menores   — sin cambiar: un agente apagado que estaba en pruebas recibe el aviso de «está en pruebas»; encender y apagar con todos apagados los deja activos (igual que antes de esta entrega).

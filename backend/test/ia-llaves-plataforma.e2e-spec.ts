@@ -72,6 +72,8 @@ describe('IA de la plataforma (HTTP)', () => {
     it('el equipo elige el modelo de arranque, solo de la lista, y queda anotado', async () => {
       const poner = (provider: string, model: string) => api().put(`/api/admin/ai/platform/models/${provider}`).set(como(equipo)).send({ model });
       const gemini = async () => (await api().get('/api/admin/ai/platform/keys').set(como(equipo)).expect(200)).body.providers.find((p: { provider: string }) => p.provider === 'gemini');
+      // Sin llamar a Google aunque la máquina tenga una llave en el servidor.
+      vi.spyOn(gateway, 'probe').mockResolvedValue({ ok: true, ms: 1 });
       await prisma.platformAiModel.deleteMany({ where: { provider: 'gemini' } });
       expect(await gemini()).toMatchObject({ model: 'gemini-3.6-flash' });
       await poner('gemini', 'inventado-1').expect(400);

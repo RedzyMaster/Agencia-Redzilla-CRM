@@ -40,6 +40,43 @@ describe('Modelo de la IA de arranque', () => {
     expect(platformModelStore.has('gemini')).toBe(false);
   });
 
+  it('sin llave en el panel prueba con la del servidor, y sin ninguna guarda sin probar', async () => {
+    platformKeyStore.replaceAll([]);
+    const prisma = { platformAiModel: { upsert: vi.fn(async () => ({})) }, platformAiKeyChange: { create: vi.fn(async () => ({})) } };
+    const gateway = { probe: vi.fn(async () => ({ ok: false, ms: 1, error: 'no existe' })) };
+    const conServidor = new PlatformAiKeysService(prisma as never, {} as never, gateway as never, [{ name: 'gemini', serverKey: () => 'del-servidor' }] as never);
+    await expect(conServidor.setModel('gemini', 'gemini-3.8-flash', 'u1')).rejects.toThrow('no se cambió');
+    expect(prisma.platformAiModel.upsert).not.toHaveBeenCalled();
+    const sinLlave = new PlatformAiKeysService(prisma as never, {} as never, gateway as never, [] as never);
+    await sinLlave.setModel('gemini', 'gemini-3.8-flash', 'u1');
+    expect(gateway.probe).toHaveBeenCalledTimes(1);
+    expect(platformModelStore.get('gemini')).toBe('gemini-3.8-flash');
+  });
+
+  it('lo elegido se guarda también al cambiar de nuevo y vuelve tras reiniciar', async () => {
+    const { service, prisma } = montar();
+    await service.setModel('gemini', 'gemini-3.8-flash', 'u1');
+    const data = { model: 'gemini-3.8-flash', updatedById: 'u1' };
+    expect(prisma.platformAiModel.upsert).toHaveBeenCalledWith({ where: { provider: 'gemini' }, create: { provider: 'gemini', ...data }, update: data });
+    expect(prisma.platformAiKeyChange.create).toHaveBeenCalledWith({ data: expect.objectContaining({ action: 'MODEL', slot: 'gemini-3.8-flash', userId: 'u1' }) });
+    platformModelStore.clear();
+    platformModelStore.set('groq', 'uno-viejo');
+    const guardado = { platformAiKey: { findMany: async () => [] }, platformAiModel: { findMany: async () => [{ provider: 'gemini', model: 'gemini-3.8-flash' }] } };
+    await new PlatformAiKeysService(guardado as never, {} as never, {} as never, [] as never).reload();
+    expect([...platformModelStore]).toEqual([['gemini', 'gemini-3.8-flash']]);
+  });
+
+  it('«Probar» la llave usa el modelo elegido', async () => {
+    platformModelStore.set('gemini', 'gemini-3.8-flash');
+    const prisma = {
+      platformAiKey: { findUnique: async () => ({ keyEnc: 'cifrada' }), update: async () => ({}) },
+      platformAiKeyChange: { create: async () => ({}) },
+    };
+    const gateway = { probe: vi.fn(async () => ({ ok: true, ms: 1 })) };
+    await new PlatformAiKeysService(prisma as never, { decrypt: () => LLAVE } as never, gateway as never, [] as never).testKey('gemini', 'PRIMARY', 'u1');
+    expect(gateway.probe).toHaveBeenCalledWith('gemini', 'gemini-3.8-flash', LLAVE);
+  });
+
   it('la cadena de arranque usa el elegido', async () => {
     platformModelStore.set('gemini', 'gemini-3.8-flash');
     const prisma = { aiProviderStep: { findMany: async () => [] } };

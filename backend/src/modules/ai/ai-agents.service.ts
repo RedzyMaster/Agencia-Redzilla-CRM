@@ -142,7 +142,7 @@ export class AiAgentsService {
       where: { id },
       data: {
         ...resto,
-        ...(state ? ajustesDeEstado(state) : {}),
+        ...(state ? { ...ajustesDeEstado(state), trainingBefore: null } : {}),
         ...(testPhones ? { testPhones: [...new Set(testPhones.map(soloDigitos).filter(Boolean))] } : {}),
         ...(qualificationCriteria ? { qualificationCriteria: qualificationCriteria as Prisma.InputJsonValue } : {}),
       },

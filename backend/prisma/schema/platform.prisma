@@ -52,6 +52,8 @@ model AiAgent {
   autoReply             Boolean  @default(true)
   trainingMode          Boolean  @default(false)
   /// true: solo contesta a los números de prueba
+  /// Entrenamiento que tenía antes de encender el de toda la cuenta; vacío si no está encendido.
+  trainingBefore        Boolean?
   testOnly              Boolean  @default(false)
   testPhones            String[] @default([])
   instructions          String   @default("")

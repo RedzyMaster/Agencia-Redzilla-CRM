@@ -1,4 +1,4 @@
-import { ForbiddenException, Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { FLOW_BUTTON_PREFIX } from '../inbox/inbox.types.js';
 import { OnEvent } from '@nestjs/event-emitter';
 import { InjectQueue } from '@nestjs/bullmq';
@@ -15,7 +15,7 @@ import { TenantContext } from '../../common/context/tenant-context.js';
 import { onDomain, type DomainEventEnvelope } from '../events/domain-events.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { FileReaderService } from './file-reader.service.js';
-import { agenteDelChat, agentePrincipal } from '../agents/agent-resolve.js';
+import { agenteDelCanal, agenteDelChat, agentePrincipal } from '../agents/agent-resolve.js';
 import { AiBudgetExceededError, AiDailyCapExceededError, AiGatewayService, AiUnavailableError } from './ai-gateway.service.js';
 import { agentTurnSchema, buildAgentSystem, buildPersonContext, toChatHistory, textoParaLaIa, type AgentTurn } from './agent.prompts.js';
 import { SUGGESTED_MODELS } from './providers/ai-provider.js';
@@ -173,7 +173,8 @@ export class AgentService {
     if (mode === 'reply' && (conversation.status !== 'BOT' || !conversation.aiEnabled || conversation.aiState !== 'ATTENDING')) return;
     // Un turno agendado antes de que el canal cambiara de agente, o se quedara sin él, usa lo que vale ahora.
     const cfg = await this.agenteDe(accountId, conversation);
-    if (!cfg) return;
+    // Apagado (o pasado a «solo resumir») mientras el turno esperaba en la cola: no se le escribe al cliente.
+    if (!cfg || cfg.enabled === false || (mode === 'reply' && cfg.autoReply === false && !cfg.trainingMode)) return;
 
     const recientes = await this.inbox.recentMessages(accountId, conversationId, 30);
     // Lo pendiente va al final: la respuesta que salió después de esos mensajes no los contestaba.
@@ -303,7 +304,8 @@ export class AgentService {
     if (!conversation) throw new NotFoundException('Conversación no encontrada');
     const history = await this.inbox.recentMessages(accountId, conversationId, 30);
     const [cfg, account, catalog, lessons] = await Promise.all([
-      this.agenteDe(accountId, conversation).then((a) => a ?? this.principal(accountId)),
+      // Si el canal está en pruebas y el número no está registrado, el borrador que pide el asesor usa igual el agente del canal.
+      this.agenteDe(accountId, conversation).then(async (a) => a ?? (await agenteDelCanal(this.prisma, accountId, conversation.channelId)) ?? this.principal(accountId)),
       this.prisma.account.findUniqueOrThrow({ where: { id: accountId }, select: { name: true } }),
       this.tags.catalog(accountId),
       this.lessons.activeForPrompt(accountId),
@@ -462,7 +464,7 @@ export class AgentService {
     if (agente) {
       // El tope mensual es de la cuenta; lo demás, del agente.
       const { monthlyBudgetUsd, ...delAgente } = data;
-      await this.prisma.aiAgent.update({ where: { id: agente.id }, data: delAgente as Prisma.AiAgentUpdateInput });
+      await this.prisma.aiAgent.update({ where: { id: agente.id }, data: { ...(delAgente as Prisma.AiAgentUpdateInput), ...(input.trainingMode === undefined ? {} : { trainingBefore: null }) } });
       if (monthlyBudgetUsd !== undefined) await this.prisma.aiAgentConfig.update({ where: { accountId }, data: { monthlyBudgetUsd } });
     } else await this.prisma.aiAgentConfig.update({ where: { accountId }, data });
     return this.getConfig();
@@ -489,20 +491,34 @@ export class AgentService {
     }
     // Encender solo despierta a los agentes si todos estaban apagados: el que el dueño apagó aparte se queda así.
     const despertar = enabled && decideElDueno && !agentes.some((a) => a.enabled);
-    if (agentes.length) {
-      await this.prisma.aiAgent.updateMany({ where: { accountId, testOnly: false }, data: { trainingMode: enabled, ...(despertar ? { enabled: true } : {}) } });
-    } else {
+    if (!agentes.length) {
       await this.prisma.aiAgentConfig.update({ where: { accountId }, data: enabled ? (decideElDueno ? { trainingMode: true, enabled: true } : { trainingMode: true }) : { trainingMode: false } });
+      return this.trainingState();
     }
+    // Los agentes en pruebas no entran: ya atienden solo a los números registrados.
+    const donde = { accountId, testOnly: false };
+    if (enabled) {
+      if (agentes.every((a) => a.testOnly)) throw new BadRequestException('Tu agente está en pruebas: cambia su estado para entrenarlo con tus clientes.');
+      // Se anota lo que tenía cada uno, solo la primera vez.
+      for (const antes of [true, false]) await this.prisma.aiAgent.updateMany({ where: { ...donde, trainingBefore: null, trainingMode: antes }, data: { trainingBefore: antes } });
+      await this.prisma.aiAgent.updateMany({ where: donde, data: { trainingMode: true, ...(despertar ? { enabled: true } : {}) } });
+    } else if (await this.prisma.aiAgent.count({ where: { ...donde, trainingBefore: { not: null } } })) {
+      for (const antes of [true, false]) await this.prisma.aiAgent.updateMany({ where: { ...donde, trainingBefore: antes }, data: { trainingMode: antes, trainingBefore: null } });
+    } else await this.prisma.aiAgent.updateMany({ where: donde, data: { trainingMode: false } });
     return this.trainingState();
   }
 
-  /** Tres sí/no: lo único de la configuración que ven todos los cargos (nada de llaves ni instrucciones). */
+  /**
+   * Tres sí/no: lo único de la configuración que ven todos los cargos (nada de llaves ni instrucciones). El entrenamiento
+   * está encendido solo si todos los agentes que atienden clientes pasan por revisión.
+   */
   async trainingState() {
     const { accountId } = TenantContext.current();
-    const agentes = await this.prisma.aiAgent.findMany({ where: { accountId }, select: { enabled: true, autoReply: true, trainingMode: true } });
-    const lista = agentes.length ? agentes : [await this.gateway.config(accountId)];
-    return { trainingMode: lista.some((a) => !!a.trainingMode), enabled: lista.some((a) => !!a.enabled), autoReply: lista.some((a) => !!a.autoReply) };
+    const agentes = await this.prisma.aiAgent.findMany({ where: { accountId }, select: { enabled: true, autoReply: true, trainingMode: true, testOnly: true } });
+    const lista = agentes.length ? agentes.filter((a) => !a.testOnly) : [await this.gateway.config(accountId)];
+    const atienden = lista.filter((a) => a.enabled);
+    const base = atienden.length ? atienden : lista;
+    return { trainingMode: !!base.length && base.every((a) => !!a.trainingMode), enabled: atienden.length > 0, autoReply: base.some((a) => !!a.autoReply) };
   }
 
   /** Prueba rápida del agente (sin enviar mensajes reales). */

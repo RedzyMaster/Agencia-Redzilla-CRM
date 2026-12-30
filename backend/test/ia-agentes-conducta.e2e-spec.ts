@@ -1,0 +1,171 @@
+/**
+ * Cómo se porta la IA cuando la cuenta ya tiene agentes guardados (todas, después de actualizar): turno, cola, bandeja,
+ * análisis nocturno, entrenamiento, canal nuevo y la pantalla de siempre. El modelo se simula.
+ */
+import { Test } from '@nestjs/testing';
+import { StandardSchemaValidationPipe, type INestApplication } from '@nestjs/common';
+import cookieParser from 'cookie-parser';
+import request from 'supertest';
+import type { App } from 'supertest/types.js';
+import { AppModule } from '../src/app.module.js';
+import { PrismaService } from '../src/infrastructure/prisma/prisma.service.js';
+import { AgentService } from '../src/modules/ai/agent.service.js';
+import { AiGatewayService } from '../src/modules/ai/ai-gateway.service.js';
+import { AiInsightsService } from '../src/modules/ai/ai-insights.service.js';
+
+describe('Conducta con varios agentes', () => {
+  let app: INestApplication<App>;
+  let prisma: PrismaService;
+  type Sesion = { token: string; accountId: string };
+  let duena: Sesion, asesor: Sesion, observador: Sesion;
+  let canalId = '';
+  let conversationId = '';
+  let ventas = '';
+  let copia: Record<string, unknown> | null = null;
+  const telefono = `57311${String(Date.now()).slice(-7)}`;
+  let pedidos: string[] = [];
+  const canalesCreados: string[] = [];
+
+  const login = async (email: string): Promise<Sesion> => {
+    const res = await request(app.getHttpServer()).post('/api/auth/login').send({ email, password: 'Redzy2026!' }).expect(200);
+    return { token: res.body.accessToken as string, accountId: res.body.user.accounts[0].id as string };
+  };
+  const pedir = (u: Sesion, metodo: 'get' | 'post' | 'put' | 'delete', ruta: string) =>
+    request(app.getHttpServer())[metodo](`/api${ruta}`).set({ authorization: `Bearer ${u.token}`, 'x-account-id': u.accountId });
+  const agentes = async () => (await pedir(duena, 'get', '/ai/agents').expect(200)).body as { id: string; name: string; state: string; channelIds: string[] }[];
+  const poner = (id: string, cambios: object) => pedir(duena, 'put', `/ai/agents/${id}`).send(cambios).expect(200);
+  const mensajesDeIa = () => prisma.message.count({ where: { conversationId, senderType: 'AI' } });
+  const propuestas = () => prisma.aiSuggestion.count({ where: { conversationId } });
+  const turno = () => app.get(AgentService).runTurn(duena.accountId, conversationId, 'reply');
+
+  beforeAll(async () => {
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    app = moduleRef.createNestApplication();
+    app.setGlobalPrefix('api');
+    app.use(cookieParser());
+    app.useGlobalPipes(new StandardSchemaValidationPipe());
+    await app.init();
+    prisma = moduleRef.get(PrismaService);
+    duena = await login('daniel@redzilla.co');
+    asesor = await login('asesor1@redzilla.co');
+    observador = await login('observador@redzilla.co');
+    const { accountId } = duena;
+    await prisma.aiAgent.deleteMany({ where: { accountId } });
+    copia = await prisma.aiAgentConfig.findUnique({ where: { accountId } });
+    const ajustes = { enabled: false, autoReply: true, trainingMode: false, name: 'Ventas', instructions: 'Vende planes', tone: 'Cercano', knowledgeBase: 'Plan A 100', monthlyBudgetUsd: null };
+    await prisma.aiAgentConfig.upsert({ where: { accountId }, create: { accountId, ...ajustes }, update: ajustes });
+    canalId = (await prisma.channelConnection.findFirstOrThrow({ where: { accountId, type: 'WHATSAPP' }, orderBy: { createdAt: 'asc' } })).id;
+    vi.spyOn(app.get(AiGatewayService), 'run').mockImplementation((async (_ctx: unknown, pedido: { system: string }) => {
+      pedidos.push(pedido.system);
+      return { data: { reply: 'Claro', handoff: false, handoffReason: null, summary: '', score: 0, qualification: [], tags: [], animo: 'NEUTRO', problema: null, seguimiento: null, sugerencia: null, promesa: null, promesaPara: null, promesaCumplida: false }, model: 'mock' };
+    }) as never);
+    // Con la cuenta apagada entra el mensaje sin que nada se agende.
+    await pedir(duena, 'post', '/dev/simulate/inbound').send({ channelId: canalId, phone: telefono, text: '¿Cuánto vale?' }).expect(202);
+    for (let i = 0; i < 80 && !conversationId; i++) {
+      await new Promise((r) => setTimeout(r, 100));
+      conversationId = (await prisma.message.findFirst({ where: { accountId, conversation: { person: { identifiers: { some: { value: { contains: telefono } } } } } }, select: { conversationId: true } }))?.conversationId ?? '';
+    }
+    expect(conversationId).not.toBe('');
+  });
+
+  afterAll(async () => {
+    vi.restoreAllMocks();
+    const { accountId } = duena;
+    const chat = await prisma.conversation.findUnique({ where: { id: conversationId }, select: { personId: true } });
+    if (chat) {
+      await prisma.aiSuggestion.deleteMany({ where: { conversationId } });
+      await prisma.conversationInsight.deleteMany({ where: { conversationId } });
+      await prisma.message.deleteMany({ where: { conversationId } });
+      await prisma.conversation.delete({ where: { id: conversationId } });
+      await prisma.person.delete({ where: { id: chat.personId } });
+    }
+    await prisma.aiAgent.deleteMany({ where: { accountId } });
+    for (const id of canalesCreados) await prisma.channelConnection.delete({ where: { id } });
+    if (copia) await prisma.aiAgentConfig.update({ where: { accountId }, data: copia as never });
+    await app.close();
+  });
+
+  it('el primer agente copia estado, tono y conocimiento de la cuenta', async () => {
+    const [a] = await agentes();
+    ventas = a.id;
+    expect(a).toMatchObject({ name: 'Ventas', state: 'OFF', tone: 'Cercano', knowledgeBase: 'Plan A 100', instructions: 'Vende planes' });
+  });
+
+  it('un turno que quedó en cola no llama al modelo si el agente ya está apagado', async () => {
+    pedidos = [];
+    await turno();
+    expect(pedidos).toEqual([]);
+    expect(await mensajesDeIa()).toBe(0);
+  });
+
+  it('en pruebas, el análisis nocturno no manda el chat de un número sin registrar', async () => {
+    await poner(ventas, { state: 'TEST', testPhones: ['573000000000'] });
+    await prisma.conversationInsight.deleteMany({ where: { accountId: duena.accountId, conversationId } });
+    const soloEste = vi.spyOn(app.get(AiGatewayService), 'run');
+    soloEste.mock.calls.length = 0;
+    await app.get(AiInsightsService).analizar(duena.accountId);
+    expect(soloEste.mock.calls).toEqual([]);
+  });
+
+  it('en «con revisión» el turno propone con las instrucciones del agente y no envía', async () => {
+    await poner(ventas, { state: 'REVIEW' });
+    pedidos = [];
+    await turno();
+    expect(pedidos[0]).toContain('Vende planes');
+    expect(await propuestas()).toBe(1);
+    expect(await mensajesDeIa()).toBe(0);
+  });
+
+  it('en «con revisión», que una persona escriba no pausa a la IA', async () => {
+    await pedir(duena, 'post', `/conversations/${conversationId}/messages`).send({ type: 'TEXT', body: 'Hola' }).expect(201);
+    expect((await prisma.conversation.findUniqueOrThrow({ where: { id: conversationId } })).aiState).toBe('ATTENDING');
+  });
+
+  it('el entrenamiento devuelve cada agente a como estaba, y «encendido» es que todos revisan', async () => {
+    const revision = (await pedir(duena, 'post', '/ai/agents').send({ name: 'Revisado' }).expect(201)).body as { id: string };
+    await poner(revision.id, { state: 'REVIEW' });
+    await poner(ventas, { state: 'ACTIVE' });
+    expect((await pedir(duena, 'get', '/ai/training').expect(200)).body).toMatchObject({ trainingMode: false });
+    const estados = async () => (await agentes()).map((a) => a.state);
+    await pedir(duena, 'put', '/ai/training-mode').send({ enabled: true }).expect(200);
+    expect(await estados()).toEqual(['REVIEW', 'REVIEW']);
+    await pedir(duena, 'put', '/ai/training-mode').send({ enabled: false }).expect(200);
+    expect(await estados()).toEqual(['ACTIVE', 'REVIEW']);
+  });
+
+  it('con agentes guardados, un asesor no los suelta a responder solos', async () => {
+    await poner(ventas, { state: 'REVIEW' });
+    await pedir(asesor, 'put', '/ai/training-mode').send({ enabled: false }).expect(403);
+    expect((await agentes())[0].state).toBe('REVIEW');
+  });
+
+  it('asesor y observador no crean, cambian, duplican ni borran', async () => {
+    for (const u of [asesor, observador]) {
+      await pedir(u, 'get', `/ai/agents/${ventas}`).expect(403);
+      await pedir(u, 'post', '/ai/agents').send({ name: 'X' }).expect(403);
+      await pedir(u, 'put', `/ai/agents/${ventas}`).send({ state: 'ACTIVE' }).expect(403);
+      await pedir(u, 'put', `/ai/agents/${ventas}/channels`).send({ channelIds: [] }).expect(403);
+      await pedir(u, 'post', `/ai/agents/${ventas}/duplicate`).expect(403);
+      await pedir(u, 'delete', `/ai/agents/${ventas}`).expect(403);
+    }
+  });
+
+  it('la pantalla de siempre lee y guarda en el primer agente, y el tope mensual en la cuenta', async () => {
+    await poner(ventas, { instructions: 'Solo del agente' });
+    expect((await pedir(duena, 'get', '/ai/config').expect(200)).body).toMatchObject({ instructions: 'Solo del agente' });
+    await pedir(duena, 'put', '/ai/config').send({ monthlyBudgetUsd: 7 }).expect(200);
+    expect((await pedir(duena, 'get', '/ai/config').expect(200)).body).toMatchObject({ monthlyBudgetUsd: 7 });
+  });
+
+  it('quitarle los canales a un agente lo deja sin ellos', async () => {
+    await pedir(duena, 'put', `/ai/agents/${ventas}/channels`).send({ channelIds: [] }).expect(200);
+    expect((await agentes()).find((a) => a.id === ventas)!.channelIds).toEqual([]);
+  });
+
+  it('un canal nuevo queda con el agente cuando solo hay uno', async () => {
+    for (const a of (await agentes()).slice(1)) await pedir(duena, 'delete', `/ai/agents/${a.id}`).expect(200);
+    const res = await pedir(duena, 'post', '/channels').send({ type: 'WEBCHAT', name: 'Web de prueba', externalId: `e2e-${telefono}`, simulated: true }).expect(201);
+    canalesCreados.push(res.body.id as string);
+    expect((await agentes())[0].channelIds).toContain(res.body.id);
+  });
+});

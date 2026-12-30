@@ -1,3 +1,4 @@
+import { agenteDelChat } from '../agents/agent-resolve.js';
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { z } from 'zod';
@@ -74,13 +75,15 @@ export class AiInsightsService {
       where: { accountId, lastInboundAt: { gte: new Date(now.getTime() - DIAS_ATRAS) }, person: { blockedAt: null, mergedIntoId: null }, ...noEsChatSilencioso },
       orderBy: { lastMessageAt: 'desc' },
       take: 500,
-      select: { id: true, lastMessageAt: true, insight: { select: { readUntil: true, promise: true, promiseDueAt: true, promiseDone: true } } },
+      select: { id: true, channelId: true, personId: true, lastMessageAt: true, insight: { select: { readUntil: true, promise: true, promiseDueAt: true, promiseDone: true } } },
     });
 
     let leidos = 0;
     for (const chat of chats) {
       if (cupo <= 0) break;
       if (chat.insight && chat.insight.readUntil >= chat.lastMessageAt) continue;
+      // Con agentes guardados solo se lee lo que atiende un agente encendido; en pruebas, solo los números registrados.
+      if (agentes.length && !(await agenteDelChat(this.prisma, accountId, chat, async () => null))?.enabled) continue;
       const uso = await this.gateway.dailyUse(accountId);
       if (!uso.ownKeys && uso.callsToday >= uso.dailyCap * (1 - PARTE_PARA_ATENDER)) break;
       const mensajes = await this.prisma.message.findMany({

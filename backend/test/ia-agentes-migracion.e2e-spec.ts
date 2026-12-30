@@ -13,6 +13,8 @@ const inserts = sql.replace(/^--.*$/gm, '').split(';').map((s) => s.trim()).filt
 /** Cada INSERT, solo para una cuenta. */
 const soloDe = (insert: string) => `${insert} WHERE ${insert.includes('"ChannelConnection" ch') ? 'ch."accountId"' : 'a."id"'} = $1`;
 
+const DATOS = { name: 'Ana', instructions: 'Vende', tone: 'Cercano', knowledgeBase: 'Plan A 100', qualificationCriteria: [{ key: 'ciudad', question: '¿Ciudad?' }], replyDelaySeconds: 3 };
+
 class Deshacer extends Error {}
 
 describe('Migración a varios agentes', () => {
@@ -33,13 +35,13 @@ describe('Migración a varios agentes', () => {
         const { id: accountId } = await tx.account.create({ data: { agencyId, name: 'Migración', slug: `migracion-${Date.now()}` }, select: { id: true } });
         await tx.channelConnection.create({ data: { accountId, type: 'WEBCHAT', name: 'Chat web', externalId: `${accountId}-1` } });
         await tx.channelConnection.create({ data: { accountId, type: 'WEBCHAT', name: 'Chat web 2', externalId: `${accountId}-2` } });
-        if (ajustes) await tx.aiAgentConfig.create({ data: { accountId, ...ajustes, name: 'Ana', instructions: 'Vende', replyDelaySeconds: 3 } });
+        if (ajustes) await tx.aiAgentConfig.create({ data: { accountId, ...ajustes, ...DATOS, qualificationCriteria: DATOS.qualificationCriteria } });
         for (const insert of inserts) await tx.$executeRawUnsafe(soloDe(insert), accountId);
 
         const agentes = await tx.aiAgent.findMany({ where: { accountId }, include: { channels: true } });
         expect(agentes).toHaveLength(1);
         expect(estadoDe(agentes[0])).toBe(estado);
-        expect(agentes[0]).toMatchObject(ajustes ? { ...ajustes, name: 'Ana', instructions: 'Vende', replyDelaySeconds: 3 } : { name: 'Redzy', replyDelaySeconds: 8 });
+        expect(agentes[0]).toMatchObject(ajustes ? { ...ajustes, ...DATOS } : { name: 'Redzy', replyDelaySeconds: 8 });
         expect(agentes[0].channels).toHaveLength(2);
         throw new Deshacer();
       }),

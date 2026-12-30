@@ -44,3 +44,9 @@ export async function asignarCanalNuevo(prisma: PrismaService, accountId: string
   const agentes = await prisma.aiAgent.findMany({ where: { accountId }, select: { id: true }, take: 2 });
   if (agentes.length === 1) await prisma.aiAgentChannel.createMany({ data: [{ channelId, agentId: agentes[0].id, accountId }], skipDuplicates: true });
 }
+
+/** El agente enlazado a un canal, sin mirar el estado ni los números de prueba. */
+export async function agenteDelCanal(prisma: PrismaService, accountId: string, channelId: string) {
+  const enlace = await prisma.aiAgentChannel.findFirst({ where: { accountId, channelId }, include: { agent: true } });
+  return enlace?.agent ?? null;
+}

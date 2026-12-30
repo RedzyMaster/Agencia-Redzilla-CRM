@@ -42,6 +42,13 @@ describe('Espacio de la cuenta y subidas a la vez', () => {
     expect(s.prisma.messageAttachment.groupBy).toHaveBeenCalledWith({ by: ['storageRef'], where: { accountId: 'acc-1', storageRef: { not: null } }, _max: { sizeBytes: true } });
   });
 
+  it('lo que saben los agentes también ocupa el espacio de la cuenta', async () => {
+    const s = setup({ usado: MAX_ALMACENADO_POR_CUENTA - PNG.byteLength });
+    s.prisma.aiAgentFile.groupBy.mockResolvedValue([{ _max: { sizeBytes: 1 } }]);
+    await expect(enviar(s)).rejects.toBeInstanceOf(PayloadTooLargeException);
+    expect(s.prisma.aiAgentFile.groupBy).toHaveBeenCalledWith({ by: ['storageRef'], where: { accountId: 'acc-1' }, _max: { sizeBytes: true } });
+  });
+
   it('dos subidas a la vez no pueden pasarse del tope juntas: la segunda cuenta lo que la primera ya reservó', async () => {
     const s = setup({ usado: MAX_ALMACENADO_POR_CUENTA - PNG.byteLength });
     let terminar: () => void = () => undefined;

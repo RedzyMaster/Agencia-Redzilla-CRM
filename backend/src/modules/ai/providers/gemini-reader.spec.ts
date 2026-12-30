@@ -25,6 +25,17 @@ describe('Lector de Gemini', () => {
     expect(body.input[1]).toEqual({ type: 'audio', data: Buffer.from('hola').toString('base64'), mime_type: 'audio/ogg' });
   });
 
+  it('para aprender pide todo el contenido, sin resumir, y admite una respuesta más larga', async () => {
+    const f = responde({ steps: [{ type: 'model_output', content: [{ type: 'text', text: 'x' }] }] });
+    await new GeminiReader().read({ ...archivo, kind: 'document', mimeType: 'application/pdf', completo: true });
+    await new GeminiReader().read({ ...archivo, kind: 'document', mimeType: 'application/pdf' });
+    const [todo, resumen] = (f.mock.calls as unknown as [string, RequestInit][]).map((c) => JSON.parse(c[1].body as string));
+    expect(todo.input[0].text).toContain('sin resumir');
+    expect(todo.generation_config.max_output_tokens).toBe(8000);
+    expect(resumen.input[0].text).toContain('Resume');
+    expect(resumen.generation_config.max_output_tokens).toBe(4000);
+  });
+
   it.each([
     ['un error del servicio', { error: { message: 'detalle con datos' } }, 429, /respondió 429/],
     ['una respuesta vacía', { steps: [] }, 200, /vacío/],

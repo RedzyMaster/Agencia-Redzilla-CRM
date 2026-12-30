@@ -96,6 +96,7 @@ describe('Archivos del agente (HTTP)', () => {
     await pedir(gerente, 'get', `/ai/agents/${agente}/files`).expect(200);
     await subir(gerente, agente, 'x.txt', 'text/plain', Buffer.from('hola')).expect(403);
     await pedir(gerente, 'delete', `/ai/agents/${agente}/files/${archivo.id}`).expect(403);
+    await pedir(gerente, 'post', `/ai/agents/${agente}/files/${archivo.id}/retry`).expect(403);
     await pedir(asesor, 'get', `/ai/agents/${agente}/files`).expect(403);
     expect(await archivos(agente)).toHaveLength(1);
   });
@@ -107,6 +108,27 @@ describe('Archivos del agente (HTTP)', () => {
     await pedir(duena, 'delete', `/ai/agents/${copia.id}`).expect(200);
     await expect(disco.read(duena.accountId, fila.storageRef)).resolves.toBeTruthy();
     expect(await archivos(agente)).toHaveLength(1);
+  });
+
+  it('cada agente sabe lo suyo; al quitar un archivo deja de decirse, y al borrar el agente se va del disco', async () => {
+    const otro = ((await pedir(duena, 'post', '/ai/agents').send({ name: 'Soporte' }).expect(201)).body as { id: string }).id;
+    // Una foto de más de 5 MB: el tope de WhatsApp no aplica a lo que se aprende.
+    vi.spyOn(gateway, 'readFile').mockResolvedValue('Una lista');
+    const foto = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(6 * 1024 * 1024)]);
+    expect((await subir(duena, otro, 'foto.png', 'image/png', foto).expect(201)).body).toMatchObject({ status: 'READY' });
+    const { body } = await subir(duena, otro, 'secreto.txt', 'text/plain', Buffer.from('La clave del local es azul')).expect(201);
+    const run = vi.spyOn(gateway, 'run');
+    const loQueRecibe = async (id: string) => {
+      await pedir(duena, 'post', `/ai/agents/${id}/preview`).send({ message: 'hola' }).expect(200);
+      return run.mock.calls.at(-1)![1].system;
+    };
+    expect(await loQueRecibe(otro)).toContain('La clave del local es azul');
+    expect(await loQueRecibe(agente)).not.toContain('La clave del local es azul');
+    await pedir(duena, 'delete', `/ai/agents/${otro}/files/${body.id}`).expect(200);
+    expect(await loQueRecibe(otro)).not.toContain('La clave del local es azul');
+    const fila = await prisma.aiAgentFile.findFirstOrThrow({ where: { agentId: otro } });
+    await pedir(duena, 'delete', `/ai/agents/${otro}`).expect(200);
+    await expect(disco.read(duena.accountId, fila.storageRef)).rejects.toThrow();
   });
 
   it('hasta 10 por agente', async () => {

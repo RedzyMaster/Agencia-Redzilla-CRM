@@ -11,7 +11,8 @@ import { cn } from "@/lib/utils";
 import { agentesService, type ArchivoDelAgente } from "../api/agentes.service";
 
 const MAXIMO = 10;
-const ACEPTA = "application/pdf,image/jpeg,image/png,audio/*,text/plain";
+const ACEPTA = ".pdf,.jpg,.jpeg,.png,.ogg,.mp3,.m4a,.aac,.txt,application/pdf,image/jpeg,image/png,audio/ogg,audio/mpeg,audio/mp4,audio/aac,text/plain";
+const NO_CABE = { CUT: "Leído, pero no cabe entero: la IA usa solo una parte", OUT: "Leído, pero no cabe: la IA no lo usa. Quita otro archivo" } as const;
 const ICONO = { TEXT: FileText, DOCUMENT: FileText, IMAGE: ImageIcon, AUDIO: Mic } as const;
 
 /** Los archivos que el agente sabe. Se guardan y se leen al subirlos: no esperan a «Guardar cambios». */
@@ -98,13 +99,16 @@ export function ArchivosDelAgente({ agenteId, canEdit }: { agenteId: string; can
                 <span className="block text-sm break-words">{a.name}</span>
                 {leyendo ? (
                   <span className="text-xs text-warning">Leyendo…</span>
+                ) : a.status === "READY" && a.left ? (
+                  <span className="text-xs text-warning">{NO_CABE[a.left]}</span>
                 ) : a.status === "READY" ? (
                   <span className="text-xs text-success">Leído</span>
                 ) : (
                   <span className="text-xs text-danger">{a.readError ?? "No se pudo leer"}</span>
                 )}
               </span>
-              {canEdit && !leyendo && a.status !== "READY" ? (
+              {/* También uno que quedó «Leyendo» porque el servidor se reinició. */}
+              {canEdit && a.status !== "READY" && !(reintentar.isPending && reintentar.variables === a.id) && !subiendo.length ? (
                 <Button size="icon" variant="ghost" className="size-11" aria-label={`Volver a leer ${a.name}`} onClick={() => reintentar.mutate(a.id)}>
                   <RotateCw />
                 </Button>

@@ -24,6 +24,8 @@ export interface ArchivoDelAgente {
   sizeBytes: number;
   status: "READING" | "READY" | "FAILED";
   readError: string | null;
+  /** Leído, pero no cabe en lo que la IA recibe: en parte (CUT) o nada (OUT). */
+  left?: "CUT" | "OUT" | null;
 }
 
 /** ASSIST no se elige: solo lo conservan las cuentas que ya lo tenían. */

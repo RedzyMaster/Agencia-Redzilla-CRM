@@ -89,6 +89,8 @@ const previewSchema = z
 const MAX_PRUEBA = 14 * 1024 * 1024;
 /** Cada prueba retiene su turno mientras Gemini lee: con los suyos propios no frena los envíos de los chats reales. */
 const pruebas = new UploadGate(2);
+/** Lo que aprende un agente tiene sus propios turnos: no deja sin prueba a otras cuentas. */
+const aprendizajes = new UploadGate(3);
 
 const priceSchema = z.object({
   provider: z.string().min(1),
@@ -132,7 +134,7 @@ export class AiController {
     } catch {
       throw new BadRequestException('El nombre del archivo no es válido');
     }
-    return pruebas.limit(async () => this.agentFiles.upload(id, { data: await readLimitedBody(req, MAX_BYTES_ARCHIVO), mimeType: tipo, fileName: nombre }));
+    return aprendizajes.limit(async () => this.agentFiles.upload(id, { data: await readLimitedBody(req, MAX_BYTES_ARCHIVO), mimeType: tipo, fileName: nombre }));
   }
 
   @AccountScoped('OWNER', 'ADMIN')

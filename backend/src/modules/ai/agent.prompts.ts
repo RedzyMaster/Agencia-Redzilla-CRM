@@ -34,6 +34,17 @@ export interface PromptContext {
 /** Lo más que ocupan juntos los archivos en las instrucciones. */
 export const MAX_TEXTO_DE_ARCHIVOS = 24_000;
 
+/** Qué le pasa a cada archivo con el cupo, en el orden en que entran: `null` entra entero. */
+export function cabida(textos: (string | null)[]): ('CUT' | 'OUT' | null)[] {
+  let libre = MAX_TEXTO_DE_ARCHIVOS;
+  return textos.map((t) => {
+    if (!t) return null;
+    const antes = libre;
+    libre = Math.max(0, libre - t.length);
+    return antes === 0 ? 'OUT' : t.length > antes ? 'CUT' : null;
+  });
+}
+
 /** Los archivos del negocio, en orden, hasta llenar el cupo: el que no cabe entero se recorta. */
 function seccionDeArchivos(files: PromptContext['files']): string[] {
   const partes: string[] = [];

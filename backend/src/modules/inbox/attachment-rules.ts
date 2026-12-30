@@ -116,6 +116,13 @@ function contenidoCorresponde(tipo: string, data: Uint8Array): boolean {
   }
 }
 
+/** Solo el contenido y el nombre, sin los topes de envío: para archivos que no se mandan por WhatsApp. */
+export function validarContenido(mimeType: string, data: Uint8Array, fileName?: string): { fileName: string } {
+  if (!data.byteLength) throw new BadRequestException('El archivo está vacío');
+  if (!contenidoCorresponde(mimeType, data)) throw new BadRequestException('El archivo no corresponde al tipo que dice ser');
+  return { fileName: nombreSeguro(fileName, mimeType) };
+}
+
 /** Nombre limpio: sin rutas, sin caracteres que estorban y de largo razonable. */
 export function nombreSeguro(fileName: string | undefined, mimeType: string): string {
   const base = (fileName ?? '').split(/[\\/]/).pop() ?? '';

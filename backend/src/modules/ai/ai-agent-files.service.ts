@@ -2,7 +2,8 @@ import { BadRequestException, Injectable, NotFoundException, PayloadTooLargeExce
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { TenantContext } from '../../common/context/tenant-context.js';
 import { AuditService } from '../audit/audit.service.js';
-import { validarSubida } from '../inbox/attachment-rules.js';
+import { validarContenido } from '../inbox/attachment-rules.js';
+import { cabida } from './agent.prompts.js';
 import { InboxService } from '../inbox/inbox.service.js';
 import { MediaStorageService } from '../inbox/media-storage.service.js';
 import { UploadGate } from '../inbox/upload-gate.js';
@@ -34,7 +35,15 @@ export const tipoDeConocimiento = (declarado: string) => {
 const VISIBLE = { id: true, name: true, kind: true, sizeBytes: true, status: true, readError: true, createdAt: true } as const;
 
 function leerTexto(data: Uint8Array): Lectura {
-  const texto = Buffer.from(data).toString('utf8').replace(/^\uFEFF/, '').trim();
+  let crudo: string;
+  try {
+    crudo = new TextDecoder('utf-8', { fatal: true }).decode(data);
+  } catch {
+    // Un .txt guardado «en ANSI» desde Windows.
+    crudo = new TextDecoder('windows-1252').decode(data);
+  }
+  // La base no admite el carácter nulo.
+  const texto = crudo.replace(/\0/g, '').trim();
   if (!texto) return { ok: false, reason: 'El archivo está vacío' };
   return { ok: true, text: texto.length > MAX_TEXTO_PLANO ? `${texto.slice(0, MAX_TEXTO_PLANO)} … (recortado)` : texto };
 }
@@ -43,6 +52,8 @@ function leerTexto(data: Uint8Array): Lectura {
 @Injectable()
 export class AiAgentFilesService {
   private readonly turnos = new UploadGate();
+  /** Los que se están leyendo ahora mismo en este servidor: no se leen dos veces a la vez. */
+  private readonly leyendo = new Set<string>();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -66,7 +77,10 @@ export class AiAgentFilesService {
 
   async list(agentId: string) {
     const accountId = await this.cuentaDelAgente(agentId);
-    return this.prisma.aiAgentFile.findMany({ where: { accountId, agentId }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: VISIBLE });
+    const filas = await this.prisma.aiAgentFile.findMany({ where: { accountId, agentId }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { ...VISIBLE, readText: true } });
+    const queda = cabida(filas.map((f) => (f.status === 'READY' ? f.readText : null)));
+    // `left`: cuánto se queda fuera de lo que la IA recibe, para decirlo en la pantalla.
+    return filas.map(({ readText: _texto, ...f }, i) => ({ ...f, left: queda[i] }));
   }
 
   async upload(agentId: string, input: { data: Uint8Array; mimeType: string; fileName?: string }) {
@@ -75,7 +89,7 @@ export class AiAgentFilesService {
     const kind = CLASES[tipo];
     if (!kind) throw new BadRequestException(NO_APRENDE);
     if (input.data.byteLength > MAX_BYTES_ARCHIVO) throw new PayloadTooLargeException('El archivo pesa demasiado: el máximo es 14 MB');
-    const archivo = validarSubida({ mimeType: tipo, fileName: input.fileName, data: input.data });
+    const archivo = validarContenido(tipo, input.data, input.fileName);
 
     const fila = await this.turnos.exclusive(`archivos:${agentId}`, async () => {
       if ((await this.prisma.aiAgentFile.count({ where: { accountId, agentId } })) >= MAX_ARCHIVOS) throw new BadRequestException(`Cada agente admite hasta ${MAX_ARCHIVOS} archivos`);
@@ -92,16 +106,28 @@ export class AiAgentFilesService {
       }
     });
     await this.audit.log('ai.agent.file.added', 'AiAgent', agentId, { fileId: fila.id, kind });
-    return this.leer(accountId, fila, input.data);
+    this.leyendo.add(fila.id);
+    try {
+      return await this.leer(accountId, fila, input.data);
+    } finally {
+      this.leyendo.delete(fila.id);
+    }
   }
 
   /** Vuelve a leer uno que no se pudo (sin cupo, lector caído). */
   async retry(agentId: string, id: string) {
     const accountId = await this.cuentaDelAgente(agentId);
     const fila = await this.fila(accountId, agentId, id);
-    const data = await this.storage.read(accountId, fila.storageRef);
-    await this.prisma.aiAgentFile.updateMany({ where: { id, accountId }, data: { status: 'READING', readError: null } });
-    return this.leer(accountId, fila, data);
+    if (fila.status === 'READY') throw new BadRequestException('Ese archivo ya está leído');
+    if (this.leyendo.has(id)) throw new BadRequestException('Ya se está leyendo');
+    this.leyendo.add(id);
+    try {
+      const data = await this.storage.read(accountId, fila.storageRef);
+      await this.prisma.aiAgentFile.updateMany({ where: { id, accountId }, data: { status: 'READING', readError: null } });
+      return await this.leer(accountId, fila, data);
+    } finally {
+      this.leyendo.delete(id);
+    }
   }
 
   private async leer(accountId: string, fila: { id: string; kind: string; mimeType: string }, data: Uint8Array) {
@@ -146,6 +172,13 @@ export class AiAgentFilesService {
   async copy(accountId: string, from: string, to: string) {
     const filas = await this.prisma.aiAgentFile.findMany({ where: { accountId, agentId: from } });
     if (!filas.length) return;
-    await this.prisma.aiAgentFile.createMany({ data: filas.map(({ id: _id, agentId: _agentId, ...f }) => ({ ...f, agentId: to })) });
+    await this.prisma.aiAgentFile.createMany({
+      data: filas.map(({ id: _id, agentId: _agentId, ...f }) => ({
+        ...f,
+        agentId: to,
+        // Uno a medio leer no terminaría nunca en la copia: queda para volver a leerlo.
+        ...(f.status === 'READING' ? { status: 'FAILED', readError: 'No se terminó de leer' } : {}),
+      })),
+    });
   }
 }

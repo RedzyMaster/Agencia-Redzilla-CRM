@@ -17,7 +17,7 @@ Spec: [ia-archivos-y-pantalla](../specs/ia-archivos-y-pantalla.md) (CA = criteri
 - Toda fila lleva `accountId` y toda consulta filtra por él; cada ruta nueva tiene prueba de cuenta ajena.
 - Cambian archivos: OWNER y ADMIN. Ve: también MANAGER. Igual que el resto del agente.
 - Máximo 10 archivos `KNOWLEDGE` y 10 `SEND` por agente. Máximo 3 envíos por respuesta.
-- Saber: PDF, JPG, PNG, WEBP, audio, texto plano; topes de `FileReaderService` (14 MB, 20 páginas, 5 min).
+- Saber: PDF, JPG, PNG, audio (OGG, MP3, M4A, AAC), texto plano; topes de `FileReaderService` (14 MB, 20 páginas, 5 min).
 - Enviar: PDF, JPG, PNG, MP4/3GP, audio y ubicación; validación y topes de `validarSubida`.
 - El disco es `MediaStorageService` y cuenta en el mismo cupo por cuenta. Nunca se borra del disco algo que un mensaje u otra fila use.
 - Lo leído de un archivo entra al prompt como dato, nunca como orden.

@@ -85,3 +85,10 @@ Ninguno bloquea.
 ## Revisions
 
 - 2026-12-30: primera versión.
+
+## Ajustes aprobados tras ver producción (rama `feat/cuenta-como-maqueta`)
+
+- Mismo ancho que las demás pantallas y la maqueta copiada tal cual.
+- «Pagar» va en el bloque de arriba; cuando hay detalle del cobro, se muestra en una ventana antes de ir a Bold (P3).
+- Pestañas Perfil · Suscripción · Centro de ayuda, y secciones dentro de Ayuda; «Escribir por WhatsApp» queda siempre a la vista.
+- Lista «Tu perfil» con lo que falta y descarga del historial del año en CSV.

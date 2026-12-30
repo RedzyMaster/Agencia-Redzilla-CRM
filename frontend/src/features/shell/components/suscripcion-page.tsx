@@ -1,14 +1,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Check, CheckCircle2, CreditCard, Loader2, Printer } from "lucide-react";
+import { Check, CheckCircle2, CreditCard, Download, ListChecks, Loader2, Printer, ReceiptText, Star } from "lucide-react";
 import { Dialog } from "@/components/ui/overlays";
 import { useSearchParams } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Aviso, Card } from "@/components/ui/primitives";
 import { PageContainer } from "@/components/layout/page-header";
-import { Dato, Heroe, Titulo } from "./piezas-cuenta";
+import { BOTON_DEL_HEROE, Cabecera, Dato, Heroe, PestanasDeCuenta, Titulo } from "./piezas-cuenta";
+import { descargarArchivo } from "@/features/contacts/descargar-archivo";
 import { useNumeroSoporte } from "../hooks/use-numero-soporte";
 import { enlaceDeAyuda } from "../soporte";
 import { useActiveAccount } from "@/features/auth/store/session.store";
@@ -23,6 +24,8 @@ import { insigniaDePlan } from "./perfil-menu";
 import { PALABRA_DEL_PLAN } from "./plan-estado";
 
 const fechaLarga = (iso: string) => new Date(iso).toLocaleDateString("es-CO", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+const fechaCorta = (iso: string) => new Date(iso).toLocaleDateString("es-CO", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+const mesYAno = (iso: string) => new Date(iso).toLocaleDateString("es-CO", { month: "short", year: "numeric", timeZone: "UTC" });
 const enDias = (n: number) => (n <= 0 ? "hoy" : n === 1 ? "mañana" : `en ${n} días`);
 const PALABRA_DEL_PAGO: Record<PagoDeSuscripcion["status"], string> = { PENDING: "Pendiente", APPROVED: "Pagado", REJECTED: "No se pudo cobrar", MISMATCH: "En revisión" };
 
@@ -35,22 +38,22 @@ const TONO_DEL_PAGO: Record<PagoDeSuscripcion["status"], string> = {
   MISMATCH: "bg-warning/15 text-foreground",
 };
 
-/** Un renglón del historial: una fila que en el celular se parte en dos líneas, nunca una tabla ancha. */
+const COLUMNAS = "sm:grid sm:grid-cols-[1.1fr_2fr_1fr_1fr_9rem] sm:items-center sm:gap-4";
+
+/** Un renglón del historial: en computador va en columnas; en el celular se parte en líneas, nunca una tabla ancha. */
 function Comprobante({ pago, alAbrir }: { pago: PagoDeSuscripcion; alAbrir: () => void }) {
   return (
-    <li className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-5 py-3 text-sm" data-testid="comprobante">
-      <div className="min-w-0 flex-1 basis-56">
-        <p className="font-semibold break-words">{fechaDe(pago)}</p>
-        <p className="text-[13px] break-words text-muted">
-          {conceptoDe(pago)}
-          {pago.status === "APPROVED" && pago.periodEnd ? ` · activo hasta antes del ${fechaLarga(pago.periodEnd)}` : ""}
-        </p>
+    <li className={`flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-5 py-3 text-sm ${COLUMNAS}`} data-testid="comprobante">
+      <p className="font-semibold">{fechaDe(pago)}</p>
+      <div className="min-w-0 basis-full sm:basis-auto">
+        <p className="break-words">{conceptoDe(pago)}</p>
+        {pago.status === "APPROVED" && pago.periodEnd ? <p className="text-[13px] break-words text-muted">Queda activo hasta antes del {fechaLarga(pago.periodEnd)}</p> : null}
         {pago.status !== "APPROVED" && pago.failureReason ? <p className="text-[13px] break-words text-danger">{pago.failureReason}</p> : null}
       </div>
       <span className="font-bold tabular-nums">{pesos(pago.amountCop)}</span>
-      <span className={`rounded-full px-2.5 py-0.5 text-[12px] font-bold ${TONO_DEL_PAGO[pago.status]}`}>{PALABRA_DEL_PAGO[pago.status]}</span>
+      <span className={`justify-self-start rounded-full px-2.5 py-0.5 text-[12px] font-bold ${TONO_DEL_PAGO[pago.status]}`}>{PALABRA_DEL_PAGO[pago.status]}</span>
       {pago.status === "APPROVED" ? (
-        <Button type="button" variant="secondary" className="min-h-11" onClick={alAbrir}>
+        <Button type="button" variant="secondary" className="min-h-11 sm:justify-self-end" onClick={alAbrir}>
           Comprobante
         </Button>
       ) : null}
@@ -58,7 +61,19 @@ function Comprobante({ pago, alAbrir }: { pago: PagoDeSuscripcion; alAbrir: () =
   );
 }
 
+/** El historial del año para Excel (en español separa con punto y coma y necesita la marca UTF-8 para las tildes). */
+function csvDePagos(pagos: PagoDeSuscripcion[]) {
+  const celda = (v: unknown) => {
+    const t = String(v ?? "");
+    // Lo que empiece por = + - @ se abriría en Excel como fórmula.
+    return `"${(/^[=+\-@]/.test(t) ? `'${t}` : t).replaceAll('"', '""')}"`;
+  };
+  const filas = [["Fecha", "Concepto", "Valor (COP)", "Estado", "Número"], ...pagos.map((p) => [fechaDe(p), conceptoDe(p), p.amountCop, PALABRA_DEL_PAGO[p.status], p.id])];
+  return `\uFEFF${filas.map((f) => f.map(celda).join(";")).join("\r\n")}`;
+}
+
 const FILTROS = [
+  { id: "ano", nombre: String(new Date().getFullYear()) },
   { id: "todos", nombre: "Todos" },
   { id: "pagados", nombre: "Pagados" },
   { id: "problema", nombre: "Con problema" },
@@ -68,12 +83,16 @@ const FILTROS = [
 function Historial({ pagos, negocio }: { pagos: PagoDeSuscripcion[]; negocio: string }) {
   const [filtro, setFiltro] = useState<(typeof FILTROS)[number]["id"]>("todos");
   const [abierto, setAbierto] = useState<PagoDeSuscripcion | null>(null);
-  const visibles = pagos.filter((p) => (filtro === "todos" ? true : filtro === "pagados" ? p.status === "APPROVED" : p.status !== "APPROVED"));
+  const ano = String(new Date().getFullYear());
+  const delAno = pagos.filter((p) => (p.paidAt ?? p.createdAt).startsWith(ano));
+  const visibles = pagos.filter((p) =>
+    filtro === "todos" ? true : filtro === "ano" ? (p.paidAt ?? p.createdAt).startsWith(ano) : filtro === "pagados" ? p.status === "APPROVED" : p.status !== "APPROVED",
+  );
   return (
     <Card>
       <section aria-labelledby="titulo-comprobantes">
-        <div className="space-y-3 px-5 pt-5 pb-2">
-          <h2 id="titulo-comprobantes" className="text-base font-bold">Historial de pagos</h2>
+        <Cabecera id="titulo-comprobantes" icono={<ReceiptText />} titulo="Historial de pagos" detalle="Cada pago aprobado tiene su comprobante." />
+        <div className="px-5 pt-4 pb-2">
           <div className="flex flex-wrap gap-2">
             {FILTROS.map((f) => (
               <button
@@ -86,10 +105,28 @@ function Historial({ pagos, negocio }: { pagos: PagoDeSuscripcion[]; negocio: st
                 {f.nombre}
               </button>
             ))}
+            {delAno.length ? (
+              <Button
+                type="button"
+                variant="secondary"
+                className="min-h-11 rounded-full sm:ml-auto"
+                onClick={() => descargarArchivo(new Blob([csvDePagos(delAno)], { type: "text/csv;charset=utf-8" }), `pagos-redzilla-${ano}.csv`)}
+              >
+                <Download /> Descargar {ano}
+              </Button>
+            ) : null}
           </div>
         </div>
         {visibles.length ? (
-          <ul className="divide-y divide-border pb-2">{visibles.map((p) => <Comprobante key={p.id} pago={p} alAbrir={() => setAbierto(p)} />)}</ul>
+          <>
+            <div aria-hidden className={`hidden border-b border-border px-5 py-2 text-[11px] font-bold tracking-widest text-muted uppercase ${COLUMNAS}`}>
+              <span>Fecha</span>
+              <span>Concepto</span>
+              <span>Valor</span>
+              <span>Estado</span>
+            </div>
+            <ul className="divide-y divide-border pb-2">{visibles.map((p) => <Comprobante key={p.id} pago={p} alAbrir={() => setAbierto(p)} />)}</ul>
+          </>
         ) : (
           <p className="px-5 pb-5 text-[13px] text-muted">{pagos.length ? "No hay pagos con ese filtro." : "Aquí verás cada pago que hagas, con su comprobante."}</p>
         )}
@@ -173,6 +210,7 @@ export function SuscripcionPage() {
   const resumen = useResumenDeCobro();
   const pagar = usePagar();
   const vuelta = useSearchParams().get("pago");
+  const [detalle, setDetalle] = useState(false);
 
   // A6 · El precio es el del plan de la cuenta. Mientras carga se muestra el del Básico; si el plan no tiene precio definido (null) no se puede pagar.
   const precio = resumen.data ? resumen.data.precioMensualCop : (PRECIO_MENSUAL_COP.Básico ?? null);
@@ -197,23 +235,32 @@ export function SuscripcionPage() {
   const esteAno = String(new Date().getFullYear());
   const delAno = aprobados.filter((p) => (p.paidAt ?? p.createdAt).startsWith(esteAno));
   const primero = aprobados.at(-1);
+  const mesesPagados = aprobados.reduce((t, p) => t + p.months, 0);
+  const comoVa = estado === "suspendido" ? "suspendido" : cobro?.gracia ? "por pagar" : estado === "vence" ? "por vencer" : estado === "demo" ? "en prueba" : "al día";
   const numeroSoporte = useNumeroSoporte();
 
   return (
-    <PageContainer className="max-w-4xl space-y-4">
-      <Titulo sobre={cuenta?.name} titulo="Suscripción" />
+    <PageContainer className="space-y-4">
+      <PestanasDeCuenta />
+      <Titulo sobre={cuenta?.name ? `${cuenta.name} · Suscripción` : "Suscripción"} titulo="Tu plan," resalte={comoVa} />
       {vuelta ? <VueltaDeBold id={vuelta} /> : null}
       {avisoVisible ? <Aviso tone={estado === "activo" ? "info" : estado === "vence" ? "warning" : "danger"}>{aviso}</Aviso> : null}
       {ultimoFallo ? <Aviso tone="danger">Tu último cobro no se pudo completar. Vuelve a intentarlo con «Pagar»; si el problema sigue, escríbenos.</Aviso> : null}
       <Heroe
         imagen="/redzy/informes/trofeo.webp"
+        accion={
+          /* P3 · Con el detalle a mano, «Pagar» lo muestra primero: nadie va a Bold sin haberlo visto. */
+          <Button variant="primary" className={BOTON_DEL_HEROE} onClick={() => (cobro ? setDetalle(true) : pagar.mutate())} loading={!cobro && pagar.isPending} disabled={sinPrecio}>
+            <CreditCard /> {sinPrecio ? "Precio por definir" : cobro ? `Pagar ${pesos(cobro.montoCop)}` : "Pagar"}
+          </Button>
+        }
       >
         <p className="flex flex-wrap items-center gap-2 text-xl font-bold">
           Plan {cuenta?.plan}
           {insignia ? <span className="rounded-md border border-white/50 px-1.5 py-0.5 text-[11px]">{insignia}</span> : null}
           <span className="rounded-full bg-white px-2.5 py-0.5 text-[12px] font-bold text-black">{PALABRA_DEL_PLAN[estado]}</span>
         </p>
-        <p className="text-3xl font-extrabold" data-testid="precio-mensual">
+        <p className="text-4xl font-extrabold" data-testid="precio-mensual">
           {sinPrecio ? "Precio por definir" : pesos(precio)} {sinPrecio ? null : <span className="text-[13px] font-normal text-white/80">al mes</span>}
         </p>
         <p className="text-[13px] text-white/80">
@@ -221,46 +268,59 @@ export function SuscripcionPage() {
         </p>
       </Heroe>
       {resumen.isError && !cobro ? <Aviso tone="warning">No pudimos mostrar el total en este momento. Puedes pagar igual: Bold te muestra el valor antes de cobrar.</Aviso> : null}
-      {/* P3 · Primero el detalle de lo que se cobra y debajo el botón: nadie va a Bold sin haberlo visto. */}
-      <Card className="space-y-3 p-4">
-        {cobro ? <DesgloseDeCobro cobro={cobro} /> : null}
-        <Button variant="primary" size="lg" className="min-h-11 w-full sm:w-auto" onClick={() => pagar.mutate()} loading={pagar.isPending} disabled={sinPrecio}>
-          <CreditCard /> {sinPrecio ? "Precio por definir" : cobro ? `Pagar ${pesos(cobro.montoCop)}` : "Pagar"}
-        </Button>
-        {pagar.isError ? <Aviso tone="danger">{pagar.error.message}</Aviso> : null}
-        <p className="text-[12px] text-muted">El pago se hace en la página segura de Bold, desde tu celular o tu computador. Al terminar, tu cuenta se activa sola{bloqueada ? " y vuelve el servicio" : ""}. Es un pago de una sola vez: cada mes pagas desde aquí, del 1 al 5.</p>
-      </Card>
+      {pagar.isError && !detalle ? <Aviso tone="danger">{pagar.error.message}</Aviso> : null}
 
-      {aprobados.length ? (
-        <div className="grid gap-3 sm:grid-cols-3">
-          <Dato destacado titulo="Pagado este año" valor={pesos(delAno.reduce((t, p) => t + p.amountCop, 0))} detalle={delAno.length === 1 ? "1 pago" : `${delAno.length} pagos`} />
-          <Dato titulo="Último pago" valor={pesos(aprobados[0].amountCop)} detalle={fechaDe(aprobados[0])} />
-          <Dato titulo="Primer pago" valor={primero ? pesos(primero.amountCop) : "—"} detalle={primero ? fechaDe(primero) : ""} />
-        </div>
-      ) : null}
+      <div className="grid gap-4 sm:grid-cols-3">
+        <Dato destacado titulo="Pagado este año" valor={pesos(delAno.reduce((t, p) => t + p.amountCop, 0))} detalle={delAno.length === 1 ? "1 pago" : `${delAno.length} pagos`} />
+        <Dato titulo="Primer pago" valor={primero ? mesYAno(primero.paidAt ?? primero.createdAt) : "—"} detalle={primero ? (mesesPagados === 1 ? "1 mes pagado" : `${mesesPagados} meses pagados`) : "Aún no hay pagos"} />
+        <Dato titulo={estado === "suspendido" ? "Se cortó el" : "Fecha de corte"} valor={venceEl ? fechaCorta(venceEl) : "Sin fecha"} detalle="Se paga con Bold, sin débito automático" />
+      </div>
 
-      <div className={`grid items-start gap-4 ${cuenta?.basico ? "lg:grid-cols-2" : ""}`}>
+      <div className={`grid gap-4 ${cuenta?.basico ? "lg:grid-cols-2" : ""}`}>
         <UsoDelPlan />
         {cuenta?.basico ? (
-          <section className="space-y-3" aria-labelledby="titulo-incluye">
-            <h2 id="titulo-incluye" className="text-sm font-semibold">Lo que incluye tu plan</h2>
-            <Card className="space-y-3 p-4 sm:p-6">
-              <ul className="space-y-3 text-sm">
+          <Card className="min-w-0">
+            <section aria-labelledby="titulo-incluye">
+              <Cabecera id="titulo-incluye" icono={<ListChecks />} titulo="Lo que incluye tu plan" />
+              <ul className="mt-3 divide-y divide-border px-5 text-sm">
                 {INCLUYE.map((t) => (
-                  <li key={t} className="flex items-center gap-2">
-                    <Check className="size-4 shrink-0 text-success" aria-hidden /> {t}
+                  <li key={t} className="flex min-h-12 items-center gap-3">
+                    <span className="grid size-6 shrink-0 place-items-center rounded-md bg-success/15 text-success">
+                      <Check className="size-4" aria-hidden />
+                    </span>
+                    {t}
                   </li>
                 ))}
               </ul>
-              <Button asChild variant="secondary" className="min-h-11 w-full sm:w-auto">
-                <a href={enlaceDeAyuda(cuenta.name, numeroSoporte)} target="_blank" rel="noopener noreferrer">¿Necesitas más? Pregunta</a>
-              </Button>
-            </Card>
-          </section>
+              <div className="m-5 mt-3 flex flex-wrap items-center gap-3 rounded-2xl bg-brand/10 p-4">
+                <Star className="size-5 shrink-0 text-brand" aria-hidden />
+                <div className="min-w-0 flex-1 basis-40">
+                  <p className="text-sm font-bold">¿Necesitas más?</p>
+                  <p className="text-[13px] text-muted">Te contamos el plan Profesional.</p>
+                </div>
+                <Button asChild variant="secondary" className="min-h-11 w-full sm:w-auto">
+                  <a href={enlaceDeAyuda(cuenta.name, numeroSoporte)} target="_blank" rel="noopener noreferrer">Preguntar</a>
+                </Button>
+              </div>
+            </section>
+          </Card>
         ) : null}
       </div>
 
       <Historial pagos={comprobantes} negocio={cuenta?.name ?? ""} />
+
+      <Dialog open={detalle && !!cobro} onOpenChange={setDetalle} title="Detalle de tu pago">
+        {cobro ? (
+          <div className="space-y-3">
+            <DesgloseDeCobro cobro={cobro} />
+            <Button variant="primary" className="h-12 w-full" onClick={() => pagar.mutate()} loading={pagar.isPending}>
+              <CreditCard /> Continuar a Bold
+            </Button>
+            {pagar.isError ? <Aviso tone="danger">{pagar.error.message}</Aviso> : null}
+            <p className="text-[12px] text-muted">El pago se hace en la página segura de Bold, desde tu celular o tu computador. Al terminar, tu cuenta se activa sola{bloqueada ? " y vuelve el servicio" : ""}. Es un pago de una sola vez: cada mes pagas desde aquí, del 1 al 5.</p>
+          </div>
+        ) : null}
+      </Dialog>
     </PageContainer>
   );
 }

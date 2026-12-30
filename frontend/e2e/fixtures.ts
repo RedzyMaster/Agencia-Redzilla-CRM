@@ -215,6 +215,9 @@ export async function simularVentana(page: Page, abierta: boolean) {
 }
 
 /** Abre la sección «Ayuda»: en celular, con el botón de la barra de abajo; en computador, desde «Centro de ayuda» en el menú de la persona. */
+/** El tour, la bienvenida y el grupo de soporte viven en su pestaña del Centro de ayuda. */
+export const verTourYGrupo = (page: Page) => page.getByRole("tab", { name: "Tour y grupo" }).click();
+
 export async function irAAyuda(page: Page) {
   if ((page.viewportSize()?.width ?? 1280) < 768) {
     await page.getByRole("link", { name: "Ayuda", exact: true }).first().click();

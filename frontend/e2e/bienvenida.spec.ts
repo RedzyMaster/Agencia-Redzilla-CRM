@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { abrir, desplazamientoHorizontal, expect, irAAyuda, sesionDe, test, type Rol } from "./fixtures";
+import { verTourYGrupo, abrir, desplazamientoHorizontal, expect, irAAyuda, sesionDe, test, type Rol } from "./fixtures";
 
 /**
  * C1 · Ventana de bienvenida y sección «Ayuda». Corre en todos los anchos del proyecto; el celular (375 px) y el
@@ -194,7 +194,7 @@ test.describe("Sección «Ayuda»", () => {
     await expect(app).toHaveURL(/\/ayuda$/);
     await expect(app.getByRole("heading", { name: "Ayuda", level: 1 })).toBeVisible();
     await expect(app.getByRole("link", { name: "Escribir por WhatsApp" })).toBeVisible();
-    await expect(app.getByText("Aprende", { exact: true })).toBeVisible();
+    await expect(app.getByRole("tab", { name: "Aprende" })).toBeVisible();
     if (celular(app)) await expect(app.getByRole("link", { name: "Ayuda", exact: true })).toHaveAttribute("aria-current", "page");
     expect(await desplazamientoHorizontal(app)).toBe(0);
   });
@@ -202,6 +202,7 @@ test.describe("Sección «Ayuda»", () => {
   test("«Ver la bienvenida otra vez» la reabre, y al cerrarla no se anota nada nuevo", async ({ app }) => {
     const avisos = await conBienvenida(app, "propietario", true);
     await abrir(app, "/ayuda");
+    await verTourYGrupo(app);
     const boton = app.getByRole("button", { name: "Ver la bienvenida otra vez" });
     if (celular(app)) expect((await boton.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await boton.click();

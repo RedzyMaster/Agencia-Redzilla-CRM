@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
 import { abrir, expect, sesionDe, test } from "./fixtures";
 
@@ -14,9 +15,9 @@ const pago = (id: string, status: string, mes: string) => ({
   failureReason: null,
 });
 
-async function conCuentaBasica(page: Page) {
+async function conCuentaBasica(page: Page, usuario: object = {}) {
   const sesion = JSON.parse(sesionDe("propietario"));
-  sesion.user.isPlatformAdmin = false;
+  sesion.user = { ...sesion.user, isPlatformAdmin: false, ...usuario };
   sesion.user.accounts = sesion.user.accounts.map((c: object) => ({ ...c, plan: "Básico", basico: true, planVenceEl: null }));
   await page.route("**/api/auth/refresh", (route) => route.fulfill({ json: sesion }));
   await page.route("**/api/billing/subscription", (route) =>
@@ -76,6 +77,39 @@ test.describe("Perfil, Suscripción y Centro de ayuda", () => {
     await expect.poll(() => conexiones, { timeout: 15_000 }).toBeGreaterThanOrEqual(2);
   });
 
+  test("de una pantalla a otra por las pestañas, y «Tu perfil» dice qué falta", async ({ app }) => {
+    await conCuentaBasica(app, { whatsapp: null });
+    await abrir(app, "/perfil");
+    const main = app.getByRole("main");
+    await app.getByRole("dialog").getByRole("button", { name: "Ahora no" }).click({ timeout: 3_000 }).catch(() => {});
+    const lista = main.getByTestId("te-falta");
+    await expect(lista.getByRole("link", { name: /WhatsApp para avisos/ })).toContainText("falta");
+    await expect(lista.getByRole("link", { name: /Nombre/ })).toContainText("listo");
+    const pestanas = main.getByRole("navigation", { name: "Tu cuenta" });
+    for (const [nombre, ruta] of [["Suscripción", /\/suscripcion$/], ["Centro de ayuda", /\/ayuda$/], ["Perfil", /\/perfil$/]] as const) {
+      await pestanas.getByRole("link", { name: nombre }).click();
+      await expect(app).toHaveURL(ruta);
+      await expect(pestanas.getByRole("link", { name: nombre })).toHaveAttribute("aria-current", "page");
+    }
+    expect(await desborde(app)).toBeLessThanOrEqual(0);
+  });
+
+  test("Suscripción: descarga los pagos del año para Excel", async ({ app }) => {
+    await conCuentaBasica(app);
+    await abrir(app, "/suscripcion");
+    await app.getByRole("dialog").getByRole("button", { name: "Ahora no" }).click({ timeout: 3_000 }).catch(() => {});
+    const boton = app.getByRole("main").getByRole("button", { name: "Descargar 2026" });
+    const [descarga] = await Promise.all([app.waitForEvent("download"), boton.click()]);
+    expect(descarga.suggestedFilename()).toBe("pagos-redzilla-2026.csv");
+    const texto = readFileSync(await descarga.path(), "utf8");
+    expect(texto.charCodeAt(0)).toBe(0xfeff);
+    const filas = texto.slice(1).split("\r\n");
+    expect(filas).toHaveLength(5);
+    expect(filas[0]).toBe('"Fecha";"Concepto";"Valor (COP)";"Estado";"Número"');
+    expect(filas[1]).toContain('"80000";"Pagado";"p-3"');
+    expect(filas[3]).toContain('"No se pudo cobrar";"p-1"');
+  });
+
   test("Suscripción: filtra el historial y abre un comprobante", async ({ app }, info) => {
     await conCuentaBasica(app);
     await abrir(app, "/suscripcion");
@@ -107,6 +141,7 @@ test.describe("Perfil, Suscripción y Centro de ayuda", () => {
     await main.getByLabel("Buscar en la ayuda").fill("");
     await main.getByRole("button", { name: /Plan y pagos/ }).click();
     await expect(main.locator("details")).toHaveCount(2);
+    await main.getByRole("tab", { name: "Reportar un problema" }).click();
     await main.getByRole("button", { name: "Mi pago" }).click();
     await main.getByLabel("Cuéntanos qué pasa").fill("No veo el recibo");
     const href = (await main.getByRole("link", { name: "Enviar a soporte" }).getAttribute("href"))!;

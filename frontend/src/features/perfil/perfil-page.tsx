@@ -2,10 +2,10 @@
 
 import Link from "next/link";
 import { useState, useSyncExternalStore } from "react";
-import { Bell, KeyRound, Laptop, Mail, MessageCircle, ShieldCheck, SunMoon } from "lucide-react";
+import { Bell, Check, Circle, KeyRound, ListChecks, Laptop, Mail, MessageCircle, ShieldCheck, SlidersHorizontal, SunMoon, UserRound } from "lucide-react";
 import { useTheme } from "next-themes";
 import { Button } from "@/components/ui/button";
-import { Aviso, Card, CardHeader, Input } from "@/components/ui/primitives";
+import { Aviso, Card, Input } from "@/components/ui/primitives";
 import { useSettingsMutations } from "@/features/settings/hooks/use-settings";
 import { PageContainer } from "@/components/layout/page-header";
 import { authService } from "@/features/auth/api/auth.service";
@@ -13,7 +13,7 @@ import { IconoGoogle } from "@/features/auth/components/canal-icons";
 import { mensajeDeError } from "@/features/auth/mensaje-de-error";
 import { useActiveAccount, useSession } from "@/features/auth/store/session.store";
 import { cambiarTema } from "@/features/shell/cambiar-tema";
-import { Fila, Heroe, Titulo } from "@/features/shell/components/piezas-cuenta";
+import { BOTON_DEL_HEROE, Cabecera, PestanasDeCuenta, Fila, Heroe, Titulo } from "@/features/shell/components/piezas-cuenta";
 import { useBarra } from "@/features/shell/store/barra.store";
 import { perfilService } from "./api/perfil.service";
 import { CampoWhatsapp } from "./components/campo-whatsapp";
@@ -75,7 +75,7 @@ function Preferencias() {
   const oscuro = montado && resolvedTheme === "dark";
   return (
     <Card>
-      <CardHeader title="En este equipo" description="Solo cambian este navegador." />
+      <Cabecera icono={<SlidersHorizontal />} titulo="En este equipo" detalle="Solo cambian este navegador." />
       <ul className="mt-2 divide-y divide-border pb-2">
         <Fila como="li" icono={<SunMoon />} titulo="Tema" estado="Claro u oscuro.">
           <Button type="button" variant="secondary" className="min-h-11" onClick={() => cambiarTema(setTheme, oscuro ? "light" : "dark")}>
@@ -108,6 +108,23 @@ function NombreDelNegocio({ actual }: { actual: string }) {
         Guardar nombre
       </Button>
     </form>
+  );
+}
+
+/** Una forma de entrar o de cuidar la cuenta: icono, estado, explicación y su botón. */
+function Acceso({ icono, titulo, sello, listo, texto, children }: { icono: React.ReactNode; titulo: string; sello?: string; listo?: boolean; texto: string; children?: React.ReactNode }) {
+  return (
+    <li className="flex min-w-0 flex-col gap-3 rounded-2xl border border-border p-4">
+      <div className="flex items-center justify-between gap-2">
+        <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-brand/10 text-brand [&_svg]:size-5">{icono}</span>
+        {sello ? <span className={`flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[12px] font-bold ${listo ? "bg-success/15 text-success" : "bg-warning/15 text-foreground"}`}>{listo ? <Check className="size-3" aria-hidden /> : null}{sello}</span> : null}
+      </div>
+      <div className="flex-1">
+        <p className="text-sm font-bold">{titulo}</p>
+        <p className="text-[13px] break-words text-muted">{texto}</p>
+      </div>
+      {children}
+    </li>
   );
 }
 
@@ -146,33 +163,49 @@ export function PerfilPage() {
 
   const verbo = user.tienePassword ? "Cambiar contraseña" : "Crear contraseña";
   const esDueno = cuenta?.role === "OWNER";
-  const falta = esDueno && !user.whatsapp ? "tu WhatsApp para avisos" : !user.conGoogle && !user.tienePassword ? "una forma de entrar" : null;
+  const conAcceso = user.conGoogle || user.tienePassword;
+  // Qué tan completo está el perfil: nombre, correo, una forma de entrar y, para quien es dueño, el WhatsApp de avisos.
+  const pasos = [Boolean(user.name), Boolean(user.email), Boolean(conAcceso), ...(esDueno ? [Boolean(user.whatsapp)] : [])];
+  const porcentaje = Math.round((pasos.filter(Boolean).length / pasos.length) * 100);
+  const lista = [
+    { nombre: "Nombre", listo: Boolean(user.name), ir: "#tus-datos" },
+    { nombre: "Correo", listo: Boolean(user.email), ir: "#tus-datos" },
+    { nombre: "Forma de entrar", listo: Boolean(conAcceso), ir: "#seguridad" },
+    ...(esDueno ? [{ nombre: "WhatsApp para avisos", listo: Boolean(user.whatsapp), ir: "#whatsapp-avisos" }] : []),
+  ];
+  const falta = esDueno && !user.whatsapp ? "tu WhatsApp para avisos" : !conAcceso ? "una forma de entrar" : null;
   return (
-    <PageContainer className="max-w-4xl space-y-4">
-      <Titulo sobre="Tu cuenta" titulo="Perfil" />
+    <PageContainer className="space-y-4">
+      <PestanasDeCuenta />
+      <Titulo sobre="Tu cuenta · Perfil" titulo="Hola," resalte={user.name.split(" ")[0]} />
       <Heroe
         imagen="/redzy/saluda.webp"
         accion={
-          falta === "tu WhatsApp para avisos" ? (
-            <Button asChild variant="secondary" className="min-h-11 w-full">
-              <a href="#whatsapp-avisos">Completar</a>
+          falta ? (
+            <Button asChild variant="primary" className={BOTON_DEL_HEROE}>
+              <a href={falta === "tu WhatsApp para avisos" ? "#whatsapp-avisos" : "#seguridad"}>Completar</a>
             </Button>
           ) : null
         }
       >
-        <p className="text-xl font-bold break-words">
+        <p className="text-2xl font-bold break-words">
           {user.name}
           {cuenta?.role ? <span className="font-medium text-white/80"> · {ROL[cuenta.role] ?? cuenta.role}</span> : null}
         </p>
         <p className="text-[13px] break-all text-white/80">{cuenta ? `${cuenta.name} · ` : ""}{user.email}</p>
-        <p className="mt-2 text-[13px] text-white/80">{falta ? `Te falta ${falta}.` : "Tu perfil está completo."}</p>
+        <p className="mt-3 text-[13px] text-white/90">
+          Tu perfil está al {porcentaje} %. {falta ? `Te falta ${falta}.` : "Todo listo."}
+        </p>
+        <div role="progressbar" aria-label="Perfil completado" aria-valuemin={0} aria-valuemax={100} aria-valuenow={porcentaje} className="mt-1.5 h-2.5 max-w-xl overflow-hidden rounded-full bg-white/20">
+          <div className="h-full rounded-full bg-white" style={{ width: `${porcentaje}%` }} />
+        </div>
       </Heroe>
 
       <div className="grid items-start gap-4 lg:grid-cols-2">
         <div className="space-y-4">
-        <Card>
-          <CardHeader title="Tus datos" />
-          <div className="space-y-4 px-5 pt-3 pb-5 text-sm">
+        <Card id="tus-datos" className="scroll-mt-4">
+          <Cabecera icono={<UserRound />} titulo="Tus datos" detalle="Cómo te ven en tu equipo." />
+          <div className="space-y-4 px-5 pt-4 pb-5 text-sm">
             <div className="space-y-1">
               <p className="text-[13px] text-muted">Tu nombre</p>
               <TuNombre actual={user.name} />
@@ -209,9 +242,9 @@ export function PerfilPage() {
         <div className="space-y-4">
           {esDueno ? (
             <Card id="whatsapp-avisos" className="scroll-mt-4">
-              <CardHeader title="WhatsApp para avisos" description="El número al que te avisamos del cobro de tu plan." />
-              <div className="space-y-3 px-5 pt-3 pb-5">
-                <p className="flex flex-wrap items-center gap-2 text-sm" data-testid="whatsapp-estado">
+              <Cabecera icono={<MessageCircle />} titulo="WhatsApp para avisos" detalle="El número al que te avisamos del cobro de tu plan." />
+              <div className="space-y-3 px-5 pt-4 pb-5">
+                <p className={`flex flex-wrap items-center gap-2 rounded-xl px-3 py-2.5 text-sm ${user.whatsapp ? "bg-success/10" : "bg-warning/10"}`} data-testid="whatsapp-estado">
                   <MessageCircle className="size-4 shrink-0 text-muted" />
                   {user.whatsapp ? <span className="font-medium break-words">{formatearWhatsapp(user.whatsapp)}</span> : <span className="font-medium text-warning">Pendiente: aún no dejas tu WhatsApp.</span>}
                 </p>
@@ -221,28 +254,43 @@ export function PerfilPage() {
           ) : (
             <Preferencias />
           )}
+          <Card>
+            <Cabecera icono={<ListChecks />} titulo="Tu perfil" detalle={`${pasos.filter(Boolean).length} de ${pasos.length} listos`} />
+            <ul className="grid gap-2 px-5 pt-4 pb-5 sm:grid-cols-2" data-testid="te-falta">
+              {lista.map((p) => (
+                <li key={p.nombre}>
+                  <a href={p.ir} className={`flex min-h-12 items-center gap-2.5 rounded-xl border px-3 text-[13px] font-semibold ${p.listo ? "border-border" : "border-warning/50 bg-warning/10"}`}>
+                    {p.listo ? <Check className="size-4 shrink-0 text-success" aria-hidden /> : <Circle className="size-4 shrink-0 text-warning" aria-hidden />}
+                    <span className="min-w-0 break-words">{p.nombre}</span>
+                    <span className="sr-only">{p.listo ? "listo" : "falta"}</span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </Card>
         </div>
       </div>
 
-      <Card>
-        <CardHeader title="Seguridad" description="Con qué puedes entrar a tu cuenta." />
-        <ul className="mt-2 divide-y divide-border pb-2">
-          <Fila como="li" icono={<IconoGoogle className="size-5" />} titulo="Google" estado={user.conGoogle ? "Entras con tu cuenta de Google." : "No usas Google para entrar."} />
-          <Fila
-            como="li"
+      <Card id="seguridad" className="scroll-mt-4">
+        <Cabecera icono={<ShieldCheck />} titulo="Seguridad" detalle="Con qué puedes entrar a tu cuenta." />
+        <ul className="grid gap-3 px-5 py-4 lg:grid-cols-3">
+          <Acceso icono={<IconoGoogle className="size-5" />} titulo="Google" sello={user.conGoogle ? "Conectado" : "Sin usar"} listo={user.conGoogle} texto={user.conGoogle ? "Entras con tu cuenta de Google." : "No usas Google para entrar."} />
+          <Acceso
             icono={<KeyRound />}
             titulo="Contraseña"
-            estado={user.tienePassword ? "Tienes una contraseña." : "Todavía no tienes contraseña. Es opcional: puedes seguir entrando solo con Google."}
+            sello={user.tienePassword ? "Creada" : "Opcional"}
+            listo={user.tienePassword}
+            texto={user.tienePassword ? "Tienes una contraseña." : "Todavía no tienes contraseña. Es opcional: puedes seguir entrando solo con Google."}
           >
-            <Button type="button" variant="secondary" className="min-h-11 w-full sm:w-auto" loading={estado === "enviando"} disabled={estado === "enviado"} onClick={enviarEnlace}>
+            <Button type="button" variant="secondary" className="min-h-11 w-full" loading={estado === "enviando"} disabled={estado === "enviado"} onClick={enviarEnlace}>
               <Mail className="size-4" /> {verbo}
             </Button>
-          </Fila>
-          <Fila como="li" icono={<Laptop />} titulo="Otros dispositivos" estado="¿Entraste en un computador ajeno? Ciérralo desde aquí.">
-            <Button type="button" variant="secondary" className="min-h-11 w-full sm:w-auto" loading={sesiones.estado === "cerrando"} disabled={sesiones.estado === "cerradas"} onClick={cerrarOtras}>
+          </Acceso>
+          <Acceso icono={<Laptop />} titulo="Otros dispositivos" texto="¿Entraste en un computador ajeno? Ciérralo desde aquí.">
+            <Button type="button" variant="secondary" className="min-h-11 w-full" loading={sesiones.estado === "cerrando"} disabled={sesiones.estado === "cerradas"} onClick={cerrarOtras}>
               Cerrar las demás sesiones
             </Button>
-          </Fila>
+          </Acceso>
         </ul>
         <div className="space-y-2 px-5 pb-5">
           {sesiones.estado === "cerradas" ? <Aviso tone="info">Listo. Los demás dispositivos se salen en unos minutos; aquí sigues dentro.</Aviso> : null}

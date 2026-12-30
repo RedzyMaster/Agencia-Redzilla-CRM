@@ -1008,3 +1008,10 @@ Contexto   — La persona comparó la IA de Redzy con whatchimp y lucidbot: quie
 Opciones   — (a) un solo agente y solo leer archivos; (b) varios agentes por canal, en tres entregas.
 Decisión   — (b). 1) varios agentes, pantalla sencilla y leer ubicación, imágenes, PDF y audios; 2) enviar material, crear conversando, versiones e informe; 3) video, Word, Excel, sitio web, acciones y agentes de tarea.
 Why        — La persona aprobó ese orden. La spec `ia-varios-agentes` está en borrador, sin aprobar.
+
+## 2026-12-30 · ia-varios-agentes: cómo lee archivos la IA
+
+Contexto   — El primer modelo de la cadena gratuita solo lee texto.
+Opciones   — (a) enviar el archivo al modelo que contesta; (b) convertirlo en texto una vez con Gemini y dejar el turno igual.
+Decisión   — (b). La entrega 1 sale en cuatro PR; primero la lectura de archivos.
+Why        — Sirve con cualquier proveedor, se paga una lectura por archivo y el asesor ve qué se entendió.

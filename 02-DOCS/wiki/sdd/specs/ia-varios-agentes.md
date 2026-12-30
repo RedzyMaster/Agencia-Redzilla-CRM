@@ -6,13 +6,13 @@ tags: [sdd, spec, ia, agentes]
 timestamp: 2026-12-30T00:00:00Z
 topic: sdd
 slug: ia-varios-agentes
-status: draft
+status: approved (2026-12-30, la persona responsable respondió «Sigamos con el plan» tras el resumen con hasta 5 agentes y el estado Pruebas; aprobada en bloque, no punto por punto)
 branch: feat/ia-agentes
 ---
 
 # Spec — Varios agentes de IA (entrega 1)
 
-> Slug: `ia-varios-agentes` · Status: borrador, sin aprobar · Created: 2026-12-30
+> Slug: `ia-varios-agentes` · Status: aprobada en bloque · Created: 2026-12-30
 > Inherits: [constitution](../constitution.md)
 > Se apoya en: [ia-proveedores-en-cadena](ia-proveedores-en-cadena.md), [ia-entrenamiento](ia-entrenamiento.md), [ia-aprende-de-verdad](ia-aprende-de-verdad.md), [agente-ia-roles-y-orden](agente-ia-roles-y-orden.md).
 
@@ -123,7 +123,7 @@ Una prueba automática por criterio de aceptación, en servidor y en navegador, 
 
 - **suposición tomada** — por ahora, imágenes, PDF y audios los lee Gemini. *Base:* la persona responsable, 2026-12-30: «de momento usemos a gemini entonces ya vemos como resolvemos». *Riesgo:* en el plan gratuito Google usa el contenido para mejorar sus productos, y el cupo es uno solo para todas las cuentas que usan la llave de la plataforma; antes de usarlo con clientes reales hay que revisar el plan de pago y el aviso de privacidad.
 - **decisión diferida** — quién paga el consumo y cómo se reparte entre negocios (llave de pago compartida con tope, llave propia o servidor propio).
-- **pregunta abierta** — ¿cuántos agentes puede crear una cuenta según su plan? Recomendación: en esta entrega, hasta 5 para todos.
+- **suposición tomada** — en esta entrega, hasta 5 agentes por cuenta, igual para todos los planes. *Base:* propuesto en el chat y aceptado al seguir adelante. *Riesgo:* si los planes deben diferenciarse, cambia el límite.
 - **suposición tomada** — el estado «Pruebas» responde solo a números registrados, aparte de «Con revisión». *Base:* la propuesta del chat y la respuesta «sí, el modo entrenamiento está bien». *Riesgo:* si «Pruebas» era solo el entrenamiento, sobra un estado.
 - **suposición tomada** — un canal, un agente. *Base:* propuesto dos veces sin objeción. *Riesgo:* quien quiera dos agentes en un número necesitará una forma de repartir chats.
 - **suposición tomada** — lecciones, preguntas sin respuesta, proveedores y tope son de la cuenta, no de cada agente. *Base:* así existen hoy y evita recargar. *Riesgo:* una lección de ventas puede aplicarse en soporte.

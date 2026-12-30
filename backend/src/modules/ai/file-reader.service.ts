@@ -3,6 +3,7 @@ import { inflateSync } from 'node:zlib';
 import { InboxService } from '../inbox/inbox.service.js';
 import { AiBudgetExceededError, AiDailyCapExceededError, AiGatewayService } from './ai-gateway.service.js';
 import type { ArchivoParaLeer } from './providers/gemini-reader.js';
+import { MARCA_RECORTADO } from './agent.prompts.js';
 
 export type Lectura = { ok: true; text: string } | { ok: false; reason: string };
 
@@ -177,7 +178,7 @@ export class FileReaderService {
     try {
       const leido = (await this.gateway.readFile(ctx, archivo)).trim();
       const tope = archivo.completo ? MAX_TEXTO_APRENDIDO : MAX_TEXTO;
-      return { ok: true, text: leido.length > tope ? `${leido.slice(0, tope)} … (recortado)` : leido };
+      return { ok: true, text: leido.length > tope ? `${leido.slice(0, tope)}${MARCA_RECORTADO}` : leido };
     } catch (err) {
       if (err instanceof AiDailyCapExceededError) return { ok: false, reason: 'Redzy agotó su tope de hoy' };
       if (err instanceof AiBudgetExceededError) return { ok: false, reason: 'Tope de gasto de IA alcanzado' };

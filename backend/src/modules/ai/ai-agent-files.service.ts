@@ -3,7 +3,7 @@ import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { TenantContext } from '../../common/context/tenant-context.js';
 import { AuditService } from '../audit/audit.service.js';
 import { validarContenido } from '../inbox/attachment-rules.js';
-import { cabida } from './agent.prompts.js';
+import { cabida, MARCA_RECORTADO } from './agent.prompts.js';
 import { InboxService } from '../inbox/inbox.service.js';
 import { MediaStorageService } from '../inbox/media-storage.service.js';
 import { UploadGate } from '../inbox/upload-gate.js';
@@ -45,7 +45,7 @@ function leerTexto(data: Uint8Array): Lectura {
   // La base no admite el carácter nulo.
   const texto = crudo.replace(/\0/g, '').trim();
   if (!texto) return { ok: false, reason: 'El archivo está vacío' };
-  return { ok: true, text: texto.length > MAX_TEXTO_PLANO ? `${texto.slice(0, MAX_TEXTO_PLANO)} … (recortado)` : texto };
+  return { ok: true, text: texto.length > MAX_TEXTO_PLANO ? `${texto.slice(0, MAX_TEXTO_PLANO)}${MARCA_RECORTADO}` : texto };
 }
 
 /** Lo que cada agente sabe por archivos. Todo va filtrado por la cuenta activa y por el agente. */
@@ -105,9 +105,9 @@ export class AiAgentFilesService {
         this.inbox.liberarEspacio(accountId, input.data.byteLength);
       }
     });
-    await this.audit.log('ai.agent.file.added', 'AiAgent', agentId, { fileId: fila.id, kind });
     this.leyendo.add(fila.id);
     try {
+      await this.audit.log('ai.agent.file.added', 'AiAgent', agentId, { fileId: fila.id, kind });
       return await this.leer(accountId, fila, input.data);
     } finally {
       this.leyendo.delete(fila.id);

@@ -34,6 +34,9 @@ export interface PromptContext {
 /** Lo más que ocupan juntos los archivos en las instrucciones. */
 export const MAX_TEXTO_DE_ARCHIVOS = 24_000;
 
+/** Cómo termina un texto que no se guardó entero. */
+export const MARCA_RECORTADO = ' … (recortado)';
+
 /** Qué le pasa a cada archivo con el cupo, en el orden en que entran: `null` entra entero. */
 export function cabida(textos: (string | null)[]): ('CUT' | 'OUT' | null)[] {
   let libre = MAX_TEXTO_DE_ARCHIVOS;
@@ -41,7 +44,8 @@ export function cabida(textos: (string | null)[]): ('CUT' | 'OUT' | null)[] {
     if (!t) return null;
     const antes = libre;
     libre = Math.max(0, libre - t.length);
-    return antes === 0 ? 'OUT' : t.length > antes ? 'CUT' : null;
+    // Uno muy largo ya llega recortado de la lectura: también entra solo en parte.
+    return antes === 0 ? 'OUT' : t.length > antes || t.endsWith(MARCA_RECORTADO) ? 'CUT' : null;
   });
 }
 

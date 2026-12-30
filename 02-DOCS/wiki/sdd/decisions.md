@@ -1015,3 +1015,10 @@ Contexto   — El primer modelo de la cadena gratuita solo lee texto.
 Opciones   — (a) enviar el archivo al modelo que contesta; (b) convertirlo en texto una vez con Gemini y dejar el turno igual.
 Decisión   — (b). La entrega 1 sale en cuatro PR; primero la lectura de archivos.
 Why        — Sirve con cualquier proveedor, se paga una lectura por archivo y el asesor ve qué se entendió.
+
+## 2026-12-30 — Los archivos de clientes se leen con Gemini de plan de pago  (feature: ia-varios-agentes, PR1)
+Context   — la lectura usa la llave de la plataforma aunque la cuenta use otro proveedor.
+Options   — llave de la plataforma (plan gratuito o de pago); solo cuentas con Gemini propio.
+Decision  — la persona responsable aceptó la llave de la plataforma, con plan de pago.
+Why       — en el plan de pago Google no usa el contenido para mejorar sus productos (condiciones vigentes desde 2026-03-23, https://ai.google.dev/gemini-api/terms).
+Pendiente — activar la facturación en el proyecto de Google de la llave ANTES de desplegar; el aviso de privacidad ya lo afirma.

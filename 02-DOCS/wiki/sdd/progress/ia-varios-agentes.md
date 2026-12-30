@@ -8,3 +8,7 @@
 ## Decision queue
 - blocking · PR1 · tier 2: aprobar antes de push/PR a `desarrollo` (producción).
 - blocking · PR1: los archivos de clientes van a la llave de Gemini de la plataforma aunque la cuenta use otro proveedor. ¿Se acepta? Recomendación: aceptarlo solo con plan de pago de Gemini y el aviso de privacidad revisado.
+
+## Corrección a la cola — 2026-12-30
+- cerrado por la persona responsable: llave de Gemini de la plataforma, con plan de pago (ver decisions.md). Queda activar la facturación antes de desplegar.
+- sigue abierto: aprobación para push/PR.

@@ -1001,3 +1001,10 @@ Why        — El Básico tiene 400 usos de IA al día; el informe no puede deja
 Límite     — «Seguimiento» aparece desde la primera noche. El horario es fijo, lunes a sábado de 8 a 18. «Tiempo conectado» cuenta desde que se publica.
 Alcance    — Las cuentas de prueba (Demo) ven la misma pantalla, así que sus chats también se analizan. Con la IA apagada no se lee nada.
 Regla      — En Equipo, una respuesta de persona posterior a la de la IA solo se le cuenta si llega dentro de las 24 h del mensaje del cliente. Un relevo más lento que eso no se le carga a nadie.
+
+## 2026-12-30 · IA conversacional: tres entregas y un agente por canal
+
+Contexto   — La persona comparó la IA de Redzy con whatchimp y lucidbot: quiere más funciones, fáciles de entender y sin carga visual.
+Opciones   — (a) un solo agente y solo leer archivos; (b) varios agentes por canal, en tres entregas.
+Decisión   — (b). 1) varios agentes, pantalla sencilla y leer ubicación, imágenes, PDF y audios; 2) enviar material, crear conversando, versiones e informe; 3) video, Word, Excel, sitio web, acciones y agentes de tarea.
+Why        — La persona aprobó ese orden. La spec `ia-varios-agentes` está en borrador, sin aprobar.

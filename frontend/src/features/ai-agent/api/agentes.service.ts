@@ -13,10 +13,21 @@ export interface Agente {
   knowledgeBase: string;
   qualificationCriteria: { key: string; question: string }[];
   replyDelaySeconds: number;
+  /** Archivos ya leídos. */
+  readFiles: number;
+}
+
+export interface ArchivoDelAgente {
+  id: string;
+  name: string;
+  kind: "TEXT" | "DOCUMENT" | "IMAGE" | "AUDIO";
+  sizeBytes: number;
+  status: "READING" | "READY" | "FAILED";
+  readError: string | null;
 }
 
 /** ASSIST no se elige: solo lo conservan las cuentas que ya lo tenían. */
-export type CambiosDeAgente = Partial<Omit<Agente, "id" | "channelIds" | "state">> & { state?: Exclude<EstadoAgente, "ASSIST"> };
+export type CambiosDeAgente = Partial<Omit<Agente, "id" | "channelIds" | "state" | "readFiles">> & { state?: Exclude<EstadoAgente, "ASSIST"> };
 
 export interface TurnoDePrueba {
   role: "user" | "assistant";
@@ -33,6 +44,10 @@ export const agentesService = {
   setChannels: (id: string, channelIds: string[]) => api.put<Agente>(`/ai/agents/${id}/channels`, { channelIds }),
   duplicate: (id: string) => api.post<Agente>(`/ai/agents/${id}/duplicate`, {}),
   remove: (id: string) => api.delete<{ deleted: boolean }>(`/ai/agents/${id}`),
+  files: (id: string) => api.get<ArchivoDelAgente[]>(`/ai/agents/${id}/files`),
+  uploadFile: (id: string, file: File) => api.upload<ArchivoDelAgente>(`/ai/agents/${id}/files`, file, { headers: { "x-file-name": encodeURIComponent(file.name) } }),
+  retryFile: (id: string, fileId: string) => api.post<ArchivoDelAgente>(`/ai/agents/${id}/files/${fileId}/retry`, {}),
+  removeFile: (id: string, fileId: string) => api.delete<{ deleted: boolean }>(`/ai/agents/${id}/files/${fileId}`),
   /** `sent` es lo que leyó la IA: así se recuerda en el siguiente turno. */
   preview: (id: string, entrada: EntradaDePrueba, history: TurnoDePrueba[]) => api.post<{ reply: string; sent: string; handoff: boolean; handoffReason: string | null }>(`/ai/agents/${id}/preview`, { ...entrada, history }),
   previewFile: (id: string, file: File) => api.upload<{ ok: true; content: string } | { ok: false; reason: string }>(`/ai/agents/${id}/preview/file`, file),

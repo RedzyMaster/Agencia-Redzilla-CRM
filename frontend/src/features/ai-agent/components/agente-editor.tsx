@@ -1,8 +1,9 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { ArrowLeft, ChevronDown, Copy, MessageCircle, Plus, Trash2 } from "lucide-react";
+import { ArrowLeft, BookOpen, ChevronDown, Copy, MapPin, MessageCircle, Plus, Smile, Trash2, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
+import { Mascot } from "@/components/brand/brand";
 import { Button } from "@/components/ui/button";
 import { Card, Field, Input, Segmented, Select, Skeleton, Textarea } from "@/components/ui/primitives";
 import { Dialog } from "@/components/ui/overlays";
@@ -10,10 +11,11 @@ import { useChannels } from "@/features/settings/hooks/use-settings";
 import { cn } from "@/lib/utils";
 import type { Agente, CambiosDeAgente } from "../api/agentes.service";
 import { useAccionesDeAgente, useAgentes } from "../hooks/use-agentes";
+import { ArchivosDelAgente } from "./archivos-del-agente";
 import { Avanzado } from "./avanzado";
 import { ChatDePrueba } from "./chat-de-prueba";
 import { ErrorDeCarga } from "./agentes-lista";
-import { ESTADOS, enLista } from "./estados-de-agente";
+import { ESTADOS, enLista, pasosQueFaltan } from "./estados-de-agente";
 
 /** Con «+» y entre 8 y 15 cifras: sin el indicativo del país, el número del cliente nunca coincide. */
 const numeroValido = (n: string) => /^\+[0-9 ()-]+$/.test(n) && /^\d{8,15}$/.test(n.replace(/\D/g, ""));
@@ -24,15 +26,20 @@ const enNumeros = (texto: string) =>
     .filter(Boolean);
 
 /** Un paso ya completo llega plegado, para que se vea lo que falta; el primero siempre abre. */
-function Paso({ n, titulo, listo, children }: { n: number; titulo: string; listo: boolean; children: ReactNode }) {
+function Paso({ n, titulo, icono: Icono, listo, children }: { n: number; titulo: string; icono: LucideIcon; listo: boolean; children: ReactNode }) {
   const [abierto, setAbierto] = useState(n === 1 || !listo);
   return (
     <Card data-testid={`paso-${n}`} className="px-5">
       <details open={abierto} onToggle={(e) => setAbierto(e.currentTarget.open)}>
         <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden">
-          <h3 className="text-[15px] font-semibold">
-            {n}. {titulo}
-          </h3>
+          <span className="flex items-center gap-3">
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-brand/10 text-brand">
+              <Icono className="size-5" aria-hidden />
+            </span>
+            <h3 className="text-[15px] font-semibold">
+              {n}. {titulo}
+            </h3>
+          </span>
           <span className="flex items-center gap-2">
             <span className={cn("rounded-full px-2.5 py-1 text-xs font-medium", listo ? "bg-success/10 text-success" : "bg-warning/10 text-warning")}>{listo ? "Listo" : "Falta"}</span>
             <ChevronDown className={cn("size-4 text-muted transition-transform", abierto && "rotate-180")} aria-hidden />
@@ -93,6 +100,9 @@ function Formulario({ agente, agentes, canEdit, volver, abrir }: Props & { agent
   const numerosMal = !enPruebas || numeros === null ? null : listaDeNumeros.some((n) => !numeroValido(n)) ? "Escribe cada número con «+» y el indicativo del país." : listaDeNumeros.length > 10 ? "Puedes poner hasta 10 números." : null;
   const preguntasMal = draft.qualificationCriteria?.some((c) => c.key.length < 2 || c.question.trim().length < 3) ? "Completa cada pregunta: el dato y lo que Redzy debe preguntar." : null;
 
+  // La barra avanza con lo que se va escribiendo, sin esperar a guardar.
+  const faltan = pasosQueFaltan({ ...v, channelIds });
+  const hechos = 3 - faltan.length;
   const nombreDeCanal = (id: string) => canales.find((c) => c.id === id)?.name ?? "";
   const duenoDe = (canalId: string) => agentes.find((a) => a.id !== agente.id && a.channelIds.includes(canalId));
   const quitados = channelIds.filter((c) => duenoDe(c));
@@ -129,8 +139,17 @@ function Formulario({ agente, agentes, canEdit, volver, abrir }: Props & { agent
         ) : null}
       </div>
 
-      <div className="space-y-2">
-        <h2 className="font-display text-xl font-bold break-words">{v.name || "Sin nombre"}</h2>
+      <Card className="space-y-3 p-4 sm:p-5">
+        <div className="flex items-center gap-4" data-testid="cabecera-agente">
+          <Mascot pose="trabajando" size={80} className="shrink-0 rounded-full" />
+          <div className="min-w-0 flex-1 space-y-1.5">
+            <h2 className="font-display text-xl font-bold break-words">{v.name || "Sin nombre"}</h2>
+            <p className="text-[13px] text-muted">{faltan.length ? `Falta: ${enLista(faltan)}` : "Tiene todo lo necesario"}</p>
+            <div role="progressbar" aria-label="Avance del agente" aria-valuemin={0} aria-valuemax={3} aria-valuenow={hechos} className="h-2 max-w-sm overflow-hidden rounded-full bg-surface-2">
+              <div className={cn("h-full rounded-full transition-[width]", faltan.length ? "bg-brand" : "bg-success")} style={{ width: `${(hechos / 3) * 100}%` }} />
+            </div>
+          </div>
+        </div>
         <Segmented label="Estado del agente" value={v.state} onChange={(e) => set("state", e === "ASSIST" ? undefined : e)} options={estados} disabled={!canEdit} className="max-w-full flex-wrap" />
         <p className="text-[13px] text-muted">{ESTADOS[v.state].que}</p>
         {v.state === "TEST" ? (
@@ -149,11 +168,11 @@ function Formulario({ agente, agentes, canEdit, volver, abrir }: Props & { agent
             {preguntasMal}
           </p>
         ) : null}
-      </div>
+      </Card>
 
       <div className="grid gap-4 lg:grid-cols-[1.6fr_1fr]">
         <div className="min-w-0 space-y-4">
-          <Paso n={1} titulo="Cómo debe atender" listo={!!v.instructions.trim()}>
+          <Paso n={1} titulo="Cómo debe atender" icono={Smile} listo={!!v.instructions.trim()}>
             <Field label="Instrucciones">
               <Textarea aria-label="Instrucciones" value={v.instructions} onChange={(e) => set("instructions", e.target.value)} rows={5} maxLength={8000} placeholder="A quién atiende, qué ofrece y cuándo pasar a una persona." disabled={!canEdit} />
             </Field>
@@ -162,13 +181,14 @@ function Formulario({ agente, agentes, canEdit, volver, abrir }: Props & { agent
             </Field>
           </Paso>
 
-          <Paso n={2} titulo="Qué debe saber" listo={!!v.knowledgeBase.trim()}>
+          <Paso n={2} titulo="Qué debe saber" icono={BookOpen} listo={!!v.knowledgeBase.trim() || v.readFiles > 0}>
+            <ArchivosDelAgente agenteId={agente.id} canEdit={canEdit} />
             <Field label="Base de conocimiento" hint="Servicios, precios, horarios, medios de pago, preguntas frecuentes. Redzy no inventa lo que no esté aquí.">
               <Textarea aria-label="Base de conocimiento" value={v.knowledgeBase} onChange={(e) => set("knowledgeBase", e.target.value)} rows={8} maxLength={60000} disabled={!canEdit} />
             </Field>
           </Paso>
 
-          <Paso n={3} titulo="Dónde responde" listo={channelIds.length > 0}>
+          <Paso n={3} titulo="Dónde responde" icono={MapPin} listo={channelIds.length > 0}>
             {canales.length ? (
               <ul>
                 {canales.map((c) => (

@@ -9,6 +9,7 @@ import { TenantContext } from '../../common/context/tenant-context.js';
 import { AgentService } from './agent.service.js';
 import { AiUsageService } from './ai-usage.service.js';
 import { AiAgentsService } from './ai-agents.service.js';
+import { AiAgentFilesService, MAX_BYTES_ARCHIVO, NO_APRENDE } from './ai-agent-files.service.js';
 import { AiSuggestionsService } from './ai-suggestions.service.js';
 import { AiProvidersService, MAX_PASOS_CADENA } from './ai-providers.service.js';
 import { AiLessonsService } from './ai-lessons.service.js';
@@ -108,7 +109,45 @@ export class AiController {
     private readonly lessons: AiLessonsService,
     private readonly questions: AiQuestionsService,
     private readonly agents: AiAgentsService,
+    private readonly agentFiles: AiAgentFilesService,
   ) {}
+
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
+  @Get('agents/:id/files')
+  listFiles(@Param('id') id: string) {
+    return this.agentFiles.list(id);
+  }
+
+  /** El cuerpo es el archivo tal cual, con su `Content-Type` y su nombre, codificado, en `X-File-Name`. */
+  @AccountScoped('OWNER', 'ADMIN')
+  @Post('agents/:id/files')
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  uploadFile(@Param('id') id: string, @Req() req: Request, @Headers('content-type') tipo = '', @Headers('x-file-name') fileName?: string) {
+    // JSON y formularios los consume el servidor antes de llegar aquí: nunca son un archivo.
+    if (!tipo || /json|urlencoded/i.test(tipo)) throw new BadRequestException(NO_APRENDE);
+    if (Number(req.headers['content-length'] ?? 0) > MAX_BYTES_ARCHIVO) throw new PayloadTooLargeException('El archivo pesa demasiado: el máximo es 14 MB');
+    let nombre: string | undefined;
+    try {
+      nombre = fileName ? decodeURIComponent(fileName) : undefined;
+    } catch {
+      throw new BadRequestException('El nombre del archivo no es válido');
+    }
+    return pruebas.limit(async () => this.agentFiles.upload(id, { data: await readLimitedBody(req, MAX_BYTES_ARCHIVO), mimeType: tipo, fileName: nombre }));
+  }
+
+  @AccountScoped('OWNER', 'ADMIN')
+  @Post('agents/:id/files/:fileId/retry')
+  @HttpCode(200)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  retryFile(@Param('id') id: string, @Param('fileId') fileId: string) {
+    return this.agentFiles.retry(id, fileId);
+  }
+
+  @AccountScoped('OWNER', 'ADMIN')
+  @Delete('agents/:id/files/:fileId')
+  removeFile(@Param('id') id: string, @Param('fileId') fileId: string) {
+    return this.agentFiles.remove(id, fileId);
+  }
 
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
   @Get('agents')

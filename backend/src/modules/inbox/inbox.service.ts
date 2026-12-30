@@ -1345,7 +1345,9 @@ export class InboxService {
     return this.subidas.exclusive(`cuota:${accountId}`, async () => {
       // Se cuenta cada archivo guardado una sola vez: un mensaje y su copia en la biblioteca comparten el mismo archivo.
       const guardados = await this.prisma.messageAttachment.groupBy({ by: ['storageRef'], where: { accountId, storageRef: { not: null } }, _max: { sizeBytes: true } });
-      const usado = guardados.reduce((suma, g) => suma + (g._max.sizeBytes ?? 0), 0);
+      // Lo que saben los agentes usa el mismo cupo; una copia de un agente comparte el archivo y cuenta una sola vez.
+      const deAgentes = await this.prisma.aiAgentFile.groupBy({ by: ['storageRef'], where: { accountId }, _max: { sizeBytes: true } });
+      const usado = [...guardados, ...deAgentes].reduce((suma, g) => suma + (g._max.sizeBytes ?? 0), 0);
       const reservado = this.espacioReservado.get(accountId) ?? 0;
       if (usado + reservado + data.byteLength > MAX_ALMACENADO_POR_CUENTA) {
         throw new PayloadTooLargeException('La cuenta llegó al límite de espacio para archivos. Borra archivos de la biblioteca para seguir enviando.');

@@ -9,6 +9,7 @@ const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 
 function setup(opts: { usado?: number; yaEnviado?: unknown; adjuntoCreado?: boolean } = {}) {
   const prisma = {
     message: { findFirst: vi.fn().mockResolvedValue(opts.yaEnviado ?? null) },
+    aiAgentFile: { groupBy: vi.fn().mockResolvedValue([]) },
     messageAttachment: {
       create: vi.fn().mockResolvedValue({}), groupBy: vi.fn().mockResolvedValue([{ _max: { sizeBytes: opts.usado ?? 0 } }]),
       findFirst: vi.fn().mockResolvedValue(opts.adjuntoCreado ? { id: 'att' } : null),

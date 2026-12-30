@@ -9,6 +9,8 @@ enum AiTask {
   LAB
   /// Proponer lecciones a partir de las correcciones (papel INTERNO)
   LESSONS
+  /// Informes: leer de noche los chats que cambiaron (papel INTERNO)
+  ANALYZE
 }
 
 model AiAgentConfig {

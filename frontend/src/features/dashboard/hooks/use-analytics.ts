@@ -2,7 +2,7 @@
 
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useSession } from "@/features/auth/store/session.store";
-import { analyticsService, type Fechas, type InformePeriodo } from "../api/analytics.service";
+import { analyticsService, type Fechas, type FiltrosDeInforme, type InformePeriodo } from "../api/analytics.service";
 
 export function useOverview(period: InformePeriodo, enabled = true) {
   const acc = useSession((s) => s.activeAccountId);
@@ -22,4 +22,14 @@ export function useAttention() {
 export function useResumen(fechas: Fechas = {}) {
   const acc = useSession((s) => s.activeAccountId);
   return useQuery({ queryKey: ["analytics", acc, "resumen", fechas.desde ?? "", fechas.hasta ?? ""], queryFn: () => analyticsService.resumen(fechas), enabled: !!acc, refetchInterval: 60_000, placeholderData: keepPreviousData });
+}
+
+export function useInforme(fechas: Fechas, filtros: FiltrosDeInforme) {
+  const acc = useSession((s) => s.activeAccountId);
+  return useQuery({ queryKey: ["analytics", acc, "informe", fechas, filtros], queryFn: () => analyticsService.informe(fechas, filtros), enabled: !!acc, placeholderData: keepPreviousData });
+}
+
+export function useOpcionesDeInforme() {
+  const acc = useSession((s) => s.activeAccountId);
+  return useQuery({ queryKey: ["analytics", acc, "informe-opciones"], queryFn: analyticsService.opcionesDeInforme, enabled: !!acc });
 }

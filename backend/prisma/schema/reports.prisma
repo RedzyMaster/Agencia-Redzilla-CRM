@@ -1,0 +1,34 @@
+/// Lo que la IA sacó de un chat para la pestaña Seguimiento de Informes. Una fila por conversación.
+model ConversationInsight {
+  id             String    @id @default(cuid())
+  accountId      String
+  conversationId String    @unique
+  /// Último mensaje que la IA ya leyó: sin mensajes nuevos no se vuelve a gastar IA.
+  readUntil      DateTime
+  mood           String
+  problem        String?
+  followUp       String?
+  suggestion     String?
+  promise        String?
+  promiseDueAt   DateTime?
+  promiseDone    Boolean   @default(false)
+  updatedAt      DateTime  @updatedAt
+
+  account      Account      @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([accountId, readUntil])
+}
+
+/// Cada cambio de disponibilidad, para sumar el tiempo conectado.
+model PresenceLog {
+  id        String   @id @default(cuid())
+  accountId String
+  userId    String
+  presence  Presence
+  createdAt DateTime @default(now())
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@index([accountId, createdAt])
+}

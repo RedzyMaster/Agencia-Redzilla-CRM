@@ -1556,6 +1556,8 @@ export class InboxService {
     const { accountId } = scope;
     await this.prisma.$transaction([
       this.prisma.message.deleteMany({ where: { accountId, conversationId } }),
+      // Lo que la IA anotó de este chat sale de los mensajes borrados: se va con ellos.
+      this.prisma.conversationInsight.deleteMany({ where: { accountId, conversationId } }),
       this.prisma.scheduledReminder.deleteMany({ where: { accountId, conversationId } }),
       this.prisma.conversationUserState.updateMany({ where: { accountId, conversationId }, data: { draft: null, markedUnread: false } }),
       this.prisma.personTag.deleteMany({ where: { personId: current.personId, person: { accountId } } }),

@@ -15,6 +15,7 @@ function setup(f: { role?: 'ADMIN' | 'MANAGER' | 'ADVISOR' | 'VIEWER'; found?: u
       deleteMany: vi.fn(),
     },
     message: { deleteMany: vi.fn(async (a: unknown) => a) },
+    conversationInsight: { deleteMany: vi.fn(async (a: unknown) => a) },
     scheduledReminder: { deleteMany: vi.fn(async (a: unknown) => a) },
     conversationUserState: { updateMany: vi.fn(async (a: unknown) => a) },
     personTag: { deleteMany: vi.fn(async (a: unknown) => a) },
@@ -34,6 +35,7 @@ describe('Vaciar chat', () => {
     const { service, as, prisma } = setup();
     await as(() => service.clearChat('c1'));
     expect(prisma.message.deleteMany).toHaveBeenCalledWith({ where: { accountId: 'acc-1', conversationId: 'c1' } });
+    expect(prisma.conversationInsight.deleteMany).toHaveBeenCalledWith({ where: { accountId: 'acc-1', conversationId: 'c1' } });
     expect(prisma.scheduledReminder.deleteMany).toHaveBeenCalledWith({ where: { accountId: 'acc-1', conversationId: 'c1' } });
     expect(prisma.personTag.deleteMany).toHaveBeenCalledWith({ where: { personId: 'p1', person: { accountId: 'acc-1' } } });
     expect(prisma.personNote.deleteMany).toHaveBeenCalledWith({ where: { accountId: 'acc-1', personId: 'p1' } });

@@ -991,3 +991,13 @@ Opciones   — (a) una sola página larga, (b) pestañas Hoy, Clientes, Atenció
 Decisión   — (b), sobre la maqueta aprobada el 2026-12-29. El asesor ve solo «Hoy». Las poses de Redzy no se tocan.
 Why        — Lo urgente queda a la vista y las estadísticas no lo empujan hacia abajo.
 Límite     — «7 días» son 7 días de calendario; Informes usa 7×24 h corridas, así que una cifra puede variar un poco entre las dos pantallas.
+
+## 2026-12-29 — Informes del Básico: la IA lee los chats cada noche, con tope  (feature: informes-por-pestanas)
+
+Contexto   — Seguimiento de clientes, problemas frecuentes y promesas no salen de contar mensajes: hay que leerlos.
+Opciones   — (a) analizar al abrir la pantalla; (b) una pasada cada noche; (c) no usar IA.
+Decisión   — (b), aprobada con la maqueta: solo chats con mensajes nuevos, máximo 100 por cuenta y día, y se detiene al 75 % del cupo diario (salvo llave propia).
+Why        — El Básico tiene 400 usos de IA al día; el informe no puede dejar sin IA a quien atiende.
+Límite     — «Seguimiento» aparece desde la primera noche. El horario es fijo, lunes a sábado de 8 a 18. «Tiempo conectado» cuenta desde que se publica.
+Alcance    — Las cuentas de prueba (Demo) ven la misma pantalla, así que sus chats también se analizan. Con la IA apagada no se lee nada.
+Regla      — En Equipo, una respuesta de persona posterior a la de la IA solo se le cuenta si llega dentro de las 24 h del mensaje del cliente. Un relevo más lento que eso no se le carga a nadie.

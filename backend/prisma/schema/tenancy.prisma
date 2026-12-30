@@ -73,6 +73,8 @@ model Account {
   tags                    Tag[]
   aiConfig                AiAgentConfig?
   aiUsage                 AiUsage[]
+  conversationInsights    ConversationInsight[]
+  presenceLogs            PresenceLog[]
   planLimitAlerts         PlanLimitAlert[]
   aiProviderSteps         AiProviderStep[]
   aiSuggestions           AiSuggestion[]

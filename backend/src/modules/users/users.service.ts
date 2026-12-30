@@ -207,6 +207,8 @@ export class UsersService {
       where: { accountId_userId: { accountId, userId } },
       data: { presence, lastSeenAt: new Date() },
     });
+    // Informes suma el tiempo conectado con estos cambios.
+    await this.prisma.presenceLog.create({ data: { accountId, userId, presence } });
     this.realtime.toAccount(accountId, 'presence.updated', { userId, presence });
     return { presence };
   }

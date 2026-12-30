@@ -19,6 +19,7 @@ import { AiProcessor } from './ai.processor.js';
 import { AI_PROVIDERS } from './providers/ai-provider.js';
 import { AnthropicProvider } from './providers/anthropic.provider.js';
 import { GeminiProvider, GroqProvider, OpenAiProvider, OpenRouterProvider } from './providers/openai-compatible.provider.js';
+import { AiInsightsService } from './ai-insights.service.js';
 import { MockProvider } from './providers/mock.provider.js';
 
 const providers = [AnthropicProvider, OpenAiProvider, GeminiProvider, OpenRouterProvider, GroqProvider, MockProvider];
@@ -39,7 +40,8 @@ const providers = [AnthropicProvider, OpenAiProvider, GeminiProvider, OpenRouter
     OpenRouterModelsService,
     AgentService,
     AiProcessor,
+    AiInsightsService,
   ],
-  exports: [AiGatewayService, AgentService, PlatformAiKeysService],
+  exports: [AiGatewayService, AgentService, PlatformAiKeysService, AiInsightsService],
 })
 export class AiModule {}

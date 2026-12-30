@@ -94,6 +94,7 @@ model Conversation {
   reminders     ScheduledReminder[]
   whatsappCalls Call[]
   aiSuggestions AiSuggestion[]
+  insight       ConversationInsight?
 
   @@index([accountId, lastMessageAt])
   @@index([accountId, assigneeId])

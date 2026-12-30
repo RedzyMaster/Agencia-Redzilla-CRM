@@ -52,14 +52,6 @@ test.describe("Pantalla de IA en lenguaje simple (dueño)", () => {
     await expect(app.getByTestId("consumo-ia")).toContainText("Conecta tu propia IA");
   });
 
-  test("el Resumen también muestra el porcentaje y nada en dólares", async ({ app }) => {
-    await simular(app, { motor: "incluida", percent: 25, tope: 50 });
-    await abrir(app, "/agente-ia");
-    await expect(app.getByTestId("consumo-porcentaje-texto")).toHaveText("Usaste 25 % de tu IA de hoy");
-    await sinTecnicismos(app);
-  });
-
-
   test("Mi propia IA: sin barra, dice que Redzy no pone tope", async ({ app }) => {
     await simular(app, { motor: "propia", percent: 0 });
     await abrir(app, "/agente-ia?pestana=consumo");
@@ -87,21 +79,6 @@ test.describe("Pantalla de IA en lenguaje simple (dueño)", () => {
     await expect(avanzado).toContainText("llama-3.3-70b-versatile");
     await expect(avanzado).toContainText("Tokens");
     await expect(avanzado).toContainText("Gasto del mes");
-  });
-
-  test("el tope mensual en dólares ya fijado se conserva al guardar otro cambio", async ({ app }) => {
-    await simular(app, { motor: "incluida", percent: 5, tope: 50 });
-    let enviado: Record<string, unknown> | null = null;
-    await app.route(/\/api\/ai\/config$/, (r) => {
-      if (r.request().method() !== "PUT") return r.fallback();
-      enviado = r.request().postDataJSON();
-      return r.fulfill({ json: { monthlyBudgetUsd: 50 } });
-    });
-    await abrir(app, "/agente-ia?pestana=atencion");
-    await app.getByPlaceholder("Cercano, profesional, tutea…").fill("Cercano");
-    await app.getByRole("button", { name: "Guardar cambios" }).click();
-    await expect.poll(() => enviado).not.toBeNull();
-    expect(enviado).not.toHaveProperty("monthlyBudgetUsd");
   });
 
   test("«Tu IA»: la guía sencilla va primero y los proveedores y modelos quedan en «Avanzado»", async ({ app }) => {

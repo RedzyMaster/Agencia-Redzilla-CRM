@@ -3,19 +3,18 @@
 import { cn } from "@/lib/utils";
 import { useRaya } from "@/features/contacts/components/raya-pestana";
 
-export type PestanaId = "resumen" | "atencion" | "aprendizaje" | "proveedores" | "consumo";
+export type PestanaId = "agentes" | "aprendizaje" | "proveedores" | "consumo";
 
 export const PESTANAS: { id: PestanaId; etiqueta: string }[] = [
-  { id: "resumen", etiqueta: "Resumen" },
-  { id: "atencion", etiqueta: "Atención al cliente" },
-  { id: "aprendizaje", etiqueta: "Trabajo interno y aprendizaje" },
+  { id: "agentes", etiqueta: "Agentes" },
+  { id: "aprendizaje", etiqueta: "Aprendizaje" },
   { id: "proveedores", etiqueta: "Tu IA" },
   { id: "consumo", etiqueta: "Consumo" },
 ];
 
-/** Una pestaña pedida por la dirección solo vale si existe y la persona puede verla; si no, se abre «Resumen». */
+/** Una pestaña pedida por la dirección solo vale si existe y la persona puede verla; si no, se abre «Agentes». */
 export function pestanaValida(pedida: string | null, visibles: PestanaId[]): PestanaId {
-  return visibles.find((p) => p === pedida) ?? "resumen";
+  return visibles.find((p) => p === pedida) ?? "agentes";
 }
 
 /** Barra de pestañas de la sección «Agente de IA»; la activa lleva la raya roja que se desliza. */

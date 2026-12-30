@@ -4,42 +4,27 @@ import { abrir, expect, test } from "./fixtures";
  * La sección «Agente de IA» ordenada en pestañas, con los dos roles claros: la IA que atiende al cliente (chatbot) y la que
  * trabaja por dentro. Cada pestaña muestra una sola cosa. El servidor es el de pruebas; aquí se mira la organización.
  */
-const PESTANAS = ["Resumen", "Atención al cliente", "Trabajo interno y aprendizaje", "Tu IA", "Consumo"];
+const PESTANAS = ["Agentes", "Aprendizaje", "Tu IA", "Consumo"];
 
 test.describe("Agente de IA en pestañas (dueño)", () => {
   test.use({ rol: "propietario" });
 
-  test("muestra las cinco pestañas en orden y abre en «Resumen»", async ({ app }) => {
+  test("muestra las cuatro pestañas en orden y abre en «Agentes»", async ({ app }) => {
     await abrir(app, "/agente-ia");
     const pestanas = app.getByRole("tablist", { name: "Secciones de Redzy" }).getByRole("tab");
     await expect(pestanas).toHaveText(PESTANAS);
-    await expect(app.getByRole("tab", { name: "Resumen" })).toHaveAttribute("aria-selected", "true");
-  });
-
-  test("el resumen explica los dos roles con una línea cada uno", async ({ app }) => {
-    await abrir(app, "/agente-ia");
-    const atencion = app.getByTestId("rol-atencion");
-    const interno = app.getByTestId("rol-interno");
-    await expect(atencion).toContainText("Atención al cliente");
-    await expect(atencion).toContainText("habla con tus clientes");
-    await expect(interno).toContainText("Trabajo interno");
-    await expect(interno).toContainText("nunca habla con clientes");
-    await expect(interno).toContainText("aprende");
+    await expect(app.getByRole("tab", { name: "Agentes" })).toHaveAttribute("aria-selected", "true");
   });
 
   test("cada pestaña muestra lo suyo y no lo de las demás", async ({ app }) => {
     await abrir(app, "/agente-ia");
-    await app.getByRole("tab", { name: "Atención al cliente" }).click();
-    await expect(app.getByRole("heading", { name: "Instrucciones y conocimiento" })).toBeVisible();
-    await expect(app.getByRole("heading", { name: "Precalificación" })).toBeVisible();
-    await expect(app.getByRole("heading", { name: "Probar a Redzy" })).toBeVisible();
-    await expect(app.getByTestId("proveedores-atencion")).toHaveCount(0);
+    await expect(app.getByTestId("agente-fila").first()).toBeVisible();
     await expect(app.getByTestId("entrenamiento")).toHaveCount(0);
 
-    await app.getByRole("tab", { name: "Trabajo interno y aprendizaje" }).click();
+    await app.getByRole("tab", { name: "Aprendizaje" }).click();
     await expect(app.getByTestId("entrenamiento")).toBeVisible();
     await expect(app.getByTestId("aprendizaje-interno")).toContainText("lee todas las conversaciones");
-    await expect(app.getByRole("heading", { name: "Instrucciones y conocimiento" })).toHaveCount(0);
+    await expect(app.getByTestId("agente-fila")).toHaveCount(0);
 
     await app.getByRole("tab", { name: "Consumo" }).click();
     await expect(app.getByTestId("consumo-ia")).toBeVisible();
@@ -51,24 +36,22 @@ test.describe("Agente de IA en pestañas (dueño)", () => {
     await abrir(app, "/agente-ia");
     await app.getByRole("tab", { name: "Consumo" }).click();
     await expect(app).toHaveURL(/pestana=consumo/);
-    await abrir(app, "/agente-ia?pestana=atencion");
-    await expect(app.getByRole("tab", { name: "Atención al cliente" })).toHaveAttribute("aria-selected", "true");
-    await expect(app.getByRole("heading", { name: "Instrucciones y conocimiento" })).toBeVisible();
+    await abrir(app, "/agente-ia?pestana=aprendizaje");
+    await expect(app.getByRole("tab", { name: "Aprendizaje" })).toHaveAttribute("aria-selected", "true");
   });
 
-  test("una pestaña desconocida cae en «Resumen»", async ({ app }) => {
-    await abrir(app, "/agente-ia?pestana=inventada");
-    await expect(app.getByRole("tab", { name: "Resumen" })).toHaveAttribute("aria-selected", "true");
+  test("una pestaña desconocida cae en «Agentes», también las que ya no existen", async ({ app }) => {
+    for (const vieja of ["inventada", "atencion", "resumen"]) {
+      await abrir(app, `/agente-ia?pestana=${vieja}`);
+      await expect(app.getByRole("tab", { name: "Agentes" })).toHaveAttribute("aria-selected", "true");
+    }
   });
 
-  test("«Guardar cambios» sigue en el encabezado y se activa al editar en cualquier pestaña", async ({ app }) => {
-    await abrir(app, "/agente-ia?pestana=atencion");
-    const guardar = app.getByRole("button", { name: "Guardar cambios" });
-    await expect(guardar).toBeDisabled();
-    await app.getByPlaceholder("Cercano, profesional, tutea…").fill("Cercano y claro");
-    await expect(guardar).toBeEnabled();
-    await app.getByRole("tab", { name: "Consumo" }).click();
-    await expect(guardar).toBeEnabled();
+  test("«Guardar cambios» del encabezado solo está donde hay algo que guardar", async ({ app }) => {
+    await abrir(app, "/agente-ia?pestana=consumo");
+    await expect(app.getByRole("button", { name: "Guardar cambios" })).toBeDisabled();
+    await app.getByRole("tab", { name: "Aprendizaje" }).click();
+    await expect(app.getByRole("button", { name: "Guardar cambios" })).toHaveCount(0);
   });
 });
 
@@ -76,7 +59,7 @@ test.describe("Agente de IA en pestañas (gerente y asesor)", () => {
   test.describe("gerente", () => {
     test.use({ rol: "gerente" });
 
-    test("ve las pestañas menos «Proveedores»", async ({ app }) => {
+    test("ve las pestañas menos «Tu IA»", async ({ app }) => {
       await abrir(app, "/agente-ia");
       await expect(app.getByRole("tablist", { name: "Secciones de Redzy" }).getByRole("tab")).toHaveText(PESTANAS.filter((p) => p !== "Tu IA"));
     });

@@ -1047,3 +1047,14 @@ Queda     — para PR3: pedir el número de prueba con indicativo de país (sin 
 Context   — si tras encender el entrenamiento se borra o apaga un agente, al apagar el interruptor puede quedar solo uno que ya estaba «con revisión», y el interruptor sigue encendido hasta un segundo clic.
 Decision  — se deja así: el fallo cae del lado seguro (nada sale sin revisar).
 Menores   — sin cambiar: un agente apagado que estaba en pruebas recibe el aviso de «está en pruebas»; encender y apagar con todos apagados los deja activos (igual que antes de esta entrega).
+
+## 2026-12-30 — La pantalla de Redzy dice «agente» para cada uno de los varios  (feature: ia-varios-agentes, task: T9)
+Context   — La regla «un solo nombre» (U7) prohibía la palabra «agente»; con varios agentes la pantalla necesita nombrarlos.
+Options    — Decir «asistentes» · decir «agentes», como el boceto aprobado.
+Decision   — «Agentes» dentro de la pantalla de Redzy; el menú y la bandeja siguen diciendo «Redzy».
+Why        — La persona responsable aprobó el boceto con «Agentes» y «Crear agente» (2026-12-30). La prueba se acota a esa pantalla.
+
+## 2026-12-30 — Chat de prueba por agente, solo texto  (feature: ia-varios-agentes, task: T9)
+Context   — La prueba anterior usaba siempre el primer agente y un solo mensaje.
+Decision   — `POST /ai/agents/:id/preview` con hasta 20 turnos anteriores; no guarda nada ni escribe a nadie. Archivos en la parte 4.
+

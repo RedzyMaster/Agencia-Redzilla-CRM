@@ -522,10 +522,15 @@ export class AgentService {
   }
 
   /** Prueba rápida del agente (sin enviar mensajes reales). */
-  async preview(message: string) {
+  async preview(message: string, agentId?: string, history: { role: 'user' | 'assistant'; content: string }[] = []) {
     const { accountId } = TenantContext.current();
     const [cfg, account, catalog, lessons] = await Promise.all([
-      this.principal(accountId),
+      agentId
+        ? this.prisma.aiAgent.findFirst({ where: { id: agentId, accountId } }).then((a) => {
+            if (!a) throw new NotFoundException('Agente no encontrado');
+            return ajustes(a);
+          })
+        : this.principal(accountId),
       this.prisma.account.findUniqueOrThrow({ where: { id: accountId }, select: { name: true } }),
       this.tags.catalog(accountId),
       this.lessons.activeForPrompt(accountId),
@@ -534,7 +539,7 @@ export class AgentService {
     const result = await this.conMensajeClaro('probar a Redzy', () =>
       this.gateway.run(
         { accountId, task: 'LAB' },
-        { system: buildAgentSystem(ctx), messages: [{ role: 'user', content: message }], schema: agentTurnSchema, maxTokens: 2000 },
+        { system: buildAgentSystem(ctx), messages: [...history, { role: 'user' as const, content: message }], schema: agentTurnSchema, maxTokens: 2000 },
       ),
     );
     return { ...result.data, model: result.model, isFallback: result.isFallback, costUsd: result.costUsd };

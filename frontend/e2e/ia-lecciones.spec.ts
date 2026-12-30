@@ -1,7 +1,7 @@
 import { abrir, expect, test } from "./fixtures";
 
 /**
- * Tarjeta «Lecciones» del agente de IA (pestaña «Trabajo interno y aprendizaje») y la línea de mejora del
+ * Tarjeta «Lecciones» del agente de IA (pestaña «Aprendizaje») y la línea de mejora del
  * entrenamiento. El servidor se simula; el cálculo y los permisos reales se prueban en el backend.
  */
 const leccion = (id: string, text: string, origin: "AUTO" | "CORRECTION" = "AUTO") => ({ id, text, origin, status: "PENDING", createdAt: "2026-12-12T10:00:00Z", activatedAt: null });

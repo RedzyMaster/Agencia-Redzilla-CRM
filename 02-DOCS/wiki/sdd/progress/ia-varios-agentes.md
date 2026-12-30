@@ -22,3 +22,11 @@
 - panel de 3 (correctness/security/tests): fallos confirmados leyendo el código y con pruebas en rojo; corregidos en bedebab3; segunda ronda sobre ese cambio
 - controls: unitarias 5675 ✅ · e2e base nueva 1006 ✅ 1 ❌ (resumen «por semanas») 8 omitidas, y ia-* 130 ✅ tras el último ajuste · build ✅ · lint ✅
 - sin hacer: publicar la rama (sale de feat/ia-agentes, PR 389 sin unir); aprobación humana (tier 2: migraciones)
+
+## T9 y T10 (parte 3, pantalla) — 2026-12-30
+- status: complete (revisión: sin graves; corregidos 1-4 y 6; queda el 5 anotado)
+- red: `e2e/ia-agentes.spec.ts` 8 de 9 fallaban antes de construir; la prueba del chat de prueba en `ia-agentes-conducta.e2e-spec.ts` daba 404
+- green: 18 de 18 (1440 y 390); con las `ia-*`, `un-solo-nombre`, `version-basica`, `primeros-pasos` y `cabeceras-seguridad`, los 6 fallos de la primera tanda (3 casos) quedaron corregidos
+- servidor: 5675 unitarias y 131 e2e `ia-*`
+- risk: tier 1 — un revisor
+- abierto: el fallo previo de `resumen.e2e-spec.ts` (ajeno) sigue sin diagnosticar; llamada real a Gemini pendiente

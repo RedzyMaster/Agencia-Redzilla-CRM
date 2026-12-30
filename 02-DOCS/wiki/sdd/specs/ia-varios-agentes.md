@@ -6,7 +6,7 @@ tags: [sdd, spec, ia, agentes]
 timestamp: 2026-12-30T00:00:00Z
 topic: sdd
 slug: ia-varios-agentes
-branch: feat/ia-agentes-p2
+branch: feat/ia-agentes-p3
 status: approved (2026-12-30, la persona responsable respondió «Sigamos con el plan» tras el resumen con hasta 5 agentes y el estado Pruebas; aprobada en bloque, no punto por punto)
 ---
 

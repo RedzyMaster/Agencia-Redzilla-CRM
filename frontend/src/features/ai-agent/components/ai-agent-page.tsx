@@ -10,7 +10,9 @@ import { useMarcarIaRevisada } from "@/features/ayuda/hooks/use-ayuda";
 import { useAgentConfig, useAgentMutations, useAiUsage } from "../hooks/use-ai-agent";
 import type { AgentConfig, AgentConfigUpdate } from "../api/ai-agent.service";
 import { EntrenamientoCard } from "./entrenamiento-card";
-import { PanelAprendizaje, PanelAtencion, PanelConsumo, PanelResumen, type ContextoAgente } from "./paneles-agente";
+import { PanelAprendizaje, PanelConsumo, type ContextoAgente } from "./paneles-agente";
+import { AgentesLista } from "./agentes-lista";
+import { AgenteEditor } from "./agente-editor";
 import { PESTANAS, PestanasAgente, pestanaValida, type PestanaId } from "./pestanas-agente";
 import { Avanzado } from "./avanzado";
 import { ConectaTuIaCard } from "./conecta-tu-ia-card";
@@ -53,9 +55,8 @@ function AiAgentCompleta() {
   const params = useSearchParams();
   const { data: cfg, isPending } = useAgentConfig();
   const { data: usage } = useAiUsage();
-  const { update, preview } = useAgentMutations();
+  const { update } = useAgentMutations();
   const [draft, setDraft] = useState<AgentConfigUpdate>({});
-  const [testMessage, setTestMessage] = useState("Hola, ¿cuánto cuesta el plan? Estoy en Bogotá y lo quiero ya");
   const canEdit = !!account && EDITAN.includes(account.role);
 
   if (isPending || !cfg) {
@@ -70,6 +71,10 @@ function AiAgentCompleta() {
   const visibles = PESTANAS.map((p) => p.id).filter((id) => id !== "proveedores" || canEdit);
   const activa = pestanaValida(params.get("pestana"), visibles);
   const ir = (p: PestanaId) => router.replace(`${pathname}?pestana=${p}`, { scroll: false });
+  // El agente abierto vive en la dirección, para poder volver y compartirla.
+  const agenteAbierto = params.get("agente");
+  const abrirAgente = (id: string) => router.push(`${pathname}?agente=${encodeURIComponent(id)}`, { scroll: false });
+  const verAgentes = () => router.replace(pathname, { scroll: false });
 
   const v: AgentConfig = { ...cfg, ...draft };
   const set: ContextoAgente["set"] = (k, val) => setDraft((d) => ({ ...d, [k]: val }));
@@ -82,7 +87,8 @@ function AiAgentCompleta() {
         title="Redzy"
         description="Redzy hace dos trabajos: atiende a tus clientes y trabaja por dentro (resume, etiqueta, califica y aprende)."
         actions={
-          canEdit ? (
+          // Aquí solo se guarda el tope del consumo; cada agente se guarda desde su editor.
+          canEdit && activa === "consumo" ? (
             <Button variant="primary" onClick={() => update.mutate(draft, { onSuccess: () => setDraft({}) })} disabled={!dirty} loading={update.isPending}>
               Guardar cambios
             </Button>
@@ -90,11 +96,11 @@ function AiAgentCompleta() {
         }
       />
 
-      <PestanasAgente visibles={visibles} activa={activa} onChange={ir} />
+      {/* Con un agente abierto se sale por «← Agentes», que avisa si quedan cambios sin guardar. */}
+      {activa === "agentes" && agenteAbierto ? null : <PestanasAgente visibles={visibles} activa={activa} onChange={ir} />}
 
       <div id="panel-agente" role="tabpanel" aria-labelledby={`pestana-${activa}`} className="space-y-6">
-        {activa === "resumen" ? <PanelResumen ctx={ctx} ir={ir} /> : null}
-        {activa === "atencion" ? <PanelAtencion ctx={ctx} probar={preview} mensaje={testMessage} setMensaje={setTestMessage} /> : null}
+        {activa === "agentes" ? agenteAbierto ? <AgenteEditor id={agenteAbierto} canEdit={canEdit} volver={verAgentes} abrir={abrirAgente} /> : <AgentesLista canEdit={canEdit} abrir={abrirAgente} /> : null}
         {activa === "aprendizaje" ? <PanelAprendizaje /> : null}
         {activa === "proveedores" ? (
           <div className="space-y-6">

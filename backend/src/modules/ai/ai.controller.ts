@@ -72,6 +72,11 @@ const agentSchema = z
   })
   .partial();
 
+const previewSchema = z.object({
+  message: z.string().min(1).max(2000),
+  history: z.array(z.object({ role: z.enum(['user', 'assistant']), content: z.string().min(1).max(4000) })).max(20).default([]),
+});
+
 const priceSchema = z.object({
   provider: z.string().min(1),
   model: z.string().min(1),
@@ -121,6 +126,14 @@ export class AiController {
   @Put('agents/:id/channels')
   agentChannels(@Param('id') id: string, @Body({ schema: z.object({ channelIds: z.array(z.string().min(1).max(60)).max(50) }) }) body: { channelIds: string[] }) {
     return this.agents.setChannels(id, body.channelIds);
+  }
+
+  /** Chat de prueba de un agente: no le escribe a nadie ni toca fichas. */
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
+  @Post('agents/:id/preview')
+  @HttpCode(200)
+  previewAgent(@Param('id') id: string, @Body({ schema: previewSchema }) body: z.infer<typeof previewSchema>) {
+    return this.agent.preview(body.message, id, body.history);
   }
 
   @AccountScoped('OWNER', 'ADMIN')

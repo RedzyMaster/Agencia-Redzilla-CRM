@@ -17,7 +17,7 @@ describe('Conducta con varios agentes', () => {
   let app: INestApplication<App>;
   let prisma: PrismaService;
   type Sesion = { token: string; accountId: string };
-  let duena: Sesion, asesor: Sesion, observador: Sesion;
+  let duena: Sesion, asesor: Sesion, observador: Sesion, gerente: Sesion, ajena: Sesion;
   let canalId = '';
   let conversationId = '';
   let ventas = '';
@@ -49,6 +49,8 @@ describe('Conducta con varios agentes', () => {
     duena = await login('daniel@redzilla.co');
     asesor = await login('asesor1@redzilla.co');
     observador = await login('observador@redzilla.co');
+    gerente = await login('gerente@redzilla.co');
+    ajena = await login('dueno@sonrisa.co');
     const { accountId } = duena;
     await prisma.aiAgent.deleteMany({ where: { accountId } });
     copia = await prisma.aiAgentConfig.findUnique({ where: { accountId } });
@@ -80,6 +82,7 @@ describe('Conducta con varios agentes', () => {
       await prisma.person.delete({ where: { id: chat.personId } });
     }
     await prisma.aiAgent.deleteMany({ where: { accountId } });
+    await prisma.aiAgent.deleteMany({ where: { accountId: ajena.accountId } });
     for (const id of canalesCreados) await prisma.channelConnection.delete({ where: { id } });
     if (copia) await prisma.aiAgentConfig.update({ where: { accountId }, data: copia as never });
     await app.close();
@@ -155,6 +158,20 @@ describe('Conducta con varios agentes', () => {
     expect((await pedir(duena, 'get', '/ai/config').expect(200)).body).toMatchObject({ instructions: 'Solo del agente' });
     await pedir(duena, 'put', '/ai/config').send({ monthlyBudgetUsd: 7 }).expect(200);
     expect((await pedir(duena, 'get', '/ai/config').expect(200)).body).toMatchObject({ monthlyBudgetUsd: 7 });
+  });
+
+  it('el chat de prueba usa las instrucciones de ese agente y recuerda lo anterior', async () => {
+    const otro = (await agentes())[1].id;
+    await poner(otro, { instructions: 'Atiende soporte' });
+    pedidos = [];
+    const res = await pedir(gerente, 'post', `/ai/agents/${otro}/preview`)
+      .send({ message: '¿Y el segundo?', history: [{ role: 'user', content: 'Hola' }, { role: 'assistant', content: '¡Hola!' }] })
+      .expect(200);
+    expect(res.body.reply).toBe('Claro');
+    expect(pedidos[0]).toContain('Atiende soporte');
+    expect(vi.mocked(app.get(AiGatewayService).run).mock.lastCall![1].messages.map((m) => m.content)).toEqual(['Hola', '¡Hola!', '¿Y el segundo?']);
+    await pedir(asesor, 'post', `/ai/agents/${otro}/preview`).send({ message: 'x' }).expect(403);
+    await pedir(ajena, 'post', `/ai/agents/${otro}/preview`).send({ message: 'x' }).expect(404);
   });
 
   it('quitarle los canales a un agente lo deja sin ellos', async () => {

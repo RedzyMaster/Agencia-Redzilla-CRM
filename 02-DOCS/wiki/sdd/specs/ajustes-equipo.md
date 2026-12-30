@@ -75,6 +75,6 @@ Ajustes se ve como la maqueta aprobada en computador y celular, con los Redzys q
 - AC5 Cada etiqueta muestra sus contactos, sin contar fichas fusionadas.
 - AC6 La descarga de la auditoría respeta los filtros puestos y avisa si quedó recortada.
 
-## Open questions
+## Points to clarify
 
 Ninguna.

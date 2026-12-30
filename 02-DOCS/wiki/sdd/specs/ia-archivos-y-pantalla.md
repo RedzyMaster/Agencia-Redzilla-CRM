@@ -6,7 +6,7 @@ tags: [sdd, spec, ia, agentes]
 timestamp: 2026-12-30T00:00:00Z
 topic: sdd
 slug: ia-archivos-y-pantalla
-status: draft (dibujo aprobado por la persona responsable el 2026-12-30, «Sí, apruebo el dibujo»; preguntas resueltas; falta aprobar el texto)
+status: approved (2026-12-30, la persona responsable: «Sí, lo apruebo», incluido el límite de 10 y 10)
 ---
 
 # Spec — Archivos que el agente sabe y envía, y pantalla más visual

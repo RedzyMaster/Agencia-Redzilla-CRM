@@ -6,7 +6,7 @@ import { useActiveAccount, useSession } from "@/features/auth/store/session.stor
 import { ApiError } from "@/lib/api/client";
 import { broadcastsService } from "../api/broadcasts.service";
 import { broadcastsKeys } from "../lib/live";
-import type { FiltroDeDestinatarios } from "../types";
+import type { FiltroDeDestinatarios, FiltroDelResumen } from "../types";
 
 /**
  * ¿Puede esta persona usar difusiones? Propietario y administrador, siempre; observador, nunca; gerente y asesor,
@@ -65,10 +65,10 @@ export function useCancelBroadcast() {
   });
 }
 
-/** El resumen de 30 días. La llave cuelga de la de difusiones. */
-export function useResumen(enabled: boolean) {
+/** Las cifras del periodo pedido. La llave cuelga de la de difusiones. */
+export function useResumen(enabled: boolean, filtro: FiltroDelResumen = {}) {
   const acc = useSession((s) => s.activeAccountId);
-  return useQuery({ queryKey: [...broadcastsKeys.all(acc), "overview"], queryFn: broadcastsService.overview, enabled: !!acc && enabled, retry: 1 });
+  return useQuery({ queryKey: [...broadcastsKeys.all(acc), "overview", filtro], queryFn: () => broadcastsService.overview(filtro), placeholderData: (antes) => antes, enabled: !!acc && enabled, retry: 1 });
 }
 
 export function useDifusion(id: string | null) {

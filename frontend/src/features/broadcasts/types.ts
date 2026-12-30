@@ -134,10 +134,19 @@ export interface PeriodoDeDifusiones {
   unpriced: number;
 }
 
-/** `GET /api/broadcasts/overview`: últimos 30 días y los 30 anteriores. */
+/** Qué cifras se piden: días de Colombia (`AAAA-MM-DD`) y número. Sin nada, los últimos 30 días. */
+export interface FiltroDelResumen {
+  from?: string;
+  to?: string;
+  channelId?: string;
+}
+
+/** `GET /api/broadcasts/overview`: el periodo pedido y el anterior del mismo largo. */
 export interface ResumenDeDifusiones {
   current: PeriodoDeDifusiones;
   previous: PeriodoDeDifusiones | null;
+  /** Lo gastado (aprox., USD) por cada difusión que entra en las cifras. */
+  costs: Record<string, number>;
   followUp: number;
 }
 

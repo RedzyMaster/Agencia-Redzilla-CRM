@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 import { fechaColombia, porcentajeTexto } from "../lib/formato";
 import { CANCEL_REASON_LABEL, type Broadcast } from "../types";
 import { EstadoDifusion } from "./estado-difusion";
-import { entero, personas, tarjeta } from "./piezas";
+import { dolares, entero, personas, tarjeta } from "./piezas";
 
 const DIBUJO = { IMAGE: "🖼️", VIDEO: "🎬", DOCUMENT: "📄" } as const;
 
@@ -27,7 +27,7 @@ function Barra({ pct, className }: { pct: number; className?: string }) {
   );
 }
 
-export function FilaDifusion({ difusion: b, onCancel }: { difusion: Broadcast; onCancel: (b: Broadcast) => void }) {
+export function FilaDifusion({ difusion: b, gasto, onCancel }: { difusion: Broadcast; gasto?: number; onCancel: (b: Broadcast) => void }) {
   const puedeCancelar = b.status === "SCHEDULED" || b.status === "SENDING";
   const motivo = b.status === "CANCELED" && b.cancelReason ? CANCEL_REASON_LABEL[b.cancelReason] : null;
   const sinNumeros = b.status === "SCHEDULED" || (b.status === "CANCELED" && b.counters.recipients === 0);
@@ -48,6 +48,7 @@ export function FilaDifusion({ difusion: b, onCancel }: { difusion: Broadcast; o
             {fecha ? `${fechaColombia(fecha)}${b.status === "SCHEDULED" ? " (hora de Colombia)" : ""}` : null}
             {b.body ? ` · ${b.body}` : ""}
           </p>
+          {gasto ? <p data-testid="gasto" className="text-[12.5px] font-semibold">Gastó {dolares(gasto)}</p> : null}
           {motivo ? (
             <p data-testid="motivo" className="text-[12.5px] text-muted">
               {motivo}

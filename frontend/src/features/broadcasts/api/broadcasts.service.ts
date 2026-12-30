@@ -1,10 +1,13 @@
 import { api } from "@/lib/api/client";
-import type { Broadcast, BroadcastsAccess, ConfirmacionDeArchivo, DefinicionDeDifusion, Destinatario, DifusionDefinida, EnvioDeDifusion, FiltroDeDestinatarios, InformeDeDifusion, LecturaDeArchivo, ResumenDeDifusiones, VistaPreviaDeDifusion } from "../types";
+import type { Broadcast, BroadcastsAccess, ConfirmacionDeArchivo, DefinicionDeDifusion, Destinatario, DifusionDefinida, EnvioDeDifusion, FiltroDelResumen, FiltroDeDestinatarios, InformeDeDifusion, LecturaDeArchivo, ResumenDeDifusiones, VistaPreviaDeDifusion } from "../types";
 
 export const broadcastsService = {
   access: () => api.get<BroadcastsAccess>("/broadcasts/access"),
   list: () => api.get<{ broadcasts: Broadcast[] }>("/broadcasts").then((r) => r.broadcasts),
-  overview: () => api.get<ResumenDeDifusiones>("/broadcasts/overview"),
+  overview: (f: FiltroDelResumen = {}) => {
+    const q = new URLSearchParams(Object.entries(f).filter((e): e is [string, string] => !!e[1])).toString();
+    return api.get<ResumenDeDifusiones>(`/broadcasts/overview${q ? `?${q}` : ""}`);
+  },
   detail: (id: string) => api.get<DifusionDefinida>(`/broadcasts/${encodeURIComponent(id)}`),
   report: (id: string) => api.get<InformeDeDifusion>(`/broadcasts/${encodeURIComponent(id)}/report`),
   recipients: (id: string, filter: FiltroDeDestinatarios, cursor?: string) => api.get<{ recipients: Destinatario[]; nextCursor: string | null }>(`/broadcasts/${encodeURIComponent(id)}/recipients?filter=${filter}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`),

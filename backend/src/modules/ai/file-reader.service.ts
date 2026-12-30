@@ -51,32 +51,44 @@ function motivoAudio(mimeType: string, data: Uint8Array): string | null {
   return segundos > MAX_SEGUNDOS ? 'El audio dura más de 5 minutos' : null;
 }
 
-/** Tope de lo que se descomprime de un PDF para contar, para que uno armado a propósito no llene la memoria. */
-const MAX_DESCOMPRIMIDO = 32 * 1024 * 1024;
+/** Topes para contar páginas: un PDF lo manda cualquiera y contarlo no puede frenar el servidor. */
+const MAX_DESCOMPRIMIDO = 16 * 1024 * 1024;
+const MAX_BLOQUES = 500;
 
 const contarPaginas = (texto: string) => texto.match(/\/Type\s*\/Page(?![a-zA-Z])/g)?.length ?? 0;
 
 /**
- * Páginas declaradas, a la vista o dentro de un bloque de objetos comprimido (lo habitual en un PDF moderno).
- * Uno cifrado o con otra compresión da 0 y queda limitado solo por su peso.
+ * Páginas declaradas, a la vista o en los bloques de objetos comprimidos (lo habitual en un PDF moderno). Cada byte se
+ * recorre una sola vez. Uno cifrado o dañado da lo que haya a la vista y queda limitado por su peso.
+ * `null`: trae demasiado comprimido como para contarlo.
  */
-function paginasPdf(data: Uint8Array): number {
+function paginasPdf(data: Uint8Array): number | null {
   const b = Buffer.from(data.buffer, data.byteOffset, data.byteLength);
   const texto = b.toString('latin1');
   let paginas = contarPaginas(texto);
   let cupo = MAX_DESCOMPRIMIDO;
-  for (const bloque of texto.matchAll(/\/Type\s*\/ObjStm\b[\s\S]{0,400}?stream\r?\n/g)) {
-    if (paginas > MAX_PAGINAS || cupo <= 0) break;
-    const desde = bloque.index + bloque[0].length;
-    const hasta = texto.indexOf('endstream', desde);
-    if (hasta < 0) break;
-    try {
-      const suelto = inflateSync(b.subarray(desde, hasta), { maxOutputLength: cupo });
-      cupo -= suelto.length;
-      paginas += contarPaginas(suelto.toString('latin1'));
-    } catch {
-      // No es un bloque que sepamos abrir, o es desmesurado: cuenta lo que haya a la vista.
+  let marca = texto.indexOf('/ObjStm');
+  for (let bloques = 0; marca >= 0 && paginas <= MAX_PAGINAS; bloques++) {
+    if (bloques === MAX_BLOQUES || cupo <= 0) return null;
+    let sigue = marca + 1;
+    // El contenido empieza poco después del nombre; no se busca más lejos.
+    const cabecera = /stream\r?\n/.exec(texto.slice(marca, marca + 420));
+    if (cabecera) {
+      const desde = marca + cabecera.index + cabecera[0].length;
+      const hasta = texto.indexOf('endstream', desde);
+      if (hasta < 0) break;
+      try {
+        const suelto = inflateSync(b.subarray(desde, hasta), { maxOutputLength: cupo });
+        cupo -= suelto.length;
+        paginas += contarPaginas(suelto.toString('latin1'));
+      } catch (error) {
+        // Al primer bloque que no se deja abrir se para: insistir costaría tiempo cada vez.
+        if ((error as { code?: string }).code === 'ERR_BUFFER_TOO_LARGE') return null;
+        break;
+      }
+      sigue = hasta;
     }
+    marca = texto.indexOf('/ObjStm', sigue);
   }
   return paginas;
 }
@@ -102,7 +114,10 @@ function reglaPara(clase: string, tipo: string): { kind: ArchivoParaLeer['kind']
 function motivoContenido({ kind, mimeType, data }: ArchivoParaLeer): string | null {
   if (data.byteLength > MAX_BYTES) return PESADO;
   if (kind === 'audio') return motivoAudio(mimeType, data);
-  return kind === 'document' && paginasPdf(data) > MAX_PAGINAS ? 'El PDF tiene más de 20 páginas' : null;
+  if (kind !== 'document') return null;
+  const paginas = paginasPdf(data);
+  if (paginas === null) return 'El PDF es demasiado complejo para leerlo';
+  return paginas > MAX_PAGINAS ? 'El PDF tiene más de 20 páginas' : null;
 }
 
 /**

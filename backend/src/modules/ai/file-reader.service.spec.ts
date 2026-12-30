@@ -112,6 +112,41 @@ describe('Lector de archivos: límites', () => {
   });
 });
 
+describe('PDF trucado o con varios bloques', () => {
+  const doc = adjunto({ kind: 'DOCUMENT', mimeType: 'application/pdf' });
+  const bloque = (contenido: Buffer) => Buffer.concat([Buffer.from('1 0 obj << /Type /ObjStm /Filter /FlateDecode >>\nstream\n'), contenido, Buffer.from('\nendstream endobj\n')]);
+  const pdfDe = (...partes: Buffer[]) => new Uint8Array(Buffer.concat([Buffer.from('%PDF-1.7\n'), ...partes]));
+  const paginas = (n: number) => bloque(deflateSync('<< /Type /Page >>\n'.repeat(n)));
+  const complejo = { ok: false, reason: 'El PDF es demasiado complejo para leerlo' };
+
+  it('las páginas de varios bloques se suman', async () => {
+    expect(await montar(doc, pdfDe(paginas(11), paginas(11))).leer()).toEqual({ ok: false, reason: 'El PDF tiene más de 20 páginas' });
+  });
+
+  it('un bloque que al abrirse es desmesurado no se lee', async () => {
+    const bomba = bloque(deflateSync(Buffer.alloc(17 * 1024 * 1024, 32)));
+    const { leer, gateway } = montar(doc, pdfDe(bomba, bomba, bomba));
+    expect(await leer()).toEqual(complejo);
+    expect(gateway.readFile).not.toHaveBeenCalled();
+  });
+
+  it('varios bloques que juntos pasan el tope tampoco', async () => {
+    const grande = bloque(deflateSync(Buffer.alloc(9 * 1024 * 1024, 32)));
+    expect(await montar(doc, pdfDe(grande, grande)).leer()).toEqual(complejo);
+  });
+
+  it('miles de cabeceras con un solo final no frenan el servidor', async () => {
+    const trampa = pdfDe(Buffer.from('/Type/ObjStm stream\n'.repeat(200_000) + 'endstream'));
+    const antes = Date.now();
+    await montar(doc, trampa).leer();
+    expect(Date.now() - antes).toBeLessThan(2000);
+  });
+
+  it('demasiados bloques no se recorren', async () => {
+    expect(await montar(doc, pdfDe(...Array.from({ length: 501 }, () => paginas(0)))).leer()).toEqual(complejo);
+  });
+});
+
 describe('PDF con las páginas comprimidas', () => {
   const comprimido = (paginas: number) =>
     new Uint8Array(Buffer.concat([Buffer.from('%PDF-1.7\n1 0 obj << /Type /ObjStm /Filter /FlateDecode >>\nstream\n'), deflateSync('<< /Type /Page >>\n'.repeat(paginas)), Buffer.from('\nendstream endobj\n')]));

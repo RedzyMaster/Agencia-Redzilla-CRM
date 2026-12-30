@@ -11,7 +11,7 @@ slug: ia-archivos-y-pantalla
 # Parte A (T001–T004)
 
 ## Controles
-- Backend: build sin errores; lint sin errores; pruebas unitarias de IA y bandeja en verde; e2e completo en base limpia (ver el registro de trabajo).
+- Backend: build y lint sin errores; unitarias de IA y bandeja en verde; e2e completo en base limpia: 1027 pasan, 8 omitidas, 1 falla (auditoria-admin «se consulta por cuenta y por persona»: ve un cambio de plan hecho por otra prueba en la cuenta demo). Sola pasa 9 de 9.
 - Frontend: tsc sin errores; lint 0 errores (7 avisos); build compila.
 - Playwright escritorio 1440 y móvil 390: e2e/ia-*, un-solo-nombre, version-basica y primeros-pasos 310 pasan, 12 omitidas; tras las correcciones, ia-archivos e ia-agentes 34 pasan.
 - Las pruebas de tiempos B3 e I2 de difusiones fallaron una vez con el equipo cargado y pasaron solas (110/110). No tocan este cambio.

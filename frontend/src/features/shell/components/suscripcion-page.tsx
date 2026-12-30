@@ -249,7 +249,7 @@ export function SuscripcionPage() {
       <Heroe
         imagen="/redzy/informes/trofeo.webp"
         accion={
-          /* P3 · Con el detalle a mano, «Pagar» lo muestra primero: nadie va a Bold sin haberlo visto. */
+          /* P3 · Con el detalle a mano, «Pagar» lo muestra primero. Si no se pudo cargar, va directo a Bold, que muestra el valor antes de cobrar. */
           <Button variant="primary" className={BOTON_DEL_HEROE} onClick={() => (cobro ? setDetalle(true) : pagar.mutate())} loading={!cobro && pagar.isPending} disabled={sinPrecio}>
             <CreditCard /> {sinPrecio ? "Precio por definir" : cobro ? `Pagar ${pesos(cobro.montoCop)}` : "Pagar"}
           </Button>

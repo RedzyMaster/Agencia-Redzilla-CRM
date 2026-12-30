@@ -3,15 +3,16 @@ import type { Page } from "@playwright/test";
 import { abrir, expect, sesionDe, test } from "./fixtures";
 
 /** Perfil, Suscripción y Centro de ayuda rediseñados. La API de cobro, el nombre y las sesiones se simulan en el navegador. */
+const ANO = new Date().getFullYear();
 const pago = (id: string, status: string, mes: string) => ({
   id,
   status,
   amountCop: 80_000,
   months: 1,
-  periodStart: `2026-${mes}-01T05:00:00.000Z`,
+  periodStart: `${ANO}-${mes}-01T05:00:00.000Z`,
   periodEnd: `2027-01-06T05:00:00.000Z`,
-  paidAt: status === "APPROVED" ? `2026-${mes}-03T15:00:00.000Z` : null,
-  createdAt: `2026-${mes}-03T14:55:00.000Z`,
+  paidAt: status === "APPROVED" ? `${ANO}-${mes}-03T15:00:00.000Z` : null,
+  createdAt: `${ANO}-${mes}-03T14:55:00.000Z`,
   failureReason: null,
 });
 
@@ -98,9 +99,9 @@ test.describe("Perfil, Suscripción y Centro de ayuda", () => {
     await conCuentaBasica(app);
     await abrir(app, "/suscripcion");
     await app.getByRole("dialog").getByRole("button", { name: "Ahora no" }).click({ timeout: 3_000 }).catch(() => {});
-    const boton = app.getByRole("main").getByRole("button", { name: "Descargar 2026" });
+    const boton = app.getByRole("main").getByRole("button", { name: `Descargar ${ANO}` });
     const [descarga] = await Promise.all([app.waitForEvent("download"), boton.click()]);
-    expect(descarga.suggestedFilename()).toBe("pagos-redzilla-2026.csv");
+    expect(descarga.suggestedFilename()).toBe(`pagos-redzilla-${ANO}.csv`);
     const texto = readFileSync(await descarga.path(), "utf8");
     expect(texto.charCodeAt(0)).toBe(0xfeff);
     const filas = texto.slice(1).split("\r\n");
@@ -141,7 +142,14 @@ test.describe("Perfil, Suscripción y Centro de ayuda", () => {
     await main.getByLabel("Buscar en la ayuda").fill("");
     await main.getByRole("button", { name: /Plan y pagos/ }).click();
     await expect(main.locator("details")).toHaveCount(2);
-    await main.getByRole("tab", { name: "Reportar un problema" }).click();
+    // Buscar desde otra sección vuelve a las preguntas; con las flechas se pasa de una a otra.
+    await main.getByRole("tab", { name: "Aprende" }).click();
+    await main.getByLabel("Buscar en la ayuda").fill("comprobante");
+    await expect(main.getByRole("tab", { name: "Preguntas" })).toHaveAttribute("aria-selected", "true");
+    await expect(main.getByText("¿Dónde está mi comprobante?")).toBeVisible();
+    await main.getByLabel("Buscar en la ayuda").fill("");
+    await main.getByRole("tab", { name: "Preguntas" }).press("ArrowRight");
+    await expect(main.getByRole("tab", { name: "Reportar un problema" })).toHaveAttribute("aria-selected", "true");
     await main.getByRole("button", { name: "Mi pago" }).click();
     await main.getByLabel("Cuéntanos qué pasa").fill("No veo el recibo");
     const href = (await main.getByRole("link", { name: "Enviar a soporte" }).getAttribute("href"))!;

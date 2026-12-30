@@ -255,7 +255,7 @@ export function PerfilPage() {
             <Preferencias />
           )}
           <Card>
-            <Cabecera icono={<ListChecks />} titulo="Tu perfil" detalle={`${pasos.filter(Boolean).length} de ${pasos.length} listos`} />
+            <Cabecera icono={<ListChecks />} titulo="Qué te falta" detalle={`${pasos.filter(Boolean).length} de ${pasos.length} listos`} />
             <ul className="grid gap-2 px-5 pt-4 pb-5 sm:grid-cols-2" data-testid="te-falta">
               {lista.map((p) => (
                 <li key={p.nombre}>

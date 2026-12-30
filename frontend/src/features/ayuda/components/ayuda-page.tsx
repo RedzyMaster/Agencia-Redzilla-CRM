@@ -111,7 +111,7 @@ function Secciones({ activa, elegir }: { activa: Seccion; elegir: (s: Seccion) =
     document.getElementById(`tab-${siguiente}`)?.focus();
   };
   return (
-    <div role="tablist" aria-label="Secciones de la ayuda" onKeyDown={mover} className="flex gap-1 overflow-x-auto border-b border-border sm:gap-4">
+    <div role="tablist" aria-label="Secciones de la ayuda" onKeyDown={mover} className="grid grid-cols-2 gap-x-1 border-b border-border sm:flex sm:gap-4">
       {SECCIONES.map(({ id, nombre, icono: Icono }) => (
         <button
           key={id}
@@ -122,7 +122,7 @@ function Secciones({ activa, elegir }: { activa: Seccion; elegir: (s: Seccion) =
           aria-controls={`ayuda-${id}`}
           tabIndex={id === activa ? 0 : -1}
           onClick={() => elegir(id)}
-          className={cn("flex min-h-12 shrink-0 cursor-pointer items-center gap-2 border-b-4 px-2 text-sm font-bold whitespace-nowrap", id === activa ? "border-brand text-foreground" : "border-transparent text-muted hover:text-foreground")}
+          className={cn("flex min-h-12 min-w-0 cursor-pointer items-center gap-2 border-b-4 px-2 text-left text-sm font-bold sm:shrink-0 sm:whitespace-nowrap", id === activa ? "border-brand text-foreground" : "border-transparent text-muted hover:text-foreground")}
         >
           <Icono className={cn("size-4", id === activa && "text-brand")} aria-hidden />
           {nombre}
@@ -227,7 +227,8 @@ export function AyudaPage() {
       <Panel id="aprende" activa={seccion}>
 
       <Card className="px-5 pb-5">
-        <Aprende />
+        {/* Solo mientras se mira: así un video no sigue sonando escondido. */}
+        {seccion === "aprende" ? <Aprende /> : null}
       </Card>
       </Panel>
 

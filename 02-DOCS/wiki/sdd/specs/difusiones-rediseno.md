@@ -6,7 +6,7 @@ tags: [sdd, spec, whatsapp, difusiones]
 timestamp: 2026-12-30T14:00:00Z
 topic: sdd
 slug: difusiones-rediseno
-status: draft
+status: clarified
 branch: feat/difusiones-rediseno
 ---
 

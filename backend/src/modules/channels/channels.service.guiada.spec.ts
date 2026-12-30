@@ -26,6 +26,7 @@ const sellar = (s: string) => `enc:${s}`;
 
 function montar(existente: Record<string, unknown> | null = null, hayCupo = true) {
   const prisma = {
+    aiAgentChannel: { findFirst: async () => null, createMany: async () => ({ count: 0 }) }, aiAgent: { count: async () => 0, findFirst: async () => null, findMany: async () => [] }, 
     channelConnection: {
       findFirst: vi.fn(async () => existente),
       create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => ({ id: 'nuevo', status: 'CONNECTED', ...data })),

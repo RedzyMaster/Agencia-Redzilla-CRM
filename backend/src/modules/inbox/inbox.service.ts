@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, HttpExcepti
 import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { estaBloqueada } from '../tenancy/cuenta-bloqueada.js';
+import { agenteDelChat } from '../agents/agent-resolve.js';
 import { RealtimeService } from '../../infrastructure/realtime/realtime.service.js';
 import { EventsService } from '../events/events.service.js';
 import { ChannelsService } from '../channels/channels.service.js';
@@ -1369,7 +1370,7 @@ export class InboxService {
     const now = new Date();
     const wasAwaiting = conversation.awaitingSince;
     // En modo entrenamiento la IA solo propone (no responde sola): que una persona envíe no la pausa.
-    const entrenando = conversation.aiState === 'ATTENDING' && !!(await this.prisma.aiAgentConfig.findUnique({ where: { accountId: scope.accountId }, select: { trainingMode: true } }))?.trainingMode;
+    const entrenando = conversation.aiState === 'ATTENDING' && (await this.enEntrenamiento(scope.accountId, conversation));
     const pausaLaIa = conversation.aiState === 'ATTENDING' && !entrenando;
     const updated = await this.prisma.conversation.update({
       where: { id: conversationId },
@@ -1971,13 +1972,24 @@ export class InboxService {
     return (await this.prisma.conversation.aggregate({ where: { accountId, personId }, _max: { lastInboundAt: true } }))._max.lastInboundAt;
   }
 
+  /** Los ajustes de IA que valen para este chat: `null` si no lo atiende ningún agente. */
+  private ajustesDeIa(accountId: string, chat: { channelId: string; personId: string }) {
+    return agenteDelChat(this.prisma, accountId, chat, async () =>
+      // Sin ajustes guardados valen los de fábrica: encendida y respondiendo sola.
+      (await this.prisma.aiAgentConfig.findUnique({ where: { accountId }, select: { enabled: true, autoReply: true, trainingMode: true } })) ?? { enabled: true, autoReply: true, trainingMode: false },
+    );
+  }
+
+  private async enEntrenamiento(accountId: string, chat: { channelId: string; personId: string }) {
+    return !!(await this.ajustesDeIa(accountId, chat))?.trainingMode;
+  }
+
   /** ¿La IA responde sola este chat? No, si está pausada en él, apagada en la cuenta, solo propone o la cuenta está vencida. */
-  private async laIaContesta(accountId: string, chat: { status: string; aiEnabled: boolean; aiState: string }): Promise<boolean> {
+  private async laIaContesta(accountId: string, chat: { status: string; aiEnabled: boolean; aiState: string; channelId: string; personId: string }): Promise<boolean> {
     if (chat.status !== 'BOT' || !chat.aiEnabled || chat.aiState !== 'ATTENDING') return false;
     if (await estaBloqueada(this.prisma, accountId)) return false;
-    const cfg = await this.prisma.aiAgentConfig.findUnique({ where: { accountId }, select: { enabled: true, autoReply: true, trainingMode: true } });
-    // Sin ajustes guardados valen los de fábrica: encendida y respondiendo sola.
-    return !cfg || (cfg.enabled && cfg.autoReply && !cfg.trainingMode);
+    const cfg = await this.ajustesDeIa(accountId, chat);
+    return !!cfg && cfg.enabled && cfg.autoReply && !cfg.trainingMode;
   }
 
   /**
@@ -2571,7 +2583,7 @@ export class InboxService {
     }
 
     // El entrenamiento solo importa para el eco en vivo: se mira antes de abrir la transacción.
-    const entrenando = !msg.imported && conversation.aiState === 'ATTENDING' && !!(await this.prisma.aiAgentConfig.findUnique({ where: { accountId: msg.accountId }, select: { trainingMode: true } }))?.trainingMode;
+    const entrenando = !msg.imported && conversation.aiState === 'ATTENDING' && (await this.enEntrenamiento(msg.accountId, conversation));
     const pausaLaIa = !msg.imported && conversation.aiState === 'ATTENDING' && !entrenando;
     const chatId = conversation.id;
     const firstResponseAt = conversation.firstResponseAt;

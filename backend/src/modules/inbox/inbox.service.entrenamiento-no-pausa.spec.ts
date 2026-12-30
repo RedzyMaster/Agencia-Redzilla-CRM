@@ -5,7 +5,7 @@ function setup(opts: { trainingMode?: boolean; aiState?: string }) {
   const update = vi.fn().mockImplementation(async ({ data }) => ({ id: 'c1', ...data }));
   const prisma = {
     conversation: { update },
-    aiAgentConfig: { findUnique: vi.fn().mockResolvedValue(opts.trainingMode === undefined ? null : { trainingMode: opts.trainingMode }) },
+    aiAgentChannel: { findFirst: async () => null, createMany: async () => ({ count: 0 }) }, aiAgent: { count: async () => 0, findFirst: async () => null, findMany: async () => [] }, aiAgentConfig: { findUnique: vi.fn().mockResolvedValue(opts.trainingMode === undefined ? null : { trainingMode: opts.trainingMode }) },
   };
   const realtime = { toAccount: vi.fn(), toUser: vi.fn() };
   const events = { publish: vi.fn() };

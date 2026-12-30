@@ -63,8 +63,9 @@ export class AiInsightsService {
   async analizar(accountId: string, now = new Date()): Promise<number> {
     const { timezone } = await this.prisma.account.findUniqueOrThrow({ where: { id: accountId }, select: { timezone: true } });
     // Quien apagó la IA no quiere que sus chats le lleguen a un proveedor.
-    const agente = await this.prisma.aiAgentConfig.findUnique({ where: { accountId }, select: { enabled: true } });
-    if (agente && !agente.enabled) return 0;
+    const agentes = await this.prisma.aiAgent.findMany({ where: { accountId }, select: { enabled: true } });
+    const ajustes = agentes.length ? agentes : [await this.prisma.aiAgentConfig.findUnique({ where: { accountId }, select: { enabled: true } })];
+    if (ajustes.every((a) => a && !a.enabled)) return 0;
     const hechos = await this.prisma.aiUsage.count({ where: { accountId, task: 'ANALYZE', createdAt: { gte: startOfDayInZone(timezone, now) } } });
     let cupo = MAX_ANALISIS_DIA - hechos;
     if (cupo <= 0) return 0;

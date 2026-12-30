@@ -16,7 +16,7 @@ async function turno(mensajes: unknown[], lectura: { ok: boolean; text?: string;
     if (op.llegaMientras && gateway.run.mock.calls.length === 1) chat.push(op.llegaMientras);
     return { data: respuesta, model: 'mock' };
   }) };
-  const prisma = { account: { findUniqueOrThrow: vi.fn(async () => ({ name: 'Redzilla' })) } };
+  const prisma = { aiAgentChannel: { findFirst: async () => null, createMany: async () => ({ count: 0 }) }, aiAgent: { count: async () => 0, findFirst: async () => null, findMany: async () => [] }, account: { findUniqueOrThrow: vi.fn(async () => ({ name: 'Redzilla' })) } };
   const identity = { findById: vi.fn(async () => ({ qualification: [] })), updateFromAi: vi.fn() };
   const routing = { handoff: vi.fn() };
   const reader = { read: vi.fn(async () => lectura) };

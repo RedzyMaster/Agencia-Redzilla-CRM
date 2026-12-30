@@ -24,7 +24,7 @@ async function esperaTrasEntrar(chat: Partial<typeof DE_LA_IA>, ajustes: Ajustes
     person: { findUnique: vi.fn().mockResolvedValue({ blockedAt: opciones.bloqueada ? new Date(LLEGA) : null }) },
     conversation: { findFirst: vi.fn().mockResolvedValue(conversacion), update },
     message: { create: vi.fn().mockResolvedValue({ id: 'm1' }), findMany: vi.fn().mockResolvedValue([]) },
-    aiAgentConfig: { findUnique: vi.fn().mockResolvedValue(ajustes) },
+    aiAgentChannel: { findFirst: async () => null, createMany: async () => ({ count: 0 }) }, aiAgent: { count: async () => 0, findFirst: async () => null, findMany: async () => [] }, aiAgentConfig: { findUnique: vi.fn().mockResolvedValue(ajustes) },
     account: { findUnique: vi.fn().mockResolvedValue({ planVenceEl: opciones.vencida ? new Date('2020-01-01T00:00:00Z') : null }) },
   };
   const service = new InboxService(prisma as never, { toAccount: vi.fn() } as never, { publish: vi.fn() } as never, { touch: vi.fn() } as never, {} as never, {} as never);
@@ -115,7 +115,7 @@ describe('Sin responder: la IA al final no contesta', () => {
       person: { findUnique: vi.fn().mockResolvedValue({ blockedAt: null }) },
       conversation: { findFirst: vi.fn().mockResolvedValue(DE_LA_IA), update: vi.fn() },
       message: { create, findMany: vi.fn().mockResolvedValue([]) },
-      aiAgentConfig: { findUnique: vi.fn().mockRejectedValue(new Error('sin conexión')) },
+      aiAgentChannel: { findFirst: async () => null, createMany: async () => ({ count: 0 }) }, aiAgent: { count: async () => 0, findFirst: async () => null, findMany: async () => [] }, aiAgentConfig: { findUnique: vi.fn().mockRejectedValue(new Error('sin conexión')) },
       account: { findUnique: vi.fn().mockResolvedValue({ planVenceEl: null }) },
     };
     const service = new InboxService(prisma as never, { toAccount: vi.fn() } as never, { publish: vi.fn() } as never, { touch: vi.fn() } as never, {} as never, {} as never);

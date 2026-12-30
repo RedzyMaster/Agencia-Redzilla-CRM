@@ -6,6 +6,7 @@ import { ChannelsService } from './channels.service.js';
 /** A5 · Tope de números de WhatsApp: los de prueba no cuentan y reconectar el que ya existe nunca se impide. */
 function montar(hayCupo: boolean) {
   const prisma = {
+    aiAgentChannel: { findFirst: async () => null, createMany: async () => ({ count: 0 }) }, aiAgent: { count: async () => 0, findFirst: async () => null, findMany: async () => [] }, 
     channelConnection: {
       create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => ({ id: 'c1', ...data, settings: data.settings, credentials: null, status: 'CONNECTED' })),
       findFirst: vi.fn(async () => ({ id: 'c1', accountId: 'a1', type: 'WHATSAPP', credentials: null, status: 'DISCONNECTED' })),

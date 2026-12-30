@@ -19,7 +19,7 @@ export const agentTurnSchema = z.object({
 export type AgentTurn = z.infer<typeof agentTurnSchema>;
 
 export interface PromptContext {
-  config: AiAgentConfig;
+  config: Pick<AiAgentConfig, 'name' | 'instructions' | 'tone' | 'knowledgeBase' | 'qualificationCriteria'>;
   accountName: string;
   personName?: string | null;
   knownQualification?: unknown;

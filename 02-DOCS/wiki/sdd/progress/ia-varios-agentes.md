@@ -37,3 +37,16 @@
 - risk: tier 1 — un revisor; 2 hallazgos corregidos
 - controles: ver `verifications/ia-varios-agentes-parte-4-2026-12-30.md`
 - con esto queda construida la entrega 1 (T1–T11); falta la prueba real con Gemini
+
+## Cierre de la entrega 1 — revisión completa — 2026-12-30
+
+- Riesgo nivel 2: tres revisores (funcionamiento, seguridad, pruebas), 3 rondas sobre la rama.
+- Corregido: el tope de 20 páginas no contaba PDF comprimidos; la primera corrección permitía frenar el servidor con un PDF trucado y se reescribió con topes (16 MB, 500 bloques, sin releer bytes); pruebas que faltaban de agentes, canales, entrenamiento y análisis.
+- Controles: unitarias 5687; e2e de IA 140; e2e completa antes del último arreglo 1020 pasan, 8 omitidas, 1 falla (resumen, PR 392).
+
+## Decision queue
+
+- **blocking** (cierre, nivel 2) — Chat en canal sin agente o agente en Pruebas: lo acordado dice «atiende el equipo», pero queda sin asignar y los asesores no lo ven (ya pasa hoy con la IA apagada). Opciones: dejarlo así (lo asigna dueño o gerencia) o asignarlo solo a un asesor. Recomendación: asignarlo. Decide la persona responsable.
+- **review-after** — Con un solo agente, apagar el entrenamiento lo deja respondiendo aunque se haya elegido «Con revisión» durante el entrenamiento.
+- **review-after** — Pruebas por añadir: PDF legítimo con muchos bloques o cabecera larga; resultado esperado ante un bloque dañado.
+- **review-after** — Menores: un PDF armado a propósito puede saltarse el tope de páginas (queda el tope de 14 MB); entrenar despierta también borradores apagados; dos borrados a la vez podrían dejar la cuenta sin agentes.

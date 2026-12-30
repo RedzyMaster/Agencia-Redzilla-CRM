@@ -96,7 +96,8 @@ describe('Lector de archivos: límites', () => {
 
   it.each([
     ['un m4a de 20 minutos', adjunto({ mimeType: 'audio/mp4' }), mp4(1200), /5 minutos/],
-    ['un mp3 demasiado largo por su peso', adjunto({ mimeType: 'audio/mpeg', sizeBytes: null }), new Uint8Array(6 * 1024 * 1024), /5 minutos/],
+    ['un mp3 demasiado largo por su peso', adjunto({ mimeType: 'audio/mpeg', sizeBytes: null }), new Uint8Array(6 * 1024 * 1024), /pesa demasiado/],
+    ['un m4a pesado que no dice cuánto dura', adjunto({ mimeType: 'audio/mp4', sizeBytes: null }), (() => { const b = new Uint8Array(6 * 1024 * 1024); b.set(mp4(0)); return b; })(), /pesa demasiado/],
     ['un archivo sin tamaño declarado que pesa demasiado', adjunto({ kind: 'IMAGE', mimeType: 'image/png', sizeBytes: null }), new Uint8Array(15 * 1024 * 1024), /pesa demasiado/],
   ])('no envía %s', async (_caso, a, data, motivo) => {
     const m = montar(a, data);

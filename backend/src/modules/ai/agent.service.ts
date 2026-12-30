@@ -256,7 +256,7 @@ export class AgentService {
   /** Lee los archivos del cliente posteriores a la última respuesta y los deja en el historial. Devuelve el motivo del primero que no se pueda leer. */
   private async leerArchivos(accountId: string, conversationId: string, history: MensajeDelHistorial[]): Promise<string | null> {
     // Solo contesta una persona o la IA: un mensaje automático o de un flujo no responde a lo que dice el archivo.
-    const desde = history.findLastIndex((m) => m.direction === 'OUTBOUND' && m.type !== 'NOTE' && (m.senderType === 'USER' || m.senderType === 'AI')) + 1;
+    const desde = history.findLastIndex((m) => m.direction === 'OUTBOUND' && m.type !== 'NOTE' && m.status !== 'FAILED' && (m.senderType === 'USER' || m.senderType === 'AI')) + 1;
     const pendientes = history.slice(desde).filter((m) => esArchivoDelCliente(m) && !m.attachment!.readText);
     if (pendientes.length > MAX_ARCHIVOS_POR_TURNO) return 'demasiados';
     for (const m of pendientes) {

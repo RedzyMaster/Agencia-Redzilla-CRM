@@ -34,12 +34,16 @@ function segundosMp4(data: Uint8Array): number | null {
   const larga = b[i + 4] === 1;
   const escala = b.readUInt32BE(i + (larga ? 24 : 16));
   const duracion = larga ? Number(b.readBigUInt64BE(i + 28)) : b.readUInt32BE(i + 20);
-  return escala ? duracion / escala : null;
+  // 0 o todos los bits en uno significan «no se sabe» (grabaciones por fragmentos).
+  const sinDato = duracion === 0 || duracion === (larga ? Number(0xffffffffffffffffn) : 0xffffffff);
+  return escala && !sinDato ? duracion / escala : null;
 }
 
-function audioDemasiadoLargo(mimeType: string, data: Uint8Array): boolean {
+/** Por qué un audio no se puede leer por largo, o nada si entra. */
+function motivoAudio(mimeType: string, data: Uint8Array): string | null {
   const segundos = mimeType === 'audio/ogg' ? segundosOgg(data) : mimeType === 'audio/m4a' ? segundosMp4(data) : null;
-  return segundos === null ? data.byteLength > MAX_BYTES_SIN_DURACION : segundos > MAX_SEGUNDOS;
+  if (segundos === null) return data.byteLength > MAX_BYTES_SIN_DURACION ? 'El audio pesa demasiado para leerlo' : null;
+  return segundos > MAX_SEGUNDOS ? 'El audio dura más de 5 minutos' : null;
 }
 
 /** Páginas declaradas a la vista. Un PDF que las guarda comprimidas da 0 y queda limitado solo por su peso. */
@@ -85,7 +89,8 @@ export class FileReaderService {
       return { ok: false, reason: 'No se pudo descargar el archivo' };
     }
     if (data.byteLength > MAX_BYTES) return nunca('El archivo pesa demasiado para leerlo');
-    if (regla.kind === 'audio' && audioDemasiadoLargo(mimeType, data)) return nunca('El audio dura más de 5 minutos');
+    const largo = regla.kind === 'audio' ? motivoAudio(mimeType, data) : null;
+    if (largo) return nunca(largo);
     if (regla.kind === 'document' && paginasPdf(data) > MAX_PAGINAS) return nunca('El PDF tiene más de 20 páginas');
 
     try {

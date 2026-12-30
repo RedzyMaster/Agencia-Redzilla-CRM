@@ -77,6 +77,11 @@ describe('Turno con archivos: casos de borde', () => {
     expect(leidos(r)).toEqual([]);
   });
 
+  it('una respuesta que no llegó a salir no da el archivo por contestado', async () => {
+    const r = await turno([audio('a'), texto('r', 'OUTBOUND', { senderType: 'USER', status: 'FAILED' }), texto('t', 'INBOUND')], { ok: true, text: 'x' });
+    expect(leidos(r)).toEqual(['a']);
+  });
+
   it('un archivo que llega mientras la IA contesta se lee en otra vuelta', async () => {
     const r = await turno([texto('t', 'INBOUND')], { ok: true, text: 'x' }, { llegaMientras: audio('tarde') });
     expect(leidos(r)).toEqual(['tarde']);

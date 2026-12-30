@@ -58,6 +58,25 @@ describe('Perfil: otras sesiones y nombre propio', () => {
     await renovar(ajena.cookie).expect(200);
   });
 
+  it('cierra también una sesión recién renovada y quita los avisos de los otros aparatos, no los de este', async () => {
+    const otra = await login('daniel@redzilla.co');
+    const primera = cookieDe((await renovar(otra.cookie).expect(200)).headers);
+    const esta = await login('daniel@redzilla.co');
+    const cuenta = await prisma.membership.findFirstOrThrow({ where: { userId } });
+    const aviso = (endpoint: string) => prisma.pushSubscription.create({ data: { userId, accountId: cuenta.accountId, endpoint, keysEncrypted: 'x' } });
+    await aviso('https://push.example/este');
+    await aviso('https://push.example/ajeno');
+
+    await cerrarOtras(esta).send({ avisos: 'https://push.example/este' }).expect(200);
+
+    // La llave que se acababa de rotar tampoco sirve, ni la nueva.
+    await renovar(otra.cookie).expect(401);
+    await renovar(primera).expect(401);
+    const quedan = await prisma.pushSubscription.findMany({ where: { userId, endpoint: { startsWith: 'https://push.example/' } } });
+    expect(quedan.map((q) => q.endpoint)).toEqual(['https://push.example/este']);
+    await prisma.pushSubscription.deleteMany({ where: { endpoint: { startsWith: 'https://push.example/' } } });
+  });
+
   it('sin la llave de este navegador, o con la de otra persona, no cierra nada', async () => {
     const otra = await login('daniel@redzilla.co');
     const ajena = await login('dueno@sonrisa.co');
@@ -65,6 +84,9 @@ describe('Perfil: otras sesiones y nombre propio', () => {
 
     await http().post('/api/auth/sesiones/cerrar-otras').set('authorization', `Bearer ${esta.token}`).expect(401);
     await cerrarOtras(esta, ajena.cookie).expect(401);
+    const cerrada = await login('daniel@redzilla.co');
+    await http().post('/api/auth/logout').set('cookie', cerrada.cookie).expect(204);
+    await cerrarOtras(esta, cerrada.cookie).expect(401);
     await http().post('/api/auth/sesiones/cerrar-otras').set('cookie', esta.cookie).expect(401);
 
     await renovar(otra.cookie).expect(200);

@@ -65,7 +65,7 @@ const FILTROS = [
 ] as const;
 
 /** Historial de pagos con filtros y el comprobante de cada pago aprobado, para imprimir o guardar en PDF. */
-function Historial({ pagos, negocio, plan }: { pagos: PagoDeSuscripcion[]; negocio: string; plan: string }) {
+function Historial({ pagos, negocio }: { pagos: PagoDeSuscripcion[]; negocio: string }) {
   const [filtro, setFiltro] = useState<(typeof FILTROS)[number]["id"]>("todos");
   const [abierto, setAbierto] = useState<PagoDeSuscripcion | null>(null);
   const visibles = pagos.filter((p) => (filtro === "todos" ? true : filtro === "pagados" ? p.status === "APPROVED" : p.status !== "APPROVED"));
@@ -101,7 +101,7 @@ function Historial({ pagos, negocio, plan }: { pagos: PagoDeSuscripcion[]; negoc
             <dl className="divide-y divide-border">
               {[
                 ["Negocio", negocio],
-                ["Concepto", `Plan ${plan} · ${conceptoDe(abierto)}`],
+                ["Concepto", conceptoDe(abierto)],
                 ["Fecha de pago", fechaDe(abierto)],
                 ["Activo hasta antes del", abierto.periodEnd ? fechaLarga(abierto.periodEnd) : "—"],
                 ["Pagado con", "Bold"],
@@ -260,7 +260,7 @@ export function SuscripcionPage() {
         ) : null}
       </div>
 
-      <Historial pagos={comprobantes} negocio={cuenta?.name ?? ""} plan={cuenta?.plan ?? ""} />
+      <Historial pagos={comprobantes} negocio={cuenta?.name ?? ""} />
     </PageContainer>
   );
 }

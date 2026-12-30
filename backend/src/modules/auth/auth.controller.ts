@@ -1,5 +1,8 @@
 import { Body, Controller, Get, HttpCode, Post, Req, Res } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
+import { EventEmitter2 } from '@nestjs/event-emitter';
+import { z } from 'zod';
+import { SESIONES_CERRADAS } from '../../infrastructure/realtime/realtime.service.js';
 import type { Request, Response } from 'express';
 import { CurrentUser, Public, type AuthUser } from '../../common/decorators/auth.decorators.js';
 import { AuthService } from './auth.service.js';
@@ -18,11 +21,15 @@ import {
   type ResetPasswordInput,
 } from './auth.schemas.js';
 
+/** Lo que identifica a este navegador, para no cortarle lo suyo al cerrar lo demás. */
+const esteEquipoSchema = z.object({ avisos: z.string().max(2000).optional(), conexion: z.string().max(100).optional() }).default({});
+
 @Controller('auth')
 export class AuthController {
   constructor(
     private readonly auth: AuthService,
     private readonly resets: PasswordResetService,
+    private readonly emitter: EventEmitter2,
   ) {}
 
   @Public()
@@ -55,8 +62,11 @@ export class AuthController {
   /** Perfil · Cierra la sesión en los demás navegadores y celulares. Pide sesión y la llave de este navegador. */
   @Post('sesiones/cerrar-otras')
   @HttpCode(200)
-  cerrarOtras(@CurrentUser() user: AuthUser, @Req() req: Request) {
-    return this.auth.cerrarOtrasSesiones(user.id, req.cookies?.[REFRESH_COOKIE]);
+  async cerrarOtras(@CurrentUser() user: AuthUser, @Req() req: Request, @Body({ schema: esteEquipoSchema }) body: z.infer<typeof esteEquipoSchema>) {
+    const res = await this.auth.cerrarOtrasSesiones(user.id, req.cookies?.[REFRESH_COOKIE], body.avisos);
+    // El tiempo real no vuelve a mirar la sesión: se cortan sus conexiones abiertas, menos la de esta pestaña.
+    this.emitter.emit(SESIONES_CERRADAS, { userId: user.id, salvo: body.conexion });
+    return res;
   }
 
   @Public()

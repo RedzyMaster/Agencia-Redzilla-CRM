@@ -1010,3 +1010,12 @@ Decisión   — (b), aprobada con la maqueta `raw/maquetas/difusiones/difusiones
 Why        — El dueño necesita saber a quién volver a escribir y revisar el mensaje antes de pagar el envío.
 Límite     — El costo es aproximado, en US$, con tarifa de Colombia (marketing 0,0125; utilidad 0,0008 y 0,002 desde 2027-01-01). Son fuentes secundarias: la tabla oficial de Meta se descarga de su página de precios. «No repetir» viene apagado. No hay borradores.
 Regla      — El mensaje de prueba no cuenta en ninguna cifra; máximo 10 por hora. Solo se envían plantillas aprobadas por Meta.
+
+## 2026-12-30 — Cuenta: comprobante, preguntas y cierre de otras sesiones  (feature: cuenta-y-ayuda)
+
+Contexto   — Perfil, Suscripción y Ayuda eran listas planas: sin comprobante ni forma de cerrar una sesión olvidada.
+Opciones   — (a) solo cambiar la apariencia; (b) historial con comprobante, preguntas frecuentes, reporte por WhatsApp y cierre de sesiones.
+Decisión   — (b), aprobada con la maqueta `raw/maquetas/cuenta/cuenta.html`.
+Why        — Que las dudas de pago y uso no dependan de escribir a soporte.
+Límite     — El comprobante no es factura electrónica. El reporte no se guarda en el CRM. Las preguntas y novedades son texto fijo en `features/ayuda/preguntas.ts`.
+Regla      — Cerrar otras sesiones también quita sus avisos y corta su tiempo real; el acceso ya emitido vence solo.

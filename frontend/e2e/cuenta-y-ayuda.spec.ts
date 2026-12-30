@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { abrir, desplazamientoHorizontal, expect, sesionDe, test } from "./fixtures";
+import { abrir, expect, sesionDe, test } from "./fixtures";
 
 /** Perfil, Suscripción y Centro de ayuda rediseñados. La API de cobro, el nombre y las sesiones se simulan en el navegador. */
 const pago = (id: string, status: string, mes: string) => ({
@@ -20,9 +20,12 @@ async function conCuentaBasica(page: Page) {
   sesion.user.accounts = sesion.user.accounts.map((c: object) => ({ ...c, plan: "Básico", basico: true, planVenceEl: null }));
   await page.route("**/api/auth/refresh", (route) => route.fulfill({ json: sesion }));
   await page.route("**/api/billing/subscription", (route) =>
-    route.fulfill({ json: { precioMensualCop: 80_000, meses: 1, pagos: [pago("p-3", "APPROVED", "12"), pago("p-2", "APPROVED", "11"), pago("p-1", "REJECTED", "11")], cobro: null } }),
+    route.fulfill({ json: { precioMensualCop: 80_000, meses: 1, pagos: [pago("p-3", "APPROVED", "12"), pago("p-2", "APPROVED", "11"), pago("p-1", "REJECTED", "11"), pago("p-0", "MISMATCH", "10")], cobro: null } }),
   );
 }
+
+/** El contenido se desplaza dentro de <main>: ahí se mide que nada se salga de lado. */
+const desborde = (page: Page) => page.locator("main").evaluate((m) => m.scrollWidth - m.clientWidth);
 
 const captura = (page: Page, nombre: string, proyecto: string) => page.screenshot({ path: `e2e/capturas/cuenta/${proyecto}-${nombre}.png`, fullPage: true });
 
@@ -31,7 +34,11 @@ test.describe("Perfil, Suscripción y Centro de ayuda", () => {
 
   test("Perfil: cambia el nombre y cierra las demás sesiones", async ({ app }, info) => {
     await conCuentaBasica(app);
-    await app.route("**/api/perfil/nombre", (route) => route.fulfill({ json: { name: "Nombre Nuevo" } }));
+    const enviados: unknown[] = [];
+    await app.route("**/api/perfil/nombre", (route) => {
+      enviados.push(route.request().postDataJSON());
+      return route.fulfill({ json: { name: "Nombre Nuevo" } });
+    });
     await app.route("**/api/auth/sesiones/cerrar-otras", (route) => route.fulfill({ json: { cerradas: 2 } }));
     await abrir(app, "/perfil");
     const main = app.getByRole("main");
@@ -39,9 +46,10 @@ test.describe("Perfil, Suscripción y Centro de ayuda", () => {
     await main.getByLabel("Tu nombre").fill("Nombre Nuevo");
     await main.getByRole("button", { name: "Guardar tu nombre" }).click();
     await expect(main.getByText("Nombre guardado.")).toBeVisible();
+    expect(enviados).toEqual([{ name: "Nombre Nuevo" }]);
     await main.getByRole("button", { name: "Cerrar las demás sesiones" }).click();
     await expect(main.getByText("aquí sigues dentro")).toBeVisible();
-    expect(await desplazamientoHorizontal(app)).toBeLessThanOrEqual(0);
+    expect(await desborde(app)).toBeLessThanOrEqual(0);
     await captura(app, "perfil", info.project.name);
   });
 
@@ -50,17 +58,18 @@ test.describe("Perfil, Suscripción y Centro de ayuda", () => {
     await abrir(app, "/suscripcion");
     const main = app.getByRole("main");
     await app.getByRole("dialog").getByRole("button", { name: "Ahora no" }).click({ timeout: 3_000 }).catch(() => {});
-    await expect(main.getByTestId("comprobante")).toHaveCount(3);
+    await expect(main.getByTestId("comprobante")).toHaveCount(4);
     await captura(app, "suscripcion", info.project.name);
     await main.getByRole("button", { name: "Con problema" }).click();
-    await expect(main.getByTestId("comprobante")).toHaveCount(1);
+    await expect(main.getByTestId("comprobante")).toHaveCount(2);
     await expect(main.getByRole("button", { name: "Comprobante" })).toHaveCount(0);
     await main.getByRole("button", { name: "Pagados" }).click();
+    await expect(main.getByTestId("comprobante")).toHaveCount(2);
     await main.getByRole("button", { name: "Comprobante" }).first().click();
     const recibo = app.getByRole("dialog", { name: "Comprobante de pago" });
     await expect(recibo).toContainText("80.000");
     await expect(recibo).toContainText("No es una factura electrónica");
-    expect(await desplazamientoHorizontal(app)).toBeLessThanOrEqual(0);
+    expect(await desborde(app)).toBeLessThanOrEqual(0);
     await captura(app, "comprobante", info.project.name);
   });
 
@@ -70,7 +79,7 @@ test.describe("Perfil, Suscripción y Centro de ayuda", () => {
     const main = app.getByRole("main");
     await app.getByRole("dialog").getByRole("button", { name: "Ahora no" }).click({ timeout: 3_000 }).catch(() => {});
     await captura(app, "ayuda", info.project.name);
-    await main.getByLabel("Buscar en la ayuda").fill("difusion");
+    await main.getByLabel("Buscar en la ayuda").fill("DIFUSION");
     await expect(main.locator("details")).toHaveCount(2);
     await main.getByLabel("Buscar en la ayuda").fill("");
     await main.getByRole("button", { name: /Plan y pagos/ }).click();
@@ -79,8 +88,9 @@ test.describe("Perfil, Suscripción y Centro de ayuda", () => {
     await main.getByLabel("Cuéntanos qué pasa").fill("No veo el recibo");
     const href = (await main.getByRole("link", { name: "Enviar a soporte" }).getAttribute("href"))!;
     const texto = decodeURIComponent(href.split("?text=")[1]!);
+    expect(texto).toContain(`Mi cuenta es «${JSON.parse(sesionDe("propietario")).user.accounts[0].name}»`);
     expect(texto).toContain("Tema: Mi pago");
     expect(texto).toContain("No veo el recibo");
-    expect(await desplazamientoHorizontal(app)).toBeLessThanOrEqual(0);
+    expect(await desborde(app)).toBeLessThanOrEqual(0);
   });
 });

@@ -5,6 +5,7 @@ import { AccountScoped, PlatformAdmin } from '../../common/decorators/auth.decor
 import { TenantContext } from '../../common/context/tenant-context.js';
 import { AgentService } from './agent.service.js';
 import { AiUsageService } from './ai-usage.service.js';
+import { AiAgentsService } from './ai-agents.service.js';
 import { AiSuggestionsService } from './ai-suggestions.service.js';
 import { AiProvidersService, MAX_PASOS_CADENA } from './ai-providers.service.js';
 import { AiLessonsService } from './ai-lessons.service.js';
@@ -56,6 +57,21 @@ const configSchema = z
   })
   .partial();
 
+const nombreAgente = z.string().trim().min(1).max(40);
+/** Los mismos límites que la pantalla de siempre, más el estado y los números de prueba. */
+const agentSchema = z
+  .object({
+    name: nombreAgente,
+    state: z.enum(['OFF', 'TEST', 'REVIEW', 'ACTIVE']),
+    testPhones: z.array(z.string().trim().regex(/^\+?[0-9 ()-]{7,25}$/)).max(10),
+    instructions: configSchema.shape.instructions.unwrap(),
+    tone: configSchema.shape.tone.unwrap(),
+    knowledgeBase: configSchema.shape.knowledgeBase.unwrap(),
+    qualificationCriteria: configSchema.shape.qualificationCriteria.unwrap(),
+    replyDelaySeconds: configSchema.shape.replyDelaySeconds.unwrap(),
+  })
+  .partial();
+
 const priceSchema = z.object({
   provider: z.string().min(1),
   model: z.string().min(1),
@@ -74,7 +90,50 @@ export class AiController {
     private readonly providersService: AiProvidersService,
     private readonly lessons: AiLessonsService,
     private readonly questions: AiQuestionsService,
+    private readonly agents: AiAgentsService,
   ) {}
+
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
+  @Get('agents')
+  listAgents() {
+    return this.agents.list();
+  }
+
+  @AccountScoped('OWNER', 'ADMIN')
+  @Post('agents')
+  createAgent(@Body({ schema: z.object({ name: nombreAgente }) }) body: { name: string }) {
+    return this.agents.create(body.name);
+  }
+
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
+  @Get('agents/:id')
+  getAgent(@Param('id') id: string) {
+    return this.agents.get(id);
+  }
+
+  @AccountScoped('OWNER', 'ADMIN')
+  @Put('agents/:id')
+  updateAgent(@Param('id') id: string, @Body({ schema: agentSchema }) body: z.infer<typeof agentSchema>) {
+    return this.agents.update(id, body);
+  }
+
+  @AccountScoped('OWNER', 'ADMIN')
+  @Put('agents/:id/channels')
+  agentChannels(@Param('id') id: string, @Body({ schema: z.object({ channelIds: z.array(z.string().min(1).max(60)).max(50) }) }) body: { channelIds: string[] }) {
+    return this.agents.setChannels(id, body.channelIds);
+  }
+
+  @AccountScoped('OWNER', 'ADMIN')
+  @Post('agents/:id/duplicate')
+  duplicateAgent(@Param('id') id: string) {
+    return this.agents.duplicate(id);
+  }
+
+  @AccountScoped('OWNER', 'ADMIN')
+  @Delete('agents/:id')
+  removeAgent(@Param('id') id: string) {
+    return this.agents.remove(id);
+  }
 
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
   @Get('config')

@@ -1031,3 +1031,9 @@ Decisión   — (b), aprobada con la maqueta `raw/maquetas/difusiones/difusiones
 Why        — El dueño necesita saber a quién volver a escribir y revisar el mensaje antes de pagar el envío.
 Límite     — El costo es aproximado, en US$, con tarifa de Colombia (marketing 0,0125; utilidad 0,0008 y 0,002 desde 2027-01-01). Son fuentes secundarias: la tabla oficial de Meta se descarga de su página de precios. «No repetir» viene apagado. No hay borradores.
 Regla      — El mensaje de prueba no cuenta en ninguna cifra; máximo 10 por hora. Solo se envían plantillas aprobadas por Meta.
+
+## 2026-12-30 — Cómo se guardan los varios agentes  (feature: ia-varios-agentes, PR2)
+Context   — la pantalla actual y el interruptor de entrenamiento deben seguir igual.
+Options   — estado + estado anterior (plan); los mismos tres interruptores de hoy más «solo pruebas».
+Decision  — interruptores (enabled, autoReply, trainingMode, testOnly); el estado se calcula. Mientras una cuenta no tenga agentes guardados valen sus ajustes de siempre. El único agente no se borra.
+Why       — la migración es una copia sin traducir estados y apagar el entrenamiento devuelve lo de antes sin guardar un «anterior».

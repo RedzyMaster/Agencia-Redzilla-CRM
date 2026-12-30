@@ -12,3 +12,8 @@
 ## Corrección a la cola — 2026-12-30
 - cerrado por la persona responsable: llave de Gemini de la plataforma, con plan de pago (ver decisions.md). Queda activar la facturación antes de desplegar.
 - sigue abierto: aprobación para push/PR.
+
+## PR2 (agentes por canal, T6–T8) — 2026-12-30
+- status: programada, en revisión, sin publicar; rama feat/ia-agentes-p2 (sale de feat/ia-agentes)
+- controls: unitarias backend ✅ · e2e backend en base nueva 995 ✅ 1 ❌ (resumen «por semanas», ya fallaba) · pantallas ia-* 215 ✅ 1 ❌ (ia-entrenamiento:59 en 1440: los botones de ayuda tapan el interruptor; web sin cambios en PR2; no comprobado en desarrollo)
+- nota: la guarda del proyecto bloqueó una prueba que borraba filas dentro de una transacción; se reescribió sin borrar.

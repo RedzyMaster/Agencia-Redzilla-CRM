@@ -556,3 +556,33 @@ describe('Leer un archivo del cliente con Gemini', () => {
     await expect(leer()).rejects.toBeInstanceOf(AiUnavailableError);
   });
 });
+
+describe('Leer un archivo: cuenta bloqueada, llave propia y fallos', () => {
+  const archivo = { kind: 'image' as const, mimeType: 'image/png', data: new Uint8Array([1]) };
+  const montar = (opts: Parameters<typeof setup>[0], reader: { read: ReturnType<typeof vi.fn> }) => {
+    const s = setup(opts);
+    const gateway = new AiGatewayService(s.prisma as never, { decrypt: (x: string) => x } as never, Object.values(s.by), reader as never);
+    return { ...s, gateway, leer: () => gateway.readFile({ accountId: 'acc', conversationId: 'c1' }, archivo) };
+  };
+  const ok = () => ({ read: vi.fn().mockResolvedValue({ text: 'x', inputTokens: 1, outputTokens: 1, cachedTokens: 0 }) });
+
+  it('a una cuenta bloqueada no le lee nada', async () => {
+    const reader = ok();
+    const m = montar({}, reader);
+    vi.spyOn(m.gateway, 'bloqueada').mockResolvedValue(true);
+    await expect(m.leer()).rejects.toThrow(/bloqueada/);
+    expect(reader.read).not.toHaveBeenCalled();
+  });
+
+  it('con llave propia no le aplica el tope de la compartida', async () => {
+    const reader = ok();
+    await montar({ steps: [{ provider: 'gemini', model: 'g', apiKey: 'mia' }], platformUsedToday: 3 }, reader).leer();
+    expect(reader.read).toHaveBeenCalledOnce();
+  });
+
+  it('una lectura fallida queda registrada', async () => {
+    const m = montar({}, { read: vi.fn().mockRejectedValue(new AiProviderError('caído', 'gemini')) });
+    await expect(m.leer()).rejects.toBeInstanceOf(AiUnavailableError);
+    expect(m.usage).toEqual([expect.objectContaining({ task: 'READ', success: false })]);
+  });
+});

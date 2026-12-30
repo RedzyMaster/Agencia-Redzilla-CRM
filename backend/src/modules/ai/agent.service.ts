@@ -47,6 +47,9 @@ const VUELTAS_PENDIENTES = 3;
 type Contestado = { enviado: boolean; vistos: Set<string> };
 type MensajeDelHistorial = Awaited<ReturnType<InboxService['recentMessages']>>[number];
 
+/** Cada archivo es una llamada contra el tope diario de la cuenta: una ráfaga no puede gastarlo entero. */
+const MAX_ARCHIVOS_POR_TURNO = 5;
+
 /** Un archivo que mandó el cliente. Los stickers no dicen nada que haya que leer. */
 const esArchivoDelCliente = (m: MensajeDelHistorial) =>
   m.direction === 'INBOUND' && !m.imported && !!m.attachment && (m.payload as { kind?: string } | null)?.kind !== 'sticker';
@@ -155,7 +158,8 @@ export class AgentService {
       if (fallo) {
         const ahora = await this.inbox.findForSystem(accountId, conversationId);
         if (ahora?.status === 'BOT' && ahora.aiEnabled && ahora.aiState === 'ATTENDING') {
-          await this.routing.handoff(accountId, conversationId, { reason: `No se pudo leer un archivo del cliente: ${fallo}` });
+          const reason = fallo === 'demasiados' ? 'El cliente envió demasiados archivos juntos' : `No se pudo leer un archivo del cliente: ${fallo}`;
+          await this.routing.handoff(accountId, conversationId, { reason });
         }
         return;
       }
@@ -251,9 +255,11 @@ export class AgentService {
 
   /** Lee los archivos del cliente posteriores a la última respuesta y los deja en el historial. Devuelve el motivo del primero que no se pueda leer. */
   private async leerArchivos(accountId: string, conversationId: string, history: MensajeDelHistorial[]): Promise<string | null> {
-    const desde = history.findLastIndex((m) => m.direction === 'OUTBOUND' && m.type !== 'NOTE') + 1;
-    for (const m of history.slice(desde)) {
-      if (!esArchivoDelCliente(m) || m.attachment!.readText) continue;
+    // Solo contesta una persona o la IA: un mensaje automático o de un flujo no responde a lo que dice el archivo.
+    const desde = history.findLastIndex((m) => m.direction === 'OUTBOUND' && m.type !== 'NOTE' && (m.senderType === 'USER' || m.senderType === 'AI')) + 1;
+    const pendientes = history.slice(desde).filter((m) => esArchivoDelCliente(m) && !m.attachment!.readText);
+    if (pendientes.length > MAX_ARCHIVOS_POR_TURNO) return 'demasiados';
+    for (const m of pendientes) {
       const lectura = await this.files.read(accountId, conversationId, m.id);
       if (!lectura.ok) return lectura.reason;
       m.attachment!.readText = lectura.text;
@@ -372,6 +378,7 @@ export class AgentService {
 
   async summarize(conversationId: string) {
     const { accountId } = TenantContext.current();
+    await this.inbox.get(conversationId); // un asesor solo resume lo que puede ver
     const conversation = await this.inbox.findForSystem(accountId, conversationId);
     if (!conversation) throw new NotFoundException('Conversación no encontrada');
     const history = await this.inbox.recentMessages(accountId, conversationId, 60);

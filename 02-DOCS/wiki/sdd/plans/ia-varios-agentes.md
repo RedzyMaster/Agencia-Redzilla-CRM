@@ -15,7 +15,7 @@ Spec: [ia-varios-agentes](../specs/ia-varios-agentes.md) (aprobada en bloque el 
 
 - Estados: `OFF`, `TEST`, `REVIEW`, `ACTIVE` y `ASSIST` (ver §7, D1). En pantalla: Apagado, Pruebas, Con revisión, Activo, Solo apoya.
 - Máximo 5 agentes por cuenta. Un canal, como máximo un agente.
-- Audio hasta 5 min; PDF hasta 20 páginas; cualquier archivo hasta 15 MB.
+- Audio hasta 5 min; PDF hasta 20 páginas; cualquier archivo hasta 14 MB (Gemini admite 20 MB por petición y el archivo viaja un tercio más pesado). Audios que no dicen su duración, hasta 5 MB. Hasta 5 archivos sin contestar por vez.
 - Tipos que se leen: ubicación, imagen (JPEG, PNG, WebP), PDF y audio.
 - Lo que no se puede leer pasa a una persona con el motivo; nunca se adivina.
 - Todo filtra por `accountId`; cada endpoint nuevo trae prueba de aislamiento.

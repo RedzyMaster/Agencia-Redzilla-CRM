@@ -2695,6 +2695,12 @@ export class InboxService {
       where: { id: attachmentId, accountId },
       data: { readText: 'text' in reading ? reading.text : null, readError: 'error' in reading ? reading.error : null, readAt: new Date() },
     });
+    // El chat abierto lo muestra sin recargar.
+    const message = await this.prisma.message.findFirst({
+      where: { accountId, attachment: { id: attachmentId } },
+      include: { reactions: { select: { emoji: true, actor: true } }, attachment: ADJUNTO_DEL_HILO },
+    });
+    if (message) this.realtime.toAccount(accountId, 'message.updated', (await this.conNombreDeAutor([message]))[0]);
   }
 
   async updateForSystem(

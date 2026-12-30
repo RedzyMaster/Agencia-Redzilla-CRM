@@ -49,15 +49,17 @@ function comparable(text: string): string {
 }
 
 /** Lo que dijo el cliente, uniendo los mensajes seguidos igual que se los ve la IA. */
-export function clientTurns(history: { type: string; direction: string; body?: string | null }[]): string[] {
+export function clientTurns(history: { type: string; direction: string; body?: string | null; attachment?: { kind: string; readText: string | null } | null }[]): string[] {
   const turns: string[] = [];
   let open = false;
   for (const m of history) {
-    if (m.type === 'NOTE' || !m.body) continue;
+    // La transcripción de un audio la dijo el cliente; la descripción de una imagen o un documento, no.
+    const dicho = [m.direction === 'INBOUND' && m.attachment?.kind === 'AUDIO' ? m.attachment.readText : null, m.body].filter(Boolean).join('\n');
+    if (m.type === 'NOTE' || !dicho) continue;
     if (m.direction !== 'INBOUND') open = false;
-    else if (open) turns[turns.length - 1] += `\n${m.body}`;
+    else if (open) turns[turns.length - 1] += `\n${dicho}`;
     else {
-      turns.push(m.body);
+      turns.push(dicho);
       open = true;
     }
   }

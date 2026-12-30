@@ -12,6 +12,7 @@ vi.mock('../../common/context/tenant-context.js', () => ({ TenantContext: { curr
 function setup(fallo: Error) {
   const gateway = { bloqueada: vi.fn(async () => false), config: vi.fn(async () => ({})), run: vi.fn().mockRejectedValue(fallo) };
   const inbox = {
+    get: vi.fn(async () => ({})),
     findForSystem: vi.fn(async () => ({ id: 'c1', personId: 'p1', status: 'OPEN', aiEnabled: false, aiState: 'PAUSED' })),
     recentMessages: vi.fn(async () => [{ type: 'TEXT', direction: 'INBOUND', body: 'Hola' }]),
     updateForSystem: vi.fn(),

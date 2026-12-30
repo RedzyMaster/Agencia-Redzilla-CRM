@@ -12,6 +12,14 @@ function ogg(segundos: number) {
   b.writeBigUInt64LE(BigInt(segundos * 48_000), 6);
   return new Uint8Array(b);
 }
+/** Un MP4 con solo la cabecera que dice cuánto dura (átomo mvhd, escala de 1000). */
+function mp4(segundos: number) {
+  const b = Buffer.alloc(40);
+  b.write('mvhd', 4);
+  b.writeUInt32BE(1000, 20);
+  b.writeUInt32BE(segundos * 1000, 24);
+  return new Uint8Array(b);
+}
 const pdf = (paginas: number) => new TextEncoder().encode(`%PDF-1.7\n${'<< /Type /Page >>\n'.repeat(paginas)}<< /Type /Pages >>`);
 
 function montar(a: Adjunto, data: Uint8Array = ogg(8), readFile: () => Promise<string> = async () => ' ¿Hasta qué hora atienden? ') {
@@ -73,5 +81,31 @@ describe('Lector de archivos del cliente', () => {
     const m = montar(adjunto());
     m.inbox.attachmentData.mockRejectedValueOnce(new Error('enlace vencido'));
     expect(await m.leer()).toMatchObject({ ok: false, reason: expect.stringMatching(/descargar/) });
+  });
+});
+
+describe('Lector de archivos: límites', () => {
+  it.each([
+    ['un audio de 5 minutos justos', adjunto(), ogg(300)],
+    ['un m4a de 4 minutos', adjunto({ mimeType: 'audio/mp4' }), mp4(240)],
+    ['un PDF de 20 páginas justas', adjunto({ kind: 'DOCUMENT', mimeType: 'application/pdf' }), pdf(20)],
+    ['una foto enviada como documento', adjunto({ kind: 'DOCUMENT', mimeType: 'image/jpeg' }), new Uint8Array([1])],
+  ])('lee %s', async (_caso, a, data) => {
+    expect((await montar(a, data).leer()).ok).toBe(true);
+  });
+
+  it.each([
+    ['un m4a de 20 minutos', adjunto({ mimeType: 'audio/mp4' }), mp4(1200), /5 minutos/],
+    ['un mp3 demasiado largo por su peso', adjunto({ mimeType: 'audio/mpeg', sizeBytes: null }), new Uint8Array(6 * 1024 * 1024), /5 minutos/],
+    ['un archivo sin tamaño declarado que pesa demasiado', adjunto({ kind: 'IMAGE', mimeType: 'image/png', sizeBytes: null }), new Uint8Array(15 * 1024 * 1024), /pesa demasiado/],
+  ])('no envía %s', async (_caso, a, data, motivo) => {
+    const m = montar(a, data);
+    expect(await m.leer()).toMatchObject({ ok: false, reason: expect.stringMatching(motivo) });
+    expect(m.gateway.readFile).not.toHaveBeenCalled();
+  });
+
+  it('avisa cuando lo leído se recortó', async () => {
+    const r = await montar(adjunto(), ogg(3), async () => 'a'.repeat(7000)).leer();
+    expect((r as { text: string }).text).toMatch(/^a{6000} … \(recortado\)$/);
   });
 });

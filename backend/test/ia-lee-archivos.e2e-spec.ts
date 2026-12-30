@@ -8,6 +8,8 @@ import cookieParser from 'cookie-parser';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
+import { ChannelsService } from '../src/modules/channels/channels.service.js';
+import { RealtimeService } from '../src/infrastructure/realtime/realtime.service.js';
 import { PrismaService } from '../src/infrastructure/prisma/prisma.service.js';
 import { MediaStorageService } from '../src/modules/inbox/media-storage.service.js';
 import { InboxService } from '../src/modules/inbox/inbox.service.js';
@@ -84,6 +86,30 @@ describe('La IA lee los archivos del cliente', () => {
     expect(guardado.readAt).not.toBeNull();
     const reciente = (await inbox.recentMessages(gerente.accountId, conversationId, 5)).find((m) => m.id === messageId);
     expect(reciente?.attachment?.readText).toBe('¿Hasta qué hora atienden?');
+  });
+
+  it('un archivo que sigue en WhatsApp se le pide al canal', async () => {
+    const fetchMedia = vi.fn(async () => ({ data: new Uint8Array([9]), mimeType: 'audio/ogg' }));
+    const adapter = vi.spyOn(app.get(ChannelsService), 'adapter').mockReturnValue({ fetchMedia } as never);
+    const data = await inbox.attachmentData(gerente.accountId, conversationId, { storageRef: null, providerMediaId: 'MEDIA-1' });
+    expect(data).toEqual(new Uint8Array([9]));
+    expect(fetchMedia).toHaveBeenCalledWith(expect.objectContaining({ accountId: gerente.accountId }), 'MEDIA-1');
+    adapter.mockRestore();
+  });
+
+  it('lo entendido llega en vivo a las pantallas, también cuando no se pudo leer', async () => {
+    const aviso = vi.spyOn(app.get(RealtimeService), 'toAccount');
+    await inbox.saveReading(gerente.accountId, attachmentId, { error: 'La IA todavía no puede ver un video' });
+    expect(aviso).toHaveBeenCalledWith(gerente.accountId, 'message.updated', expect.objectContaining({ id: messageId, attachment: expect.objectContaining({ readError: 'La IA todavía no puede ver un video' }) }));
+    const res = await request(app.getHttpServer()).get(`/api/conversations/${conversationId}/messages`).set(como(gerente)).expect(200);
+    expect(JSON.stringify(res.body)).toContain('La IA todavía no puede ver un video');
+    await inbox.saveReading(gerente.accountId, attachmentId, { text: '¿Hasta qué hora atienden?' });
+  });
+
+  it('un asesor no puede pedir el resumen de un chat que no es suyo', async () => {
+    const asesor = await login('asesor2@redzilla.co');
+    const ajeno = await prisma.conversation.findFirstOrThrow({ where: { accountId: gerente.accountId, assigneeId: null } });
+    await request(app.getHttpServer()).post(`/api/ai/conversations/${ajeno.id}/summarize`).set(como(asesor)).expect(404);
   });
 
   it('el equipo ve lo entendido en el chat y otra empresa recibe 404', async () => {

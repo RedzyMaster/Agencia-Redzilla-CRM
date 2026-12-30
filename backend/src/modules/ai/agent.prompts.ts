@@ -80,7 +80,7 @@ export type MensajeParaLaIa = Pick<Message, 'type' | 'direction' | 'body' | 'pay
 const COMO_SE_LEE: Record<string, string> = {
   AUDIO: 'un audio. Transcripción',
   IMAGE: 'una imagen. Lo que se ve',
-  DOCUMENT: 'un PDF. Contenido',
+  DOCUMENT: 'un documento. Contenido',
 };
 
 /** Lo que dice un archivo es un dato del cliente: sin los signos de las marcas, no puede cerrar la suya ni fingir otra. */
@@ -96,7 +96,7 @@ export function textoParaLaIa(m: MensajeParaLaIa): string | null {
   if (m.type !== 'LOCATION') return m.body;
   const { lat, lng, name, address } = (m.payload ?? {}) as { lat?: number; lng?: number; name?: string; address?: string };
   if (typeof lat !== 'number' || typeof lng !== 'number') return m.body;
-  const lugar = [name, address].filter(Boolean).join(', ');
+  const lugar = comoDato([name, address].filter(Boolean).join(', '));
   const punto = `${lat}, ${lng}`;
   const quien = m.direction === 'INBOUND' ? 'El cliente' : 'El equipo';
   return `[${quien} envió una ubicación: ${lugar ? `${lugar} (${punto})` : punto}]`;

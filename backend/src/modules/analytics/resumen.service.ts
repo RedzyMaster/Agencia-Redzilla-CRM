@@ -47,7 +47,7 @@ export class ResumenService {
       enVentana,
       horas,
       equipo: asesor ? null : await this.equipo(ocultos, rango),
-      detalle: asesor ? null : await this.detalle(timezone, rango, interes, turnos),
+      detalle: asesor ? null : await this.detalle(timezone, rango, interes, { from: rango.prevFrom, to: rango.prevTo }, turnos),
     };
   }
 
@@ -247,6 +247,7 @@ export class ResumenService {
     timezone: string,
     r: RangoDeDias,
     interes: { escribieron: number; duda: number; precio: number; comprar: number; reclamo: number },
+    anterior: { from: Date; to: Date },
     turnos: { cubo: string | null; mediana: number | null; turnos: number; menos15: number; hasta60: number; mas60: number }[],
   ) {
     const { accountId } = TenantContext.current();
@@ -254,7 +255,7 @@ export class ResumenService {
       FROM "Message" m
       JOIN "Conversation" c ON c."id" = m."conversationId" AND c."accountId" = m."accountId"
       WHERE m."accountId" = ${accountId} AND NOT m."imported" AND c."lastMessageAt" >= ${r.from} AND m."createdAt" >= ${r.from} AND m."createdAt" < ${r.to}`;
-    const [mensajes, personas, origen, quien, aPersona, contactos] = await Promise.all([
+    const [mensajes, personas, origen, quien, aPersona, contactos, marcados, creados, antes] = await Promise.all([
       this.prisma.$queryRaw<{ cubo: string; recibidos: number; enviados: number }[]>`
         SELECT ${this.cubo(Prisma.sql`m."createdAt"`, timezone, r.unidad)} AS cubo,
           COUNT(*) FILTER (WHERE m."direction" = 'INBOUND')::int AS recibidos,
@@ -297,6 +298,28 @@ export class ResumenService {
       // Los chats que la IA pasó a una persona en estas fechas: lo dice la nota que deja al pasarlos.
       this.prisma.conversation.count({ where: { accountId, messages: { some: { accountId, type: 'NOTE', senderType: 'AI', body: { startsWith: '🤝 Paso a asesor' }, createdAt: { gte: r.from, lt: r.to } } } } }),
       this.prisma.person.count({ where: { accountId, mergedIntoId: null } }),
+      // Para las líneas pequeñas de las cifras: marcas de compra y contactos creados en cada barra.
+      // Solo quienes además escribieron en el rango, como la cifra: marcar en bloque a contactos callados no la mueve.
+      this.prisma.$queryRaw<{ cubo: string; n: number }[]>`
+        WITH e AS (${this.escribieron(r.from, r.to)})
+        SELECT ${this.cubo(Prisma.sql`pt."createdAt"`, timezone, r.unidad)} AS cubo, COUNT(DISTINCT pt."personId")::int AS n
+        FROM "PersonTag" pt
+        JOIN e ON e.id = pt."personId"
+        JOIN "Tag" t ON t."id" = pt."tagId" AND t."systemKey" IN (${Prisma.join(MARCAS_DE_COMPRA)})
+        WHERE pt."accountId" = ${accountId} AND pt."createdAt" >= ${r.from} AND pt."createdAt" < ${r.to}
+        GROUP BY 1`,
+      this.prisma.$queryRaw<{ cubo: string; n: number }[]>`
+        SELECT ${this.cubo(Prisma.sql`p."createdAt"`, timezone, r.unidad)} AS cubo, COUNT(*)::int AS n
+        FROM "Person" p
+        WHERE p."accountId" = ${accountId} AND p."mergedIntoId" IS NULL AND p."createdAt" >= ${r.from} AND p."createdAt" < ${r.to}
+        GROUP BY 1`,
+      // Los mensajes del periodo anterior, para decir si subieron o bajaron.
+      this.prisma.$queryRaw<{ recibidos: number; enviados: number }[]>`
+        SELECT COUNT(*) FILTER (WHERE m."direction" = 'INBOUND')::int AS recibidos,
+          COUNT(*) FILTER (WHERE m."direction" = 'OUTBOUND' AND m."type" <> 'NOTE' AND m."status" <> 'FAILED')::int AS enviados
+        FROM "Message" m
+        JOIN "Conversation" c ON c."id" = m."conversationId" AND c."accountId" = m."accountId"
+        WHERE m."accountId" = ${accountId} AND NOT m."imported" AND c."lastMessageAt" >= ${anterior.from} AND m."createdAt" >= ${anterior.from} AND m."createdAt" < ${anterior.to}`,
     ]);
     const total = turnos.find((f) => f.cubo === null);
     const porDia = r.cubos.map((dia) => {
@@ -310,6 +333,9 @@ export class ResumenService {
         recibidos: m?.recibidos ?? 0,
         enviados: m?.enviados ?? 0,
         minutos: t?.mediana == null ? null : Math.round(t.mediana),
+        pronto: t?.turnos ? Math.round((t.menos15 / t.turnos) * 100) : null,
+        quieren: marcados.find((f) => f.cubo === dia)?.n ?? 0,
+        creados: creados.find((f) => f.cubo === dia)?.n ?? 0,
       };
     });
     const { menos15 = 0, hasta60 = 0, mas60 = 0, turnos: todos = 0 } = total ?? {};
@@ -317,6 +343,7 @@ export class ResumenService {
     const fuentes = origen.length > 5 ? [...origen.slice(0, 4), { fuente: 'Otros', chats: origen.slice(4).reduce((s, o) => s + o.chats, 0) }] : origen;
     return {
       porDia,
+      antes: antes[0],
       contactos,
       volvieron: personas.find((f) => f.cubo === null)?.volvieron ?? 0,
       interes: { escribieron: interes.escribieron, duda: interes.duda, precio: interes.precio, comprar: interes.comprar, reclamo: interes.reclamo },

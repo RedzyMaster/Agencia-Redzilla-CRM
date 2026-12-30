@@ -18,7 +18,7 @@ import type { Resumen } from "../api/analytics.service";
 import { useResumen } from "../hooks/use-analytics";
 import { corta, FiltroDeFechas, SIETE_DIAS, type Eleccion } from "./resumen/fechas";
 import { Barras, Calor, COLOR, Columnas, Evolucion, Rosca } from "./resumen/graficas";
-import { Cifras, enlace, fila, Panel, plural, Redzy, type Dato } from "./resumen/piezas";
+import { chip, Cifras, enlace, fila, Panel, plural, Redzy, tarjeta, type Dato } from "./resumen/piezas";
 
 type Detalle = NonNullable<Resumen["detalle"]>;
 
@@ -35,8 +35,16 @@ function queda(cierra: string) {
 }
 
 const duracion = (min: number) => (min < 60 ? `${min} min` : `${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60} min` : ""}`);
-const variacion = (c: number) => (c ? `${Math.abs(c)} % ${c > 0 ? "más" : "menos"} que antes` : "Igual que antes");
-const masOMenos = (d: number) => (d ? `${Math.abs(d)} ${d > 0 ? "más" : "menos"} que antes` : "Igual que antes");
+const flecha = (d: number) => (d > 0 ? "▲" : "▼");
+const cambio = (d: number, unidad = "") => (d ? `${flecha(d)} ${Math.abs(d)}${unidad} ${d > 0 ? "más" : "menos"}` : "Igual que antes");
+const sube = (d: number) => (d ? d > 0 : undefined);
+/** «6 de cada 10», sin redondear a ninguno o a todos cuando no lo son. */
+function deCadaDiez(n: number, total: number) {
+  if (!total) return undefined;
+  const d = Math.round((n / total) * 10);
+  if (n && !d) return "menos de 1 de cada 10";
+  return d === 10 && n < total ? "casi todos" : `${d} de cada 10`;
+}
 const enPorciento = (n: number, total: number) => (total ? `${Math.round((n / total) * 100)} %` : undefined);
 
 /** Lo más urgente en una frase, con reglas: no gasta IA. */
@@ -56,7 +64,7 @@ function Saludo({ data, compacto }: { data: Resumen; compacto: boolean }) {
   const { pose, frase } = urgente(data.porResponder);
   const primero = data.porResponder.chats[0];
   return (
-    <Card data-testid="saludo" data-compacto={compacto} className={cn("flex items-center gap-2 border-0 bg-linear-115 from-[#1c1c20] via-[#2a1113] to-[#8f1116] p-4 text-white md:gap-6 md:px-8 md:py-6", compacto && "max-md:p-3")}>
+    <Card data-testid="saludo" data-compacto={compacto} className={cn(tarjeta, "flex items-center gap-1.5 border-0 bg-linear-115 from-[#1c1c20] via-[#2a1113] to-[#8f1116] p-[18px] text-white md:gap-5 md:px-8 md:py-[26px]", compacto && "max-md:p-3")}>
       <div className="min-w-0 flex-1">
         <p className="text-sm text-[#f3c6c8]">
           {saludo()}, {user?.name.split(" ")[0]}
@@ -78,23 +86,28 @@ function Saludo({ data, compacto }: { data: Resumen; compacto: boolean }) {
   );
 }
 
+function Inicial({ nombre }: { nombre: string }) {
+  return (
+    <span aria-hidden className="grid size-[38px] shrink-0 place-items-center rounded-full bg-surface-2 font-semibold">
+      {nombre[0]}
+    </span>
+  );
+}
+
 function PorResponder({ data }: { data: Resumen["porResponder"] }) {
   return (
-    // En el celular ya hay un Redzy en el saludo: en la primera vista se esconde el de aquí, para que haya uno solo.
-    <Panel testId="por-responder" titulo="Por responder" detalle="Primero los que están por cerrar las 24 h" pose="flotador" className="lg:col-span-7 max-md:[&_header_img]:hidden max-md:[&_header]:min-h-0 max-md:[&_header]:pt-4">
+    <Panel testId="por-responder" titulo="Por responder" detalle="Primero los que están por cerrar las 24 h" pose="flotador" className="lg:col-span-7">
       {data.chats.length ? (
         <ul>
           {data.chats.map((c) => (
             <li key={c.conversationId} className="border-t border-border first:border-t-0">
-              <Link href={`/bandeja/${c.conversationId}`} className="flex min-h-14 items-center gap-3 py-2">
-                <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-full bg-surface-2 font-semibold">
-                  {nombreDe(c.name)[0]}
-                </span>
+              <Link href={`/bandeja/${c.conversationId}`} className="flex min-h-[60px] items-center gap-3 py-2">
+                <Inicial nombre={nombreDe(c.name)} />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-semibold">{nombreDe(c.name)}</span>
                   <span className="block truncate text-[12.5px] text-muted">{c.preview ?? "Te envió un archivo"}</span>
                 </span>
-                <span className={cn("shrink-0 rounded-full px-2.5 py-1 text-[12px] font-medium", c.urgent ? "bg-brand-soft text-brand" : "bg-surface-2 text-muted")}>{queda(c.closesAt)}</span>
+                <span className={cn("shrink-0 rounded-full px-2.5 py-1 text-[12px] font-medium", c.urgent ? "bg-danger/10 text-danger" : "bg-surface-2 text-muted")}>{queda(c.closesAt)}</span>
               </Link>
             </li>
           ))}
@@ -119,15 +132,17 @@ function PorResponder({ data }: { data: Resumen["porResponder"] }) {
 function Compradores({ data }: { data: Resumen["compradores"] }) {
   if (!data.length) return null;
   return (
-    <Panel testId="quieren-comprar" titulo="Quieren comprar" detalle="Marcados en los últimos 7 días" pose="pesca" className="lg:col-span-5 max-md:[&_header_img]:hidden max-md:[&_header]:min-h-0 max-md:[&_header]:pt-4">
+    <Panel testId="quieren-comprar" titulo="Quieren comprar" detalle="Marcados en los últimos 7 días" pose="pesca" className="lg:col-span-5">
       <ul>
         {data.map((c) => (
-          <li key={c.conversationId} className={fila}>
-            <span className="min-w-0 truncate">
-              <b>{nombreDe(c.name)}</b> <span className="text-muted">· {c.tag}</span>
-            </span>
-            <Link href={`/bandeja/${c.conversationId}`} className={enlace}>
-              Abrir
+          <li key={c.conversationId} className="border-t border-border first:border-t-0">
+            <Link href={`/bandeja/${c.conversationId}`} className="flex min-h-[60px] items-center gap-3 py-2">
+              <Inicial nombre={nombreDe(c.name)} />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-semibold">{nombreDe(c.name)}</span>
+                <span className="block truncate text-[12.5px] text-muted">{c.tag}</span>
+              </span>
+              <span className={chip()}>Abrir</span>
             </Link>
           </li>
         ))}
@@ -174,23 +189,23 @@ function Avisos() {
 const serie = (d: Detalle | null, f: (x: Detalle["porDia"][number]) => number) => d?.porDia.map(f);
 
 function datoEscribieron({ cifras, detalle }: Resumen): Dato {
-  return { titulo: "Te escribieron", valor: cifras.escribieron.value, pie: variacion(cifras.escribieron.change), bien: cifras.escribieron.change ? cifras.escribieron.change > 0 : undefined, href: "/informes", linea: serie(detalle, (x) => x.nuevos + x.recurrentes) };
+  return { titulo: "Te escribieron", valor: cifras.escribieron.value, pie: cambio(cifras.escribieron.change, " %"), bien: sube(cifras.escribieron.change), href: "/informes", linea: serie(detalle, (x) => x.nuevos + x.recurrentes) };
 }
 
-function datoQuieren({ cifras }: Resumen): Dato {
+function datoQuieren({ cifras, detalle }: Resumen): Dato {
   const d = cifras.quieren.value - cifras.quieren.previous;
-  return { titulo: "Quieren comprar", valor: cifras.quieren.value, pie: masOMenos(d), bien: d ? d > 0 : undefined, href: "/contactos" };
+  return { titulo: "Quieren comprar", valor: cifras.quieren.value, pie: cambio(d), bien: sube(d), href: "/contactos", linea: serie(detalle, (x) => x.quieren) };
 }
 
 function datoRespuesta({ cifras, detalle }: Resumen, titulo: string): Dato {
   const { minutes, previous } = cifras.respuesta;
   const dif = minutes != null && previous != null ? minutes - previous : 0;
-  return { titulo, valor: minutes == null ? "—" : duracion(minutes), pie: dif ? `${duracion(Math.abs(dif))} más ${dif < 0 ? "rápido" : "lento"}` : "Tiempo típico", bien: dif ? dif < 0 : undefined, href: "/informes", linea: detalle?.porDia.map((x) => x.minutos).filter((x): x is number => x != null) };
+  return { titulo, valor: minutes == null ? "—" : duracion(minutes), pie: dif ? `${flecha(dif)} ${duracion(Math.abs(dif))} más ${dif < 0 ? "rápido" : "lento"}` : "Tiempo típico", bien: dif ? dif < 0 : undefined, href: "/informes", linea: detalle?.porDia.map((x) => x.minutos).filter((x): x is number => x != null) };
 }
 
 function datosDeHoy(data: Resumen): Dato[] {
   const n = data.cifras.contactosNuevos;
-  return [datoEscribieron(data), { titulo: "Contactos nuevos", valor: n.value, pie: variacion(n.change), bien: n.change ? n.change > 0 : undefined, href: "/contactos" }, datoRespuesta(data, "Tardas en contestar"), datoQuieren(data)];
+  return [datoEscribieron(data), { titulo: "Contactos nuevos", valor: n.value, pie: cambio(n.change, " %"), bien: sube(n.change), href: "/contactos", linea: serie(data.detalle, (x) => x.creados) }, datoRespuesta(data, "Tardas en contestar"), datoQuieren(data)];
 }
 
 /* --- Pestañas --- */
@@ -201,16 +216,13 @@ function Hoy({ data, compacto, esAsesor }: { data: Resumen; compacto: boolean; e
     <>
       <Saludo data={data} compacto={compacto} />
       {esAsesor ? null : <Avisos />}
-      {/* En el celular lo pendiente va antes que las cifras, para que se vea sin desplazar. */}
-      <div className="flex flex-col gap-4 md:gap-5">
-        <Cifras datos={datosDeHoy(data)} testId="cifras-resumen" className="max-md:order-2" />
-        <div className={cn("grid grid-cols-1 gap-4 md:gap-5", conCompradores ? "lg:grid-cols-12" : "[&>*]:col-span-1")}>
-          <PorResponder data={data.porResponder} />
-          <Compradores data={data.compradores} />
-        </div>
+      <Cifras datos={datosDeHoy(data)} testId="cifras-resumen" />
+      <div className={cn("grid grid-cols-1 gap-3 md:gap-[18px]", conCompradores ? "lg:grid-cols-12" : "[&>*]:col-span-1")}>
+        <PorResponder data={data.porResponder} />
+        <Compradores data={data.compradores} />
       </div>
       {data.enVentana ? (
-        <Card data-testid="en-ventana" className="flex flex-wrap items-center gap-3 p-4 md:px-5">
+        <Card data-testid="en-ventana" className={cn(tarjeta, "flex flex-wrap items-center gap-3.5 px-[22px] py-4")}>
           <p className="min-w-[200px] flex-1 text-sm">
             <b>
               {data.enVentana} {plural(data.enVentana, "persona puede", "personas pueden")} recibir un mensaje normal ahora
@@ -226,7 +238,7 @@ function Hoy({ data, compacto, esAsesor }: { data: Resumen; compacto: boolean; e
   );
 }
 
-const rejilla = "grid grid-cols-1 gap-4 md:gap-5 lg:grid-cols-12";
+const rejilla = "grid grid-cols-1 gap-3 md:gap-[18px] lg:grid-cols-12";
 
 function Clientes({ data, d, etiquetas, cuando }: { data: Resumen; d: Detalle; etiquetas: string[]; cuando: string }) {
   const { interes } = d;
@@ -234,10 +246,10 @@ function Clientes({ data, d, etiquetas, cuando }: { data: Resumen; d: Detalle; e
   const colores = [COLOR.azul, COLOR.rojo, COLOR.verde, "#d97706", COLOR.gris];
   return (
     <>
-      <Cifras datos={[{ titulo: "Contactos en total", valor: d.contactos, pie: `${data.cifras.contactosNuevos.value} nuevos`, href: "/contactos" }, datoEscribieron(data), { titulo: "Volvieron a escribir", valor: d.volvieron, pie: enPorciento(d.volvieron, interes.escribieron), href: "/contactos" }, datoQuieren(data)]} />
+      <Cifras datos={[{ titulo: "Contactos en total", valor: d.contactos, pie: `${data.cifras.contactosNuevos.value} nuevos`, bien: data.cifras.contactosNuevos.value > 0 || undefined, href: "/contactos" }, datoEscribieron(data), { titulo: "Volvieron a escribir", valor: d.volvieron, pie: deCadaDiez(d.volvieron, interes.escribieron), href: "/contactos" }, datoQuieren(data)]} />
       <div className={rejilla}>
-        <Panel testId="por-dia" titulo={`Quién te escribió cada ${cuando}`} detalle="Contactos nuevos y los que ya tenías" pose="surf" className="lg:col-span-8">
-          <Columnas apiladas etiquetas={etiquetas} series={[{ nombre: "Nuevos", color: COLOR.rojo, valores: d.porDia.map((x) => x.nuevos) }, { nombre: "Ya los tenías", color: COLOR.azul, valores: d.porDia.map((x) => x.recurrentes) }]} />
+        <Panel testId="por-dia" titulo={`Quién te escribió cada ${cuando}`} detalle="Nuevos y los que volvieron" pose="surf" className="lg:col-span-8">
+          <Columnas apiladas etiquetas={etiquetas} series={[{ nombre: "Nuevos", color: COLOR.rojo, valores: d.porDia.map((x) => x.nuevos) }, { nombre: "Ya eran clientes", color: COLOR.azul, valores: d.porDia.map((x) => x.recurrentes) }]} />
         </Panel>
         <Panel testId="interes" titulo="Qué tan interesados están" detalle="De los que te escribieron" className="lg:col-span-4">
           <Barras
@@ -261,7 +273,7 @@ function Clientes({ data, d, etiquetas, cuando }: { data: Resumen; d: Detalle; e
   );
 }
 
-function RedzyYLaIa({ sola, aPersona }: { sola: number; aPersona: number }) {
+function RedzyYLaIa({ sola, aPersona, sinRespuesta }: { sola: number; aPersona: number; sinRespuesta: number }) {
   const role = useActiveAccount()?.role;
   const { data: preguntas } = useQuestions(role === "OWNER" || role === "ADMIN" || role === "MANAGER");
   const sinResponder = preguntas?.pending.length ?? 0;
@@ -272,7 +284,7 @@ function RedzyYLaIa({ sola, aPersona }: { sola: number; aPersona: number }) {
           [
             ["atendidos sola", sola],
             ["pasó a persona", aPersona],
-            ["preguntas pendientes", sinResponder],
+            ["sin respuesta", sinRespuesta],
           ] as const
         ).map(([n, v]) => (
           <div key={n} className="flex flex-col-reverse justify-end rounded-xl bg-surface-2 px-1 py-3">
@@ -283,7 +295,9 @@ function RedzyYLaIa({ sola, aPersona }: { sola: number; aPersona: number }) {
       </dl>
       {sinResponder ? (
         <Button className="mt-auto h-11 w-full" asChild>
-          <Link href="/agente-ia?pestana=aprendizaje">Enseñarle</Link>
+          <Link href="/agente-ia?pestana=aprendizaje">
+            Enseñarle {sinResponder === 1 ? "la pregunta" : `las ${sinResponder} preguntas`}
+          </Link>
         </Button>
       ) : null}
     </Panel>
@@ -302,13 +316,13 @@ function Atencion({ data, d, etiquetas, cuando }: { data: Resumen; d: Detalle; e
       <Cifras
         datos={[
           datoRespuesta(data, "Primera respuesta"),
-          { titulo: "En menos de 15 min", valor: pronto == null ? "—" : `${pronto} %`, pie: puntos ? `${Math.abs(puntos)} puntos ${puntos > 0 ? "más" : "menos"}` : "De cada turno", bien: puntos ? puntos > 0 : undefined, href: "/informes" },
+          { titulo: "En menos de 15 min", valor: pronto == null ? "—" : `${pronto} %`, pie: puntos ? `${flecha(puntos)} ${Math.abs(puntos)} puntos` : "De cada turno", bien: sube(puntos), href: "/informes", linea: d.porDia.map((x) => x.pronto).filter((x): x is number => x != null) },
           { titulo: "Esperando ahora", valor: waiting, pie: closingSoon ? `${closingSoon} ${plural(closingSoon, "urgente", "urgentes")}` : undefined, bien: closingSoon ? false : undefined, href: "/bandeja" },
-          { titulo: "Pasaron las 24 h", valor: closed, pie: closed ? "Solo plantilla" : undefined, bien: closed ? false : undefined, href: "/bandeja" },
+          { titulo: "Pasaron las 24 h", valor: closed, pie: closed ? "solo plantilla" : undefined, bien: closed ? false : undefined, href: "/bandeja" },
         ]}
       />
       <div className={rejilla}>
-        <Panel testId="evolucion" titulo="¿Vas más rápido?" detalle={`Tiempo típico de primera respuesta por ${cuando}. Más abajo, mejor`} pose="reloj" className="lg:col-span-8">
+        <Panel testId="evolucion" titulo="¿Vas más rápido?" detalle="Tiempo típico de primera respuesta. Más abajo, mejor" pose="reloj" className="lg:col-span-8">
           <Evolucion etiquetas={etiquetas} valores={d.porDia.map((x) => x.minutos)} texto={duracion} />
         </Panel>
         <Panel testId="quien-contesto" titulo="Quién contestó" detalle="Tu equipo o la IA" className="lg:col-span-4">
@@ -318,7 +332,7 @@ function Atencion({ data, d, etiquetas, cuando }: { data: Resumen; d: Detalle; e
             <p className="text-sm text-muted">Nadie escribió en estas fechas.</p>
           )}
         </Panel>
-        <Panel testId="rapidez" titulo="Qué tan rápido contestas" detalle="Cada vez que un cliente escribe" className="lg:col-span-4">
+        <Panel testId="rapidez" titulo="Qué tan rápido contestas" detalle="Cada vez que un cliente te escribe" className="lg:col-span-4">
           <Barras
             filas={[
               { nombre: "Menos de 15 minutos", valor: rapidez.menos15, color: "#9f1419" },
@@ -329,7 +343,7 @@ function Atencion({ data, d, etiquetas, cuando }: { data: Resumen; d: Detalle; e
           />
         </Panel>
         {data.equipo ? (
-          <Panel testId="equipo-ahora" titulo="Tu equipo" detalle="Lo que contestó cada quien" pose="orquesta" className="lg:col-span-4">
+          <Panel testId="equipo-ahora" titulo="Tu equipo" detalle="Lo que contestó cada quien en estas fechas" pose="orquesta" className="lg:col-span-4">
             <table className="w-full text-[13px]">
               <thead className="text-left text-muted">
                 <tr>
@@ -345,7 +359,9 @@ function Atencion({ data, d, etiquetas, cuando }: { data: Resumen; d: Detalle; e
                     <td className="max-w-0 truncate py-2.5 pr-2">{p.name}</td>
                     <td className="tabular">{p.chats}</td>
                     <td className="whitespace-nowrap">{p.minutos == null ? "—" : duracion(p.minutos)}</td>
-                    <td>{p.waiting ? <b className="tabular">{p.waiting}</b> : <span className="text-success">al día</span>}</td>
+                    <td>
+                      <span className={chip(!p.waiting)}>{p.waiting || "al día"}</span>
+                    </td>
                   </tr>
                 ))}
                 {data.equipo.sinAsignar ? (
@@ -354,34 +370,38 @@ function Atencion({ data, d, etiquetas, cuando }: { data: Resumen; d: Detalle; e
                       Sin asignar
                     </td>
                     <td>
-                      <b className="tabular">{data.equipo.sinAsignar}</b>
+                      <span className={chip(false)}>{data.equipo.sinAsignar}</span>
                     </td>
                   </tr>
                 ) : null}
               </tbody>
             </table>
-            <Link href="/informes" className={cn(enlace, "mt-auto text-sm")}>
-              Ver el detalle
-            </Link>
           </Panel>
         ) : null}
-        <RedzyYLaIa sola={quien.ia} aPersona={d.aPersona} />
+        <RedzyYLaIa sola={quien.ia} aPersona={d.aPersona} sinRespuesta={quien.sin} />
       </div>
     </>
   );
 }
 
-function Mensajes({ d, etiquetas, cuando, ultima }: { d: Detalle; etiquetas: string[]; cuando: string; ultima: ReturnType<typeof useUltimaDifusion> }) {
+function Mensajes({ d, etiquetas, cuando, difusiones }: { d: Detalle; etiquetas: string[]; cuando: string; difusiones: ReturnType<typeof useDifusiones> }) {
+  const [ultima, anterior] = difusiones;
   const recibidos = d.porDia.reduce((s, x) => s + x.recibidos, 0);
   const enviados = d.porDia.reduce((s, x) => s + x.enviados, 0);
   const c = ultima?.counters;
+  const leidas = (x: { sent: number; read: number }) => Math.round((x.read / x.sent) * 100);
+  // Una que aún se está enviando no se compara: sus lecturas apenas van llegando.
+  const terminadas = ultima?.status === "FINISHED" && anterior?.status === "FINISHED";
+  const puntos = c && terminadas ? leidas(c) - leidas(anterior.counters) : 0;
+  const contra = (ahora: number, antes: number) => (antes ? Math.round(((ahora - antes) / antes) * 100) : null);
+  const [dRec, dEnv] = [contra(recibidos, d.antes.recibidos), contra(enviados, d.antes.enviados)];
   return (
     <>
       <Cifras
         datos={[
-          { titulo: "Mensajes recibidos", valor: recibidos, href: "/bandeja", linea: d.porDia.map((x) => x.recibidos) },
-          { titulo: "Mensajes enviados", valor: enviados, href: "/bandeja", linea: d.porDia.map((x) => x.enviados) },
-          { titulo: "Leídos en la última difusión", valor: c ? (enPorciento(c.read, c.sent) ?? "—") : "—", href: "/difusiones" },
+          { titulo: "Mensajes recibidos", valor: recibidos, pie: dRec == null ? undefined : cambio(dRec, " %"), bien: sube(dRec ?? 0), href: "/bandeja", linea: d.porDia.map((x) => x.recibidos) },
+          { titulo: "Mensajes enviados", valor: enviados, pie: dEnv == null ? undefined : cambio(dEnv, " %"), bien: sube(dEnv ?? 0), href: "/bandeja", linea: d.porDia.map((x) => x.enviados) },
+          { titulo: "Difusiones leídas", valor: c ? (enPorciento(c.read, c.sent) ?? "—") : "—", pie: puntos ? `${flecha(puntos)} ${Math.abs(puntos)} puntos` : c ? "la última" : undefined, bien: sube(puntos), href: "/difusiones" },
           { titulo: "Respondieron", valor: c ? c.replied : "—", pie: c ? `de ${c.sent} envíos` : "Sin difusiones", href: "/difusiones" },
         ]}
       />
@@ -409,10 +429,12 @@ function Mensajes({ d, etiquetas, cuando, ultima }: { d: Detalle; etiquetas: str
   );
 }
 
-function useUltimaDifusion() {
+/** Las difusiones que ya salieron, de la enviada más reciente a la más vieja. */
+function useDifusiones() {
   const { canSend } = useBroadcastsAccess();
   const { data } = useBroadcasts(canSend);
-  return data?.find((b) => b.counters.sent > 0);
+  const cuando = (b: { startedAt: string | null; createdAt: string }) => b.startedAt ?? b.createdAt;
+  return data?.filter((b) => b.counters.sent > 0).sort((a, b) => cuando(b).localeCompare(cuando(a))) ?? [];
 }
 
 const PESTANAS = [
@@ -465,7 +487,7 @@ export function ResumenBasico() {
   const [eleccion, setEleccion] = useState<Eleccion>(SIETE_DIAS);
   const [pestana, setPestana] = useState<Pestana>("hoy");
   const { data, isPending, isError, refetch } = useResumen(eleccion.fechas);
-  const ultima = useUltimaDifusion();
+  const difusiones = useDifusiones();
   // U10 · Con la cuenta incompleta, los primeros pasos van arriba y en celular el saludo se achica.
   const pasos = usePrimerosPasos(!esAsesor);
   const conPasos = !esAsesor && (pasos.isLoading || pasos.data?.visible === true);
@@ -474,7 +496,7 @@ export function ResumenBasico() {
   const cuando = data?.periodo.unidad === "week" ? "semana" : "día";
   const etiquetas = detalle?.porDia.map((x) => (data?.periodo.unidad === "week" || detalle.porDia.length > 10 ? corta(x.dia) : String(Number(x.dia.slice(8))))) ?? [];
   return (
-    <PageContainer className="space-y-4 md:space-y-5">
+    <PageContainer className="min-h-full space-y-3 bg-surface md:space-y-[18px]">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
           <p className="truncate text-[11.5px] font-semibold tracking-wider text-muted uppercase max-md:hidden">{cuenta}</p>
@@ -504,7 +526,7 @@ export function ResumenBasico() {
             {actual === "hoy" || !detalle ? <Hoy data={data} compacto={conPasos} esAsesor={esAsesor} /> : null}
             {detalle && actual === "clientes" ? <Clientes data={data} d={detalle} etiquetas={etiquetas} cuando={cuando} /> : null}
             {detalle && actual === "atencion" ? <Atencion data={data} d={detalle} etiquetas={etiquetas} cuando={cuando} /> : null}
-            {detalle && actual === "mensajes" ? <Mensajes d={detalle} etiquetas={etiquetas} cuando={cuando} ultima={ultima} /> : null}
+            {detalle && actual === "mensajes" ? <Mensajes d={detalle} etiquetas={etiquetas} cuando={cuando} difusiones={difusiones} /> : null}
           </div>
         </>
       )}

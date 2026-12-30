@@ -10,6 +10,7 @@ import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
 import { AiInsightsService } from '../src/modules/ai/ai-insights.service.js';
+import { AiGatewayService } from '../src/modules/ai/ai-gateway.service.js';
 import { PrismaService } from '../src/infrastructure/prisma/prisma.service.js';
 
 interface Sesion { token: string; accountId: string; userId: string }
@@ -166,7 +167,8 @@ describe('Informes del Básico (HTTP)', () => {
     expect(await conversaciones({ etiqueta: compra.id })).toBe(1);
     expect(await conversaciones({ asesor: 'sin' })).toBe(3);
     expect(await conversaciones({ pais: 'República Dominicana' })).toBe(1);
-    expect(await conversaciones({ pais: 'Estados Unidos / Canadá' })).toBe(0);
+    expect(await conversaciones({ pais: 'Estados Unidos y Canadá' })).toBe(0);
+    expect(await conversaciones({ pais: 'Sin país' })).toBe(4);
     expect(await conversaciones({ desde: dia(24 * 10), hasta: dia(24 * 5) })).toBe(0);
   });
 
@@ -183,6 +185,40 @@ describe('Informes del Básico (HTTP)', () => {
     await prisma.message.create({ data: { accountId: cuenta, conversationId: eli.conv.id, status: 'SENT', direction: 'INBOUND', senderType: 'CONTACT', body: 'Gracias', createdAt: hace(2) } });
     ({ body } = await pedir(duena).expect(200));
     expect(body.mensajes.chatsQueContestaron).toBe(1);
+  });
+
+  it('no le carga al asesor un turno que no contestó ni un seguimiento de días después', async () => {
+    const antes = (await pedir(duena).expect(200)).body.equipo.personas.find((p: { userId: string }) => p.userId === asesor.userId);
+    const base = { accountId: cuenta, status: 'SENT' as const };
+    // El cliente vuelve a escribir antes de que el asesor conteste: el primer turno fue de la IA.
+    const fer = await chat('Fer', [['INBOUND', 90, 'Precio']], { assigneeId: asesor.userId, esperando: false });
+    await prisma.message.create({ data: { ...base, conversationId: fer.conv.id, direction: 'OUTBOUND', senderType: 'AI', body: 'Vale 10', createdAt: hace(89.9) } });
+    await prisma.message.create({ data: { ...base, conversationId: fer.conv.id, direction: 'INBOUND', senderType: 'CONTACT', body: 'Quiero uno', createdAt: hace(89) } });
+    await prisma.message.create({ data: { ...base, conversationId: fer.conv.id, direction: 'OUTBOUND', senderType: 'USER', senderUserId: asesor.userId, body: 'Va', createdAt: hace(88.5) } });
+    // La IA resolvió y el asesor escribe tres días después.
+    const gil = await chat('Gil', [['INBOUND', 100, 'Horario']], { assigneeId: asesor.userId, esperando: false });
+    await prisma.message.create({ data: { ...base, conversationId: gil.conv.id, direction: 'OUTBOUND', senderType: 'AI', body: '8 a 6', createdAt: hace(99.9) } });
+    await prisma.message.create({ data: { ...base, conversationId: gil.conv.id, direction: 'OUTBOUND', senderType: 'USER', senderUserId: asesor.userId, body: '¿Todo bien?', createdAt: hace(28) } });
+    const ahora = (await pedir(duena).expect(200)).body.equipo.personas.find((p: { userId: string }) => p.userId === asesor.userId);
+    // Solo suma Fer, y con la espera de su segundo turno (30 min, como la de Eli).
+    expect(ahora.contestadas).toBe(antes.contestadas + 1);
+    expect(ahora.minutos).toBe(30);
+  });
+
+  it('la IA se detiene al llegar al tope en plena pasada y deja cupo para atender', async () => {
+    const ia = app.get(AiInsightsService);
+    await ia.analizar(cuenta);
+    const tocar = () => prisma.conversation.updateMany({ where: { accountId: cuenta }, data: { lastMessageAt: new Date() } });
+    await tocar();
+    const usados = await prisma.aiUsage.count({ where: { accountId: cuenta, task: 'ANALYZE' } });
+    await prisma.aiUsage.createMany({ data: Array.from({ length: 99 - usados }, () => ({ accountId: cuenta, task: 'ANALYZE' as const, provider: 'prueba', model: 'tope' })) });
+    expect(await ia.analizar(cuenta)).toBe(1);
+    await prisma.aiUsage.deleteMany({ where: { accountId: cuenta } });
+    await tocar();
+    const { dailyCap } = await app.get(AiGatewayService).dailyUse(cuenta);
+    await prisma.aiUsage.createMany({ data: Array.from({ length: Math.ceil(dailyCap * 0.75) }, () => ({ accountId: cuenta, task: 'REPLY' as const, provider: 'prueba', model: 'tope', usesPlatformKey: true })) });
+    expect(await ia.analizar(cuenta)).toBe(0);
+    await prisma.aiUsage.deleteMany({ where: { accountId: cuenta } });
   });
 
   it('«Nuevos» se compara con los que eran nuevos en el periodo anterior', async () => {

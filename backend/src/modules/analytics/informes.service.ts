@@ -275,6 +275,8 @@ export class InformesService {
         SELECT o."createdAt", o."senderUserId" FROM "Message" o
         WHERE o."accountId" = ${accountId} AND o."conversationId" = m."conversationId" AND o."direction" = 'OUTBOUND' AND o."senderType" = 'USER' AND o."senderUserId" IS NOT NULL
           AND o."createdAt" > m."createdAt" AND o."type" <> 'NOTE' AND o."status" <> 'FAILED' AND (o."clientId" IS NULL OR o."clientId" NOT LIKE 'bc:%')
+          -- Un seguimiento días después de que respondió la IA no es una respuesta lenta: pasadas 24 h solo cuenta si fue la primera.
+          AND (o."createdAt" <= m."createdAt" + interval '24 hours' OR o."createdAt" = r."createdAt")
           AND NOT EXISTS (SELECT 1 FROM "Message" i WHERE i."accountId" = ${accountId} AND i."conversationId" = m."conversationId" AND i."direction" = 'INBOUND'
             AND i."type" <> 'NOTE' AND i."createdAt" > r."createdAt" AND i."createdAt" < o."createdAt")
         ORDER BY o."createdAt" LIMIT 1

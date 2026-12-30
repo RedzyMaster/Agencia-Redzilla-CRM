@@ -999,3 +999,4 @@ Opciones   — (a) analizar al abrir la pantalla; (b) una pasada cada noche; (c)
 Decisión   — (b), aprobada con la maqueta: solo chats con mensajes nuevos, máximo 100 por cuenta y día, y se detiene al 75 % del cupo diario (salvo llave propia).
 Why        — El Básico tiene 400 usos de IA al día; el informe no puede dejar sin IA a quien atiende.
 Límite     — «Seguimiento» aparece desde la primera noche. El horario es fijo, lunes a sábado de 8 a 18. «Tiempo conectado» cuenta desde que se publica.
+Alcance    — Las cuentas de prueba (Demo) ven la misma pantalla, así que sus chats también se analizan. Con la IA apagada no se lee nada.

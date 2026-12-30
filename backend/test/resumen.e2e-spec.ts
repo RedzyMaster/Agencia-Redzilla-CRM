@@ -236,12 +236,17 @@ describe('Resumen del Básico (HTTP)', () => {
   });
 
   it('por semanas, un contacto anterior al rango no sale como nuevo', async () => {
-    const desde = new Date(Date.now() - 40 * 24 * HORA);
-    const { person } = await chat('Antigua', [['INBOUND', 39 * 24, 'Hola']], { esperando: false });
-    await prisma.person.update({ where: { id: person.id }, data: { createdAt: new Date(desde.getTime() - 24 * HORA) } });
-    const d = (await pedir(duena).query({ desde: desde.toISOString().slice(0, 10) }).expect(200)).body.detalle;
+    // Fechas fijadas dentro de la semana: el rango empieza un miércoles a medianoche en la zona de la cuenta (Tokio) y
+    // el contacto se creó una hora antes. Así, creación y mensaje caen en la misma barra a cualquier día y hora.
+    const dia = new Date(Date.now() - 40 * 24 * HORA);
+    dia.setUTCDate(dia.getUTCDate() - ((dia.getUTCDay() + 4) % 7));
+    const desde = dia.toISOString().slice(0, 10);
+    const inicio = Date.parse(`${desde}T00:00:00+09:00`);
+    const { person } = await chat('Antigua', [['INBOUND', (Date.now() - inicio - HORA) / HORA, 'Hola']], { esperando: false });
+    await prisma.person.update({ where: { id: person.id }, data: { createdAt: new Date(inicio - HORA) } });
+    const d = (await pedir(duena).query({ desde }).expect(200)).body.detalle;
     expect(d.volvieron).toBe(1);
-    expect(d.porDia.reduce((t: number, x: { recurrentes: number }) => t + x.recurrentes, 0)).toBeGreaterThanOrEqual(1);
+    expect(d.porDia[0]).toMatchObject({ nuevos: 0, recurrentes: 1 });
   });
 
   it('otra cuenta no puede pedirlo ni ve estos chats en el suyo', async () => {

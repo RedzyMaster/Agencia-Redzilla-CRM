@@ -983,3 +983,11 @@ Opciones   — (a) una pantalla propia para el Básico; (b) seguir con condicion
 Decisión   — (a) y (d). Poses nuevas de Redzy generadas con Cloudinary y aprobadas por la persona responsable el 2026-12-29.
 Why        — Los demás planes no cambian. Quien vuelve a escribir también cuenta; por eso la cifra lleva otro nombre que la de Informes.
 Límite     — La gráfica diaria de Informes agrupa con la zona horaria al revés: se vio y no se tocó.
+
+## 2026-12-29 — A1: el Resumen del Básico va por pestañas y con fechas  (feature: resumen-pestanas)
+
+Contexto   — Con el Resumen ya en producción, la persona responsable pidió más estadísticas y mejor orden.
+Opciones   — (a) una sola página larga, (b) pestañas Hoy, Clientes, Atención y Mensajes con filtro de fechas.
+Decisión   — (b), sobre la maqueta aprobada el 2026-12-29. El asesor ve solo «Hoy». Las poses de Redzy no se tocan.
+Why        — Lo urgente queda a la vista y las estadísticas no lo empujan hacia abajo.
+Límite     — «7 días» son 7 días de calendario; Informes usa 7×24 h corridas, así que una cifra puede variar un poco entre las dos pantallas.

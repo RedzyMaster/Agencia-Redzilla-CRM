@@ -6,6 +6,7 @@ import { ResumenService } from './resumen.service.js';
 import { PERIODOS, type InformePeriodo } from './period.js';
 
 const periodQuery = z.object({ period: z.enum(PERIODOS).default('30d') });
+const fechasQuery = z.object({ desde: z.iso.date().optional(), hasta: z.iso.date().optional() });
 
 @Controller('analytics')
 export class AnalyticsController {
@@ -29,8 +30,8 @@ export class AnalyticsController {
   /** A1 · El Resumen del Básico. */
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'VIEWER', 'ADVISOR')
   @Get('resumen')
-  resumen() {
-    return this.hoy.resumen();
+  resumen(@Query({ schema: fechasQuery }) q: { desde?: string; hasta?: string }) {
+    return this.hoy.resumen(q);
   }
 
   @AccountScoped()

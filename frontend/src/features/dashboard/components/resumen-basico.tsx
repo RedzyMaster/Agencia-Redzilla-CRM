@@ -1,10 +1,9 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
-import { type ReactNode } from "react";
+import { useState, type KeyboardEvent } from "react";
 import { Button } from "@/components/ui/button";
-import { Card, CardHeader, Skeleton } from "@/components/ui/primitives";
+import { Card, Skeleton } from "@/components/ui/primitives";
 import { PageContainer } from "@/components/layout/page-header";
 import { useActiveAccount, useSession } from "@/features/auth/store/session.store";
 import { useQuestions } from "@/features/ai-agent/hooks/use-ai-agent";
@@ -16,28 +15,14 @@ import { PrimerosPasos } from "@/features/ayuda/components/primeros-pasos";
 import { usePrimerosPasos } from "@/features/ayuda/hooks/use-ayuda";
 import { cn } from "@/lib/utils";
 import type { Resumen } from "../api/analytics.service";
-import { useOverview, useResumen } from "../hooks/use-analytics";
+import { useResumen } from "../hooks/use-analytics";
+import { corta, FiltroDeFechas, SIETE_DIAS, type Eleccion } from "./resumen/fechas";
+import { Barras, Calor, COLOR, Columnas, Evolucion, Rosca } from "./resumen/graficas";
+import { Cifras, enlace, fila, Panel, plural, Redzy, type Dato } from "./resumen/piezas";
 
-type Pose = "surf" | "malabares" | "reloj" | "pesca" | "telescopio" | "orquesta" | "planta" | "avion" | "enredo" | "flotador";
+type Detalle = NonNullable<Resumen["detalle"]>;
 
-/** La pose es decoración: el texto de al lado ya lo dice todo. */
-function Redzy({ pose, size = 112, className }: { pose: Pose; size?: number; className?: string }) {
-  return <Image src={`/redzy/resumen/${pose}.webp`} alt="" data-testid={`redzy-${pose}`} width={size} height={size} unoptimized className={cn("shrink-0 object-contain", className)} style={{ width: size, height: size }} />;
-}
-
-function Panel({ testId, titulo, detalle, pose, poseClass, children }: { testId: string; titulo: string; detalle?: string; pose?: Pose; poseClass?: string; children: ReactNode }) {
-  return (
-    <Card data-testid={testId} className="min-w-0">
-      <CardHeader title={titulo} description={detalle} action={pose ? <Redzy pose={pose} size={88} className={poseClass} /> : undefined} />
-      <div className="px-5 pt-2 pb-4">{children}</div>
-    </Card>
-  );
-}
-
-const fila = "flex min-h-11 items-center justify-between gap-3 border-t border-border py-1.5 text-sm first:border-t-0";
-const enlace = "inline-flex min-h-11 shrink-0 items-center font-semibold text-brand";
 const nombreDe = (n: string | null) => n ?? "Cliente";
-const plural = (n: number, uno: string, varios: string) => (n === 1 ? uno : varios);
 
 function saludo() {
   const h = new Date().getHours();
@@ -50,6 +35,9 @@ function queda(cierra: string) {
 }
 
 const duracion = (min: number) => (min < 60 ? `${min} min` : `${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60} min` : ""}`);
+const variacion = (c: number) => (c ? `${Math.abs(c)} % ${c > 0 ? "más" : "menos"} que antes` : "Igual que antes");
+const masOMenos = (d: number) => (d ? `${Math.abs(d)} ${d > 0 ? "más" : "menos"} que antes` : "Igual que antes");
+const enPorciento = (n: number, total: number) => (total ? `${Math.round((n / total) * 100)} %` : undefined);
 
 /** Lo más urgente en una frase, con reglas: no gasta IA. */
 function urgente(p: Resumen["porResponder"]) {
@@ -68,37 +56,40 @@ function Saludo({ data, compacto }: { data: Resumen; compacto: boolean }) {
   const { pose, frase } = urgente(data.porResponder);
   const primero = data.porResponder.chats[0];
   return (
-    <Card data-testid="saludo" data-compacto={compacto} className={cn("flex items-center gap-3 bg-gradient-to-r from-surface to-brand-soft p-5 md:gap-6 md:px-8", compacto && "max-md:p-3")}>
+    <Card data-testid="saludo" data-compacto={compacto} className={cn("flex items-center gap-2 border-0 bg-linear-115 from-[#1c1c20] via-[#2a1113] to-[#8f1116] p-4 text-white md:gap-6 md:px-8 md:py-6", compacto && "max-md:p-3")}>
       <div className="min-w-0 flex-1">
-        <p className="text-sm text-muted">
+        <p className="text-sm text-[#f3c6c8]">
           {saludo()}, {user?.name.split(" ")[0]}
         </p>
-        <h1 className={cn("mt-1 font-display text-xl font-extrabold tracking-tight md:text-2xl", compacto && "max-md:text-base")}>{frase}</h1>
-        <div className={cn("mt-4 flex flex-wrap gap-2", compacto && "max-md:hidden")}>
+        <h2 className={cn("mt-1 max-w-[24ch] font-display text-[19px] leading-snug font-extrabold tracking-tight md:text-3xl", compacto && "max-md:text-base")}>{frase}</h2>
+        <div className={cn("mt-3 flex flex-wrap gap-2 md:mt-4", compacto && "max-md:hidden")}>
           <Button variant="primary" className="h-11 max-w-full" asChild>
             <Link href={primero ? `/bandeja/${primero.conversationId}` : "/bandeja"}>
               <span className="truncate">{primero ? `Responder a ${nombreDe(primero.name).split(" ")[0]}` : "Ir a la bandeja"}</span>
             </Link>
           </Button>
-          <Button className="h-11" onClick={abrirRedzy}>
+          <button type="button" className="h-11 rounded-xl border border-white/25 bg-white/10 px-4 text-sm font-semibold hover:bg-white/20" onClick={abrirRedzy}>
             Pregúntale a Redzy
-          </Button>
+          </button>
         </div>
       </div>
-      <Redzy pose={pose} size={150} className={cn("max-md:!size-[92px]", compacto && "max-md:!size-16")} />
+      <Redzy pose={pose} grande className={cn("drop-shadow-xl", compacto && "max-md:!size-16")} />
     </Card>
   );
 }
 
 function PorResponder({ data }: { data: Resumen["porResponder"] }) {
   return (
-    // En el celular ya hay un Redzy en el saludo: en los paneles que caben en la primera vista se esconde, para que haya uno solo.
-    <Panel testId="por-responder" titulo="Por responder" detalle="Primero los que están por cerrar las 24 h" pose={data.chats.length ? "reloj" : "flotador"} poseClass="max-md:hidden">
+    // En el celular ya hay un Redzy en el saludo: en la primera vista se esconde el de aquí, para que haya uno solo.
+    <Panel testId="por-responder" titulo="Por responder" detalle="Primero los que están por cerrar las 24 h" pose="flotador" className="lg:col-span-7 max-md:[&_header_img]:hidden max-md:[&_header]:min-h-0 max-md:[&_header]:pt-4">
       {data.chats.length ? (
         <ul>
           {data.chats.map((c) => (
             <li key={c.conversationId} className="border-t border-border first:border-t-0">
               <Link href={`/bandeja/${c.conversationId}`} className="flex min-h-14 items-center gap-3 py-2">
+                <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-full bg-surface-2 font-semibold">
+                  {nombreDe(c.name)[0]}
+                </span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-semibold">{nombreDe(c.name)}</span>
                   <span className="block truncate text-[12.5px] text-muted">{c.preview ?? "Te envió un archivo"}</span>
@@ -109,7 +100,7 @@ function PorResponder({ data }: { data: Resumen["porResponder"] }) {
           ))}
         </ul>
       ) : (
-        <p className="text-sm text-muted">Todo al día. Nadie espera respuesta dentro de las 24 h.</p>
+        <p className="rounded-xl bg-surface-2 px-3 py-2 text-[13px]">Todo al día. Nadie espera respuesta dentro de las 24 h.</p>
       )}
       {data.closed ? (
         <div className={cn(fila, "border-t")}>
@@ -128,7 +119,7 @@ function PorResponder({ data }: { data: Resumen["porResponder"] }) {
 function Compradores({ data }: { data: Resumen["compradores"] }) {
   if (!data.length) return null;
   return (
-    <Panel testId="quieren-comprar" titulo="Quieren comprar" detalle="Marcados en los últimos 7 días" pose="pesca" poseClass="max-md:hidden">
+    <Panel testId="quieren-comprar" titulo="Quieren comprar" detalle="Marcados en los últimos 7 días" pose="pesca" className="lg:col-span-5 max-md:[&_header_img]:hidden max-md:[&_header]:min-h-0 max-md:[&_header]:pt-4">
       <ul>
         {data.map((c) => (
           <li key={c.conversationId} className={fila}>
@@ -145,175 +136,7 @@ function Compradores({ data }: { data: Resumen["compradores"] }) {
   );
 }
 
-function Cifra({ titulo, valor, pie, bien, href }: { titulo: string; valor: ReactNode; pie?: string; bien?: boolean; href: string }) {
-  return (
-    <Link href={href} className="min-w-0">
-      <Card className="h-full p-4">
-        <p className="text-[12.5px] font-medium text-muted">{titulo}</p>
-        <p className="mt-2 font-display text-[26px] leading-none font-bold tabular">{valor}</p>
-        {pie ? <p className={cn("mt-2 text-[12px]", bien === undefined ? "text-muted" : bien ? "text-success" : "text-danger")}>{pie}</p> : null}
-      </Card>
-    </Link>
-  );
-}
-
-const variacion = (c: number) => (c ? `${Math.abs(c)} % ${c > 0 ? "más" : "menos"} que antes` : "Igual que antes");
-
-function Cifras({ data: { cifras, porResponder } }: { data: Resumen }) {
-  const { minutes, previous } = cifras.respuesta;
-  const dif = minutes != null && previous != null ? minutes - previous : 0;
-  return (
-    <section data-testid="cifras-resumen" aria-label="Cifras de los últimos 7 días">
-      <p className="mb-2 text-[12.5px] text-muted">Últimos 7 días</p>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Cifra titulo="Te escribieron" valor={cifras.escribieron.value} pie={variacion(cifras.escribieron.change)} href="/informes" />
-        <Cifra titulo="Esperando ahora" valor={cifras.esperando} pie={porResponder.closingSoon ? `${porResponder.closingSoon} ${plural(porResponder.closingSoon, "urgente", "urgentes")}` : undefined} bien={porResponder.closingSoon ? false : undefined} href="/bandeja" />
-        <Cifra titulo="Tardas en contestar" valor={minutes == null ? "—" : duracion(minutes)} pie={dif ? `${duracion(Math.abs(dif))} más ${dif < 0 ? "rápido" : "lento"}` : "Tiempo típico"} bien={dif ? dif < 0 : undefined} href="/informes" />
-        <Cifra titulo="Contactos nuevos" valor={cifras.contactosNuevos.value} pie={variacion(cifras.contactosNuevos.change)} href="/contactos" />
-      </div>
-    </section>
-  );
-}
-
-const DIAS = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
-const DIAS_LARGOS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábados", "domingos"];
-const FRANJAS = [
-  { corto: "Mañana", frase: "en la mañana" },
-  { corto: "Mediodía", frase: "al mediodía" },
-  { corto: "Tarde", frase: "en la tarde" },
-  { corto: "Noche", frase: "en la noche" },
-];
-
-function Horas({ horas }: { horas: number[][] }) {
-  const max = Math.max(...horas.flat());
-  if (!max) {
-    return (
-      <Panel testId="horas" titulo="¿A qué hora te escriben?" pose="telescopio">
-        <p className="text-sm text-muted">Cuando te escriban tus clientes, aquí verás a qué horas lo hacen más.</p>
-      </Panel>
-    );
-  }
-  const d = horas.findIndex((h) => h.includes(max));
-  const f = horas[d].indexOf(max);
-  return (
-    <Panel testId="horas" titulo="¿A qué hora te escriben?" detalle="Últimos 30 días. Más oscuro, más mensajes" pose="telescopio">
-      <div className="grid grid-cols-[4.5rem_repeat(7,minmax(0,1fr))] items-center gap-1 text-[11.5px] text-muted">
-        <span />
-        {DIAS.map((x) => (
-          <span key={x} className="text-center">
-            {x}
-          </span>
-        ))}
-        {FRANJAS.map((franja, i) => (
-          <div key={franja.corto} className="contents">
-            <span>{franja.corto}</span>
-            {horas.map((dia, j) => (
-              <span
-                key={j}
-                role="img"
-                aria-label={`${DIAS[j]}, ${franja.corto}: ${dia[i]} mensajes`}
-                title={`${dia[i]} mensajes`}
-                className={cn("h-7 rounded-md", !dia[i] && "bg-surface-2")}
-                style={dia[i] ? { background: `color-mix(in srgb, var(--brand) ${Math.round(15 + (dia[i] / max) * 85)}%, transparent)` } : undefined}
-              />
-            ))}
-          </div>
-        ))}
-      </div>
-      <p className="mt-3 text-sm">
-        Cuando más te escriben es los <b>{DIAS_LARGOS[d]} {FRANJAS[f].frase}</b>.
-      </p>
-    </Panel>
-  );
-}
-
-function Equipo({ data }: { data: NonNullable<Resumen["equipo"]> }) {
-  return (
-    <Panel testId="equipo-ahora" titulo="Tu equipo ahora" detalle="Chats esperando respuesta" pose="orquesta">
-      <ul>
-        {data.personas.map((p) => (
-          <li key={p.userId} className={fila}>
-            <span className="min-w-0 truncate">{p.name}</span>
-            {p.waiting ? <b className="tabular">{p.waiting}</b> : <span className="text-success">al día</span>}
-          </li>
-        ))}
-        {data.sinAsignar ? (
-          <li className={fila}>
-            <span>Sin asignar</span>
-            <b className="tabular">{data.sinAsignar}</b>
-          </li>
-        ) : null}
-      </ul>
-      <Link href="/informes" className={cn(enlace, "text-sm")}>
-        Ver el detalle
-      </Link>
-    </Panel>
-  );
-}
-
-function RedzyYLaIa() {
-  const role = useActiveAccount()?.role;
-  const { data: o } = useOverview("7d");
-  const { data: preguntas } = useQuestions(role === "OWNER" || role === "ADMIN" || role === "MANAGER");
-  const sola = o?.ai?.resolvedWithoutHuman;
-  const sinResponder = preguntas?.pending.length ?? 0;
-  if (sola === undefined) return null;
-  return (
-    <Panel testId="redzy-y-la-ia" titulo="Redzy y la IA" detalle="Últimos 7 días" pose="planta">
-      <p className={fila}>
-        <span>Chats que atendió sola</span>
-        <b className="tabular">{sola}</b>
-      </p>
-      {sinResponder ? (
-        <div className={fila}>
-          <span>
-            {sinResponder} {plural(sinResponder, "pregunta sin responder", "preguntas sin responder")}
-          </span>
-          <Link href="/agente-ia?pestana=aprendizaje" className={enlace}>
-            Enseñarle
-          </Link>
-        </div>
-      ) : null}
-    </Panel>
-  );
-}
-
-function UltimaDifusion() {
-  const { canSend } = useBroadcastsAccess();
-  const { data } = useBroadcasts(canSend);
-  const ultima = data?.find((b) => b.counters.sent > 0);
-  if (!ultima) return null;
-  const { sent, delivered, read, replied } = ultima.counters;
-  return (
-    <Panel testId="ultima-difusion" titulo="Última difusión" detalle={ultima.name} pose="avion">
-      <dl className="space-y-2 text-[13px]">
-        {(
-          [
-            ["Enviados", sent],
-            ["Entregados", delivered],
-            ["Leídos", read],
-            ["Respondieron", replied],
-          ] as const
-        ).map(([n, v]) => (
-          <div key={n}>
-            <div className="flex justify-between">
-              <dt>{n}</dt>
-              <dd className="font-bold tabular">{v}</dd>
-            </div>
-            <div className="h-2 rounded-full bg-surface-2">
-              <div className="h-2 rounded-full bg-brand" style={{ width: `${Math.min(100, Math.round((v / sent) * 100))}%` }} />
-            </div>
-          </div>
-        ))}
-      </dl>
-      <Link href="/difusiones" className={cn(enlace, "text-sm")}>
-        Ver difusiones
-      </Link>
-    </Panel>
-  );
-}
-
-/** Solo aparece si algo está mal. */
+/** Solo aparece si algo está mal. Va en «Hoy»: un número desconectado no puede quedar escondido en otra pestaña. */
 function Avisos() {
   const { data: canales } = useChannels();
   const { data: plantillas } = useTemplates();
@@ -321,7 +144,7 @@ function Avisos() {
   const rechazadas = plantillas?.filter((p) => p.status === "REJECTED") ?? [];
   if (!caido && !rechazadas.length) return null;
   return (
-    <Panel testId="avisos" titulo="Requiere tu atención" pose="enredo" poseClass="max-md:hidden">
+    <Panel testId="avisos" titulo="Requiere tu atención" pose="enredo" className="max-md:[&_header_img]:hidden max-md:[&_header]:min-h-0 max-md:[&_header]:pt-4">
       {caido ? (
         <div className={fila}>
           <span>
@@ -346,15 +169,321 @@ function Avisos() {
   );
 }
 
-/** A1 · El Resumen del Básico: sirve para actuar hoy. El asesor ve solo la parte de arriba, con lo suyo. */
+/* --- Las cifras de cada pestaña --- */
+
+const serie = (d: Detalle | null, f: (x: Detalle["porDia"][number]) => number) => d?.porDia.map(f);
+
+function datoEscribieron({ cifras, detalle }: Resumen): Dato {
+  return { titulo: "Te escribieron", valor: cifras.escribieron.value, pie: variacion(cifras.escribieron.change), bien: cifras.escribieron.change ? cifras.escribieron.change > 0 : undefined, href: "/informes", linea: serie(detalle, (x) => x.nuevos + x.recurrentes) };
+}
+
+function datoQuieren({ cifras }: Resumen): Dato {
+  const d = cifras.quieren.value - cifras.quieren.previous;
+  return { titulo: "Quieren comprar", valor: cifras.quieren.value, pie: masOMenos(d), bien: d ? d > 0 : undefined, href: "/contactos" };
+}
+
+function datoRespuesta({ cifras, detalle }: Resumen, titulo: string): Dato {
+  const { minutes, previous } = cifras.respuesta;
+  const dif = minutes != null && previous != null ? minutes - previous : 0;
+  return { titulo, valor: minutes == null ? "—" : duracion(minutes), pie: dif ? `${duracion(Math.abs(dif))} más ${dif < 0 ? "rápido" : "lento"}` : "Tiempo típico", bien: dif ? dif < 0 : undefined, href: "/informes", linea: detalle?.porDia.map((x) => x.minutos).filter((x): x is number => x != null) };
+}
+
+function datosDeHoy(data: Resumen): Dato[] {
+  const n = data.cifras.contactosNuevos;
+  return [datoEscribieron(data), { titulo: "Contactos nuevos", valor: n.value, pie: variacion(n.change), bien: n.change ? n.change > 0 : undefined, href: "/contactos" }, datoRespuesta(data, "Tardas en contestar"), datoQuieren(data)];
+}
+
+/* --- Pestañas --- */
+
+function Hoy({ data, compacto, esAsesor }: { data: Resumen; compacto: boolean; esAsesor: boolean }) {
+  const conCompradores = data.compradores.length > 0;
+  return (
+    <>
+      <Saludo data={data} compacto={compacto} />
+      {esAsesor ? null : <Avisos />}
+      {/* En el celular lo pendiente va antes que las cifras, para que se vea sin desplazar. */}
+      <div className="flex flex-col gap-4 md:gap-5">
+        <Cifras datos={datosDeHoy(data)} testId="cifras-resumen" className="max-md:order-2" />
+        <div className={cn("grid grid-cols-1 gap-4 md:gap-5", conCompradores ? "lg:grid-cols-12" : "[&>*]:col-span-1")}>
+          <PorResponder data={data.porResponder} />
+          <Compradores data={data.compradores} />
+        </div>
+      </div>
+      {data.enVentana ? (
+        <Card data-testid="en-ventana" className="flex flex-wrap items-center gap-3 p-4 md:px-5">
+          <p className="min-w-[200px] flex-1 text-sm">
+            <b>
+              {data.enVentana} {plural(data.enVentana, "persona puede", "personas pueden")} recibir un mensaje normal ahora
+            </b>
+            <span className="block text-[13px] text-muted">Escribieron en las últimas 24 h: no necesitas plantilla.</span>
+          </p>
+          <Button className="h-11" asChild>
+            <Link href="/bandeja">Escribirles</Link>
+          </Button>
+        </Card>
+      ) : null}
+    </>
+  );
+}
+
+const rejilla = "grid grid-cols-1 gap-4 md:gap-5 lg:grid-cols-12";
+
+function Clientes({ data, d, etiquetas, cuando }: { data: Resumen; d: Detalle; etiquetas: string[]; cuando: string }) {
+  const { interes } = d;
+  const chats = d.origen.reduce((s, o) => s + o.chats, 0);
+  const colores = [COLOR.azul, COLOR.rojo, COLOR.verde, "#d97706", COLOR.gris];
+  return (
+    <>
+      <Cifras datos={[{ titulo: "Contactos en total", valor: d.contactos, pie: `${data.cifras.contactosNuevos.value} nuevos`, href: "/contactos" }, datoEscribieron(data), { titulo: "Volvieron a escribir", valor: d.volvieron, pie: enPorciento(d.volvieron, interes.escribieron), href: "/contactos" }, datoQuieren(data)]} />
+      <div className={rejilla}>
+        <Panel testId="por-dia" titulo={`Quién te escribió cada ${cuando}`} detalle="Contactos nuevos y los que ya tenías" pose="surf" className="lg:col-span-8">
+          <Columnas apiladas etiquetas={etiquetas} series={[{ nombre: "Nuevos", color: COLOR.rojo, valores: d.porDia.map((x) => x.nuevos) }, { nombre: "Ya los tenías", color: COLOR.azul, valores: d.porDia.map((x) => x.recurrentes) }]} />
+        </Panel>
+        <Panel testId="interes" titulo="Qué tan interesados están" detalle="De los que te escribieron" className="lg:col-span-4">
+          <Barras
+            filas={[
+              { nombre: "Te escribieron", valor: interes.escribieron, color: COLOR.rojo },
+              { nombre: "Tienen una duda", valor: interes.duda, color: COLOR.rojo, nota: enPorciento(interes.duda, interes.escribieron) },
+              { nombre: "Preguntaron precio", valor: interes.precio, color: COLOR.rojo, nota: enPorciento(interes.precio, interes.escribieron) },
+              { nombre: "Listos para comprar", valor: interes.comprar, color: COLOR.rojo, nota: enPorciento(interes.comprar, interes.escribieron) },
+              { nombre: "Reclamo o queja", valor: interes.reclamo, color: COLOR.gris, nota: enPorciento(interes.reclamo, interes.escribieron) },
+            ]}
+          />
+        </Panel>
+        <Panel testId="origen" titulo="De dónde llegaron" detalle="Para saber qué publicidad funciona" className="lg:col-span-5">
+          {chats ? <Rosca centro={String(chats)} bajo={plural(chats, "chat", "chats")} partes={d.origen.map((o, i) => ({ nombre: o.fuente, valor: o.chats, color: colores[i] ?? COLOR.gris }))} /> : <p className="text-sm text-muted">Nadie escribió en estas fechas.</p>}
+        </Panel>
+        <Panel testId="horas" titulo="¿A qué hora te escriben?" detalle="Últimos 30 días. Más oscuro, más mensajes" pose="telescopio" className="lg:col-span-7">
+          <Calor horas={data.horas} />
+        </Panel>
+      </div>
+    </>
+  );
+}
+
+function RedzyYLaIa({ sola, aPersona }: { sola: number; aPersona: number }) {
+  const role = useActiveAccount()?.role;
+  const { data: preguntas } = useQuestions(role === "OWNER" || role === "ADMIN" || role === "MANAGER");
+  const sinResponder = preguntas?.pending.length ?? 0;
+  return (
+    <Panel testId="redzy-y-la-ia" titulo="Redzy y la IA" detalle="Lo que hizo por ti" pose="planta" className="lg:col-span-4">
+      <dl className="grid grid-cols-3 gap-2 text-center">
+        {(
+          [
+            ["atendidos sola", sola],
+            ["pasó a persona", aPersona],
+            ["preguntas pendientes", sinResponder],
+          ] as const
+        ).map(([n, v]) => (
+          <div key={n} className="flex flex-col-reverse justify-end rounded-xl bg-surface-2 px-1 py-3">
+            <dt className="text-xs text-muted">{n}</dt>
+            <dd className="font-display text-2xl font-extrabold tabular">{v}</dd>
+          </div>
+        ))}
+      </dl>
+      {sinResponder ? (
+        <Button className="mt-auto h-11 w-full" asChild>
+          <Link href="/agente-ia?pestana=aprendizaje">Enseñarle</Link>
+        </Button>
+      ) : null}
+    </Panel>
+  );
+}
+
+function Atencion({ data, d, etiquetas, cuando }: { data: Resumen; d: Detalle; etiquetas: string[]; cuando: string }) {
+  const { pronto, prontoAntes } = data.cifras.respuesta;
+  const puntos = pronto != null && prontoAntes != null ? pronto - prontoAntes : 0;
+  const { quien, rapidez } = d;
+  const atendidos = quien.equipo + quien.ia + quien.automatico;
+  const chats = atendidos + quien.sin;
+  const { closed, closingSoon, waiting } = data.porResponder;
+  return (
+    <>
+      <Cifras
+        datos={[
+          datoRespuesta(data, "Primera respuesta"),
+          { titulo: "En menos de 15 min", valor: pronto == null ? "—" : `${pronto} %`, pie: puntos ? `${Math.abs(puntos)} puntos ${puntos > 0 ? "más" : "menos"}` : "De cada turno", bien: puntos ? puntos > 0 : undefined, href: "/informes" },
+          { titulo: "Esperando ahora", valor: waiting, pie: closingSoon ? `${closingSoon} ${plural(closingSoon, "urgente", "urgentes")}` : undefined, bien: closingSoon ? false : undefined, href: "/bandeja" },
+          { titulo: "Pasaron las 24 h", valor: closed, pie: closed ? "Solo plantilla" : undefined, bien: closed ? false : undefined, href: "/bandeja" },
+        ]}
+      />
+      <div className={rejilla}>
+        <Panel testId="evolucion" titulo="¿Vas más rápido?" detalle={`Tiempo típico de primera respuesta por ${cuando}. Más abajo, mejor`} pose="reloj" className="lg:col-span-8">
+          <Evolucion etiquetas={etiquetas} valores={d.porDia.map((x) => x.minutos)} texto={duracion} />
+        </Panel>
+        <Panel testId="quien-contesto" titulo="Quién contestó" detalle="Tu equipo o la IA" className="lg:col-span-4">
+          {chats ? (
+            <Rosca centro={`${Math.round((atendidos / chats) * 100)} %`} bajo="atendidos" partes={[{ nombre: "Tu equipo", valor: quien.equipo, color: COLOR.azul }, { nombre: "La IA sola", valor: quien.ia, color: COLOR.verde }, ...(quien.automatico ? [{ nombre: "Mensaje automático", valor: quien.automatico, color: "#d97706" }] : []), { nombre: "Sin respuesta", valor: quien.sin, color: COLOR.gris }]} />
+          ) : (
+            <p className="text-sm text-muted">Nadie escribió en estas fechas.</p>
+          )}
+        </Panel>
+        <Panel testId="rapidez" titulo="Qué tan rápido contestas" detalle="Cada vez que un cliente escribe" className="lg:col-span-4">
+          <Barras
+            filas={[
+              { nombre: "Menos de 15 minutos", valor: rapidez.menos15, color: "#9f1419" },
+              { nombre: "Entre 15 min y 1 hora", valor: rapidez.hasta60, color: COLOR.rojo },
+              { nombre: "Más de 1 hora", valor: rapidez.mas60, color: "#f08a8d" },
+              { nombre: "Sin respuesta", valor: rapidez.sin, color: COLOR.gris },
+            ]}
+          />
+        </Panel>
+        {data.equipo ? (
+          <Panel testId="equipo-ahora" titulo="Tu equipo" detalle="Lo que contestó cada quien" pose="orquesta" className="lg:col-span-4">
+            <table className="w-full text-[13px]">
+              <thead className="text-left text-muted">
+                <tr>
+                  <th className="py-1.5 font-medium">Persona</th>
+                  <th className="font-medium">Chats</th>
+                  <th className="font-medium">Tarda</th>
+                  <th className="font-medium">Le esperan</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.equipo.personas.map((p) => (
+                  <tr key={p.userId} className="border-t border-border">
+                    <td className="max-w-0 truncate py-2.5 pr-2">{p.name}</td>
+                    <td className="tabular">{p.chats}</td>
+                    <td className="whitespace-nowrap">{p.minutos == null ? "—" : duracion(p.minutos)}</td>
+                    <td>{p.waiting ? <b className="tabular">{p.waiting}</b> : <span className="text-success">al día</span>}</td>
+                  </tr>
+                ))}
+                {data.equipo.sinAsignar ? (
+                  <tr className="border-t border-border">
+                    <td className="py-2.5" colSpan={3}>
+                      Sin asignar
+                    </td>
+                    <td>
+                      <b className="tabular">{data.equipo.sinAsignar}</b>
+                    </td>
+                  </tr>
+                ) : null}
+              </tbody>
+            </table>
+            <Link href="/informes" className={cn(enlace, "mt-auto text-sm")}>
+              Ver el detalle
+            </Link>
+          </Panel>
+        ) : null}
+        <RedzyYLaIa sola={quien.ia} aPersona={d.aPersona} />
+      </div>
+    </>
+  );
+}
+
+function Mensajes({ d, etiquetas, cuando, ultima }: { d: Detalle; etiquetas: string[]; cuando: string; ultima: ReturnType<typeof useUltimaDifusion> }) {
+  const recibidos = d.porDia.reduce((s, x) => s + x.recibidos, 0);
+  const enviados = d.porDia.reduce((s, x) => s + x.enviados, 0);
+  const c = ultima?.counters;
+  return (
+    <>
+      <Cifras
+        datos={[
+          { titulo: "Mensajes recibidos", valor: recibidos, href: "/bandeja", linea: d.porDia.map((x) => x.recibidos) },
+          { titulo: "Mensajes enviados", valor: enviados, href: "/bandeja", linea: d.porDia.map((x) => x.enviados) },
+          { titulo: "Leídos en la última difusión", valor: c ? (enPorciento(c.read, c.sent) ?? "—") : "—", href: "/difusiones" },
+          { titulo: "Respondieron", valor: c ? c.replied : "—", pie: c ? `de ${c.sent} envíos` : "Sin difusiones", href: "/difusiones" },
+        ]}
+      />
+      <div className={rejilla}>
+        <Panel testId="mensajes-por-dia" titulo={`Mensajes por ${cuando}`} detalle="Lo que entra y lo que sale" className={ultima ? "lg:col-span-8" : "lg:col-span-12"}>
+          <Columnas etiquetas={etiquetas} series={[{ nombre: "Recibidos", color: COLOR.rojo, valores: d.porDia.map((x) => x.recibidos) }, { nombre: "Enviados", color: COLOR.azul, valores: d.porDia.map((x) => x.enviados) }]} />
+        </Panel>
+        {ultima && c ? (
+          <Panel testId="ultima-difusion" titulo="Última difusión" detalle={ultima.name} pose="avion" className="lg:col-span-4">
+            <Barras
+              filas={[
+                { nombre: "Enviados", valor: c.sent, color: COLOR.rojo },
+                { nombre: "Entregados", valor: c.delivered, color: COLOR.rojo, nota: enPorciento(c.delivered, c.sent) },
+                { nombre: "Leídos", valor: c.read, color: COLOR.rojo, nota: enPorciento(c.read, c.sent) },
+                { nombre: "Respondieron", valor: c.replied, color: COLOR.rojo, nota: enPorciento(c.replied, c.sent) },
+              ]}
+            />
+            <Link href="/difusiones" className={cn(enlace, "mt-auto text-sm")}>
+              Ver difusiones
+            </Link>
+          </Panel>
+        ) : null}
+      </div>
+    </>
+  );
+}
+
+function useUltimaDifusion() {
+  const { canSend } = useBroadcastsAccess();
+  const { data } = useBroadcasts(canSend);
+  return data?.find((b) => b.counters.sent > 0);
+}
+
+const PESTANAS = [
+  { id: "hoy", nombre: "Hoy" },
+  { id: "clientes", nombre: "Clientes" },
+  { id: "atencion", nombre: "Atención" },
+  { id: "mensajes", nombre: "Mensajes" },
+] as const;
+type Pestana = (typeof PESTANAS)[number]["id"];
+
+function Pestanas({ actual, onCambio, pies }: { actual: Pestana; onCambio: (p: Pestana) => void; pies: Record<Pestana, string> }) {
+  const teclas = (e: KeyboardEvent<HTMLDivElement>) => {
+    const paso = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+    if (!paso) return;
+    const i = (PESTANAS.findIndex((p) => p.id === actual) + paso + PESTANAS.length) % PESTANAS.length;
+    onCambio(PESTANAS[i].id);
+    (e.currentTarget.children[i] as HTMLElement).focus();
+  };
+  return (
+    <div role="tablist" aria-label="Secciones del resumen" onKeyDown={teclas} className="flex border-b border-border md:gap-8">
+      {PESTANAS.map((p) => {
+        const activa = p.id === actual;
+        return (
+          <button key={p.id} id={`tab-${p.id}`} type="button" role="tab" aria-selected={activa} aria-controls="panel-resumen" tabIndex={activa ? 0 : -1} onClick={() => onCambio(p.id)} className={cn("-mb-px min-h-11 flex-1 border-b-4 pb-2 text-center md:flex-none md:text-left", activa ? "border-brand" : "border-transparent")}>
+            <span className={cn("block font-display text-[15px] font-extrabold tracking-tight md:text-xl", !activa && "text-muted")}>{p.nombre}</span>
+            <span className={cn("hidden text-[13px] md:block", activa ? "font-semibold text-brand" : "text-muted")}>{pies[p.id]}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function piesDe(data: Resumen): Record<Pestana, string> {
+  const { waiting } = data.porResponder;
+  const { minutes } = data.cifras.respuesta;
+  const mensajes = data.detalle?.porDia.reduce((s, x) => s + x.recibidos + x.enviados, 0) ?? 0;
+  return {
+    hoy: waiting ? `${waiting} ${plural(waiting, "espera", "esperan")}` : "Al día",
+    clientes: `${data.cifras.escribieron.value} escribieron`,
+    atencion: minutes == null ? "Sin respuestas aún" : `${duracion(minutes)} en contestar`,
+    mensajes: `${mensajes} en total`,
+  };
+}
+
+/** A1 · El Resumen del Básico: qué atender hoy y cómo va el negocio. El asesor ve solo «Hoy», con lo suyo. */
 export function ResumenBasico() {
   const esAsesor = useActiveAccount()?.role === "ADVISOR";
-  const { data, isPending, isError, refetch } = useResumen();
+  const cuenta = useActiveAccount()?.name;
+  const [eleccion, setEleccion] = useState<Eleccion>(SIETE_DIAS);
+  const [pestana, setPestana] = useState<Pestana>("hoy");
+  const { data, isPending, isError, refetch } = useResumen(eleccion.fechas);
+  const ultima = useUltimaDifusion();
   // U10 · Con la cuenta incompleta, los primeros pasos van arriba y en celular el saludo se achica.
   const pasos = usePrimerosPasos(!esAsesor);
   const conPasos = !esAsesor && (pasos.isLoading || pasos.data?.visible === true);
+  const detalle = data?.detalle;
+  const actual = detalle ? pestana : "hoy";
+  const cuando = data?.periodo.unidad === "week" ? "semana" : "día";
+  const etiquetas = detalle?.porDia.map((x) => (data?.periodo.unidad === "week" || detalle.porDia.length > 10 ? corta(x.dia) : String(Number(x.dia.slice(8))))) ?? [];
   return (
-    <PageContainer className="space-y-4 md:space-y-6">
+    <PageContainer className="space-y-4 md:space-y-5">
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="truncate text-[11.5px] font-semibold tracking-wider text-muted uppercase max-md:hidden">{cuenta}</p>
+          <h1 className="font-display text-2xl font-extrabold tracking-tight md:text-4xl">
+            Tu negocio<span className="text-brand">, de un vistazo</span>
+          </h1>
+        </div>
+        <FiltroDeFechas eleccion={eleccion} periodo={data?.periodo} onCambio={setEleccion} />
+      </header>
       {esAsesor ? null : <PrimerosPasos />}
       {isError && !data ? (
         <Card className="flex flex-wrap items-center gap-3 p-5">
@@ -370,25 +499,13 @@ export function ResumenBasico() {
         </div>
       ) : (
         <>
-          <Saludo data={data} compacto={conPasos} />
-          {esAsesor ? null : <Avisos />}
-          <div className={cn("grid grid-cols-1 items-start gap-4 md:gap-6", data.compradores.length && "lg:grid-cols-[1.4fr_1fr]")}>
-            <PorResponder data={data.porResponder} />
-            <Compradores data={data.compradores} />
+          {detalle ? <Pestanas actual={actual} onCambio={setPestana} pies={piesDe(data)} /> : null}
+          <div id="panel-resumen" role={detalle ? "tabpanel" : undefined} aria-labelledby={detalle ? `tab-${actual}` : undefined} className="space-y-4 md:space-y-5">
+            {actual === "hoy" || !detalle ? <Hoy data={data} compacto={conPasos} esAsesor={esAsesor} /> : null}
+            {detalle && actual === "clientes" ? <Clientes data={data} d={detalle} etiquetas={etiquetas} cuando={cuando} /> : null}
+            {detalle && actual === "atencion" ? <Atencion data={data} d={detalle} etiquetas={etiquetas} cuando={cuando} /> : null}
+            {detalle && actual === "mensajes" ? <Mensajes d={detalle} etiquetas={etiquetas} cuando={cuando} ultima={ultima} /> : null}
           </div>
-          <Cifras data={data} />
-          {esAsesor || !data.equipo ? null : (
-            <>
-              <div className="grid grid-cols-1 items-start gap-4 md:gap-6 lg:grid-cols-[1.4fr_1fr]">
-                <Horas horas={data.horas} />
-                <Equipo data={data.equipo} />
-              </div>
-              <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2 md:gap-6">
-                <RedzyYLaIa />
-                <UltimaDifusion />
-              </div>
-            </>
-          )}
         </>
       )}
     </PageContainer>

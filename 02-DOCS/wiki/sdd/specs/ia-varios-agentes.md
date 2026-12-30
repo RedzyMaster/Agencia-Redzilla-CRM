@@ -121,7 +121,8 @@ Una prueba automática por criterio de aceptación, en servidor y en navegador, 
 
 ## Points to clarify
 
-- **pregunta abierta** — ¿qué servicio leerá imágenes, PDF y audios en la IA incluida? El primer modelo gratuito de la cadena solo lee texto, y los servicios gratuitos pueden usar lo que reciben para mejorar sus productos. Recomendación: usar para cada tipo de archivo un proveedor incluido que lo admita, avisarlo en la pantalla y en la política de privacidad, y no enviar archivos a servicios que no lo aclaren.
+- **suposición tomada** — por ahora, imágenes, PDF y audios los lee Gemini. *Base:* la persona responsable, 2026-12-30: «de momento usemos a gemini entonces ya vemos como resolvemos». *Riesgo:* en el plan gratuito Google usa el contenido para mejorar sus productos, y el cupo es uno solo para todas las cuentas que usan la llave de la plataforma; antes de usarlo con clientes reales hay que revisar el plan de pago y el aviso de privacidad.
+- **decisión diferida** — quién paga el consumo y cómo se reparte entre negocios (llave de pago compartida con tope, llave propia o servidor propio).
 - **pregunta abierta** — ¿cuántos agentes puede crear una cuenta según su plan? Recomendación: en esta entrega, hasta 5 para todos.
 - **suposición tomada** — el estado «Pruebas» responde solo a números registrados, aparte de «Con revisión». *Base:* la propuesta del chat y la respuesta «sí, el modo entrenamiento está bien». *Riesgo:* si «Pruebas» era solo el entrenamiento, sobra un estado.
 - **suposición tomada** — un canal, un agente. *Base:* propuesto dos veces sin objeción. *Riesgo:* quien quiera dos agentes en un número necesitará una forma de repartir chats.
@@ -133,4 +134,4 @@ Una prueba automática por criterio de aceptación, en servidor y en navegador, 
 
 ## Revisions
 
-(sin cambios todavía)
+- 2026-12-30 · Se resuelve quién lee los archivos (Gemini, de momento) y se difiere quién paga el consumo.

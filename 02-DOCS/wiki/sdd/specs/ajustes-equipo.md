@@ -74,3 +74,7 @@ Ajustes se ve como la maqueta aprobada en computador y celular, con los Redzys q
 - AC4 Volver a invitar un correo deja una sola invitación pendiente; el enlace anterior no sirve.
 - AC5 Cada etiqueta muestra sus contactos, sin contar fichas fusionadas.
 - AC6 La descarga de la auditoría respeta los filtros puestos y avisa si quedó recortada.
+
+## Open questions
+
+Ninguna.

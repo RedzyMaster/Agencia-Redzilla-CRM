@@ -34,6 +34,11 @@ test.describe("Perfil, Suscripción y Centro de ayuda", () => {
 
   test("Perfil: cambia el nombre y cierra las demás sesiones", async ({ app }, info) => {
     await conCuentaBasica(app);
+    // Este navegador tiene los avisos activos.
+    await app.addInitScript(() => {
+      const suscripcion = { endpoint: "https://push.example/este" };
+      navigator.serviceWorker.getRegistration = async () => ({ pushManager: { getSubscription: async () => suscripcion }, getNotifications: async () => [] }) as never;
+    });
     const enviados: unknown[] = [];
     await app.route("**/api/perfil/nombre", (route) => {
       enviados.push(route.request().postDataJSON());
@@ -53,8 +58,8 @@ test.describe("Perfil, Suscripción y Centro de ayuda", () => {
     expect(enviados).toEqual([{ name: "Nombre Nuevo" }]);
     await main.getByRole("button", { name: "Cerrar las demás sesiones" }).click();
     await expect(main.getByText("aquí sigues dentro")).toBeVisible();
-    // Se dice cuál es esta pestaña, para que no le corten lo suyo.
-    expect(cierres).toEqual([{ conexion: expect.any(String) }]);
+    // Se dice cuál es esta pestaña y estos avisos, para que no le corten lo suyo.
+    expect(cierres).toEqual([{ avisos: "https://push.example/este", conexion: expect.any(String) }]);
     expect(await desborde(app)).toBeLessThanOrEqual(0);
     await captura(app, "perfil", info.project.name);
   });

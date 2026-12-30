@@ -7,6 +7,8 @@ import { StandardSchemaValidationPipe, type INestApplication } from '@nestjs/com
 import cookieParser from 'cookie-parser';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
+import { EventEmitter2 } from '@nestjs/event-emitter';
+import { SESIONES_CERRADAS } from '../src/infrastructure/realtime/realtime.service.js';
 import { AppModule } from '../src/app.module.js';
 import { PrismaService } from '../src/infrastructure/prisma/prisma.service.js';
 
@@ -17,6 +19,7 @@ describe('Perfil: otras sesiones y nombre propio', () => {
   let prisma: PrismaService;
   let nombreOriginal: string;
   let userId: string;
+  let emitter: EventEmitter2;
 
   const http = () => request(app.getHttpServer());
   const cookieDe = (headers: Record<string, unknown>) => (headers['set-cookie'] as string[])[0].split(';')[0];
@@ -35,6 +38,7 @@ describe('Perfil: otras sesiones y nombre propio', () => {
     app.useGlobalPipes(new StandardSchemaValidationPipe());
     await app.init();
     prisma = moduleRef.get(PrismaService);
+    emitter = moduleRef.get(EventEmitter2);
     const user = await prisma.user.findUniqueOrThrow({ where: { email: 'daniel@redzilla.co' } });
     userId = user.id;
     nombreOriginal = user.name;
@@ -66,8 +70,16 @@ describe('Perfil: otras sesiones y nombre propio', () => {
     const aviso = (endpoint: string) => prisma.pushSubscription.create({ data: { userId, accountId: cuenta.accountId, endpoint, keysEncrypted: 'x' } });
     await aviso('https://push.example/este');
     await aviso('https://push.example/ajeno');
+    const otraPersona = await prisma.membership.findFirstOrThrow({ where: { user: { email: 'dueno@sonrisa.co' } } });
+    await prisma.pushSubscription.create({ data: { userId: otraPersona.userId, accountId: otraPersona.accountId, endpoint: 'https://push.example/de-otra-persona', keysEncrypted: 'x' } });
+    // El corte del tiempo real tiene quien lo escuche, y la ruta lo pide.
+    expect(emitter.listeners(SESIONES_CERRADAS).length).toBeGreaterThan(0);
+    const cortes: unknown[] = [];
+    emitter.on(SESIONES_CERRADAS, (e: unknown) => cortes.push(e));
 
-    await cerrarOtras(esta).send({ avisos: 'https://push.example/este' }).expect(200);
+    await cerrarOtras(esta).send({ avisos: 'https://push.example/este', conexion: 'mi-conexion' }).expect(200);
+    expect(cortes).toEqual([{ userId, salvo: 'mi-conexion' }]);
+    expect(await prisma.pushSubscription.count({ where: { endpoint: 'https://push.example/de-otra-persona' } })).toBe(1);
 
     // La llave que se acababa de rotar tampoco sirve, ni la nueva.
     await renovar(otra.cookie).expect(401);

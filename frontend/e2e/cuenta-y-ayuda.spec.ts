@@ -39,7 +39,11 @@ test.describe("Perfil, Suscripción y Centro de ayuda", () => {
       enviados.push(route.request().postDataJSON());
       return route.fulfill({ json: { name: "Nombre Nuevo" } });
     });
-    await app.route("**/api/auth/sesiones/cerrar-otras", (route) => route.fulfill({ json: { cerradas: 2 } }));
+    const cierres: Record<string, unknown>[] = [];
+    await app.route("**/api/auth/sesiones/cerrar-otras", (route) => {
+      cierres.push(route.request().postDataJSON());
+      return route.fulfill({ json: { cerradas: 2 } });
+    });
     await abrir(app, "/perfil");
     const main = app.getByRole("main");
     await app.getByRole("dialog").getByRole("button", { name: "Ahora no" }).click({ timeout: 3_000 }).catch(() => {});
@@ -49,8 +53,22 @@ test.describe("Perfil, Suscripción y Centro de ayuda", () => {
     expect(enviados).toEqual([{ name: "Nombre Nuevo" }]);
     await main.getByRole("button", { name: "Cerrar las demás sesiones" }).click();
     await expect(main.getByText("aquí sigues dentro")).toBeVisible();
+    // Se dice cuál es esta pestaña, para que no le corten lo suyo.
+    expect(cierres).toEqual([{ conexion: expect.any(String) }]);
     expect(await desborde(app)).toBeLessThanOrEqual(0);
     await captura(app, "perfil", info.project.name);
+  });
+
+  test("si el servidor corta el tiempo real y la sesión sigue viva, la pestaña vuelve a conectarse", async ({ app }) => {
+    await conCuentaBasica(app);
+    let conexiones = 0;
+    await app.routeWebSocket(/socket\.io/, (ws) => {
+      ws.connectToServer();
+      // «41» es el aviso de desconexión que manda el servidor de socket.io.
+      if (++conexiones === 1) setTimeout(() => ws.send("41"), 1_500);
+    });
+    await abrir(app, "/perfil");
+    await expect.poll(() => conexiones, { timeout: 15_000 }).toBeGreaterThanOrEqual(2);
   });
 
   test("Suscripción: filtra el historial y abre un comprobante", async ({ app }, info) => {

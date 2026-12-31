@@ -2899,6 +2899,12 @@ export class InboxService {
     return rows.map((r) => r.id);
   }
 
+  /** Los chats abiertos de esa persona en los que el cliente está esperando respuesta. */
+  async sinResponderDe(accountId: string, userId: string): Promise<string[]> {
+    const filas = await this.prisma.conversation.findMany({ where: { accountId, assigneeId: userId, status: { not: 'RESOLVED' }, awaitingSince: { not: null } }, select: { id: true } });
+    return filas.map((f) => f.id);
+  }
+
   async openLoadByUser(accountId: string) {
     const rows = await this.prisma.conversation.groupBy({
       by: ['assigneeId'],

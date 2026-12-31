@@ -57,6 +57,8 @@ model Account {
   slaResolutionHours Int?
   /// { mon: [["08:00","18:00"]], ... }
   businessHours      Json?
+  /// Cómo se reparten los chats (forma, tope, horario, quién no recibe). Sin valor, el reparto de siempre.
+  routingRules       Json?
   createdAt          DateTime     @default(now())
   updatedAt          DateTime     @updatedAt
 

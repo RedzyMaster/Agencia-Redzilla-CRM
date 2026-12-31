@@ -16,6 +16,9 @@ import type { AssignmentReason } from '../../generated/prisma/client.js';
 import { pickAdvisor } from './pick-advisor.js';
 import { enVersionBasica } from '../tenancy/version-basica.js';
 import { textoDeAsignacion } from './nota-de-asignacion.js';
+import { PRESENCIA_CAMBIADA, type CambioDePresencia } from '../../infrastructure/realtime/presencia.js';
+import { enHorario, ESPERA_POR_AUSENCIA_MS, leerReglas, type ReglasDeReparto } from './reglas-de-reparto.js';
+import type { Prisma } from '../../generated/prisma/client.js';
 import { MemberChangeGuards } from '../users/member-change-guards.js';
 
 export const SLA_QUEUE = 'sla';
@@ -137,14 +140,40 @@ export class RoutingService implements OnModuleInit {
     }
   }
 
-  /** Elige asesor conectado por turno, carga y puntaje. Sin nadie conectado: queda «Sin asignar», sin subir en la lista. */
+  /** Cómo reparte esta cuenta (y su zona horaria, para el horario). */
+  private async reglasDe(accountId: string): Promise<{ reglas: ReglasDeReparto; zona: string }> {
+    const cuenta = await this.prisma.account.findUnique({ where: { id: accountId }, select: { routingRules: true, timezone: true } });
+    return { reglas: leerReglas(cuenta?.routingRules), zona: cuenta?.timezone ?? 'America/Bogota' };
+  }
+
+  async reglas(): Promise<ReglasDeReparto> {
+    return (await this.reglasDe(TenantContext.current().accountId)).reglas;
+  }
+
+  async guardarReglas(reglas: ReglasDeReparto): Promise<ReglasDeReparto> {
+    const { accountId } = TenantContext.current();
+    await this.prisma.account.update({ where: { id: accountId }, data: { routingRules: reglas as unknown as Prisma.InputJsonValue } });
+    return reglas;
+  }
+
+  /** Elige a quién le toca según las reglas de la cuenta. Sin nadie (o si no se reparte solo): queda «Sin asignar», sin subir en la lista. */
   async autoAssign(accountId: string, conversationId: string, reason: AssignmentReason, exclude: string[] = [], fromUserId?: string | null, overdueSeconds?: number) {
+    const { reglas, zona } = await this.reglasDe(accountId);
+    // «El primero que responde» y «a mano» no reparten solos; fuera de horario el chat espera.
+    if (reglas.modo === 'primero' || reglas.modo === 'mano' || !enHorario(reglas.horario, new Date(), zona)) return null;
     const [candidates, load, state] = await Promise.all([
       this.users.advisorsForRouting(accountId),
       this.inbox.openLoadByUser(accountId),
       this.prisma.routingState.findUnique({ where: { accountId } }),
     ]);
-    const userId = pickAdvisor(candidates, { load, lastAssignedUserId: state?.lastAssignedUserId, exclude });
+    const userId = pickAdvisor(candidates, {
+      load,
+      lastAssignedUserId: state?.lastAssignedUserId,
+      exclude: [...exclude, ...reglas.noReciben],
+      modo: reglas.modo,
+      soloConectados: reglas.soloConectados,
+      tope: reglas.tope,
+    });
     if (!userId) return null;
     await this.assign(accountId, conversationId, userId, reason, { fromUserId, overdueSeconds });
     return userId;
@@ -173,7 +202,7 @@ export class RoutingService implements OnModuleInit {
     let assignee = await this.vigente(accountId, conversationId, conversation.assigneeId);
     if (!assignee) {
       assignee = await this.autoAssign(accountId, conversationId, 'HANDOFF');
-      if (!assignee) await this.inbox.addSystemNote(accountId, conversationId, '🕓 No había nadie disponible: el chat quedó sin asignar.');
+      if (!assignee) await this.dejarEnEspera(accountId, conversationId);
     }
     await this.startSla(accountId, conversationId, conversation.firstResponseAt === null);
     // J3 · Sin la pantalla de Seguimientos en el plan no se crea uno que nadie podría ver ni cerrar.
@@ -190,6 +219,73 @@ export class RoutingService implements OnModuleInit {
       });
     }
     await this.events.publish(accountId, 'conversation.handoff', { conversationId, reason: input.reason, assigneeId: assignee, summary: input.summary ?? null });
+  }
+
+  /** El chat quedó sin responsable: se dice por qué en el chat y se avisa a quien le toca tomarlo. */
+  private async dejarEnEspera(accountId: string, conversationId: string) {
+    const { reglas, zona } = await this.reglasDe(accountId);
+    const texto = !enHorario(reglas.horario, new Date(), zona)
+      ? '🕓 Fuera del horario del equipo: el chat quedó sin asignar.'
+      : reglas.modo === 'primero'
+        ? '🙋 El chat quedó sin asignar: lo toma quien responda primero.'
+        : reglas.modo === 'mano'
+          ? '✋ El chat quedó sin asignar: espera a que alguien lo asigne.'
+          : '🕓 No había nadie disponible: el chat quedó sin asignar.';
+    await this.inbox.addSystemNote(accountId, conversationId, texto);
+    if (reglas.modo !== 'primero' && reglas.modo !== 'mano') return;
+    const equipo = await this.prisma.membership.findMany({
+      where: {
+        accountId,
+        isActive: true,
+        // A mano avisa a quienes asignan; el primero que responde, a todos los que reciben.
+        role: { in: reglas.modo === 'mano' ? ['OWNER', 'ADMIN', 'MANAGER'] : ['OWNER', 'ADMIN', 'MANAGER', 'ADVISOR'] },
+        userId: { notIn: reglas.modo === 'primero' ? reglas.noReciben : [] },
+      },
+      select: { userId: true },
+    });
+    for (const m of equipo) {
+      this.realtime.toUser(m.userId, 'notification', { kind: 'unassigned', title: 'Chat sin responsable', body: 'Hay un cliente esperando a que alguien lo tome.', conversationId });
+    }
+  }
+
+  /** Un chat que acaba de entrar: se reparte si la cuenta lo pidió. */
+  private async repartirNuevo(accountId: string, conversationId: string) {
+    const conversation = await this.inbox.findForSystem(accountId, conversationId);
+    if (!conversation || conversation.status === 'RESOLVED') return;
+    const { reglas } = await this.reglasDe(accountId);
+    // Vuelve un cliente y hereda a su responsable: la cuenta puede preferir repartirlo otra vez.
+    const otraVez = reglas.alVolver === 'repartir' && !!conversation.assigneeId;
+    // `awaitingSince` solo está puesto si la IA no va a contestar: sin responsable, es para una persona.
+    const esperaPersona = reglas.repartirNuevos && !conversation.assigneeId && !!conversation.awaitingSince;
+    if (!otraVez && !esperaPersona) return;
+    if (!(await this.autoAssign(accountId, conversationId, 'ROUND_ROBIN')) || !conversation.awaitingSince) return;
+    // La IA no lo va a contestar y ya tiene persona: queda abierto, con su reloj, como una entrega.
+    await this.inbox.updateForSystem(accountId, conversationId, { status: 'OPEN' });
+    await this.startSla(accountId, conversationId, conversation.firstResponseAt === null);
+  }
+
+  /** Quien se ausenta: si la cuenta lo pidió, a los pocos minutos sus chats esperando pasan a otra persona. */
+  @OnEvent(PRESENCIA_CAMBIADA)
+  async onPresencia({ accountId, userId, presence }: CambioDePresencia) {
+    try {
+      const jobId = `ausente_${accountId}_${userId}`;
+      await this.slaQueue.remove(jobId);
+      if (presence === 'ONLINE' || (await this.reglasDe(accountId)).reglas.alDesconectarse !== 'pasa') return;
+      await this.slaQueue.add('ausente', { accountId, userId }, { delay: ESPERA_POR_AUSENCIA_MS, jobId, removeOnComplete: true, removeOnFail: 500 });
+    } catch (e) {
+      this.logger.warn(`No se pudo programar el paso de chats por ausencia: ${e instanceof Error ? e.name : 'error'}`);
+    }
+  }
+
+  /** Pasó la espera y sigue ausente: sus chats sin responder cambian de manos. Si no hay a quién, los conserva. */
+  async pasarPorAusencia(accountId: string, userId: string) {
+    const { reglas } = await this.reglasDe(accountId);
+    if (reglas.alDesconectarse !== 'pasa') return;
+    const miembro = await this.prisma.membership.findUnique({ where: { accountId_userId: { accountId, userId } }, select: { presence: true } });
+    if (!miembro || miembro.presence === 'ONLINE') return;
+    for (const id of await this.inbox.sinResponderDe(accountId, userId)) {
+      await this.autoAssign(accountId, id, 'COVERAGE', [userId], userId).catch((e) => this.logger.error(`No se pudo pasar el chat ${id}: ${e instanceof Error ? e.message : 'error'}`));
+    }
   }
 
   /** Arranca (o mantiene) el reloj de respuesta humana. */
@@ -255,6 +351,7 @@ export class RoutingService implements OnModuleInit {
   /** Mensaje entrante en una conversación humana: corre el SLA. */
   @OnEvent(onDomain('message.received'))
   async onMessageReceived(e: DomainEventEnvelope<{ conversationId: string; humanHandling: boolean; isNewConversation: boolean }>) {
+    if (e.payload.isNewConversation) await this.repartirNuevo(e.accountId, e.payload.conversationId).catch((err) => this.logger.error(err));
     if (!e.payload.humanHandling) return;
     // Un chat reabierto o heredado puede traer a alguien que ya no atiende.
     const conversation = await this.inbox.findForSystem(e.accountId, e.payload.conversationId);
@@ -264,17 +361,30 @@ export class RoutingService implements OnModuleInit {
 
   /** Respuesta humana dentro del tiempo: sube el puntaje de atención. */
   @OnEvent(onDomain('message.sent'))
-  async onMessageSent(e: DomainEventEnvelope<{ senderType: string; userId?: string; respondedWithinSla?: boolean | null }>) {
+  async onMessageSent(e: DomainEventEnvelope<{ conversationId: string; senderType: string; userId?: string; respondedWithinSla?: boolean | null }>) {
+    if (e.payload.senderType === 'USER' && e.payload.userId) await this.quedarseSiEsElPrimero(e.accountId, e.payload.conversationId, e.payload.userId).catch((err) => this.logger.error(err));
     if (e.payload.senderType === 'USER' && e.payload.userId && e.payload.respondedWithinSla) {
       await this.users.adjustAttentionScore(e.accountId, e.payload.userId, ATTENTION.onTime);
     }
   }
 
-  assignmentLog(conversationId?: string) {
-    return this.prisma.assignmentLog.findMany({
-      where: { accountId: TenantContext.current().accountId, ...(conversationId ? { conversationId } : {}) },
+  /** «El primero que responde»: quien contesta un chat sin responsable se lo queda. */
+  private async quedarseSiEsElPrimero(accountId: string, conversationId: string, userId: string) {
+    if ((await this.reglasDe(accountId)).reglas.modo !== 'primero') return;
+    const conversation = await this.inbox.findForSystem(accountId, conversationId);
+    if (!conversation || conversation.assigneeId || !(await this.users.puedeRecibirTareas(accountId, userId))) return;
+    await this.assign(accountId, conversationId, userId, 'MANUAL');
+  }
+
+  async assignmentLog(conversationId?: string) {
+    const { accountId } = TenantContext.current();
+    const filas = await this.prisma.assignmentLog.findMany({
+      where: { accountId, ...(conversationId ? { conversationId } : {}) },
       orderBy: { createdAt: 'desc' },
       take: 200,
     });
+    const nombres = await this.users.namesById(accountId, [...new Set(filas.flatMap((f) => [f.fromUserId, f.toUserId]).filter((id): id is string => !!id))]);
+    const nombre = (id: string | null) => (id ? (nombres.get(id) ?? 'Alguien del equipo') : null);
+    return filas.map((f) => ({ ...f, fromName: nombre(f.fromUserId), toName: nombre(f.toUserId) }));
   }
 }

@@ -22,6 +22,29 @@ export function useFicha(id: string, from: string, to: string) {
   return useQuery({ queryKey: ["members", acc, "ficha", id, from, to], queryFn: () => teamService.profile(id, from, to), enabled: !!acc, placeholderData: (antes) => antes });
 }
 
+export function useReglas() {
+  const acc = useSession((s) => s.activeAccountId);
+  return useQuery({ queryKey: ["reparto", acc, "reglas"], queryFn: teamService.reglas, enabled: !!acc });
+}
+
+export function useHistorialDeReparto(abierto: boolean) {
+  const acc = useSession((s) => s.activeAccountId);
+  return useQuery({ queryKey: ["reparto", acc, "historial"], queryFn: teamService.historial, enabled: !!acc && abierto, staleTime: 0 });
+}
+
+export function useGuardarReglas() {
+  const qc = useQueryClient();
+  const acc = useSession((s) => s.activeAccountId);
+  return useMutation({
+    mutationFn: teamService.guardarReglas,
+    onSuccess: (r) => {
+      qc.setQueryData(["reparto", acc, "reglas"], r);
+      toast.success("Reparto guardado");
+    },
+    onError: (e) => toast.error(e.message),
+  });
+}
+
 /** Nombre por userId (asesores en la bandeja, el embudo y los informes). */
 
 export function useMemberMap() {

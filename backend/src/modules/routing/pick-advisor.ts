@@ -15,6 +15,12 @@ export interface PickOptions {
   exclude?: string[];
   /** Bajo este puntaje de atención un asesor recibe menos leads nuevos */
   scoreThreshold?: number;
+  /** `turnos`: uno para cada quien, en orden. `menos` (por defecto): primero la carga y el puntaje. */
+  modo?: 'menos' | 'turnos';
+  /** `false`: también recibe quien está desconectado (quien está ocupado, nunca). */
+  soloConectados?: boolean;
+  /** Con esta cantidad de chats sin resolver o más, se salta. */
+  tope?: number | null;
 }
 
 /**
@@ -24,7 +30,9 @@ export interface PickOptions {
  */
 export function pickAdvisor(candidates: AdvisorCandidate[], opts: PickOptions): string | null {
   const threshold = opts.scoreThreshold ?? 60;
-  const online = candidates.filter((c) => c.presence === 'ONLINE' && !opts.exclude?.includes(c.userId));
+  const disponible = (p: Presence) => (opts.soloConectados === false ? p !== 'BUSY' : p === 'ONLINE');
+  const lleno = (id: string) => !!opts.tope && (opts.load.get(id) ?? 0) >= opts.tope;
+  const online = candidates.filter((c) => disponible(c.presence) && !opts.exclude?.includes(c.userId) && !lleno(c.userId));
   if (!online.length) return null;
 
   // Orden estable por userId para que el turno rotativo sea predecible.
@@ -36,6 +44,7 @@ export function pickAdvisor(candidates: AdvisorCandidate[], opts: PickOptions): 
   };
 
   const ranked = [...ordered].sort((a, b) => {
+    if (opts.modo === 'turnos') return rotation(a) - rotation(b);
     const lowA = a.attentionScore < threshold ? 1 : 0;
     const lowB = b.attentionScore < threshold ? 1 : 0;
     if (lowA !== lowB) return lowA - lowB;

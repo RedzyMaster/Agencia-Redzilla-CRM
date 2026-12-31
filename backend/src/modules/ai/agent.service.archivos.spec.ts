@@ -21,7 +21,8 @@ async function turno(mensajes: unknown[], lectura: { ok: boolean; text?: string;
   const routing = { handoff: vi.fn() };
   const reader = { read: vi.fn(async () => lectura) };
   const agent = new AgentService(prisma as never, {} as never, gateway as never, inbox as never, identity as never, { catalog: vi.fn(async () => []), tagPersonByNames: vi.fn() } as never, {} as never, routing as never, { publish: vi.fn() } as never, {} as never, {} as never, { activeForPrompt: vi.fn(async () => []) } as never, { record: vi.fn() } as never, reader as never);
-  await agent.runTurn('acc-1', 'c1', op.modo ?? 'reply');
+  // Sin descartes disponibles (2 ya gastados): lo que llegue mientras tanto se atiende en este mismo turno.
+  await agent.runTurn('acc-1', 'c1', op.modo ?? 'reply', 2);
   return { inbox, gateway, routing, reader };
 }
 

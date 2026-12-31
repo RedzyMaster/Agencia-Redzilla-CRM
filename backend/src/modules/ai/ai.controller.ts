@@ -79,6 +79,7 @@ const agentSchema = z
     qualificationCriteria: configSchema.shape.qualificationCriteria.unwrap(),
     replyDelaySeconds: configSchema.shape.replyDelaySeconds.unwrap(),
     actions: z.array(z.enum(ACCIONES)).max(3),
+    pauseOnHumanReply: z.boolean(),
   })
   .partial();
 

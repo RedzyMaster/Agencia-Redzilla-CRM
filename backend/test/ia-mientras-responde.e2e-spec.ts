@@ -70,55 +70,65 @@ describe('Un mensaje que llega mientras la IA está contestando', () => {
 
   const respuestas = async () => (await chat())?.messages.filter((m) => m.senderType === 'AI').length ?? 0;
 
-  /** El cliente escribe, y vuelve a escribir mientras la IA aún está contestando lo primero. */
-  async function interrumpir(primero: string, segundo: string, segundaRespuesta: string) {
-    let terminarDePensar!: () => void;
-    const pensando = new Promise<void>((r) => (terminarDePensar = r));
+  /**
+   * El cliente escribe y, cada vez que la IA está pensando, vuelve a escribir (una vez por cada texto de `seguidos`).
+   * `responde(n)` es lo que dice el modelo en su pedido número n.
+   */
+  async function interrumpir(primero: string, seguidos: string[], responde: (vuelta: number) => string, pedidosEsperados: number) {
     const pedidos: string[] = [];
     const entrantes = async () => (await chat())?.messages.filter((m) => m.direction === 'INBOUND').length ?? 0;
-    const antes = { respuestas: await respuestas(), entrantes: await entrantes() };
+    const antes = await respuestas();
+    let terminar: (() => void) | null = null;
     const gateway = app.get(AiGatewayService);
     const original = gateway.run.bind(gateway);
     vi.spyOn(gateway, 'run').mockImplementation((async (...args: Parameters<AiGatewayService['run']>) => {
       const [ctx, pedido] = args;
       if (ctx.task !== 'REPLY') return original(...args);
-      pedidos.push(String(pedido.messages.at(-1)?.content ?? ''));
+      pedidos.push(pedido.messages.map((m) => m.content).join('\n'));
       const vuelta = pedidos.length;
-      if (vuelta === 1) await pensando;
-      const reply = vuelta === 1 ? 'Primera respuesta' : segundaRespuesta;
-      return { data: { reply, handoff: false, handoffReason: null, summary: '', score: 0, qualification: [], tags: [] }, model: 'mock' };
+      if (vuelta <= seguidos.length) await new Promise<void>((r) => (terminar = r));
+      return { data: { reply: responde(vuelta), handoff: false, handoffReason: null, summary: '', score: 0, qualification: [], tags: [] }, model: 'mock' };
     }) as never);
 
+    const previos = await entrantes();
     await escribe(primero);
-    expect(await esperar(async () => pedidos.length === 1)).toBe(true);
-    await escribe(segundo);
-    expect(await esperar(async () => (await entrantes()) === antes.entrantes + 2)).toBe(true);
-    await pausa(500); // el aviso del segundo mensaje llega a la IA mientras la primera respuesta sigue en curso
-    terminarDePensar();
-
-    await esperar(async () => pedidos.length === 2);
-    await pausa(1000); // que la segunda vuelta termine
+    for (const [n, texto] of seguidos.entries()) {
+      expect(await esperar(async () => pedidos.length === n + 1 && !!terminar)).toBe(true);
+      await escribe(texto);
+      expect(await esperar(async () => (await entrantes()) === previos + 2 + n)).toBe(true);
+      await pausa(500); // el aviso del mensaje nuevo llega a la IA mientras todavía piensa
+      terminar!();
+      terminar = null;
+    }
+    await esperar(async () => pedidos.length === pedidosEsperados);
+    await pausa(2000);
     vi.restoreAllMocks();
     const final = (await chat())!;
-    return { pedidos, final, contestadas: (await respuestas()) - antes.respuestas, pendiente: final.messages.filter((m) => m.direction === 'INBOUND').at(-1)! };
+    return { pedidos, final, contestadas: (await respuestas()) - antes, pendiente: final.messages.filter((m) => m.direction === 'INBOUND').at(-1)! };
   }
 
-  it('recibe su propia respuesta y el chat no queda esperando', async () => {
-    const { pedidos, final, contestadas } = await interrumpir('¿Cuánto vale?', '¿Y envían a Cali?', 'Sí, a Cali');
+  it('descarta lo que iba a decir, vuelve a esperar y contesta todo junto, una sola vez', async () => {
+    const { pedidos, final, contestadas } = await interrumpir('¿Cuánto vale?', ['¿Y envían a Cali?'], (v) => (v === 1 ? 'Vieja' : 'Sí, a Cali'), 2);
 
-    expect({ respuestasDeLaIa: contestadas, sinResponderSinContar: contestadas < 2 && final.awaitingSince === null }).toEqual({
-      respuestasDeLaIa: 2,
-      sinResponderSinContar: false,
-    });
+    expect(pedidos).toHaveLength(2);
     expect(pedidos[1]).toContain('¿Y envían a Cali?');
+    expect(contestadas).toBe(1);
+    expect(final.messages.filter((m) => m.senderType === 'AI').at(-1)!.body).toBe('Sí, a Cali');
     expect(final.awaitingSince).toBeNull();
   }, 30_000);
 
-  it('si esa segunda respuesta no sale, queda sin responder desde que escribió', async () => {
-    const { final, contestadas, pendiente } = await interrumpir('¿Tienen garantía?', '¿De cuánto tiempo?', '');
+  it('si el cliente no para de escribir, tras dos descartes contesta igual y luego lo que faltaba', async () => {
+    const { pedidos, contestadas } = await interrumpir('Uno', ['Dos', 'Tres', 'Cuatro'], (v) => `Respuesta ${v}`, 4);
 
-    expect(contestadas).toBe(1);
-    expect(final.awaitingSince).toEqual(pendiente.createdAt);
+    expect(pedidos).toHaveLength(4);
+    expect(contestadas).toBe(2);
+  }, 45_000);
+
+  it('si la respuesta junta no sale, queda sin responder', async () => {
+    const { final, contestadas } = await interrumpir('¿Tienen garantía?', ['¿De cuánto tiempo?'], (v) => (v === 1 ? 'Vieja' : ''), 2);
+
+    expect(contestadas).toBe(0);
+    expect(final.awaitingSince).not.toBeNull();
   }, 30_000);
 
   it('no queda esperando si una persona ya contestó ese mensaje', async () => {

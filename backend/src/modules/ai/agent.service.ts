@@ -46,9 +46,17 @@ export interface UpdateAgentConfigInput {
 
 /** Cuántas veces seguidas vuelve a contestar si el cliente no deja de escribir mientras tanto. */
 const VUELTAS_PENDIENTES = 3;
+/** Cuántas veces seguidas se descarta una respuesta porque el cliente siguió escribiendo; después se contesta igual. */
+const DESCARTES_SEGUIDOS = 2;
 
 /** Un turno en el que la IA contestó: si salió hacia el cliente y qué mensajes tenía delante. */
 type Contestado = { enviado: boolean; vistos: Set<string> };
+/** La respuesta se descartó porque el cliente escribió mientras se preparaba; `desde` es su último mensaje. */
+type Repetir = { enviado: false; repetir: Date; espera: number };
+/** Turnos que se vuelven a agendar: llevan otro nombre porque el que está en curso todavía ocupa el suyo. */
+const OTROS = ['otra1', 'otra2', 'otra3'];
+/** Lo que el turno reagendado necesita saber: cuántos descartes van y qué mensajes quedaron sin ver. */
+type Arrastre = { descartes?: number; pendientes?: string[] };
 type MensajeDelHistorial = Awaited<ReturnType<InboxService['recentMessages']>>[number];
 
 /** Cada archivo es una llamada contra el tope diario de la cuenta: una ráfaga no puede gastarlo entero. */
@@ -176,21 +184,41 @@ export class AgentService {
 
   private async debounce(kind: 'reply' | 'analyze', accountId: string, conversationId: string, delay: number) {
     const jobId = `${kind}_${conversationId}`;
-    const existing = await this.queue.getJob(jobId);
-    if (existing && (await existing.isDelayed())) await existing.remove();
-    else if (existing && (await existing.isActive())) return;
-    else if (existing) await existing.remove().catch(() => undefined);
-    await this.queue.add(kind, { accountId, conversationId }, { jobId, delay, removeOnComplete: true, removeOnFail: 200 });
+    let arrastre: Arrastre = {};
+    // También el turno que se volvió a agendar tras un descarte: si no, habría dos respuestas.
+    for (const id of [jobId, ...OTROS.map((o) => `${jobId}_${o}`)]) {
+      const existing = await this.queue.getJob(id);
+      if (!existing) continue;
+      if (await existing.isActive()) return;
+      const { descartes, pendientes } = (existing.data ?? {}) as Arrastre;
+      if (descartes) arrastre = { ...arrastre, descartes };
+      if (pendientes?.length) arrastre = { ...arrastre, pendientes };
+      await existing.remove().catch(() => undefined);
+    }
+    await this.queue.add(kind, { accountId, conversationId, ...arrastre }, { jobId, delay, removeOnComplete: true, removeOnFail: 200 });
+  }
+
+  /** Vuelve a esperar al cliente desde su último mensaje. */
+  private async reagendar(accountId: string, conversationId: string, arrastre: Arrastre, { repetir, espera }: Repetir) {
+    const delay = Math.max(1000, espera - (Date.now() - repetir.getTime()));
+    for (const otro of OTROS) {
+      const jobId = `reply_${conversationId}_${otro}`;
+      const existing = await this.queue.getJob(jobId);
+      if (existing && (await existing.isActive())) continue;
+      await existing?.remove().catch(() => undefined);
+      await this.queue.add('reply', { accountId, conversationId, ...arrastre }, { jobId, delay, removeOnComplete: true, removeOnFail: 200 });
+      return;
+    }
   }
 
   // ───────────── Turno del agente ─────────────
 
-  async runTurn(accountId: string, conversationId: string, mode: 'reply' | 'analyze') {
-    let pendientes = new Set<string>();
+  async runTurn(accountId: string, conversationId: string, mode: 'reply' | 'analyze', descartes = 0, sinVerAntes: string[] = []) {
+    let pendientes = new Set(sinVerAntes);
     for (let vuelta = 0; ; vuelta++) {
-      let hecho: Contestado | void = undefined;
+      let hecho: Contestado | Repetir | void = undefined;
       try {
-        hecho = await this.turno(accountId, conversationId, mode, pendientes);
+        hecho = await this.turno(accountId, conversationId, mode, pendientes, descartes < DESCARTES_SEGUIDOS);
       } finally {
         // Toda salida sin haberle escrito al cliente, también un fallo, avisa a la bandeja (A52).
         // `marcarSinResponder` solo marca si lo último del chat sigue siendo suyo.
@@ -199,9 +227,15 @@ export class AgentService {
         }
       }
       if (!hecho) return;
+      if ('repetir' in hecho) {
+        return this.reagendar(accountId, conversationId, { descartes: Math.min(descartes + 1, DESCARTES_SEGUIDOS), ...(pendientes.size ? { pendientes: [...pendientes] } : {}) }, hecho);
+      }
       // Lo que el cliente escribió mientras la IA contestaba no agendó otro turno (este seguía en curso) y esa respuesta no lo cubre.
       const { vistos } = hecho;
-      const sinVer = (await this.inbox.recentMessages(accountId, conversationId, 30)).filter(
+      const ahora = await this.inbox.recentMessages(accountId, conversationId, 30);
+      // Lo que el cliente escribió antes de que contestara una persona ya lo atendió ella.
+      const desdeLaPersona = ahora.slice(ahora.findLastIndex(respondioUnaPersona) + 1);
+      const sinVer = desdeLaPersona.filter(
         // Ni las llamadas ni el historial importado despiertan a la IA.
         (m) => m.direction === 'INBOUND' && !vistos.has(m.id) && m.type !== 'CALL' && !m.imported && !esToqueDeFlujo((m.payload as { chosenId?: string } | null)?.chosenId),
       );
@@ -215,7 +249,7 @@ export class AgentService {
   }
 
   /** Devuelve algo solo si la IA contestó (enviado o propuesto). `pendientes`: mensajes que la respuesta anterior no alcanzó a ver. */
-  private async turno(accountId: string, conversationId: string, mode: 'reply' | 'analyze', pendientes: Set<string>): Promise<Contestado | void> {
+  private async turno(accountId: string, conversationId: string, mode: 'reply' | 'analyze', pendientes: Set<string>, puedeDescartar: boolean): Promise<Contestado | Repetir | void> {
     if (await this.gateway.bloqueada(accountId)) return; // A4 · un turno agendado antes del vencimiento tampoco corre
     const conversation = await this.inbox.findForSystem(accountId, conversationId);
     if (!conversation) return;
@@ -226,8 +260,13 @@ export class AgentService {
     if (!cfg || cfg.enabled === false || (mode === 'reply' && cfg.autoReply === false && !cfg.trainingMode)) return;
 
     const recientes = await this.inbox.recentMessages(accountId, conversationId, 30);
-    // Lo pendiente va al final: la respuesta que salió después de esos mensajes no los contestaba.
-    const history = [...recientes.filter((m) => !pendientes.has(m.id)), ...recientes.filter((m) => pendientes.has(m.id))];
+    // Lo que se escribió antes de que contestara una persona ya lo atendió ella.
+    const atendidos = new Set(recientes.slice(0, recientes.findLastIndex(respondioUnaPersona) + 1).map((m) => m.id));
+    for (const id of pendientes) if (atendidos.has(id)) pendientes.delete(id);
+    // Lo pendiente va detrás de la última respuesta, que salió sin haberlo visto, y antes de lo que llegó después.
+    const resto = recientes.filter((m) => !pendientes.has(m.id));
+    const trasLaRespuesta = resto.findLastIndex((m) => m.direction === 'OUTBOUND' && m.type !== 'NOTE') + 1;
+    const history = [...resto.slice(0, trasLaRespuesta), ...recientes.filter((m) => pendientes.has(m.id)), ...resto.slice(trasLaRespuesta)];
     const last = history.filter((m) => m.type !== 'NOTE').at(-1);
     if (!last || last.direction !== 'INBOUND') return; // nada nuevo que responder
 
@@ -303,6 +342,19 @@ export class AgentService {
         return;
       }
       throw err;
+    }
+
+    if (mode === 'reply') {
+      // Lo que llegó mientras la IA pensaba cambia lo que hay que decir.
+      const vistos = new Set(history.map((m) => m.id));
+      const nuevos = (await this.inbox.recentMessages(accountId, conversationId, 30)).filter((m) => !vistos.has(m.id) && m.type !== 'NOTE' && !m.imported);
+      const delCliente = nuevos.filter((m) => m.direction === 'INBOUND' && m.type !== 'CALL' && !esToqueDeFlujo((m.payload as { chosenId?: string } | null)?.chosenId) && (textoParaLaIa(m) || esArchivoDelCliente(m)));
+      const repetir = { enviado: false as const, repetir: delCliente.at(-1)?.createdAt as Date, espera: cfg.replyDelaySeconds * 1000 };
+      // Ya contestó una persona (con «pausarse» apagado el chat sigue siendo de la IA): lo que iba a decir sobra. Si el
+      // cliente escribió después, eso sí hay que contestarlo.
+      const persona = nuevos.findLastIndex(respondioUnaPersona);
+      if (persona >= 0) return nuevos.slice(persona + 1).some((m) => delCliente.includes(m)) ? repetir : undefined;
+      if (puedeDescartar && delCliente.length) return repetir;
     }
 
     await this.applyInsights(accountId, conversation.personId, conversationId, turn, clientTurns(history), cfg.qualificationCriteria);
@@ -639,6 +691,10 @@ export class AgentService {
 }
 
 /** La IA no atiende este chat: lo lleva una persona (o la IA está en pausa o ya lo entregó). */
+function respondioUnaPersona(m: { direction: string; senderType?: string | null; status?: string | null }) {
+  return m.direction === 'OUTBOUND' && m.senderType === 'USER' && m.status !== 'FAILED';
+}
+
 function atendidoPorPersona(c: { status: string; aiEnabled: boolean; aiState: string }) {
   return c.status !== 'BOT' || !c.aiEnabled || c.aiState !== 'ATTENDING';
 }

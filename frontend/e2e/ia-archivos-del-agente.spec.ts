@@ -94,7 +94,26 @@ test.describe("Qué puede enviar", () => {
     if (!(await zona.isVisible())) await paso.locator("summary").click();
 
     const foto = `catalogo-${info.project.name}-${Date.now()}.png`;
+    await zona.getByLabel("Subir cosas para enviar").setInputFiles({ name: `original-${foto}`, mimeType: "image/png", buffer: PNG });
+    // Antes de subir pide el nombre, con el original ya escrito; sin nombre no deja.
+    const nombre = app.getByRole("dialog").getByRole("textbox", { name: `Nombre para original-${foto}` });
+    await expect(nombre).toHaveValue(`original-${foto}`);
+    await nombre.fill("");
+    await expect(app.getByRole("dialog").getByRole("button", { name: "Subir" })).toBeDisabled();
+    await nombre.fill("con/barra");
+    await expect(app.getByRole("dialog")).toContainText("Sin estos signos");
+    await nombre.fill(foto);
+    await app.getByRole("dialog").getByRole("button", { name: "Subir" }).click();
+    // Se puede cambiar después; con el mismo nombre de otro no deja.
+    await zona.getByRole("button", { name: `Cambiar el nombre de ${foto}` }).click();
+    await app.getByRole("dialog").getByRole("textbox", { name: "Nombre nuevo" }).fill(`renombrada-${foto}`);
+    await app.getByRole("dialog").getByRole("button", { name: "Guardar nombre" }).click();
+    await zona.getByRole("button", { name: `Cambiar el nombre de renombrada-${foto}` }).click();
+    await app.getByRole("dialog").getByRole("textbox", { name: "Nombre nuevo" }).fill(foto);
+    await app.getByRole("dialog").getByRole("button", { name: "Guardar nombre" }).click();
     await zona.getByLabel("Subir cosas para enviar").setInputFiles({ name: foto, mimeType: "image/png", buffer: PNG });
+    await expect(app.getByRole("dialog")).toContainText("Ya hay algo con ese nombre");
+    await app.keyboard.press("Escape");
     const fila = zona.getByTestId("para-enviar-fila").filter({ hasText: foto });
     await expect(fila.getByText("Sin esta frase, no lo envía.")).toBeVisible();
     const cuando = fila.getByLabel(`Cuándo enviar ${foto}`);

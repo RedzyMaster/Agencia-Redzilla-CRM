@@ -6,6 +6,7 @@ tags: [sdd, spec, ia, agentes]
 timestamp: 2026-12-30T00:00:00Z
 topic: sdd
 slug: ia-archivos-y-pantalla
+branch: feat/ia-archivos-pantalla
 status: approved (2026-12-30, la persona responsable: «Sí, lo apruebo», incluido el límite de 10 y 10)
 ---
 

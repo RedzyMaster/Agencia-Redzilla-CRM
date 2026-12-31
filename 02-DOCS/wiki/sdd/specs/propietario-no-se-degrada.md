@@ -31,6 +31,8 @@ Propietario y administradores de una cuenta.
 
 ## Behaviour
 
+Una invitación nunca le baja el cargo al propietario.
+
 ## What the user can do
 
 Invitar a cualquier correo menos al del propietario.

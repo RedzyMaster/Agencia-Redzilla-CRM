@@ -196,12 +196,13 @@ describe('Conducta con varios agentes', () => {
     const subir = (u: Sesion, tipo: string) => pedir(u, 'post', `/ai/agents/${ventas}/preview/file`).set('content-type', tipo).send(Buffer.from('datos'));
     const res = await subir(gerente, 'image/png').expect(200);
     expect(res.body).toEqual({ ok: true, content: '[El cliente envió una imagen. Lo que se ve: «Un comprobante (por 100)»]' });
-    expect((await subir(duena, 'video/mp4').expect(200)).body).toEqual({ ok: false, reason: 'La IA todavía no puede ver un video' });
-    expect(leer).toHaveBeenCalledTimes(1);
+    expect((await subir(duena, 'video/mp4').expect(200)).body).toEqual({ ok: true, content: '[El cliente envió un video. Lo que se ve y se oye: «Un comprobante (por 100)»]' });
+    expect((await subir(duena, 'video/x-matroska').expect(200)).body).toMatchObject({ ok: false, reason: expect.stringMatching(/formato/) });
+    expect(leer).toHaveBeenCalledTimes(2);
     expect(await contar()).toEqual(antes);
     await subir(asesor, 'image/png').expect(403);
     await subir(ajena, 'image/png').expect(404);
-    expect(leer).toHaveBeenCalledTimes(1);
+    expect(leer).toHaveBeenCalledTimes(2);
   });
 
   it('el chat de prueba entiende una ubicación', async () => {

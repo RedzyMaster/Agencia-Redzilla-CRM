@@ -11,7 +11,16 @@ import { cn } from "@/lib/utils";
 import { agentesService, type ArchivoDelAgente } from "../api/agentes.service";
 
 const MAXIMO = 10;
-const ACEPTA = ".pdf,.jpg,.jpeg,.png,.ogg,.mp3,.m4a,.aac,.txt,application/pdf,image/jpeg,image/png,audio/ogg,audio/mpeg,audio/mp4,audio/aac,text/plain";
+const ACEPTA = ".docx,.xlsx,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,.pdf,.jpg,.jpeg,.png,.ogg,.mp3,.m4a,.aac,.txt,application/pdf,image/jpeg,image/png,audio/ogg,audio/mpeg,audio/mp4,audio/aac,text/plain";
+/** Un equipo sin Office no dice de qué tipo es un Word o un Excel: se toma del nombre. */
+const DE_OFFICE: Record<string, string> = {
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+};
+const conTipo = (f: File) => {
+  const tipo = DE_OFFICE[f.name.split(".").pop()?.toLowerCase() ?? ""];
+  return tipo && f.type !== tipo ? new File([f], f.name, { type: tipo }) : f;
+};
 const NO_CABE = { CUT: "Leído, pero no cabe entero: la IA usa solo una parte", OUT: "Leído, pero no cabe: la IA no lo usa. Quita otro archivo" } as const;
 export const ICONO = { TEXT: FileText, DOCUMENT: FileText, IMAGE: ImageIcon, AUDIO: Mic, VIDEO: Video, LOCATION: MapPin } as const;
 
@@ -42,7 +51,7 @@ export function ArchivosDelAgente({ agenteId, canEdit }: { agenteId: string; can
     setSubiendo(elegidos.map((f) => f.name));
     for (const f of elegidos) {
       try {
-        await agentesService.uploadFile(agenteId, f);
+        await agentesService.uploadFile(agenteId, conTipo(f));
       } catch (e) {
         toast.error(`${f.name}: ${(e as Error).message}`);
       }
@@ -73,7 +82,7 @@ export function ArchivosDelAgente({ agenteId, canEdit }: { agenteId: string; can
         >
           <Upload className="size-5 text-brand" aria-hidden />
           <span className="text-sm font-medium">Arrastra o elige archivos</span>
-          <span className="text-xs text-muted">PDF, fotos, audios o texto · hasta 14 MB</span>
+          <span className="text-xs text-muted">PDF, Word, Excel, fotos, audios o texto · hasta 14 MB</span>
           <input
             type="file"
             multiple

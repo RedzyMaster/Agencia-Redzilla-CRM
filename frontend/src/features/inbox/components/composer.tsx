@@ -133,6 +133,13 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
   // La propuesta que está en el cuadro, aunque se edite: con ella salen sus archivos. Vaciar el cuadro la suelta.
   const [usando, setUsando] = useState<string | null>(null);
   if (usando && textos.reply.trim().length <= 1) setUsando(null);
+  // Un borrador idéntico a la propuesta (al volver al chat) también la está usando.
+  if (propuestaId && textos.reply === propuestaTexto && usando !== propuestaId) setUsando(propuestaId);
+  // Lo que hay en el cuadro ahora mismo, para decidir cuando la IA contesta y la persona ya pudo haber escrito.
+  const respuestaActual = useRef(textos.reply);
+  useEffect(() => {
+    respuestaActual.current = textos.reply;
+  }, [textos.reply]);
   // Se ajusta al renderizar (patrón de React para estado derivado de lo que llega): cada propuesta se pone una sola vez.
   if (propuestaId && propuestaTexto && propuestaPuesta !== propuestaId) {
     setPropuestaPuesta(propuestaId);
@@ -323,7 +330,7 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
       setPropuestaPuesta(res.id);
       if (puedeEscribir) {
         const nueva = res.text;
-        if (!textos.reply.trim() || textos.reply === anterior) setUsando(res.id);
+        if (!respuestaActual.current.trim() || respuestaActual.current === anterior) setUsando(res.id);
         setTextos((t) => (!t.reply.trim() || (!!anterior && t.reply === anterior) ? { ...t, reply: nueva } : t));
         ref.current?.focus();
       }
@@ -346,7 +353,7 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
       setMode("reply");
       setPropuestaPuesta(res.id);
       if (!puedeEscribir) return;
-      if (!textos.reply.trim() || textos.reply === anterior) setUsando(res.id);
+      if (!respuestaActual.current.trim() || respuestaActual.current === anterior) setUsando(res.id);
       setTextos((t) => (!t.reply.trim() || (!!anterior && t.reply === anterior) ? { ...t, reply: nueva } : t));
       ref.current?.focus();
     } catch {

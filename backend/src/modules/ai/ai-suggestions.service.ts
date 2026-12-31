@@ -134,7 +134,7 @@ export class AiSuggestionsService {
     if (!res.count) return;
     await this.inbox.emitConversation(e.accountId, e.payload.conversationId);
     // Sus archivos salen solo si la persona mandó la propuesta: idéntica, o usándola y editándola. Parecerse no basta.
-    const laUso = outcome.status === 'SENT_AS_IS' || (outcome.status === 'EDITED' && (message.payload as { suggestionId?: string } | null)?.suggestionId === pending.id);
+    const laUso = outcome.status === 'SENT_AS_IS' || ((outcome.status === 'EDITED' || message.body.includes(pending.text)) && (message.payload as { suggestionId?: string } | null)?.suggestionId === pending.id);
     if (!laUso) return;
     const archivos = await this.filesOf(e.accountId, pending.fileIds);
     if (message.status === 'FAILED') {

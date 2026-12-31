@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { BadRequestException } from '@nestjs/common';
+import { WebchatAdapter } from '../channels/adapters/simple.adapters.js';
+import { motivoDeFallo } from './motivo-de-fallo.js';
 import { TenantContext } from '../../common/context/tenant-context.js';
 import { InboxService, MAX_ALMACENADO_POR_CUENTA } from '../inbox/inbox.service.js';
 import { textoParaLaIa } from './agent.prompts.js';
@@ -50,9 +52,12 @@ describe('El agente envía de su lista', () => {
   });
 
   it('si una persona toma el chat entre un archivo y otro, no sigue', async () => {
-    const m = montar({ files: ['A1', 'A2'], alReleer: { status: 'OPEN' } });
+    const m = montar({ files: ['A1', 'A2'] });
+    // La persona toma el chat mientras sale el primero.
+    m.inbox.findForSystem.mockReset();
+    m.inbox.findForSystem.mockImplementation(async () => ({ ...conv, ...(m.enviados().length ? { status: 'OPEN' } : {}) }));
     await turno(m);
-    expect(m.enviados().length).toBeLessThan(2);
+    expect(m.enviados()).toEqual(['cosa1']);
   });
 
   it('si el texto no sale, no manda archivos sueltos y pasa a una persona', async () => {
@@ -102,6 +107,10 @@ describe('Al enviar la propuesta una persona', () => {
 
   it('editada y marcada como la propuesta: salen', async () => {
     expect((await aprobar({ body: editado, payload: { suggestionId: 's1' } })).sendAgentFile).toHaveBeenCalledOnce();
+  });
+  it('usada y alargada con mucho texto: salen igual', async () => {
+    const body = 'Claro, te paso el catálogo con los precios. ' + 'Atendemos de lunes a sábado, escríbenos cuando quieras y con gusto agendamos una llamada para contarte cada detalle. '.repeat(3);
+    expect((await aprobar({ body, payload: { suggestionId: 's1' } })).sendAgentFile).toHaveBeenCalledOnce();
   });
   it('parecida pero sin usar la propuesta: no salen', async () => {
     expect((await aprobar({ body: editado })).sendAgentFile).not.toHaveBeenCalled();
@@ -159,5 +168,18 @@ describe('Envío por el canal, memoria, cupo y lista', () => {
     const servicio = lista(async () => 0);
     const docx = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
     await expect(como(() => servicio.uploadToSend('ag1', { data: Uint8Array.from([0x50, 0x4b, 3, 4]), mimeType: docx, fileName: 'a.docx' }))).rejects.toBeInstanceOf(BadRequestException);
+  });
+});
+
+describe('Lo que ve el equipo y lo que ve el visitante', () => {
+  it('un error interno no llega al equipo; el de una regla sí', () => {
+    expect(motivoDeFallo(new Error('ENOENT: /srv/media/acc-1/x'))).toBe('No se pudo leer o entregar el archivo');
+    expect(motivoDeFallo(new BadRequestException('La ventana de 24 h está cerrada'))).toBe('La ventana de 24 h está cerrada');
+  });
+
+  it('en el chat web una ubicación llega como enlace al mapa', async () => {
+    const toUser = vi.fn();
+    await new WebchatAdapter({ toUser } as never).send({ id: 'ch1' } as never, { recipient: 'v1' } as never, { type: 'LOCATION', body: 'El local', location: { latitude: 4.65, longitude: -74.05 } });
+    expect(toUser.mock.calls[0][2].body).toBe('El local\nhttps://maps.google.com/?q=4.65,-74.05');
   });
 });

@@ -12,6 +12,10 @@ import { InboxService } from '../src/modules/inbox/inbox.service.js';
 import { TenantContext } from '../src/common/context/tenant-context.js';
 import type { AccountRole, Presence } from '../src/generated/prisma/client.js';
 
+import { getQueueToken } from '@nestjs/bullmq';
+import type { Queue } from 'bullmq';
+import { SLA_QUEUE } from '../src/modules/routing/routing.service.js';
+import { SlaProcessor } from '../src/modules/routing/sla.processor.js';
 import { REGLAS_POR_DEFECTO, type ReglasDeReparto } from '../src/modules/routing/reglas-de-reparto.js';
 
 describe('Formas de reparto (e2e)', () => {
@@ -131,20 +135,103 @@ describe('Formas de reparto (e2e)', () => {
     expect(await notas(id)).toContain(nota);
   });
 
-  it('el primero que responde se queda con el chat; con otra forma no', async () => {
+  it('con «el primero que responde» un asesor ve el chat sin responsable, contesta y se lo queda; con otra forma no lo ve', async () => {
+    const http = () => request(app.getHttpServer());
+    const sesion = (await http().post('/auth/login').send({ email: 'daniel@redzilla.co', password: 'Redzy2026!' }).expect(200)).body.accessToken as string;
+    const yo = await prisma.membership.findFirstOrThrow({ where: { user: { email: 'daniel@redzilla.co' }, role: 'OWNER' } });
+    const antes = (await prisma.account.findUniqueOrThrow({ where: { id: yo.accountId } })).routingRules;
+    const canal = await prisma.channelConnection.findFirstOrThrow({ where: { accountId: yo.accountId, type: 'WHATSAPP' } });
+    const person = await prisma.person.create({ data: { accountId: yo.accountId, name: 'Cliente del primero', identifiers: { create: [{ accountId: yo.accountId, type: 'PHONE', value: `+57300${String(Date.now()).slice(-7)}`, scope: '', method: 'EXACT' }] } } });
+    const chat = await prisma.conversation.create({ data: { accountId: yo.accountId, personId: person.id, channelId: canal.id, status: 'OPEN', aiState: 'HANDED_OFF', lastInboundAt: new Date(), awaitingSince: new Date() } });
+    const con_ = (m: 'get' | 'post', ruta: string) => http()[m](ruta).set('authorization', `Bearer ${sesion}`).set('x-account-id', yo.accountId);
+    await prisma.membership.update({ where: { id: yo.id }, data: { role: 'ADVISOR' } });
+    try {
+      await con(yo.accountId, { modo: 'menos' });
+      await con_('get', `/conversations/${chat.id}`).expect(404);
+      await con(yo.accountId, { modo: 'primero' });
+      await con_('get', `/conversations/${chat.id}`).expect(200);
+      await con_('post', `/conversations/${chat.id}/messages`).send({ type: 'TEXT', body: 'Hola, te atiendo yo' }).expect((r) => expect(r.status, JSON.stringify(r.body)).toBe(201));
+      await new Promise((r) => setTimeout(r, 800));
+      expect(await dueno(chat.id)).toBe(yo.userId);
+      expect(await prisma.assignmentLog.count({ where: { conversationId: chat.id, toUserId: yo.userId } })).toBe(1);
+    } finally {
+      await prisma.membership.update({ where: { id: yo.id }, data: { role: 'OWNER' } });
+      await prisma.account.update({ where: { id: yo.accountId }, data: { routingRules: antes ?? REGLAS_POR_DEFECTO } });
+      await prisma.conversation.delete({ where: { id: chat.id } }).catch(() => undefined);
+      await prisma.person.delete({ where: { id: person.id } }).catch(() => undefined);
+    }
+  });
+
+  it('el historial trae los nombres', async () => {
     const c = await cuenta(EQUIPO);
-    const responde = (conversationId: string, userId: string) =>
-      TenantContext.run({ accountId: c.accountId, userId, role: 'ADVISOR', isPlatformAdmin: false }, async () =>
-        routing.onMessageSent({ accountId: c.accountId, payload: { conversationId, senderType: 'USER', userId } } as never),
-      );
-    const sinCambio = await c.chat();
-    await responde(sinCambio, c.ids.Ana);
-    expect(await dueno(sinCambio)).toBeNull();
-    await con(c.accountId, { modo: 'primero' });
-    const id = await c.chat();
-    await responde(id, c.ids.Ana);
-    await responde(id, c.ids.Beto);
-    expect(await dueno(id)).toBe(c.ids.Ana);
+    const id = await entregar(c);
+    const filas = await TenantContext.run({ accountId: c.accountId, userId: c.ids.Olga, role: 'OWNER', isPlatformAdmin: false }, async () => await routing.assignmentLog(id));
+    expect(['Ana', 'Beto']).toContain(filas[0]!.toName);
+  });
+
+  it('quien vuelve a escribir va a la misma persona, o se reparte de nuevo si la cuenta lo pide', async () => {
+    const c = await cuenta(EQUIPO);
+    const vuelve = async () => {
+      const viejo = await c.chat(c.ids.Ana);
+      await prisma.conversation.update({ where: { id: viejo }, data: { status: 'RESOLVED' } });
+      for (let i = 0; i < 2; i++) await c.chat(c.ids.Ana);
+      const { personId } = await prisma.conversation.findUniqueOrThrow({ where: { id: viejo } });
+      await escribe(c.accountId, viejo);
+      await new Promise((r) => setTimeout(r, 800));
+      return (await prisma.conversation.findFirstOrThrow({ where: { personId, status: { not: 'RESOLVED' } } })).assigneeId;
+    };
+    expect(await vuelve()).toBe(c.ids.Ana);
+    await con(c.accountId, { alVolver: 'repartir' });
+    expect(await vuelve()).toBe(c.ids.Beto);
+  });
+
+  it('el chat nuevo repartido queda abierto y con reloj; si Redzy contesta o propone, no se le quita', async () => {
+    const c = await cuenta(EQUIPO);
+    await con(c.accountId, { repartirNuevos: true });
+    const nuevo = async (redzy: { enabled: boolean; autoReply: boolean; trainingMode: boolean }) => {
+      await prisma.aiAgentConfig.upsert({ where: { accountId: c.accountId }, create: { accountId: c.accountId, ...redzy }, update: redzy });
+      const person = await prisma.person.create({ data: { accountId: c.accountId, name: 'Cliente nuevo' } });
+      const canal = await prisma.channelConnection.findFirstOrThrow({ where: { accountId: c.accountId } });
+      await app.get(InboxService).ingestInbound({ accountId: c.accountId, channelId: canal.id, externalMessageId: randomUUID(), timestamp: new Date(), type: 'TEXT', body: 'Hola' } as never, person.id);
+      await new Promise((r) => setTimeout(r, 800));
+      return prisma.conversation.findFirstOrThrow({ where: { personId: person.id } });
+    };
+    const sinRedzy = await nuevo({ enabled: false, autoReply: false, trainingMode: false });
+    expect(sinRedzy.status).toBe('OPEN');
+    expect(sinRedzy.slaDueAt).not.toBeNull();
+    const contesta = await nuevo({ enabled: true, autoReply: true, trainingMode: false });
+    expect(contesta.assigneeId).toBeNull();
+    const propone = await nuevo({ enabled: true, autoReply: true, trainingMode: true });
+    expect(propone.assigneeId).not.toBeNull();
+    expect(propone.status).toBe('BOT');
+  });
+
+  it('sin exigir conexión, con todo el equipo desconectado igual se reparte', async () => {
+    const c = await cuenta([{ nombre: 'Ana', rol: 'ADVISOR', presencia: 'OFFLINE' }]);
+    await con(c.accountId, { soloConectados: false });
+    expect(await dueno(await entregar(c))).toBe(c.ids.Ana);
+  });
+
+  it('desconectarse programa el paso de chats y volver lo cancela', async () => {
+    const c = await cuenta(EQUIPO);
+    await con(c.accountId, { alDesconectarse: 'pasa' });
+    const cola = app.get<Queue>(getQueueToken(SLA_QUEUE));
+    const poner = async (presence: Presence) => {
+      await TenantContext.run({ accountId: c.accountId, userId: c.ids.Ana, role: 'ADVISOR', isPlatformAdmin: false }, async () => await app.get(UsersService).setPresence(presence));
+      await new Promise((r) => setTimeout(r, 500));
+      return (await cola.getJob(`ausente_${c.accountId}_${c.ids.Ana}`)) ?? null;
+    };
+    const trabajo = await poner('OFFLINE');
+    expect(trabajo?.name).toBe('ausente');
+    expect(await poner('ONLINE')).toBeNull();
+    // Lo que hará la cola cuando venza: el trabajo llega a pasar los chats.
+    const esperando = await c.chat(c.ids.Ana);
+    await prisma.conversation.update({ where: { id: esperando }, data: { awaitingSince: new Date(Date.now() - 600_000), slaDueAt: new Date(Date.now() - 60_000) } });
+    await prisma.membership.updateMany({ where: { accountId: c.accountId, userId: c.ids.Ana }, data: { presence: 'OFFLINE' } });
+    await app.get(SlaProcessor).process({ name: 'ausente', data: { accountId: c.accountId, userId: c.ids.Ana } } as never);
+    expect(await dueno(esperando)).toBe(c.ids.Beto);
+    // El reloj empieza de cero para quien lo recibe.
+    expect((await prisma.conversation.findUniqueOrThrow({ where: { id: esperando } })).slaDueAt!.getTime()).toBeGreaterThan(Date.now());
   });
 
   it('los chats nuevos sin Redzy solo se reparten si la cuenta lo pide', async () => {

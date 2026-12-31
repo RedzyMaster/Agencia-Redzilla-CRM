@@ -259,6 +259,8 @@ export class RoutingService implements OnModuleInit {
     const esperaPersona = reglas.repartirNuevos && !conversation.assigneeId && !!conversation.awaitingSince;
     if (!otraVez && !esperaPersona) return;
     if (!(await this.autoAssign(accountId, conversationId, 'ROUND_ROBIN')) || !conversation.awaitingSince) return;
+    // En modo entrenamiento el chat sigue en manos de Redzy para que proponga la respuesta.
+    if (await this.inbox.redzySoloPropone(accountId, conversation)) return;
     // La IA no lo va a contestar y ya tiene persona: queda abierto, con su reloj, como una entrega.
     await this.inbox.updateForSystem(accountId, conversationId, { status: 'OPEN' });
     await this.startSla(accountId, conversationId, conversation.firstResponseAt === null);
@@ -284,8 +286,17 @@ export class RoutingService implements OnModuleInit {
     const miembro = await this.prisma.membership.findUnique({ where: { accountId_userId: { accountId, userId } }, select: { presence: true } });
     if (!miembro || miembro.presence === 'ONLINE') return;
     for (const id of await this.inbox.sinResponderDe(accountId, userId)) {
-      await this.autoAssign(accountId, id, 'COVERAGE', [userId], userId).catch((e) => this.logger.error(`No se pudo pasar el chat ${id}: ${e instanceof Error ? e.message : 'error'}`));
+      await this.pasarConRelojNuevo(accountId, id, userId).catch((e) => this.logger.error(`No se pudo pasar el chat ${id}: ${e instanceof Error ? e.message : 'error'}`));
     }
+  }
+
+  /** Quien recibe un chat de un ausente empieza a contar de cero: no se le cobra la espera del otro. */
+  private async pasarConRelojNuevo(accountId: string, conversationId: string, deQuien: string) {
+    const antes = await this.inbox.findForSystem(accountId, conversationId);
+    if (!(await this.autoAssign(accountId, conversationId, 'COVERAGE', [deQuien], deQuien))) return;
+    if (antes?.status !== 'OPEN' || !antes.slaDueAt) return;
+    await this.inbox.updateForSystem(accountId, conversationId, { slaDueAt: null, awaitingSince: null });
+    await this.startSla(accountId, conversationId, antes.firstResponseAt === null);
   }
 
   /** Arranca (o mantiene) el reloj de respuesta humana. */
@@ -361,18 +372,18 @@ export class RoutingService implements OnModuleInit {
 
   /** Respuesta humana dentro del tiempo: sube el puntaje de atención. */
   @OnEvent(onDomain('message.sent'))
-  async onMessageSent(e: DomainEventEnvelope<{ conversationId: string; senderType: string; userId?: string; respondedWithinSla?: boolean | null }>) {
-    if (e.payload.senderType === 'USER' && e.payload.userId) await this.quedarseSiEsElPrimero(e.accountId, e.payload.conversationId, e.payload.userId).catch((err) => this.logger.error(err));
+  async onMessageSent(e: DomainEventEnvelope<{ conversationId: string; senderType: string; userId?: string; tomado?: boolean; respondedWithinSla?: boolean | null }>) {
+    if (e.payload.tomado && e.payload.userId) await this.quedarseSiEsElPrimero(e.accountId, e.payload.conversationId, e.payload.userId).catch((err) => this.logger.error(err));
     if (e.payload.senderType === 'USER' && e.payload.userId && e.payload.respondedWithinSla) {
       await this.users.adjustAttentionScore(e.accountId, e.payload.userId, ATTENTION.onTime);
     }
   }
 
-  /** «El primero que responde»: quien contesta un chat sin responsable se lo queda. */
+  /** «El primero que responde»: quien tomó el chat al contestar queda como su responsable en todas partes (contacto, embudo e historial). */
   private async quedarseSiEsElPrimero(accountId: string, conversationId: string, userId: string) {
     if ((await this.reglasDe(accountId)).reglas.modo !== 'primero') return;
     const conversation = await this.inbox.findForSystem(accountId, conversationId);
-    if (!conversation || conversation.assigneeId || !(await this.users.puedeRecibirTareas(accountId, userId))) return;
+    if (!conversation || conversation.assigneeId !== userId || !(await this.users.puedeRecibirTareas(accountId, userId))) return;
     await this.assign(accountId, conversationId, userId, 'MANUAL');
   }
 

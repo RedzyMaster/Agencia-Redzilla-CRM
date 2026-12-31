@@ -1,3 +1,4 @@
+import { leerReglas } from '../../modules/routing/reglas-de-reparto.js';
 import { CanActivate, ExecutionContext, ForbiddenException, Injectable } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { AccountRole } from '../../generated/prisma/client.js';
@@ -72,8 +73,15 @@ export class AccountGuard implements CanActivate {
     }
 
     const basico = await enVersionBasica(this.prisma, accountId);
-    TenantContext.set({ userId: user.id, accountId, role, isPlatformAdmin: user.isPlatformAdmin, bloqueada, basico, ...(soporte ? { soporte: { escritura } } : {}) });
+    // Solo al asesor le cambia lo que ve: a los demás roles no hace falta preguntarlo.
+    const veSinAsignar = role === 'ADVISOR' && (await this.reparteAlPrimero(accountId));
+    TenantContext.set({ userId: user.id, accountId, role, isPlatformAdmin: user.isPlatformAdmin, bloqueada, basico, ...(veSinAsignar ? { veSinAsignar } : {}), ...(soporte ? { soporte: { escritura } } : {}) });
     return true;
+  }
+
+  private async reparteAlPrimero(accountId: string): Promise<boolean> {
+    const cuenta = await this.prisma.account.findUnique({ where: { id: accountId }, select: { routingRules: true } });
+    return leerReglas(cuenta?.routingRules).modo === 'primero';
   }
 
   private async estaBloqueada(accountId: string): Promise<boolean> {

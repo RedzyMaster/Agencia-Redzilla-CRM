@@ -437,8 +437,11 @@ export class InboxService {
 
   private baseWhere(scope: TenantScope): Prisma.ConversationWhereInput {
     const where: Prisma.ConversationWhereInput = { accountId: scope.accountId };
-    // El asesor ve solo lo suyo.
-    if (isAdvisorScoped(scope)) where.assigneeId = scope.userId;
+    // El asesor ve solo lo suyo; con «el primero que responde», además lo que nadie ha tomado.
+    if (isAdvisorScoped(scope)) {
+      if (scope.veSinAsignar) where.OR = [{ assigneeId: scope.userId }, { assigneeId: null, status: { not: 'RESOLVED' } }];
+      else where.assigneeId = scope.userId;
+    }
     return where;
   }
 
@@ -1411,6 +1414,8 @@ export class InboxService {
     // En modo entrenamiento la IA solo propone (no responde sola): que una persona envíe no la pausa.
     const entrenando = conversation.aiState === 'ATTENDING' && (await this.enEntrenamiento(scope.accountId, conversation));
     const pausaLaIa = conversation.aiState === 'ATTENDING' && !entrenando;
+    // Un chat sin responsable lo toma quien responde; si dos responden a la vez, se queda con el primero.
+    const tomado = !conversation.assigneeId && (await this.prisma.conversation.updateMany({ where: { id: conversationId, accountId: scope.accountId, assigneeId: null }, data: { assigneeId: scope.userId } })).count === 1;
     const updated = await this.prisma.conversation.update({
       where: { id: conversationId },
       data: {
@@ -1421,7 +1426,8 @@ export class InboxService {
         firstResponseAt: conversation.firstResponseAt ?? now,
         hiddenAt: null,
         aiState: pausaLaIa ? 'PAUSED' : conversation.aiState,
-        assigneeId: (await this.siAtiende(this.prisma, scope.accountId, conversation.assigneeId)) ?? scope.userId,
+        // Sin responsable ya quedó decidido arriba.
+        assigneeId: conversation.assigneeId ? ((await this.siAtiende(this.prisma, scope.accountId, conversation.assigneeId)) ?? scope.userId) : undefined,
       },
       include: conversationInclude,
     });
@@ -1436,6 +1442,7 @@ export class InboxService {
       messageId: message.id,
       senderType: 'USER',
       userId: scope.userId,
+      tomado,
       respondedWithinSla: wasAwaiting && conversation.slaDueAt ? now <= conversation.slaDueAt : null,
     });
     return message;
@@ -2028,6 +2035,13 @@ export class InboxService {
   }
 
   /** ¿La IA responde sola este chat? No, si está pausada en él, apagada en la cuenta, solo propone o la cuenta está vencida. */
+  /** Modo entrenamiento: Redzy no contesta pero propone, y solo en chats que siguen en sus manos. */
+  async redzySoloPropone(accountId: string, chat: { status: string; aiEnabled: boolean; aiState: string; channelId: string; personId: string }): Promise<boolean> {
+    if (chat.status !== 'BOT' || !chat.aiEnabled || chat.aiState !== 'ATTENDING') return false;
+    const cfg = await this.ajustesDeIa(accountId, chat);
+    return !!cfg && cfg.enabled && cfg.trainingMode;
+  }
+
   private async laIaContesta(accountId: string, chat: { status: string; aiEnabled: boolean; aiState: string; channelId: string; personId: string }): Promise<boolean> {
     if (chat.status !== 'BOT' || !chat.aiEnabled || chat.aiState !== 'ATTENDING') return false;
     if (await estaBloqueada(this.prisma, accountId)) return false;

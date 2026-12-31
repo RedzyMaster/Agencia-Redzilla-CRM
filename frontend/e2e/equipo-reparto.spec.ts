@@ -27,8 +27,16 @@ test("se elige la forma, un horario y se guarda", async ({ app }) => {
   await expect(main.getByRole("button", { name: "Guardar reparto" })).toBeDisabled();
   await main.getByRole("button", { name: "Lun", exact: true }).click();
   await main.getByLabel("Máximo de chats por persona").selectOption("20");
+  const recibe = main.getByRole("switch", { name: "Camilo Rojas recibe chats" });
+  await recibe.click();
+  await expect(recibe).not.toBeChecked();
+  await main.getByRole("switch", { name: "Solo a quien esté conectado" }).click();
+  await main.getByRole("switch", { name: "Repartir los chats nuevos que Redzy no contesta" }).click();
+  await main.getByLabel("Se desconecta o está ocupado").selectOption("pasa");
+  await main.getByLabel("El cliente vuelve a escribir").selectOption("repartir");
   await main.getByRole("button", { name: "Guardar reparto" }).click();
-  await expect.poll(() => guardadas.at(-1)).toMatchObject({ modo: "turnos", tope: 20, horario: { dias: [1], desde: "08:00", hasta: "18:00" } });
+  await expect.poll(() => guardadas.at(-1)).toMatchObject({ modo: "turnos", tope: 20, horario: { dias: [1], desde: "08:00", hasta: "18:00" }, soloConectados: false, repartirNuevos: true, alDesconectarse: "pasa", alVolver: "repartir" });
+  expect((guardadas.at(-1)!.noReciben as string[]).length).toBe(1);
   await expect(app.getByText("Reparto guardado")).toBeVisible();
   expect(await app.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
 

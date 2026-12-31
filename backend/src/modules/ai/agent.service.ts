@@ -22,6 +22,7 @@ import { motivoDeFallo } from './motivo-de-fallo.js';
 import { SUGGESTED_MODELS } from './providers/ai-provider.js';
 import { AiSuggestionsService } from './ai-suggestions.service.js';
 import { AiActionsService } from './ai-actions.service.js';
+import { mensajesDe, SEPARADOR } from './conversacion-natural.js';
 import { activasDe, describir, momentoDeAcciones, type Accion } from './agent-actions.js';
 import { AiLessonsService } from './ai-lessons.service.js';
 import { AiQuestionsService } from './ai-questions.service.js';
@@ -260,6 +261,25 @@ export class AgentService {
     }
   }
 
+  /** Lo que tarda una persona en escribirlo, sin hacer esperar de más. */
+  protected pausa(ms: number) {
+    return new Promise<void>((listo) => setTimeout(listo, ms));
+  }
+
+  /** Los demás mensajes de una respuesta. Si mientras tanto alguien toma el chat, se detiene y devuelve `false`. */
+  private async seguirEscribiendo(accountId: string, conversationId: string, primeroId: string | undefined, mensajes: string[], model: string): Promise<boolean> {
+    for (const texto of mensajes) {
+      await this.inbox.escribiendo(accountId, conversationId).catch(() => {});
+      await this.pausa(Math.min(1000 + texto.length * 25, 4000));
+      const chat = await this.inbox.findForSystem(accountId, conversationId);
+      if (!chat || chat.status !== 'BOT' || !chat.aiEnabled || chat.aiState !== 'ATTENDING') return false;
+      const recientes = await this.inbox.recentMessages(accountId, conversationId, 10);
+      if (recientes.slice(recientes.findIndex((m) => m.id === primeroId) + 1).some(respondioUnaPersona)) return false;
+      if ((await this.inbox.sendAsAi(accountId, conversationId, texto, model))?.status === 'FAILED') return false;
+    }
+    return true;
+  }
+
   /** Devuelve algo solo si la IA contestó (enviado o propuesto). `pendientes`: mensajes que la respuesta anterior no alcanzó a ver. */
   private async turno(accountId: string, conversationId: string, mode: 'reply' | 'analyze', pendientes: Set<string>, puedeDescartar: boolean): Promise<Contestado | Repetir | void> {
     if (await this.gateway.bloqueada(accountId)) return; // A4 · un turno agendado antes del vencimiento tampoco corre
@@ -313,7 +333,10 @@ export class AgentService {
       referral: conversation.referral,
       // Si atiende una persona, las acciones son suyas.
       actions: mode === 'reply' ? await this.accionesDe(accountId, cfg, conversation.personId) : undefined,
+      natural: mode === 'reply' && conversation.channel?.type === 'WHATSAPP' && esNatural(cfg),
     };
+    // «Escribiendo…» mientras piensa. No se espera: si el canal no lo admite, no pasa nada.
+    if (promptCtx.natural && !cfg.trainingMode) void this.inbox.escribiendo(accountId, conversationId).catch(() => {});
 
     let turn: AgentTurn;
     let model: string;
@@ -323,7 +346,7 @@ export class AgentService {
         {
           system: buildAgentSystem(promptCtx),
           messages: toChatHistory(history, buildPersonContext(promptCtx)),
-          schema: schemaDelTurno(!!promptCtx.actions),
+          schema: schemaDelTurno(!!promptCtx.actions, promptCtx.natural),
           maxTokens: 2000,
         },
       );
@@ -379,6 +402,7 @@ export class AgentService {
       const archivos = this.elegidos(turn.files, enviables);
       const texto = turn.reply.trim() || (archivos.length ? 'Te lo envío.' : '');
       const contesto = !!texto;
+      const mensajes = mensajesDe(texto, promptCtx.natural ? turn.more : null);
       // Si la calificación de este mismo turno ya movió al cliente, el movimiento pedido (pensado desde la etapa anterior) no se
       // hace: podría devolverlo atrás.
       const alDia = promptCtx.actions ? await this.accionesDe(accountId, cfg, conversation.personId) : undefined;
@@ -387,15 +411,18 @@ export class AgentService {
       const plan = movido ? pedido.filter((a) => a.tipo !== 'STAGE') : pedido;
       if (contesto) {
         // Modo entrenamiento: nada llega al cliente hasta que una persona envíe la propuesta (o la corrija).
-        if (cfg.trainingMode) await this.suggestions.create(accountId, conversationId, { text: texto, model, source: 'TRAINING', ...(archivos.length ? { fileIds: archivos.map((f) => f.id) } : {}), ...(plan.length ? { actions: plan } : {}) });
+        if (cfg.trainingMode) await this.suggestions.create(accountId, conversationId, { text: mensajes.join(SEPARADOR), model, source: 'TRAINING', ...(archivos.length ? { fileIds: archivos.map((f) => f.id) } : {}), ...(plan.length ? { actions: plan } : {}) });
         else {
-          const salida = await this.inbox.sendAsAi(accountId, conversationId, texto, model);
+          const delCliente = promptCtx.natural && turn.reaction ? history.findLast((m) => m.direction === 'INBOUND' && m.type !== 'NOTE') : undefined;
+          if (delCliente) await this.inbox.reaccionarComoIa(accountId, conversationId, delCliente.id, turn.reaction!).catch((e) => this.logger.warn(`No se pudo reaccionar en el chat ${conversationId}: ${(e as Error).message}`));
+          const salida = await this.inbox.sendAsAi(accountId, conversationId, mensajes[0], model);
           enviado = true;
           // Sin el texto no salen archivos sueltos: lo toma una persona.
           if (archivos.length && salida?.status === 'FAILED') {
             await this.routing.handoff(accountId, conversationId, { reason: 'No se pudo enviar la respuesta con sus archivos' });
             return { enviado, vistos: new Set(history.map((m) => m.id)) };
           }
+          if (mensajes.length > 1 && salida?.status !== 'FAILED' && !(await this.seguirEscribiendo(accountId, conversationId, salida?.id, mensajes.slice(1), model))) return { enviado, vistos: new Set(history.map((m) => m.id)) };
           if (!(await this.enviarArchivos(accountId, conversationId, archivos, model))) return { enviado, vistos: new Set(history.map((m) => m.id)) };
         }
       }
@@ -687,11 +714,12 @@ export class AgentService {
     ]);
     const enviables = await this.enviablesDe(accountId, cfg);
     const acciones = await this.accionesDe(accountId, cfg);
-    const ctx = { config: cfg, accountName: account.name, tagCatalog: catalog.map((t) => t.name), lessons, files: await this.archivosDe(accountId, cfg), sendables: enviables, actions: acciones };
+    const natural = esNatural(cfg);
+    const ctx = { config: cfg, accountName: account.name, tagCatalog: catalog.map((t) => t.name), lessons, files: await this.archivosDe(accountId, cfg), sendables: enviables, actions: acciones, natural };
     const result = await this.conMensajeClaro('probar a Redzy', () =>
       this.gateway.run(
         { accountId, task: 'LAB' },
-        { system: buildAgentSystem(ctx), messages: [...history, { role: 'user' as const, content: acciones ? `${momentoDeAcciones(acciones).join('\n')}\n\n${message}` : message }], schema: schemaDelTurno(!!acciones), maxTokens: 2000 },
+        { system: buildAgentSystem(ctx), messages: [...history, { role: 'user' as const, content: acciones ? `${momentoDeAcciones(acciones).join('\n')}\n\n${message}` : message }], schema: schemaDelTurno(!!acciones, natural), maxTokens: 2000 },
       ),
     );
     const files = this.elegidos(result.data?.files, enviables).map((f) => ({ name: f.name, kind: f.kind }));
@@ -700,7 +728,8 @@ export class AgentService {
     const simulado = acciones?.embudo ? { ...acciones, embudo: { ...acciones.embudo, opportunityId: 'prueba', actual: acciones.embudo.etapas[0] ?? null } } : acciones;
     const dicho = [...history.filter((h) => h.role === 'user').map((h) => h.content), message];
     const haria = simulado ? (await this.actions.planear(accountId, 'prueba', pedida, simulado, dicho)).map((a) => describir(a, false)) : [];
-    return { ...result.data, actions: haria, files, sent: message, model: result.model, isFallback: result.isFallback, costUsd: result.costUsd };
+    const turno = result.data as AgentTurn | undefined;
+    return { ...result.data, reply: natural && turno?.reply ? mensajesDe(turno.reply, turno.more).join(SEPARADOR) : result.data?.reply, actions: haria, files, sent: message, model: result.model, isFallback: result.isFallback, costUsd: result.costUsd };
   }
 }
 
@@ -708,6 +737,8 @@ export class AgentService {
 function respondioUnaPersona(m: { direction: string; senderType?: string | null; status?: string | null }) {
   return m.direction === 'OUTBOUND' && m.senderType === 'USER' && m.status !== 'FAILED';
 }
+
+const esNatural = (cfg: object) => (cfg as { naturalConversation?: boolean }).naturalConversation !== false;
 
 function atendidoPorPersona(c: { status: string; aiEnabled: boolean; aiState: string }) {
   return c.status !== 'BOT' || !c.aiEnabled || c.aiState !== 'ATTENDING';

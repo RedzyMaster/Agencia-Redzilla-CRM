@@ -72,6 +72,7 @@ export function PropuestaIa({
       <p data-testid="propuesta-ia-texto" className="max-h-28 overflow-y-auto whitespace-pre-wrap rounded-lg border border-border bg-surface px-3 py-2 text-[13px] leading-snug text-foreground">
         {texto}
       </p>
+      {texto.includes("\n\n---\n\n") ? <p className="text-[12px] text-muted">Sale en varios mensajes: cada línea «---» separa uno.</p> : null}
       {archivos.length ? (
         <div className="flex flex-wrap items-center gap-1.5 text-[12px]">
           <span className="text-muted">{conArchivos ? "Al enviarla también va:" : "Solo van si usas esta respuesta:"}</span>

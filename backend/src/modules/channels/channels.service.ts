@@ -391,6 +391,12 @@ export class ChannelsService {
     this.alDiaHasta.set(accountId, Math.min(ahora + 10_000, cuenta?.planVenceEl?.getTime() ?? Infinity));
   }
 
+  /** «Escribiendo…», donde el canal lo admita. Es un adorno: quien llama ignora los fallos. */
+  async typing(channel: ChannelConnection, externalMessageId: string): Promise<void> {
+    if (isSimulated(channel)) return;
+    await this.adapter(channel.type).typing?.(channel, externalMessageId);
+  }
+
   async send(channel: ChannelConnection, target: OutboundTarget, message: OutboundMessage): Promise<SendResult> {
     // A4 · Último seguro: una cuenta vencida sin pago no envía nada, venga de donde venga el envío.
     await this.exigirCuentaAlDia(channel.accountId);

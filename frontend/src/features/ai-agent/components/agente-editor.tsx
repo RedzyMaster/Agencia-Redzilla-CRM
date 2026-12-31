@@ -17,6 +17,7 @@ import { useAccionesDeAgente, useAgentes } from "../hooks/use-agentes";
 import { ArchivosDelAgente } from "./archivos-del-agente";
 import { ParaEnviar } from "./para-enviar";
 import { QuePuedeHacer } from "./que-puede-hacer";
+import { ConversacionNatural } from "./conversacion-natural";
 import { CuandoRespondeUnaPersona } from "./cuando-responde-una-persona";
 import { Avanzado } from "./avanzado";
 import { ChatDePrueba } from "./chat-de-prueba";
@@ -247,6 +248,8 @@ function Formulario({ agente, agentes, canEdit, volver, abrir }: Props & { agent
           </Paso>
 
           <QuePuedeHacer activas={v.actions ?? []} onChange={(a) => set("actions", a)} canEdit={canEdit} />
+
+          <ConversacionNatural activa={v.naturalConversation ?? true} onChange={(n) => set("naturalConversation", n)} canEdit={canEdit} />
 
           <CuandoRespondeUnaPersona pausa={v.pauseOnHumanReply ?? true} onChange={(p) => set("pauseOnHumanReply", p)} canEdit={canEdit} />
 

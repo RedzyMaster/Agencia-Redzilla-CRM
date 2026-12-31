@@ -75,7 +75,12 @@ export function ChatDePrueba({ agenteId, sinGuardar }: { agenteId: string; sinGu
           <div className="scroll-thin max-h-80 space-y-2 overflow-y-auto" aria-live="polite">
             {turnos.map((t, i) => (
               <div key={i} className={cn("flex flex-col", t.role === "user" ? "items-end" : "items-start")}>
-                <p className={cn("max-w-[85%] rounded-xl px-3 py-2 text-[13px] break-words whitespace-pre-wrap", t.role === "user" ? "bg-bubble-out" : "bg-surface-2")}>{t.ver ?? t.content}</p>
+                {/* Varios mensajes de Redzy se ven como burbujas aparte, igual que llegarían. */}
+                {(t.role === "assistant" ? t.content.split("\n\n---\n\n") : [t.ver ?? t.content]).map((parte, k) => (
+                  <p key={k} className={cn("max-w-[85%] rounded-xl px-3 py-2 text-[13px] break-words whitespace-pre-wrap", t.role === "user" ? "bg-bubble-out" : "bg-surface-2", k > 0 && "mt-1")}>
+                    {parte}
+                  </p>
+                ))}
                 {t.enviaria?.map((f, k) => {
                   const Icono = ICONO[f.kind];
                   return (

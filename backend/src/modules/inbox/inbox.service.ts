@@ -23,7 +23,7 @@ import { vistaPreviaDelTipo } from './message-preview.js';
 import { textoDeLlamada, type EstadoDeLlamada } from './llamada-texto.js';
 import { condicionesDeBusqueda, fragmentoAlrededor, MIN_BUSQUEDA_EN_MENSAJES } from './inbox-search.js';
 import { mensajeSinRespuestaDeIa } from './unread-rules.js';
-import { enMB, limiteDeClase, MAX_PESO_POR_REENVIO, MAX_VIDEO_A_COMPRIMIR, nombreSeguro, validarGrabacion, validarSubida, type ClaseDeArchivo } from './attachment-rules.js';
+import { conExtension, enMB, limiteDeClase, MAX_PESO_POR_REENVIO, MAX_VIDEO_A_COMPRIMIR, nombreSeguro, validarGrabacion, validarSubida, type ClaseDeArchivo } from './attachment-rules.js';
 import { aNotaDeVoz } from './audio-converter.js';
 import { avisoDeTamano, dimensionesWebp, LADO_STICKER } from './sticker-rules.js';
 import { comprimirVideo } from './video-converter.js';
@@ -1408,16 +1408,14 @@ export class InboxService {
   ): Promise<Message> {
     const now = new Date();
     const wasAwaiting = conversation.awaitingSince;
-    // En modo entrenamiento la IA solo propone (no responde sola): que una persona envíe no la pausa.
-    const entrenando = conversation.aiState === 'ATTENDING' && (await this.enEntrenamiento(scope.accountId, conversation));
-    const pausaLaIa = conversation.aiState === 'ATTENDING' && !entrenando;
+    const { pausaLaIa, sigue } = await this.iaAlResponderUnaPersona(scope.accountId, conversation);
     const updated = await this.prisma.conversation.update({
       where: { id: conversationId },
       data: {
         awaitingSince: null,
         slaDueAt: null,
         unreadCount: 0,
-        status: 'OPEN',
+        status: sigue ? 'BOT' : 'OPEN',
         firstResponseAt: conversation.firstResponseAt ?? now,
         hiddenAt: null,
         aiState: pausaLaIa ? 'PAUSED' : conversation.aiState,
@@ -2023,6 +2021,18 @@ export class InboxService {
     );
   }
 
+  /**
+   * Qué pasa con la IA de un chat que ella atiende cuando responde una persona: en entrenamiento no se pausa (solo propone);
+   * si el agente tiene apagado «pausarse cuando responde una persona», sigue atendiendo y el chat se queda con ella.
+   */
+  private async iaAlResponderUnaPersona(accountId: string, chat: { status: string; aiState: string; channelId: string; personId: string }) {
+    if (chat.aiState !== 'ATTENDING') return { pausaLaIa: false, sigue: false };
+    const cfg: { trainingMode: boolean; pauseOnHumanReply?: boolean } | null = await this.ajustesDeIa(accountId, chat);
+    if (cfg?.trainingMode) return { pausaLaIa: false, sigue: false };
+    const pausaLaIa = cfg?.pauseOnHumanReply !== false;
+    return { pausaLaIa, sigue: !pausaLaIa && chat.status === 'BOT' };
+  }
+
   private async enEntrenamiento(accountId: string, chat: { channelId: string; personId: string }) {
     return !!(await this.ajustesDeIa(accountId, chat))?.trainingMode;
   }
@@ -2547,7 +2557,7 @@ export class InboxService {
       contenido = { type: 'LOCATION', location: { latitude: archivo.lat, longitude: archivo.lng, name: archivo.name, address: archivo.address ?? undefined } };
     } else if (archivo.storageRef && archivo.mimeType) {
       const data = await this.storage.read(accountId, archivo.storageRef);
-      contenido = { type: archivo.kind as ClaseDeArchivo, media: { storageRef: archivo.storageRef, mimeType: archivo.mimeType, fileName: archivo.name, sizeBytes: archivo.sizeBytes ?? data.byteLength, data } };
+      contenido = { type: archivo.kind as ClaseDeArchivo, media: { storageRef: archivo.storageRef, mimeType: archivo.mimeType, fileName: conExtension(archivo.name, archivo.mimeType), sizeBytes: archivo.sizeBytes ?? data.byteLength, data } };
     } else return { sent: false, reason: 'El archivo ya no está' };
     const message = await this.deliver(accountId, conversationId, { ...contenido, ...por, agentFile: archivo.name });
     if (por.senderType === 'AI') await this.events.publish(accountId, 'message.sent', { conversationId, messageId: message.id, senderType: 'AI' });
@@ -2692,9 +2702,8 @@ export class InboxService {
       }, TX_CON_CANDADO);
     }
 
-    // El entrenamiento solo importa para el eco en vivo: se mira antes de abrir la transacción.
-    const entrenando = !msg.imported && conversation.aiState === 'ATTENDING' && (await this.enEntrenamiento(msg.accountId, conversation));
-    const pausaLaIa = !msg.imported && conversation.aiState === 'ATTENDING' && !entrenando;
+    // Los ajustes del agente solo importan para el eco en vivo: se miran antes de abrir la transacción.
+    const { pausaLaIa, sigue } = msg.imported ? { pausaLaIa: false, sigue: false } : await this.iaAlResponderUnaPersona(msg.accountId, conversation);
     const chatId = conversation.id;
     const firstResponseAt = conversation.firstResponseAt;
     const aiState = conversation.aiState;
@@ -2739,7 +2748,7 @@ export class InboxService {
         where: { id: chatId },
         data: {
           ...(clienteEscribioDespues ? {} : { awaitingSince: null, slaDueAt: null, unreadCount: 0 }),
-          status: 'OPEN',
+          status: sigue ? 'BOT' : 'OPEN',
           firstResponseAt: firstResponseAt ?? now,
           hiddenAt: null,
           ...(fresco.lastMessageAt.getTime() < now.getTime() ? { lastMessageAt: now, lastMessagePreview: vista } : {}),

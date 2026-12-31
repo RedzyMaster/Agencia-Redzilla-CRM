@@ -121,6 +121,19 @@ describe('Archivos que el agente envía (e2e)', () => {
     await pedir(duena, 'patch', `/ai/agents/${agente}/files/${foto}`).send({ whenToSend: 'cuando pidan el catálogo' }).expect(200);
   });
 
+  it('el nombre no se repite en el agente; se puede cambiar y sale al cliente con su extensión', async () => {
+    const repetido = await subir(duena, 'CATALOGO.png', 'image/png', PNG).expect(400);
+    expect(repetido.body.message).toContain('Ya hay algo para enviar con ese nombre');
+    await pedir(duena, 'post', `/ai/agents/${agente}/files/location`).send({ name: 'el local', lat: 1, lng: 1 }).expect(400);
+    await pedir(duena, 'patch', `/ai/agents/${agente}/files/${foto}`).send({ name: 'El local' }).expect(400);
+    // Cambiarle las mayúsculas a su propio nombre no es repetirlo.
+    await pedir(duena, 'patch', `/ai/agents/${agente}/files/${foto}`).send({ name: 'El Local de Cali' }).expect(200);
+    expect((await pedir(duena, 'patch', `/ai/agents/${agente}/files/${foto}`).send({ name: 'Lista de precios' }).expect(200)).body.name).toBe('Lista de precios');
+    await pedir(duena, 'post', `/ai/agents/${agente}/preview`).send({ message: 'hola' }).expect(200);
+    expect(pedidos[0].system).toContain('A1 · Lista de precios (');
+    await pedir(duena, 'patch', `/ai/agents/${agente}/files/${foto}`).send({ name: 'catalogo.png' }).expect(200);
+  });
+
   it('otra empresa no toca nada; la gerencia y el asesor no cambian', async () => {
     const ruta = `/ai/agents/${agente}/files`;
     const punto = { name: 'x', lat: 1, lng: 1 };

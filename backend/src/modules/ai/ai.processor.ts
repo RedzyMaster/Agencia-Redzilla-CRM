@@ -8,7 +8,7 @@ export class AiProcessor extends WorkerHost {
     super();
   }
 
-  async process(job: Job<{ accountId: string; conversationId: string }>) {
-    await this.agent.runTurn(job.data.accountId, job.data.conversationId, job.name === 'reply' ? 'reply' : 'analyze');
+  async process(job: Job<{ accountId: string; conversationId: string; descartes?: number }>) {
+    await this.agent.runTurn(job.data.accountId, job.data.conversationId, job.name === 'reply' ? 'reply' : 'analyze', job.data.descartes);
   }
 }

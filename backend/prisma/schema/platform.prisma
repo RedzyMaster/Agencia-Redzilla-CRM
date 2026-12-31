@@ -63,6 +63,8 @@ model AiAgent {
   replyDelaySeconds     Int      @default(8)
   /// Lo que puede hacer en el CRM: STAGE, REMINDER, DATA. Vacío: solo conversa.
   actions               String[] @default([])
+  /// Con una persona en el chat: true = Redzy se pausa; false = sigue atendiendo.
+  pauseOnHumanReply     Boolean  @default(true)
   createdAt             DateTime @default(now())
   updatedAt             DateTime @updatedAt
 

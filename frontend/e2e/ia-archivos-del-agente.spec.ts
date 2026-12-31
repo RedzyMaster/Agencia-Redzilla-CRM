@@ -94,7 +94,14 @@ test.describe("Qué puede enviar", () => {
     if (!(await zona.isVisible())) await paso.locator("summary").click();
 
     const foto = `catalogo-${info.project.name}-${Date.now()}.png`;
-    await zona.getByLabel("Subir cosas para enviar").setInputFiles({ name: foto, mimeType: "image/png", buffer: PNG });
+    await zona.getByLabel("Subir cosas para enviar").setInputFiles({ name: `original-${foto}`, mimeType: "image/png", buffer: PNG });
+    // Antes de subir pide el nombre, con el original ya escrito; sin nombre no deja.
+    const nombre = app.getByRole("dialog").getByRole("textbox", { name: `Nombre para original-${foto}` });
+    await expect(nombre).toHaveValue(`original-${foto}`);
+    await nombre.fill("");
+    await expect(app.getByRole("dialog").getByRole("button", { name: "Subir" })).toBeDisabled();
+    await nombre.fill(foto);
+    await app.getByRole("dialog").getByRole("button", { name: "Subir" }).click();
     const fila = zona.getByTestId("para-enviar-fila").filter({ hasText: foto });
     await expect(fila.getByText("Sin esta frase, no lo envía.")).toBeVisible();
     const cuando = fila.getByLabel(`Cuándo enviar ${foto}`);

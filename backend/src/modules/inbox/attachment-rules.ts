@@ -123,6 +123,15 @@ export function validarContenido(mimeType: string, data: Uint8Array, fileName?: 
   return { fileName: nombreSeguro(fileName, mimeType) };
 }
 
+/** El nombre que alguien escribió, con la extensión de su tipo: sin ella, al cliente le llega un archivo que no abre. */
+export function conExtension(nombre: string, mimeType: string): string {
+  const extension = EXTENSION[soloTipo(mimeType)];
+  if (!extension) return nombreSeguro(nombre, mimeType);
+  const tiene = nombre.toLowerCase();
+  const ya = tiene.endsWith(`.${extension}`) || (extension === 'jpg' && tiene.endsWith('.jpeg'));
+  return nombreSeguro(ya ? nombre : `${nombre}.${extension}`, mimeType);
+}
+
 /** Nombre limpio: sin rutas, sin caracteres que estorban y de largo razonable. */
 export function nombreSeguro(fileName: string | undefined, mimeType: string): string {
   const base = (fileName ?? '').split(/[\\/]/).pop() ?? '';

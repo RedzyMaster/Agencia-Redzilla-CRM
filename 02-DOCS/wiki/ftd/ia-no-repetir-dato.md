@@ -14,12 +14,16 @@ timestamp: 2026-12-31T18:30:00Z
 **Alcance.** Solo la acción «anotar datos del cliente». Un valor distinto sí se anota. No cambia lo que una persona puede escribir en la ficha.
 
 ## Tareas
-- [ ] Prueba que falla: el correo quitado a mano y la ciudad deshecha vuelven a aparecer.
-- [ ] No repetir un dato que ya tiene nota de Redzy en ese contacto.
-- [ ] Pruebas, lint y compilación desde cero en verde.
-- [ ] Revisión según `rsc risk`.
+- [x] Prueba que falla: el correo quitado a mano y la ciudad deshecha vuelven a aparecer.
+- [x] No repetir un dato que ya tiene nota de Redzy en ese contacto.
+- [x] Pruebas, lint y compilación desde cero en verde.
+- [x] Revisión según `rsc risk`.
 
 ## Evidencia
+- Antes del arreglo la prueba nueva fallaba (la ciudad volvía a aparecer).
+- Después: `test/ia-` 184 de 184, unitarias 5842 de 5842, lint y compilación correctos.
+- `rsc risk`: 1 revisor; sin bloqueos.
+- Límite: si se borra el chat que tiene la nota, Redzy olvida que ya lo anotó.
 
 ## Siguiente paso
-Escribir la prueba.
+PR hacia `desarrollo` y unión por la persona responsable.

@@ -7,7 +7,7 @@ timestamp: 2026-12-31T00:00:00Z
 topic: sdd
 slug: ia-entiende-y-actua
 status: approved
-branch: feat/ia-entiende-y-actua
+branch: feat/ia-sitio-web
 ---
 
 # Spec — El agente entiende más y hace acciones

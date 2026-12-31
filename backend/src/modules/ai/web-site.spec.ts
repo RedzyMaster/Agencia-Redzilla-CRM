@@ -121,7 +121,7 @@ describe('la descarga de verdad', () => {
 });
 
 describe('turnos de lectura', () => {
-  it('nadie falla por esperar, una empresa lee de una en una y otra no queda detrás', async () => {
+  it('nadie falla por esperar, una empresa lee de una en una y la que acaba de leer pasa al final', async () => {
     const cola = new ColaDeLecturas(2);
     const orden: string[] = [];
     const soltar: (() => void)[] = [];
@@ -129,9 +129,9 @@ describe('turnos de lectura', () => {
     const todas = [tarea('a', 'a1'), tarea('a', 'a2'), tarea('b', 'b1'), tarea('c', 'c1')];
     await vi.waitFor(() => expect(orden).toEqual(['a1', 'b1']));
     soltar[0]();
-    await vi.waitFor(() => expect(orden).toEqual(['a1', 'b1', 'a2']));
+    await vi.waitFor(() => expect(orden).toEqual(['a1', 'b1', 'c1']));
     soltar[1]();
-    await vi.waitFor(() => expect(orden).toEqual(['a1', 'b1', 'a2', 'c1']));
+    await vi.waitFor(() => expect(orden).toEqual(['a1', 'b1', 'c1', 'a2']));
     soltar[2]();
     soltar[3]();
     await Promise.all(todas);

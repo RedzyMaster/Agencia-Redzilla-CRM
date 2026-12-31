@@ -1,0 +1,25 @@
+import { Controller, Get, Param, Query } from '@nestjs/common';
+import { z } from 'zod';
+import { AccountScoped } from '../../common/decorators/auth.decorators.js';
+import { MemberProfileService } from './member-profile.service.js';
+
+const rango = z
+  .object({ from: z.iso.datetime({ offset: true }), to: z.iso.datetime({ offset: true }) })
+  .refine((r) => new Date(r.from) <= new Date(r.to), 'La fecha inicial debe ser anterior a la final');
+
+@Controller('members')
+export class MemberProfileController {
+  constructor(private readonly profiles: MemberProfileService) {}
+
+  @AccountScoped('OWNER', 'ADMIN')
+  @Get('workload')
+  workload() {
+    return this.profiles.workload();
+  }
+
+  @AccountScoped('OWNER', 'ADMIN')
+  @Get(':id/profile')
+  profile(@Param('id') id: string, @Query({ schema: rango }) q: z.infer<typeof rango>) {
+    return this.profiles.profile(id, { from: new Date(q.from), to: new Date(q.to) });
+  }
+}

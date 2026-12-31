@@ -64,7 +64,7 @@ test("invitar varios correos con rol y permisos, y cancelar una invitación", as
   await ventana.getByRole("button", { name: "Listo" }).click();
 
   // Reenviar conserva el rol y los permisos.
-  await main.getByRole("button", { name: /^Invitaciones/ }).click();
+  await main.getByRole("button", { name: /^Invitadas/ }).click();
   await main.getByRole("button", { name: /Reenviar/ }).click();
   await expect.poll(() => enviadas.length).toBe(3);
   expect(enviadas[2]).toEqual({ email: "sofia@ejemplo.co", role: "ADVISOR", canManageTemplates: false, canSendBroadcasts: true });
@@ -75,7 +75,7 @@ test("invitar varios correos con rol y permisos, y cancelar una invitación", as
   await expect(main.getByText("sofia@ejemplo.co")).toHaveCount(0);
 });
 
-test("el equipo se filtra por nombre, rol y acceso", async ({ app }) => {
+test("el equipo se filtra por nombre y por estado", async ({ app }) => {
   await equipoSimulado(app);
   await app.goto("/ajustes?tab=equipo");
   const main = app.getByRole("main");
@@ -85,13 +85,35 @@ test("el equipo se filtra por nombre, rol y acceso", async ({ app }) => {
   await expect(main.getByText("Daniel Gómez")).toBeVisible();
   await expect(main.getByText("Laura Martínez")).toHaveCount(0);
   await main.getByLabel("Buscar persona").fill("");
-  await main.getByLabel("Filtrar por rol").selectOption("MANAGER");
-  await expect(main.getByText("Daniel Gómez")).toHaveCount(0);
-  await expect(main.getByText("Laura Martínez")).toBeVisible();
-  await main.getByLabel("Filtrar por rol").selectOption("");
-  await main.getByRole("button", { name: "Sin acceso 1" }).click();
+  await main.getByRole("button", { name: "Desactivadas 1" }).click();
   await expect(main.getByText("Pedro Inactivo")).toBeVisible();
   // En el celular nada se sale de la pantalla.
+  expect(await app.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+});
+
+test("la ficha de una persona muestra su cuenta, sus cifras por fechas y lo que puede su rol", async ({ app }) => {
+  await app.goto("/ajustes?tab=equipo");
+  const main = app.getByRole("main");
+  const pedidas: URL[] = [];
+  app.on("request", (r) => r.url().includes("/profile?") && pedidas.push(new URL(r.url())));
+  await main.getByRole("button", { name: "Ver la ficha de Laura Martínez" }).click();
+  await expect(main.getByRole("heading", { level: 2, name: "Laura Martínez" })).toBeVisible();
+  await expect(main.getByText("gerente@redzilla.co")).toBeVisible();
+  await expect(main.getByText("Correo y contraseña")).toBeVisible();
+  await expect(main.getByTestId("cifra-sin responder")).toBeVisible();
+  await main.getByRole("button", { name: "30 días" }).click();
+  await expect.poll(() => pedidas.length).toBeGreaterThanOrEqual(2);
+  const ultima = pedidas.at(-1)!.searchParams;
+  expect(Date.parse(ultima.get("to")!) - Date.parse(ultima.get("from")!)).toBeGreaterThan(28 * 86_400_000);
+  await main.getByRole("button", { name: "Elegir…" }).click();
+  await main.getByLabel("Desde").fill("2026-01-02T08:00");
+  await main.getByLabel("Hasta").fill("2026-01-01T08:00");
+  await expect(main.getByText("La fecha inicial debe ser anterior a la final.")).toBeVisible();
+  expect(await app.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+  await main.getByRole("button", { name: "Todas las personas" }).click();
+  await main.getByRole("button", { name: "Permisos", exact: true }).click();
+  await main.getByRole("button", { name: /^Observador/ }).click();
+  await expect(main.getByText("Puede 0 de 6 cosas")).toBeVisible();
   expect(await app.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
 });
 

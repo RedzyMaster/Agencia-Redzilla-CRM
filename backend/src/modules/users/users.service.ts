@@ -84,6 +84,30 @@ export class UsersService {
     return !!fuera;
   }
 
+  /** El correo de un miembro de esa cuenta, o `null`. */
+  async correoDeMiembro(accountId: string, membershipId: string): Promise<string | null> {
+    const m = await this.prisma.membership.findFirst({ where: { id: membershipId, accountId }, select: { user: { select: { email: true } } } });
+    return m?.user.email ?? null;
+  }
+
+  /**
+   * Cambia el nombre de una persona del equipo. El nombre es del usuario, no de la cuenta: si además está en otra cuenta,
+   * solo lo cambia la propia persona. Al propietario no lo renombra nadie más.
+   */
+  async renameMember(membershipId: string, name: string) {
+    const { accountId, userId } = TenantContext.current();
+    const member = await this.prisma.membership.findFirst({ where: { id: membershipId, accountId } });
+    if (!member) throw new NotFoundException('Esa persona no es de este equipo');
+    if (member.userId !== userId) {
+      if (member.role === 'OWNER') throw new BadRequestException('No se puede cambiar al propietario');
+      const cuentas = await this.prisma.membership.count({ where: { userId: member.userId } });
+      if (cuentas > 1) throw new ConflictException('Esta persona también está en otra cuenta: su nombre lo cambia ella en su Perfil');
+    }
+    await this.prisma.user.update({ where: { id: member.userId }, data: { name } });
+    await this.audit.log('member.updated', 'Membership', membershipId, { name });
+    return { name };
+  }
+
   async listMembers() {
     const { accountId } = TenantContext.current();
     const members = await this.prisma.membership.findMany({

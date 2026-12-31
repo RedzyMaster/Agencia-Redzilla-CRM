@@ -12,6 +12,16 @@ export function useMembers() {
   return useQuery({ queryKey: ["members", acc], queryFn: teamService.list, enabled: !!acc, staleTime: 30_000 });
 }
 
+export function useCarga(activo: boolean) {
+  const acc = useSession((s) => s.activeAccountId);
+  return useQuery({ queryKey: ["members", acc, "carga"], queryFn: teamService.workload, enabled: !!acc && activo, staleTime: 30_000 });
+}
+
+export function useFicha(id: string, from: string, to: string) {
+  const acc = useSession((s) => s.activeAccountId);
+  return useQuery({ queryKey: ["members", acc, "ficha", id, from, to], queryFn: () => teamService.profile(id, from, to), enabled: !!acc, placeholderData: (antes) => antes });
+}
+
 /** Nombre por userId (asesores en la bandeja, el embudo y los informes). */
 
 export function useMemberMap() {
@@ -43,6 +53,8 @@ export function useTeamMutations() {
       },
       onError: (e) => toast.error(e.message),
     }),
+    renombrar: useMutation({ mutationFn: (v: { id: string; name: string }) => teamService.rename(v.id, v.name), onSuccess: () => (refresh(), toast.success("Nombre actualizado")), onError: (e) => toast.error(e.message) }),
+    enviarClave: useMutation({ mutationFn: teamService.passwordReset, onSuccess: () => toast.success("Le enviamos el enlace a su correo"), onError: (e) => toast.error(e.message) }),
     presence: useMutation({ mutationFn: teamService.setPresence, onSuccess: refresh }),
   };
 }

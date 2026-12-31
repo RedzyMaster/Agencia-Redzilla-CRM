@@ -17,12 +17,13 @@ import type { Prisma } from '../../generated/prisma/client.js';
 import { claseDeArchivo, FileReaderService } from './file-reader.service.js';
 import { agenteDelCanal, agenteDelChat, agentePrincipal } from '../agents/agent-resolve.js';
 import { AiBudgetExceededError, AiDailyCapExceededError, AiGatewayService, AiUnavailableError } from './ai-gateway.service.js';
-import { agentTurnSchema, schemaDelTurno, MAX_ENVIOS_POR_RESPUESTA, buildAgentSystem, buildPersonContext, toChatHistory, textoParaLaIa, type AgentTurn } from './agent.prompts.js';
+import { agentTurnSchema, otraVez, schemaDelTurno, MAX_ENVIOS_POR_RESPUESTA, buildAgentSystem, buildPersonContext, toChatHistory, textoParaLaIa, type AgentTurn } from './agent.prompts.js';
 import { motivoDeFallo } from './motivo-de-fallo.js';
 import { SUGGESTED_MODELS } from './providers/ai-provider.js';
 import { AiSuggestionsService } from './ai-suggestions.service.js';
 import { AiActionsService } from './ai-actions.service.js';
 import { mensajesDe, SEPARADOR } from './conversacion-natural.js';
+import { hayEnviados, sinRepetidos } from './envios-repetidos.js';
 import { activasDe, describir, momentoDeAcciones, type Accion } from './agent-actions.js';
 import { AiLessonsService } from './ai-lessons.service.js';
 import { AiQuestionsService } from './ai-questions.service.js';
@@ -346,7 +347,7 @@ export class AgentService {
         {
           system: buildAgentSystem(promptCtx),
           messages: toChatHistory(history, buildPersonContext(promptCtx)),
-          schema: schemaDelTurno(!!promptCtx.actions, promptCtx.natural),
+          schema: schemaDelTurno(!!promptCtx.actions, promptCtx.natural, hayEnviados(history)),
           maxTokens: 2000,
         },
       );
@@ -399,7 +400,7 @@ export class AgentService {
       const ahora = await this.inbox.findForSystem(accountId, conversationId);
       if (!ahora || ahora.status !== 'BOT' || !ahora.aiEnabled || ahora.aiState !== 'ATTENDING') return;
       let enviado = false;
-      const archivos = this.elegidos(turn.files, enviables);
+      const archivos = sinRepetidos(this.elegidos(turn.files, enviables), history, turn.again);
       const texto = turn.reply.trim() || (archivos.length ? 'Te lo envío.' : '');
       const contesto = !!texto;
       const mensajes = mensajesDe(texto, promptCtx.natural ? turn.more?.map(withoutCrmContext) : null);
@@ -477,26 +478,26 @@ export class AgentService {
     ]);
     const enviables = await this.enviablesDe(accountId, cfg);
     const ctx = { config: cfg, accountName: account.name, personName: conversation.person.name, knownQualification: conversation.person.qualification, tagCatalog: catalog.map((t) => t.name), lessons, files: await this.archivosDe(accountId, cfg), sendables: enviables };
-    return { ctx, enviables, messages: toChatHistory(history, buildPersonContext(ctx)) };
+    return { ctx, enviables, history, messages: toChatHistory(history, buildPersonContext(ctx)) };
   }
 
-  private async proponer(accountId: string, conversationId: string, ctx: Parameters<typeof buildAgentSystem>[0], messages: ReturnType<typeof toChatHistory>, enviables: Awaited<ReturnType<AgentService['enviablesDe']>> = []) {
+  private async proponer(accountId: string, conversationId: string, ctx: Parameters<typeof buildAgentSystem>[0], messages: ReturnType<typeof toChatHistory>, enviables: Awaited<ReturnType<AgentService['enviablesDe']>> = [], history: Parameters<typeof sinRepetidos>[1] = []) {
     const system = `${buildAgentSystem(ctx)}\n\nEstás ayudando a un asesor humano: escribe SOLO el texto del próximo mensaje que él enviaría.`;
     const pedido = { accountId, conversationId, task: 'SUGGEST' as const };
     if (!enviables.length) {
       const result = await this.gateway.run(pedido, { system, messages, maxTokens: 800 });
       return { text: withoutCrmContext(result.text), fileIds: [] as string[], model: result.model, isFallback: result.isFallback };
     }
-    const result = await this.gateway.run(pedido, { system, messages, schema: propuestaSchema, maxTokens: 800 });
+    const result = await this.gateway.run(pedido, { system, messages, schema: hayEnviados(history) ? propuestaSchema.extend(otraVez) : propuestaSchema, maxTokens: 800 });
     const data = result.data!;
-    const archivos = this.elegidos(data.files, enviables);
+    const archivos = sinRepetidos(this.elegidos(data.files, enviables), history, (data as Pick<AgentTurn, 'again'>).again);
     return { text: withoutCrmContext(data.reply) || (archivos.length ? 'Te lo envío.' : ''), fileIds: archivos.map((f) => f.id), model: result.model, isFallback: result.isFallback };
   }
 
   /** «Corregir»: la persona dice qué estuvo mal y la IA rehace la propuesta pendiente. No se envía nada al cliente. */
   async correct(conversationId: string, feedback: string, asLesson: boolean) {
     const { accountId, userId } = TenantContext.current();
-    const { ctx, messages, enviables } = await this.chatForAdvisor(accountId, conversationId);
+    const { ctx, messages, enviables, history } = await this.chatForAdvisor(accountId, conversationId);
     const pending = await this.suggestions.pending(accountId, conversationId);
     if (!pending) throw new NotFoundException('No hay una propuesta para corregir');
     const nota = `Tu propuesta anterior fue: «${pending.text}».\nEl asesor la corrige así: «${feedback}».\nEscribe SOLO el nuevo mensaje corregido.`;
@@ -506,7 +507,7 @@ export class AgentService {
     else messages.push({ role: 'user', content: nota });
     let result;
     try {
-      result = await this.proponer(accountId, conversationId, ctx, messages, enviables);
+      result = await this.proponer(accountId, conversationId, ctx, messages, enviables, history);
     } catch (err) {
       if (err instanceof AiUnavailableError || err instanceof AiBudgetExceededError) {
         throw new ServiceUnavailableException('Redzy no está disponible o se alcanzó el tope de gasto: no se pudo corregir la propuesta.');
@@ -562,10 +563,10 @@ export class AgentService {
   /** Sugerencia de respuesta para el asesor (no se envía sola). */
   async suggest(conversationId: string) {
     const { accountId, userId } = TenantContext.current();
-    const { ctx, messages, enviables } = await this.chatForAdvisor(accountId, conversationId);
+    const { ctx, messages, enviables, history } = await this.chatForAdvisor(accountId, conversationId);
     if (!messages.length) return { text: '', model: null };
     if (messages.at(-1)?.role === 'assistant') messages.push({ role: 'user', content: '(La persona aún no responde. Sugiere un mensaje de seguimiento.)' });
-    const result = await this.conMensajeClaro('sugerir una respuesta', () => this.proponer(accountId, conversationId, ctx, messages, enviables));
+    const result = await this.conMensajeClaro('sugerir una respuesta', () => this.proponer(accountId, conversationId, ctx, messages, enviables, history));
     // Se guarda para medir qué hizo la persona con ella; sin texto no hay nada que medir.
     const { text, fileIds } = result;
     const saved = text.trim() ? await this.suggestions.create(accountId, conversationId, { text, model: result.model, source: 'BUTTON', createdById: userId, ...(fileIds.length ? { fileIds } : {}) }) : null;

@@ -400,7 +400,9 @@ export class AgentService {
       const ahora = await this.inbox.findForSystem(accountId, conversationId);
       if (!ahora || ahora.status !== 'BOT' || !ahora.aiEnabled || ahora.aiState !== 'ATTENDING') return;
       let enviado = false;
-      const archivos = sinRepetidos(this.elegidos(turn.files, enviables), history, turn.again);
+      // Sin texto, el archivo es toda la respuesta: quitarlo dejaría al cliente sin nada.
+      const elegidos = this.elegidos(turn.files, enviables);
+      const archivos = turn.reply.trim() ? sinRepetidos(elegidos, history, turn.again) : elegidos;
       const texto = turn.reply.trim() || (archivos.length ? 'Te lo envío.' : '');
       const contesto = !!texto;
       const mensajes = mensajesDe(texto, promptCtx.natural ? turn.more?.map(withoutCrmContext) : null);
@@ -497,7 +499,8 @@ export class AgentService {
   /** «Corregir»: la persona dice qué estuvo mal y la IA rehace la propuesta pendiente. No se envía nada al cliente. */
   async correct(conversationId: string, feedback: string, asLesson: boolean) {
     const { accountId, userId } = TenantContext.current();
-    const { ctx, messages, enviables, history } = await this.chatForAdvisor(accountId, conversationId);
+    // Sin historial aquí: lo que el asesor pide al corregir manda, aunque el archivo ya hubiera salido.
+    const { ctx, messages, enviables } = await this.chatForAdvisor(accountId, conversationId);
     const pending = await this.suggestions.pending(accountId, conversationId);
     if (!pending) throw new NotFoundException('No hay una propuesta para corregir');
     const nota = `Tu propuesta anterior fue: «${pending.text}».\nEl asesor la corrige así: «${feedback}».\nEscribe SOLO el nuevo mensaje corregido.`;
@@ -507,7 +510,7 @@ export class AgentService {
     else messages.push({ role: 'user', content: nota });
     let result;
     try {
-      result = await this.proponer(accountId, conversationId, ctx, messages, enviables, history);
+      result = await this.proponer(accountId, conversationId, ctx, messages, enviables);
     } catch (err) {
       if (err instanceof AiUnavailableError || err instanceof AiBudgetExceededError) {
         throw new ServiceUnavailableException('Redzy no está disponible o se alcanzó el tope de gasto: no se pudo corregir la propuesta.');

@@ -11,14 +11,23 @@ const enviadoComo = (m: Historial[number]) => (m.direction === 'OUTBOUND' && m.s
 /** Sin tildes ni mayúsculas, partido en palabras. */
 const palabras = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().split(/[^\p{L}\p{N}]+/u);
 
+/** Pedir de nuevo sin nombrar nada: «reenvíalo», «no me llegó», «mándalo otra vez». */
+const PIDE_REPETIR = /reenv|no me (ha )?llego|(mand|envi|pas)\w* (otra vez|de nuevo)/;
+/** Lo nombra para decir que ya lo tiene. */
+const YA_LO_TIENE = /gracias|ya (lo |la )?(vi|recibi|tengo)|ya me llego/;
 /** Una ubicación casi nunca se pide por su nombre. */
-const PIDE_EL_LUGAR = ['direccion', 'ubicacion', 'donde', 'mapa'];
+const PIDE_EL_LUGAR = /\b(direccion|ubicacion|mapa)\b|\bdonde (queda|estan)/;
 
-/** El cliente dijo alguna palabra propia del nombre («catálogo» en «Catálogo de tareas.pdf») o, de un lugar, la dirección. */
-function loNombra({ name: nombre, kind }: { name: string; kind?: string }, dicho: string[]): boolean {
-  const propias = palabras(nombre.replace(/\.[a-z0-9]{2,4}$/i, '')).filter((p) => p.length >= 4 && p !== 'para');
-  const oidas = new Set(dicho.flatMap(palabras));
-  return [...propias, ...(kind === 'LOCATION' ? PIDE_EL_LUGAR : [])].some((p) => oidas.has(p));
+const plano = (texto: string) => palabras(texto).filter(Boolean).join(' ');
+
+/** El cliente lo pide con sus palabras: pide repetirlo, lo nombra por lo principal («catálogo») o, de un lugar, pregunta dónde. */
+function loPide({ name, kind }: { name: string; kind?: string }, dicho: string[]): boolean {
+  const principal = palabras(name.replace(/\.[a-z0-9]{2,4}$/i, '')).find((p) => p.length >= 4 && p !== 'para');
+  return dicho.map(plano).some((texto) => {
+    if (PIDE_REPETIR.test(texto)) return true;
+    if (YA_LO_TIENE.test(texto)) return false;
+    return (!!principal && texto.split(' ').includes(principal)) || (kind === 'LOCATION' && PIDE_EL_LUGAR.test(texto));
+  });
 }
 
 export const hayEnviados = (history: Historial) => history.some((m) => !!enviadoComo(m));
@@ -28,6 +37,6 @@ export function sinRepetidos<T extends { code: string; name: string; kind?: stri
     const ultimo = history.findLastIndex((m) => enviadoComo(m) === archivo.name);
     if (ultimo < 0) return true;
     const dicho = clientTurns(history.slice(ultimo + 1));
-    return loNombra(archivo, dicho) || (otraVez ?? []).some((p) => p.code.trim().toUpperCase() === archivo.code && !!realQuote(p.quote, dicho));
+    return loPide(archivo, dicho) || (otraVez ?? []).some((p) => p.code.trim().toUpperCase() === archivo.code && !!realQuote(p.quote, dicho));
   });
 }

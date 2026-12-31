@@ -328,6 +328,12 @@ export class UsersService {
     return { name };
   }
 
+  /** Guarda (o quita, con null) la foto de la persona. Es suya: solo toca su propia fila. Ya viene validada. */
+  async guardarFoto(userId: string, photo: string | null) {
+    await this.prisma.user.update({ where: { id: userId }, data: { avatarUrl: photo } });
+    return { avatarUrl: photo };
+  }
+
   async guardarWhatsapp(userId: string, whatsapp: string | null) {
     await this.prisma.user.update({ where: { id: userId }, data: { whatsapp } });
     return { whatsapp };

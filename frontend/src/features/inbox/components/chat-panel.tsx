@@ -34,6 +34,7 @@ import { Composer, type ManejoDeComposer } from "./composer";
 import { EtiquetasDialogo } from "./etiquetas-dialogo";
 import { ContactSidebar, type ModoFicha } from "./contact-sidebar";
 import { InicioDelChat } from "./inicio-del-chat";
+import { enCascada } from "../lib/cascada";
 import { MessageBubble, type AccionesDeMensaje } from "./message-bubble";
 import { MAX_MENSAJES_REENVIO } from "../lib/reenviar";
 import { NextMessageBar } from "./next-message-bar";
@@ -485,9 +486,11 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
           {messages && !hayMasAnteriores ? <InicioDelChat conversation={conversation} cuenta={cuenta} /> : null}
           {/* Cada día va en su propio bloque: la etiqueta del día se queda pegada arriba solo mientras ese día está a la vista y la
               siguiente la empuja (como en WhatsApp). Sueltas, todas se pegaban arriba y se amontonaban unas sobre otras. */}
-          {porDia(visibles ?? []).map((dia) => (
+          {porDia(visibles ?? []).map((dia) => {
+            const cascada = enCascada(dia.mensajes, nuevosAlAbrir.cuantos > 0 ? divisorEn : null);
+            return (
             // La clave lleva también el primer mensaje: si la lista llega desordenada, un mismo día puede salir en dos bloques y la clave no se repite.
-            <div key={`${dia.clave}-${dia.mensajes[0].id}`} data-dia={dia.clave} className="space-y-1.5">
+            <div key={`${dia.clave}-${dia.mensajes[0].id}`} data-dia={dia.clave} className="space-y-1">
               <div className="sticky top-0 z-10 my-3 flex items-center justify-center">
                 <span className="rounded-full bg-surface/90 px-3 py-1 text-[11px] font-medium text-muted capitalize shadow-card backdrop-blur">{dayLabel(dia.mensajes[0].createdAt)}</span>
               </div>
@@ -498,11 +501,12 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
                       <span className="rounded-full bg-brand-soft px-3.5 py-1 text-[12px] font-semibold text-brand shadow-card">{etiquetaDeNuevos(nuevosAlAbrir.cuantos)}</span>
                     </div>
                   ) : null}
-                  <MessageBubble m={m} authorName={m.senderName ?? (m.senderUserId ? (m.senderUserId === me?.id ? me.name : members.get(m.senderUserId)?.name) : undefined)} acciones={m.type === "NOTE" ? undefined : acciones} notaEditable={!readOnly && m.type === "NOTE" && m.senderType === "USER" && !m.optimistic && (m.senderUserId === me?.id || !!canAssignOthers)} seleccion={idsMarcados ? { marcado: idsMarcados.includes(m.id), onAlternar: () => alternarMarca(m.id) } : undefined} />
+                  <MessageBubble m={m} lugar={cascada.get(m.id)} authorName={m.senderName ?? (m.senderUserId ? (m.senderUserId === me?.id ? me.name : members.get(m.senderUserId)?.name) : undefined)} acciones={m.type === "NOTE" ? undefined : acciones} notaEditable={!readOnly && m.type === "NOTE" && m.senderType === "USER" && !m.optimistic && (m.senderUserId === me?.id || !!canAssignOthers)} seleccion={idsMarcados ? { marcado: idsMarcados.includes(m.id), onAlternar: () => alternarMarca(m.id) } : undefined} />
                 </Fragment>
               ))}
             </div>
-          ))}
+            );
+          })}
         </div>
         {otrosEnElChat.length > 0 ? (
           <p role="status" className="pointer-events-none absolute bottom-2 left-3 z-10 max-w-[60%] truncate rounded-full bg-surface/95 px-3 py-1 text-[12px] font-medium text-brand shadow-card">

@@ -6,11 +6,13 @@ const esMovil = (page: Page) => (page.viewportSize()?.width ?? 1280) < 768;
 const imagenDelChat = (page: Page) => page.locator("div.chat-pattern").first().evaluate((el) => getComputedStyle(el).backgroundImage);
 const colorDelChat = (page: Page) => page.locator("div.chat-pattern").first().evaluate((el) => getComputedStyle(el).backgroundColor);
 
-/** La tuerca abre el panel con «Fondo del chat» a la vista (y, para quien administra, el botón «Tiempos de respuesta»). */
+/** La tuerca abre una lista; «Fondo del chat» es su primera opción. */
 async function abrirPanel(page: Page, seccion: "Fondo del chat") {
   const panel = page.getByRole("dialog", { name: "Configuración de la bandeja" });
   if (!(await panel.isVisible())) await page.getByRole("button", { name: "Configuración de la bandeja" }).click();
   await expect(panel).toBeVisible();
+  const opcion = panel.getByRole("button", { name: new RegExp(`^${seccion}`) });
+  if (await opcion.isVisible()) await opcion.click();
   await expect(panel.getByRole("heading", { name: seccion })).toBeVisible();
   return panel;
 }
@@ -64,11 +66,9 @@ test.describe("Fondo del chat", () => {
     await expect(app.locator("html")).toHaveAttribute("data-fondo", "puntos");
   });
 
-  test("la tuerca muestra de una vez el fondo del chat, sin ocupado, densidad ni avisos", async ({ app }) => {
+  test("la tuerca lleva al fondo del chat, sin ocupado, densidad ni avisos", async ({ app }) => {
     await abrir(app, "/bandeja?vista=todas");
-    await app.getByRole("button", { name: "Configuración de la bandeja" }).click();
-    const panel = app.getByRole("dialog", { name: "Configuración de la bandeja" });
-    await expect(panel.getByRole("heading", { name: "Fondo del chat" })).toBeVisible();
+    const panel = await abrirPanel(app, "Fondo del chat");
     for (const nombre of ["Por Defecto", "Liso", "Puntos", "Beige", "Color Marca", "Ondas", "Personalización", "Mi Imagen"]) {
       await expect(panel.getByRole("button", { name: nombre, exact: true })).toBeVisible();
     }

@@ -19,6 +19,10 @@ export function VistaSync() {
   const accountId = useActiveAccount()?.id;
   // El fondo del chat se aplica con un atributo en <html> (los estilos están en globals.css).
   const fondo = useVista((s) => s.fondo);
+  const colorDeMensajes = useVista((s) => s.colorDeMensajes);
+  useEffect(() => {
+    document.documentElement.dataset.mensajes = colorDeMensajes;
+  }, [colorDeMensajes]);
   const fondoPropio = useVista((s) => s.fondoPropio);
   const fondoBrillo = useVista((s) => s.fondoBrillo);
   const fondoColor = useVista((s) => s.fondoColor);

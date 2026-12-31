@@ -8,7 +8,7 @@ import type { ConversationDetail } from "../types";
 
 /**
  * La «portada» del chat, al principio de todo: la foto, el nombre, el teléfono o ID y por dónde llegó (un anuncio de Meta, con el
- * ID de la campaña si lo trae, o directo al número de la cuenta). Solo se ve al subir hasta el primer mensaje.
+ * ID del anuncio si lo trae, o directo al número de la cuenta). Solo se ve al subir hasta el primer mensaje.
  */
 export function InicioDelChat({ conversation, cuenta }: { conversation: ConversationDetail; cuenta: string }) {
   const nombre = conversation.person.name?.trim() || "Sin nombre";
@@ -26,7 +26,7 @@ export function InicioDelChat({ conversation, cuenta }: { conversation: Conversa
         <span className="truncate">{anuncio ? "Llegó por un anuncio de Meta" : `Llegó directo · ${cuenta}`}</span>
       </p>
       {anuncio?.headline ? <p className="max-w-full truncate text-[12px] text-muted">«{anuncio.headline}»</p> : null}
-      {anuncio?.source_id ? <p className="text-[11px] text-muted tabular">ID de la campaña: {anuncio.source_id}</p> : null}
+      {anuncio?.source_id ? <p className="text-[11px] text-muted tabular">ID del anuncio: {anuncio.source_id}</p> : null}
       <p className="mt-0.5 text-[11px] text-muted">Conversación iniciada el {llegada}</p>
     </section>
   );

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { ArrowLeft, Check, ChevronRight, ImagePlus, Pipette, Settings, Timer, Trash2 } from "lucide-react";
+import { ArrowLeft, Check, ChevronRight, ImagePlus, MessageCircle, Palette, Pipette, Settings, Timer, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { HojaInferior } from "@/components/ui/hoja-inferior";
@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/primitives";
 import { COLOR_DE_FONDO_VALIDO, FONDOS, useVista, type FondoChat } from "@/features/shell/store/vista.store";
 import { useActiveAccount } from "@/features/auth/store/session.store";
 import { useAccountSettings } from "@/features/settings/hooks/use-settings";
+import { ColorDeLosMensajes, NOMBRE_DEL_COLOR } from "./color-de-los-mensajes";
 import { resumenDeTiempos, TiemposDeRespuesta } from "./tiempos-de-respuesta";
 import { reducirImagen } from "@/lib/reducir-imagen";
 import { hexAHsl, hslAHex } from "../lib/color-hsl";
@@ -52,7 +53,7 @@ function Muestra({ nombre, elegida, onClick, estilo, children }: { nombre: strin
   );
 }
 
-type Vista = "inicio" | "tiempos";
+type Vista = "inicio" | "fondo" | "mensajes" | "tiempos";
 
 /** Una fila del menú de la tuerca, como en WhatsApp: ícono, nombre, cómo está ahora y una flecha; al tocarla se abren sus opciones. */
 function Opcion({ icono, titulo, detalle, onClick }: { icono: ReactNode; titulo: string; detalle: string; onClick: () => void }) {
@@ -71,8 +72,8 @@ function Opcion({ icono, titulo, detalle, onClick }: { icono: ReactNode; titulo:
 }
 
 /**
- * La tuerca de la Bandeja: al tocarla se ve de una vez el «Fondo del chat» (fondos en miniatura, un color propio o una imagen propia
- * que se puede aclarar u oscurecer) y, para quien administra, el botón «Tiempos de respuesta». El sonido y los avisos se encienden
+ * La tuerca de la Bandeja: una lista corta que dice cómo está cada cosa. «Fondo del chat» (miniaturas, un color o una imagen propia),
+ * «Color de los mensajes» (verde suave o el de la marca) y, para quien administra, «Tiempos de respuesta». El sonido y los avisos se encienden
  * y apagan con «Notificaciones» en la barra de arriba. Lo visual se guarda en este navegador.
  */
 export function MenuConfiguracion() {
@@ -113,7 +114,9 @@ export function MenuConfiguracion() {
     }
   };
   const elegir = (id: FondoChat) => setFondo(id);
-  const titulos: Record<Exclude<Vista, "inicio">, string> = { tiempos: "Tiempos de respuesta" };
+  const colorDeMensajes = useVista((s) => s.colorDeMensajes);
+  const titulos: Record<Exclude<Vista, "inicio">, string> = { fondo: "Fondo del Chat", mensajes: "Color de los mensajes", tiempos: "Tiempos de respuesta" };
+  const nombreDelFondo = fondo === "propio" ? "Mi Imagen" : fondo === "color" ? "Personalización" : (FONDOS.find((f) => f.id === fondo)?.nombre ?? "Por Defecto");
 
   const cambiarApertura = (v: boolean) => {
     setAbierto(v);
@@ -262,15 +265,12 @@ export function MenuConfiguracion() {
   const contenido = (
     <>
       {vista === "inicio" ? (
-        <div className="space-y-3">
-          <div className="space-y-0.5">
-            {puedeCambiarTiempos ? <Opcion icono={<Timer />} titulo="Tiempos de respuesta" detalle={resumenDeTiempos(cuenta)} onClick={() => setVista("tiempos")} /> : null}
-          </div>
-          <div className="space-y-3">
-            <h3 className="px-0.5 text-[15px] font-bold">Fondo del Chat</h3>
-            {fondoDelChat}
-          </div>
-        </div>      ) : (
+        <div className="divide-y divide-border">
+          <Opcion icono={<Palette />} titulo="Fondo del chat" detalle={nombreDelFondo} onClick={() => setVista("fondo")} />
+          <Opcion icono={<MessageCircle />} titulo="Color de los mensajes" detalle={NOMBRE_DEL_COLOR[colorDeMensajes]} onClick={() => setVista("mensajes")} />
+          {puedeCambiarTiempos ? <Opcion icono={<Timer />} titulo="Tiempos de respuesta" detalle={resumenDeTiempos(cuenta)} onClick={() => setVista("tiempos")} /> : null}
+        </div>
+      ) : (
         <div className="space-y-3">
           <div className="flex items-center gap-2">
             <Button variant="ghost" size="icon-sm" aria-label="Volver" onClick={() => setVista("inicio")}>
@@ -279,6 +279,8 @@ export function MenuConfiguracion() {
             <h3 className="text-[15px] font-bold">{titulos[vista]}</h3>
           </div>
 
+          {vista === "fondo" ? fondoDelChat : null}
+          {vista === "mensajes" ? <ColorDeLosMensajes /> : null}
           {vista === "tiempos" && puedeCambiarTiempos ? <TiemposDeRespuesta /> : null}
         </div>
       )}
@@ -301,7 +303,7 @@ export function MenuConfiguracion() {
           label="Configuración de la bandeja"
           open={abierto}
           onOpenChange={cambiarApertura}
-          className={cn("max-h-[85vh] max-w-[calc(100vw-1.5rem)] overflow-y-auto bg-surface p-2", "w-[22rem] p-3")}
+          className={cn("max-h-[85vh] max-w-[calc(100vw-1.5rem)] overflow-y-auto bg-surface p-2", vista === "inicio" ? "w-[19rem]" : "w-[22rem] p-3")}
           trigger={tuerca}
         >
           {contenido}

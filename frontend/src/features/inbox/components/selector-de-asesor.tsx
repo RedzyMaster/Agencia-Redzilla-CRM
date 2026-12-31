@@ -1,11 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { Check, ChevronDown, UserMinus, UserPlus } from "lucide-react";
+import { Check, ChevronDown, UserMinus, UserPlus, UsersRound } from "lucide-react";
 import { Avatar } from "@/components/ui/primitives";
 import { Button } from "@/components/ui/button";
 import { DropdownContent, DropdownItem, DropdownLabel, DropdownMenu, DropdownSeparator, DropdownTrigger } from "@/components/ui/overlays";
-import { PRESENCE_COLOR, PRESENCE_LABEL, useMembers } from "@/features/team";
+import { PRESENCE_COLOR, PRESENCE_LABEL, useEquipos, useMembers } from "@/features/team";
 import { cn } from "@/lib/utils";
 import { useConteoPorAsesor } from "../hooks/use-inbox";
 
@@ -42,6 +42,8 @@ export function SelectorDeAsesor({
   yo,
   puedeAsignarAOtros,
   onAsignar,
+  equipoId,
+  onPasarAEquipo,
 }: {
   asignadoA: { id: string; name: string } | undefined;
   /** El chat tiene asesor, aunque aún no sepamos su nombre (el equipo carga aparte). */
@@ -49,10 +51,14 @@ export function SelectorDeAsesor({
   yo: { id: string; name: string } | null | undefined;
   puedeAsignarAOtros: boolean;
   onAsignar: (userId: string | null) => void;
+  /** El equipo que atiende el chat, si tiene. */
+  equipoId?: string | null;
+  onPasarAEquipo?: (teamId: string | null) => void;
 }) {
   const [abierto, setAbierto] = useState(false);
   const { data: equipo } = useMembers();
   const { data: conteo } = useConteoPorAsesor(abierto);
+  const { data: equipos = [] } = useEquipos();
   const miembroYo = yo ? equipo?.members.find((m) => m.userId === yo.id) : undefined;
   const otros = puedeAsignarAOtros ? (equipo?.members ?? []).filter((m) => m.isActive && ["ADVISOR", "MANAGER"].includes(m.role) && m.userId !== yo?.id) : [];
   const chatsDe = (id: string) => (conteo ? (conteo[id] ?? 0) : undefined);
@@ -93,6 +99,28 @@ export function SelectorDeAsesor({
                   <Fila nombre={m.name} detalle={`${PRESENCE_LABEL[m.presence]} · ${m.role === "MANAGER" ? "Gerente" : "Asesor"}`} estado={PRESENCE_COLOR[m.presence]} chats={chatsDe(m.userId)} actual={asignadoA?.id === m.userId} />
                 </DropdownItem>
               ))}
+            </div>
+          </>
+        ) : null}
+        {onPasarAEquipo && equipos.length ? (
+          <>
+            <DropdownSeparator />
+            <DropdownLabel>Pasar a un equipo</DropdownLabel>
+            <div className="max-h-48 overflow-y-auto">
+              {equipos.map((e) => (
+                <DropdownItem key={e.id} className="gap-3 py-2" onSelect={() => (equipoId === e.id ? undefined : onPasarAEquipo(e.id))}>
+                  <span className="grid size-8 shrink-0 place-items-center rounded-full text-white" style={{ background: e.color }}>
+                    <UsersRound className="size-4" />
+                  </span>
+                  <span className="min-w-0 flex-1 font-semibold break-words">{e.name}</span>
+                  {equipoId === e.id ? <Check aria-label="En este equipo" className="size-4 shrink-0 text-brand" /> : <span className="size-4 shrink-0" />}
+                </DropdownItem>
+              ))}
+              {equipoId ? (
+                <DropdownItem className="py-2 text-muted" onSelect={() => onPasarAEquipo(null)}>
+                  Quitar del equipo
+                </DropdownItem>
+              ) : null}
             </div>
           </>
         ) : null}

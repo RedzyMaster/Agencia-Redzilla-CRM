@@ -1,3 +1,4 @@
+import { TeamsService } from '../teams/teams.service.js';
 import { BadRequestException, Injectable, UnprocessableEntityException } from '@nestjs/common';
 import { z } from 'zod';
 import { TenantContext } from '../../common/context/tenant-context.js';
@@ -45,6 +46,7 @@ export class ContactsBulkService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly teams: TeamsService = new TeamsService(prisma),
   ) {}
 
   async run(input: BulkInput): Promise<BulkResult> {
@@ -117,7 +119,7 @@ export class ContactsBulkService {
   /** Los contactos a los que llega la acción: solo de esta cuenta y vigentes (no los ya fusionados). */
   private async targets(input: BulkInput): Promise<string[]> {
     const scope = TenantContext.current();
-    const where = input.ids ? { accountId: scope.accountId, mergedIntoId: null, id: { in: input.ids } } : personWhere(scope, toPersonFilter(input.filter ?? {}));
+    const where = input.ids ? { accountId: scope.accountId, mergedIntoId: null, id: { in: input.ids } } : personWhere(scope, await this.teams.resolver(scope.accountId, toPersonFilter(input.filter ?? {})));
     const found = await this.prisma.person.findMany({ where, select: { id: true }, take: BULK_MAX + 1, orderBy: { id: 'asc' } });
     if (found.length > BULK_MAX) throw new UnprocessableEntityException({ message: `Son más de ${BULK_MAX.toLocaleString('es-CO')} contactos. Afina los filtros o hazlo por partes.`, code: 'BULK_TOO_MANY' });
     return found.map((p) => p.id);

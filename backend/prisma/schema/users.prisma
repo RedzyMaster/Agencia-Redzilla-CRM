@@ -88,6 +88,8 @@ model Membership {
   account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
   user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  teams TeamMember[]
+
   @@unique([accountId, userId])
   @@index([accountId, role])
 }
@@ -241,4 +243,39 @@ model PendingFacebookSignup {
 
   @@index([email])
   @@index([expiresAt])
+}
+
+/// Grupo de asesores (Ventas, Soporte): filtra bandeja y contactos y puede repartir a su manera.
+model Team {
+  id                 String   @id @default(cuid())
+  accountId          String
+  name               String
+  description        String?
+  color              String   @default("#e52228")
+  /// Canales cuyos chats son de este equipo. Un canal es de un solo equipo.
+  channelIds         String[] @default([])
+  /// Reglas de reparto propias. Sin valor, las del negocio.
+  routingRules       Json?
+  /// Último del equipo que recibió un chat: cada equipo lleva su propio turno.
+  lastAssignedUserId String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  account       Account        @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  members       TeamMember[]
+  conversations Conversation[]
+
+  @@unique([accountId, name])
+}
+
+model TeamMember {
+  teamId       String
+  membershipId String
+  accountId    String
+
+  team       Team       @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  membership Membership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+
+  @@id([teamId, membershipId])
+  @@index([membershipId])
 }

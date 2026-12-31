@@ -1,3 +1,4 @@
+import { TeamsService } from '../teams/teams.service.js';
 import { BadRequestException, Injectable, Logger, type OnModuleInit } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { InjectQueue } from '@nestjs/bullmq';
@@ -47,6 +48,7 @@ export class RoutingService implements OnModuleInit {
     @InjectQueue(SLA_QUEUE) private readonly slaQueue: Queue,
     // Con valor por defecto: las pruebas que arman el servicio a mano no necesitan pasarlo.
     private readonly guards: MemberChangeGuards = new MemberChangeGuards(),
+    private readonly teams: TeamsService = new TeamsService(prisma),
   ) {}
 
   onModuleInit() {
@@ -140,10 +142,13 @@ export class RoutingService implements OnModuleInit {
     }
   }
 
-  /** Cómo reparte esta cuenta (y su zona horaria, para el horario). */
-  private async reglasDe(accountId: string): Promise<{ reglas: ReglasDeReparto; zona: string }> {
-    const cuenta = await this.prisma.account.findUnique({ where: { id: accountId }, select: { routingRules: true, timezone: true } });
-    return { reglas: leerReglas(cuenta?.routingRules), zona: cuenta?.timezone ?? 'America/Bogota' };
+  /** Cómo reparte este equipo (sin reglas propias, como el negocio) o, sin equipo, el negocio. Con la zona horaria, para el horario. */
+  private async reglasDe(accountId: string, teamId?: string | null): Promise<{ reglas: ReglasDeReparto; zona: string }> {
+    const [cuenta, equipo] = await Promise.all([
+      this.prisma.account.findUnique({ where: { id: accountId }, select: { routingRules: true, timezone: true } }),
+      teamId ? this.teams.deLaCuenta(accountId, teamId) : null,
+    ]);
+    return { reglas: leerReglas(equipo?.routingRules ?? cuenta?.routingRules), zona: cuenta?.timezone ?? 'America/Bogota' };
   }
 
   async reglas(): Promise<ReglasDeReparto> {
@@ -152,31 +157,93 @@ export class RoutingService implements OnModuleInit {
 
   async guardarReglas(reglas: ReglasDeReparto): Promise<ReglasDeReparto> {
     const { accountId } = TenantContext.current();
+    if (reglas.siNadie) await this.teams.exigir(accountId, reglas.siNadie);
     await this.prisma.account.update({ where: { id: accountId }, data: { routingRules: reglas as unknown as Prisma.InputJsonValue } });
     return reglas;
   }
 
-  /** Elige a quién le toca según las reglas de la cuenta. Sin nadie (o si no se reparte solo): queda «Sin asignar», sin subir en la lista. */
-  async autoAssign(accountId: string, conversationId: string, reason: AssignmentReason, exclude: string[] = [], fromUserId?: string | null, overdueSeconds?: number) {
-    const { reglas, zona } = await this.reglasDe(accountId);
+  /** Las reglas propias de un equipo; `null` = como el negocio. */
+  async guardarReglasDeEquipo(teamId: string, reglas: ReglasDeReparto | null) {
+    const { accountId } = TenantContext.current();
+    if (reglas?.siNadie) await this.teams.exigir(accountId, reglas.siNadie);
+    await this.teams.guardarReglas(accountId, teamId, reglas as unknown as Prisma.InputJsonValue | null);
+    return { reglas };
+  }
+
+  /** El equipo del chat. Sin uno puesto, el que atiende su canal (y queda anotado en el chat). */
+  private async equipoDelChat(accountId: string, conversationId: string): Promise<string | null> {
+    const chat = await this.inbox.findForSystem(accountId, conversationId);
+    if (!chat) return null;
+    if (chat.teamId) return chat.teamId;
+    const equipo = await this.teams.deCanal(accountId, chat.channelId);
+    if (!equipo) return null;
+    await this.inbox.updateForSystem(accountId, conversationId, { teamId: equipo.id });
+    return equipo.id;
+  }
+
+  /** A quién de un equipo (o del negocio) le tocaría ahora mismo, con esas reglas. */
+  private async aQuienLeToca(accountId: string, teamId: string | null, reglas: ReglasDeReparto, zona: string, exclude: string[]) {
     // «El primero que responde» y «a mano» no reparten solos; fuera de horario el chat espera.
     if (reglas.modo === 'primero' || reglas.modo === 'mano' || !enHorario(reglas.horario, new Date(), zona)) return null;
-    const [candidates, load, state] = await Promise.all([
-      this.users.advisorsForRouting(accountId),
+    const [candidates, load, ultimo] = await Promise.all([
+      teamId ? this.teams.candidatos(accountId, teamId) : this.users.advisorsForRouting(accountId),
       this.inbox.openLoadByUser(accountId),
-      this.prisma.routingState.findUnique({ where: { accountId } }),
+      teamId
+        ? this.teams.deLaCuenta(accountId, teamId).then((e) => e?.lastAssignedUserId)
+        : this.prisma.routingState.findUnique({ where: { accountId } }).then((s) => s?.lastAssignedUserId),
     ]);
-    const userId = pickAdvisor(candidates, {
+    return pickAdvisor(candidates, {
       load,
-      lastAssignedUserId: state?.lastAssignedUserId,
+      lastAssignedUserId: ultimo,
       exclude: [...exclude, ...reglas.noReciben],
       modo: reglas.modo,
       soloConectados: reglas.soloConectados,
       tope: reglas.tope,
     });
+  }
+
+  /** Elige a quién le toca según las reglas. Sin nadie (o si no se reparte solo): queda «Sin asignar», sin subir en la lista. */
+  async autoAssign(accountId: string, conversationId: string, reason: AssignmentReason, exclude: string[] = [], fromUserId?: string | null, overdueSeconds?: number) {
+    let teamId = await this.equipoDelChat(accountId, conversationId);
+    const { reglas, zona } = await this.reglasDe(accountId, teamId);
+    let userId = await this.aQuienLeToca(accountId, teamId, reglas, zona, exclude);
+    // Sin nadie disponible, las reglas pueden pasar el chat a un equipo de respaldo (un solo salto).
+    const respaldo = !userId && reglas.siNadie && reglas.siNadie !== teamId && (reglas.modo === 'turnos' || reglas.modo === 'menos') ? await this.teams.deLaCuenta(accountId, reglas.siNadie) : null;
+    if (respaldo) {
+      const del = await this.reglasDe(accountId, respaldo.id);
+      userId = await this.aQuienLeToca(accountId, respaldo.id, del.reglas, del.zona, exclude);
+      if (userId) {
+        teamId = respaldo.id;
+        await this.inbox.updateForSystem(accountId, conversationId, { teamId });
+        await this.inbox.addSystemNote(accountId, conversationId, `🔁 Sin nadie disponible: el chat pasó al equipo ${respaldo.name}.`);
+      }
+    }
     if (!userId) return null;
     await this.assign(accountId, conversationId, userId, reason, { fromUserId, overdueSeconds });
+    if (teamId) await this.teams.anotarTurno(accountId, teamId, userId);
     return userId;
+  }
+
+  /** Alguien pasa el chat a un equipo (o se lo quita). Si quien lo tiene es de ese equipo, lo conserva; si no, se reparte. */
+  async pasarAEquipo(conversationId: string, teamId: string | null) {
+    const { accountId, userId: actor } = TenantContext.current();
+    const chat = await this.inbox.get(conversationId);
+    const equipo = teamId ? await this.teams.exigir(accountId, teamId) : null;
+    await this.inbox.updateForSystem(accountId, conversationId, { teamId });
+    if (!equipo) return { teamId: null, assigneeId: chat.assigneeId };
+    const quien = (await this.users.namesById(accountId, [actor])).get(actor) ?? 'Alguien del equipo';
+    await this.inbox.addSystemNote(accountId, conversationId, `👥 ${quien} pasó el chat al equipo ${equipo.name}.`, 'SYSTEM', { kind: 'assignment' });
+    const miembros = await this.teams.candidatos(accountId, equipo.id);
+    if (chat.assigneeId && miembros.some((m) => m.userId === chat.assigneeId)) return { teamId, assigneeId: chat.assigneeId };
+    let assigneeId = await this.autoAssign(accountId, conversationId, 'MANUAL', chat.assigneeId ? [chat.assigneeId] : [], chat.assigneeId);
+    if (!assigneeId) {
+      if (chat.assigneeId) await this.assign(accountId, conversationId, null, 'MANUAL', { fromUserId: chat.assigneeId });
+      // El cliente queda a la espera de alguien del equipo nuevo.
+      if (chat.status === 'OPEN' && !chat.awaitingSince) await this.inbox.updateForSystem(accountId, conversationId, { awaitingSince: new Date() });
+      await this.dejarEnEspera(accountId, conversationId);
+      assigneeId = null;
+    }
+    return { teamId, assigneeId };
   }
 
   /**
@@ -223,7 +290,8 @@ export class RoutingService implements OnModuleInit {
 
   /** El chat quedó sin responsable: se dice por qué en el chat y se avisa a quien le toca tomarlo. */
   private async dejarEnEspera(accountId: string, conversationId: string) {
-    const { reglas, zona } = await this.reglasDe(accountId);
+    const teamId = (await this.inbox.findForSystem(accountId, conversationId))?.teamId ?? null;
+    const { reglas, zona } = await this.reglasDe(accountId, teamId);
     const texto = !enHorario(reglas.horario, new Date(), zona)
       ? '🕓 Fuera del horario del equipo: el chat quedó sin asignar.'
       : reglas.modo === 'primero'
@@ -240,6 +308,8 @@ export class RoutingService implements OnModuleInit {
         // A mano avisa a quienes asignan; el primero que responde, a todos los que reciben.
         role: { in: reglas.modo === 'mano' ? ['OWNER', 'ADMIN', 'MANAGER'] : ['OWNER', 'ADMIN', 'MANAGER', 'ADVISOR'] },
         userId: { notIn: reglas.modo === 'primero' ? reglas.noReciben : [] },
+        // Con equipo, se avisa a su gente; «a mano», además, a quienes asignan.
+        ...(teamId && reglas.modo === 'primero' ? { teams: { some: { teamId } } } : {}),
       },
       select: { userId: true },
     });
@@ -252,7 +322,7 @@ export class RoutingService implements OnModuleInit {
   private async repartirNuevo(accountId: string, conversationId: string) {
     const conversation = await this.inbox.findForSystem(accountId, conversationId);
     if (!conversation || conversation.status === 'RESOLVED') return;
-    const { reglas } = await this.reglasDe(accountId);
+    const { reglas } = await this.reglasDe(accountId, await this.equipoDelChat(accountId, conversationId));
     // Vuelve un cliente y hereda a su responsable: la cuenta puede preferir repartirlo otra vez.
     const otraVez = reglas.alVolver === 'repartir' && !!conversation.assigneeId;
     // `awaitingSince` solo está puesto si la IA no va a contestar: sin responsable, es para una persona.
@@ -272,17 +342,25 @@ export class RoutingService implements OnModuleInit {
     try {
       const jobId = `ausente_${accountId}_${userId}`;
       await this.slaQueue.remove(jobId);
-      if (presence === 'ONLINE' || (await this.reglasDe(accountId)).reglas.alDesconectarse !== 'pasa') return;
+      if (presence === 'ONLINE' || !(await this.algunaPasa(accountId, userId))) return;
       await this.slaQueue.add('ausente', { accountId, userId }, { delay: ESPERA_POR_AUSENCIA_MS, jobId, removeOnComplete: true, removeOnFail: 500 });
     } catch (e) {
       this.logger.warn(`No se pudo programar el paso de chats por ausencia: ${e instanceof Error ? e.name : 'error'}`);
     }
   }
 
+  /** ¿Las reglas del negocio o las de alguno de sus equipos pasan los chats de quien se ausenta? */
+  private async algunaPasa(accountId: string, userId: string) {
+    const equipos = await this.teams.delUsuario(accountId, userId);
+    for (const teamId of [null, ...equipos.map((e) => e.id)]) {
+      if ((await this.reglasDe(accountId, teamId)).reglas.alDesconectarse === 'pasa') return true;
+    }
+    return false;
+  }
+
   /** Pasó la espera y sigue ausente: sus chats sin responder cambian de manos. Si no hay a quién, los conserva. */
   async pasarPorAusencia(accountId: string, userId: string) {
-    const { reglas } = await this.reglasDe(accountId);
-    if (reglas.alDesconectarse !== 'pasa') return;
+    if (!(await this.algunaPasa(accountId, userId))) return;
     const miembro = await this.prisma.membership.findUnique({ where: { accountId_userId: { accountId, userId } }, select: { presence: true } });
     if (!miembro || miembro.presence === 'ONLINE') return;
     for (const id of await this.inbox.sinResponderDe(accountId, userId)) {
@@ -293,6 +371,8 @@ export class RoutingService implements OnModuleInit {
   /** Quien recibe un chat de un ausente empieza a contar de cero: no se le cobra la espera del otro. */
   private async pasarConRelojNuevo(accountId: string, conversationId: string, deQuien: string) {
     const antes = await this.inbox.findForSystem(accountId, conversationId);
+    // Cada chat sigue las reglas de su equipo.
+    if ((await this.reglasDe(accountId, antes?.teamId)).reglas.alDesconectarse !== 'pasa') return;
     if (!(await this.autoAssign(accountId, conversationId, 'COVERAGE', [deQuien], deQuien))) return;
     if (antes?.status !== 'OPEN' || !antes.slaDueAt) return;
     // Con los tiempos apagados quedan relojes viejos guardados: tocarlos borraría que el cliente sigue esperando.
@@ -384,8 +464,8 @@ export class RoutingService implements OnModuleInit {
 
   /** «El primero que responde»: quien tomó el chat al contestar queda como su responsable en todas partes (contacto, embudo e historial). */
   private async quedarseSiEsElPrimero(accountId: string, conversationId: string, userId: string) {
-    if ((await this.reglasDe(accountId)).reglas.modo !== 'primero') return;
     const conversation = await this.inbox.findForSystem(accountId, conversationId);
+    if ((await this.reglasDe(accountId, conversation?.teamId)).reglas.modo !== 'primero') return;
     if (!conversation || conversation.assigneeId !== userId || !(await this.users.puedeRecibirTareas(accountId, userId))) return;
     await this.assign(accountId, conversationId, userId, 'MANUAL');
   }

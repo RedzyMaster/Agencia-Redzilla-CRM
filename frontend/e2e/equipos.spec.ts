@@ -1,0 +1,75 @@
+/** Ajustes → Equipo → Equipos, sus filtros en bandeja y contactos y sus reglas de reparto. El equipo que crea, lo borra. */
+import { expect, test } from "./fixtures";
+
+test.use({ rol: "propietario" });
+
+const sinDesborde = () => document.documentElement.scrollWidth - document.documentElement.clientWidth;
+
+test("se crea un equipo, se filtra por él, tiene su reparto y se borra", async ({ app }, info) => {
+  test.setTimeout(60_000);
+  const nombre = `Cobros ${info.project.name} ${Date.now() % 100000}`;
+  await app.goto("/ajustes?tab=equipo");
+  const main = app.getByRole("main");
+  await main.getByRole("button", { name: "Equipos", exact: true }).click();
+  await main.getByRole("button", { name: "Crear equipo" }).click();
+  const dialogo = app.getByRole("dialog", { name: "Crear equipo" });
+  await expect(dialogo.getByRole("button", { name: "Guardar" })).toBeDisabled();
+  await dialogo.getByLabel("Nombre del equipo").fill(nombre);
+  await dialogo.getByLabel("Para qué es el equipo").fill("Pagos y facturas");
+  await dialogo.getByRole("group", { name: "Personas del equipo" }).getByRole("button", { name: /Camilo Rojas/ }).click();
+  await dialogo.getByRole("button", { name: "Azul" }).click();
+  await dialogo.getByRole("button", { name: "Guardar" }).click();
+
+  try {
+    await expect(main.getByRole("heading", { name: nombre })).toBeVisible();
+    await expect(main.getByRole("list", { name: `Personas de ${nombre}` })).toContainText("Camilo Rojas");
+    await expect(main.getByText("sin responder")).toBeVisible();
+    expect(await app.evaluate(sinDesborde)).toBeLessThanOrEqual(1);
+    await app.screenshot({ path: info.outputPath("equipos.png"), fullPage: true });
+
+    await main.getByRole("button", { name: "Cambiar", exact: true }).click();
+    await expect(main.getByRole("group", { name: "De quién es el reparto" }).getByRole("button", { name: nombre })).toHaveAttribute("aria-pressed", "true");
+    const propias = main.getByRole("switch", { name: `Reglas propias de ${nombre}` });
+    await expect(propias).not.toBeChecked();
+    await propias.click();
+    await main.getByRole("group", { name: "Formas de reparto" }).getByRole("button", { name: /Por turnos/ }).click();
+    await main.getByRole("button", { name: "Guardar reparto" }).click();
+    await expect(app.getByText("Reparto guardado")).toBeVisible();
+    await expect(main.getByRole("button", { name: "Guardar reparto" })).toBeDisabled();
+    expect(await app.evaluate(sinDesborde)).toBeLessThanOrEqual(1);
+    await app.screenshot({ path: info.outputPath("reparto-equipo.png"), fullPage: true });
+
+    await main.getByRole("button", { name: "Equipos", exact: true }).click();
+    await main.getByRole("list", { name: "Equipos" }).getByRole("button", { name: nombre }).click();
+    await expect(main.getByText("Por turnos", { exact: true })).toBeVisible();
+    await main.getByRole("link", { name: "Ver sus clientes" }).click();
+    await expect(app).toHaveURL(/\/contactos\?equipo=/);
+    await expect(app.getByRole("main").getByRole("button", { name: /^Equipo/ })).toContainText("1");
+    await app.goBack();
+
+    await app.getByRole("main").getByRole("button", { name: "Equipos", exact: true }).click();
+    await app.getByRole("main").getByRole("list", { name: "Equipos" }).getByRole("button", { name: nombre }).click();
+    await app.getByRole("main").getByRole("link", { name: "Ver sus chats" }).click();
+    await expect(app).toHaveURL(/\/bandeja\?.*equipo=/);
+    await app.screenshot({ path: info.outputPath("bandeja-equipo.png") });
+
+    // Desde un chat del filtro se puede pasar a un equipo. No se mueve el chat de la demo: se intercepta.
+    const pasados: unknown[] = [];
+    await app.route(/\/api\/conversations\/[^/]+\/team$/, (ruta) => (pasados.push(ruta.request().postDataJSON()), ruta.fulfill({ json: { teamId: "x", assigneeId: null } })));
+    await app.getByRole("main").getByRole("link", { name: /Jorge Ramírez/ }).first().click();
+    await app.getByRole("button", { name: /^(Asignada a |Asignar$)/ }).first().click();
+    await app.getByRole("menuitem", { name: nombre }).click();
+    await expect.poll(() => pasados.length).toBe(1);
+    await expect(app.getByText("Chat pasado al equipo")).toBeVisible();
+    await app.screenshot({ path: info.outputPath("chat-equipo.png") });
+  } finally {
+    await app.goto("/ajustes?tab=equipo");
+    const otraVez = app.getByRole("main");
+    await otraVez.getByRole("button", { name: "Equipos", exact: true }).click();
+    await otraVez.getByRole("list", { name: "Equipos" }).getByRole("button", { name: nombre }).click();
+    await otraVez.getByRole("button", { name: "Editar" }).click();
+    await app.getByRole("dialog").getByRole("button", { name: "Borrar", exact: true }).click();
+    await app.getByRole("dialog").getByRole("button", { name: "Borrar equipo" }).click();
+    await expect(otraVez.getByRole("button", { name: nombre })).toHaveCount(0);
+  }
+});

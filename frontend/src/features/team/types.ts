@@ -66,6 +66,8 @@ export interface ReglasDeReparto {
   alDesconectarse: "conserva" | "pasa";
   alVolver: "misma" | "repartir";
   noReciben: string[];
+  /** Sin nadie disponible: a qué equipo pasa el chat; `null` = espera. */
+  siNadie: string | null;
 }
 
 export interface Asignacion {
@@ -75,4 +77,25 @@ export interface Asignacion {
   toName: string | null;
   reason: "ROUND_ROBIN" | "MANUAL" | "SLA_BREACH" | "HANDOFF" | "COVERAGE";
   createdAt: string;
+}
+
+export interface Equipo {
+  id: string;
+  name: string;
+  description: string | null;
+  color: string;
+  /** Canales cuyos chats son de este equipo. */
+  channelIds: string[];
+  userIds: string[];
+  /** Reglas de reparto propias; sin valor, las del negocio. */
+  routingRules: ReglasDeReparto | null;
+}
+
+export type DatosDeEquipo = Pick<Equipo, "name" | "description" | "color" | "channelIds" | "userIds">;
+
+export interface CifrasDeEquipo {
+  teamId: string;
+  clientes: number;
+  abiertos: number;
+  sinResponder: number;
 }

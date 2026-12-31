@@ -18,6 +18,13 @@ export class RoutingController {
     return this.routing.assignManual(id, target);
   }
 
+  /** Pasar el chat a un equipo (el asesor, solo uno que ve). */
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
+  @Patch('conversations/:id/team')
+  team(@Param('id') id: string, @Body({ schema: z.object({ teamId: z.string().max(60).nullable() }) }) body: { teamId: string | null }) {
+    return this.routing.pasarAEquipo(id, body.teamId);
+  }
+
   @AccountScoped('OWNER', 'ADMIN')
   @Get('routing/rules')
   rules() {

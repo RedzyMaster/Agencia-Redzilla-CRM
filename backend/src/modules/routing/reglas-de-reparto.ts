@@ -20,6 +20,8 @@ export const reglasSchema = z.object({
   alDesconectarse: z.enum(['conserva', 'pasa']),
   alVolver: z.enum(['misma', 'repartir']),
   noReciben: z.array(z.string().min(1).max(60)).max(200),
+  /** Sin nadie disponible: a qué equipo pasa el chat; `null` = espera y avisa. */
+  siNadie: z.string().min(1).max(60).nullable().default(null),
 });
 
 export type ReglasDeReparto = z.infer<typeof reglasSchema>;
@@ -34,6 +36,7 @@ export const REGLAS_POR_DEFECTO: ReglasDeReparto = {
   alDesconectarse: 'conserva',
   alVolver: 'misma',
   noReciben: [],
+  siNadie: null,
 };
 
 /** Lo guardado, completado con los valores de siempre; si no se entiende, los de siempre. */

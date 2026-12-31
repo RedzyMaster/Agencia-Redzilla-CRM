@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Mail, Plus, Repeat, Search, ShieldCheck, Users } from "lucide-react";
+import { Mail, Plus, Repeat, Search, ShieldCheck, Users, UsersRound } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/overlays";
@@ -12,13 +12,14 @@ import { BOTON_DEL_HEROE, Heroe } from "@/features/shell/components/piezas-cuent
 import { useUsoDelPlan } from "@/features/shell/hooks/use-cobro";
 import { PRESENCE_COLOR, PRESENCE_LABEL, useCarga, useMembers, useTeamMutations, type Carga, type Invitacion, type Member } from "@/features/team";
 import { cn } from "@/lib/utils";
+import { Equipos } from "../equipo/equipos";
 import { FichaAsesor } from "../equipo/ficha-asesor";
 import { Reparto } from "../equipo/reparto";
 import { RolesPermisos } from "../equipo/roles-permisos";
 import { EnlacesDeInvitacion, InvitarPersonas } from "../invitar-personas";
 
 type Vista = "activas" | "invitadas" | "desactivadas";
-type Seccion = "personas" | "reparto" | "permisos";
+type Seccion = "personas" | "equipos" | "reparto" | "permisos";
 
 const sinTildes = (t: string) => t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 const diasPara = (fecha: string) => Math.max(0, Math.ceil((new Date(fecha).getTime() - Date.now()) / 86_400_000));
@@ -107,6 +108,9 @@ export function TeamTab() {
   const [seccion, setSeccion] = useState<Seccion>("personas");
   const [vista, setVista] = useState<Vista>("activas");
   const [abierta, setAbierta] = useState<string | null>(null);
+  // Qué equipo se mira en «Equipos» y en «Reparto» (`null` = todo el negocio).
+  const [equipoDelReparto, setEquipoDelReparto] = useState<string | null>(null);
+  const veEquipos = gestiona || rol === "MANAGER";
   const [texto, setTexto] = useState("");
   const [porCancelar, setPorCancelar] = useState<Invitacion | null>(null);
   const [enlaces, setEnlaces] = useState<{ correo: string; enlace: string }[]>([]);
@@ -161,29 +165,38 @@ export function TeamTab() {
 
       {enlaces.length ? <EnlacesDeInvitacion enlaces={enlaces} /> : null}
 
-      <div role="group" aria-label="Partes del equipo" className="flex w-full max-w-full gap-1 rounded-full border border-border bg-surface p-1 sm:w-fit">
+      <div role="group" aria-label="Partes del equipo" className="flex w-full max-w-full gap-1 overflow-x-auto rounded-full border border-border bg-surface p-1 sm:w-fit">
         {(
           [
             ["personas", "Personas", Users],
+            ["equipos", "Equipos", UsersRound],
             ["reparto", "Reparto", Repeat],
             ["permisos", "Permisos", ShieldCheck],
           ] as const
-        ).filter(([valor]) => valor !== "reparto" || gestiona).map(([valor, nombre, Icono]) => (
+        ).filter(([valor]) => (valor === "reparto" ? gestiona : valor === "equipos" ? veEquipos : true)).map(([valor, nombre, Icono]) => (
           <button
             key={valor}
             type="button"
             aria-pressed={seccion === valor}
-            onClick={() => (setSeccion(valor), setAbierta(null))}
-            className={cn("flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-2 rounded-full px-5 text-[13px] font-bold sm:min-h-10 sm:flex-none", seccion === valor ? "bg-foreground text-background" : "text-muted hover:text-foreground")}
+            onClick={() => (setSeccion(valor), setAbierta(null), setEquipoDelReparto(null))}
+            className={cn("flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-2 rounded-full px-2 text-[13px] font-bold sm:min-h-10 sm:flex-none sm:px-5", seccion === valor ? "bg-foreground text-background" : "text-muted hover:text-foreground")}
           >
-            <Icono aria-hidden className="size-4" />
+            <Icono aria-hidden className="hidden size-4 sm:block" />
             {nombre}
           </button>
         ))}
       </div>
 
-      {seccion === "reparto" && gestiona ? (
-        <Reparto equipo={activos} />
+      {seccion === "equipos" && veEquipos ? (
+        <Equipos
+          personas={activos}
+          gestiona={gestiona}
+          elegido={equipoDelReparto}
+          onElegir={setEquipoDelReparto}
+          onReparto={(id) => (setEquipoDelReparto(id), setSeccion("reparto"))}
+        />
+      ) : seccion === "reparto" && gestiona ? (
+        <Reparto equipo={activos} ambito={equipoDelReparto} onAmbito={setEquipoDelReparto} />
       ) : seccion === "permisos" ? (
         <RolesPermisos cuantos={(r) => activos.filter((m) => m.role === r).length} />
       ) : abierta && gestiona ? (

@@ -412,7 +412,7 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
             <DatosDelCliente identificadores={conversation.person.identifiers} canal={conversation.channel.type} soloTelefono={enCelular} telefonoSinCopiar={enCelular} />
           </div>
           {!readOnly ? (
-            <SelectorDeAsesor tieneAsesor={!!conversation.assigneeId} asignadoA={assignee ? { id: assignee.userId, name: assignee.name } : undefined} yo={me ? { id: me.id, name: me.name } : null} puedeAsignarAOtros={!!canAssignOthers} onAsignar={(id) => actions.assign.mutate(id)} />
+            <SelectorDeAsesor tieneAsesor={!!conversation.assigneeId} asignadoA={assignee ? { id: assignee.userId, name: assignee.name } : undefined} yo={me ? { id: me.id, name: me.name } : null} puedeAsignarAOtros={!!canAssignOthers} onAsignar={(id) => actions.assign.mutate(id)} equipoId={conversation.teamId} onPasarAEquipo={(id) => actions.pasarAEquipo.mutate(id)} />
           ) : null}
           {/* Una raya fina separa a quien atiende de las herramientas del chat. */}
           {!readOnly ? <span aria-hidden className="mx-0.5 h-5 w-px shrink-0 bg-border max-sm:hidden" /> : null}

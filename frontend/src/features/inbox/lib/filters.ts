@@ -38,11 +38,13 @@ export function leerFiltros(params: Parametros, vistaPorDefecto: InboxView, perm
   };
   const canal = params.get("canal");
   const responsable = params.get("responsable");
+  const equipo = params.get("equipo");
   const etiqueta = params.get("etiqueta");
   const etapa = params.get("etapa");
   const texto = params.get("q")?.trim();
   if (canal) filtros.channelId = canal;
   if (responsable) filtros.assigneeId = responsable;
+  if (equipo) filtros.teamId = equipo;
   if (etiqueta) filtros.tagId = etiqueta;
   if (etapa) filtros.stageId = etapa;
   if (texto) filtros.search = texto;
@@ -61,6 +63,7 @@ export function escribirFiltros(filtros: InboxFilters, vistaPorDefecto: InboxVie
   if (filtros.view !== vistaPorDefecto) params.set("vista", SLUG_DE_VISTA[filtros.view]);
   if (filtros.channelId) params.set("canal", filtros.channelId);
   if (filtros.assigneeId) params.set("responsable", filtros.assigneeId);
+  if (filtros.teamId) params.set("equipo", filtros.teamId);
   if (filtros.tagId) params.set("etiqueta", filtros.tagId);
   if (filtros.stageId) params.set("etapa", filtros.stageId);
   const texto = filtros.search?.trim();

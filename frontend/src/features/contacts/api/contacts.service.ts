@@ -17,6 +17,7 @@ const filterQuery = (f: Partial<ContactFilters>) => ({
   statuses: f.statuses?.length ? f.statuses.join(",") : undefined,
   sources: f.sources?.length ? f.sources.join(",") : undefined,
   ownerIds: f.ownerIds?.length ? f.ownerIds.join(",") : undefined,
+  teamIds: f.teamIds?.length ? f.teamIds.join(",") : undefined,
 });
 /** Los mismos filtros dentro de un cuerpo JSON. */
 export const filterBody = (f: Partial<ContactFilters>) => ({
@@ -29,6 +30,7 @@ export const filterBody = (f: Partial<ContactFilters>) => ({
   statuses: f.statuses?.length ? f.statuses : undefined,
   sources: f.sources?.length ? f.sources : undefined,
   ownerIds: f.ownerIds?.length ? f.ownerIds : undefined,
+  teamIds: f.teamIds?.length ? f.teamIds : undefined,
 });
 
 export const contactsService = {

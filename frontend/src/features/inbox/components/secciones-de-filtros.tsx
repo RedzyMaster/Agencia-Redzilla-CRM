@@ -74,6 +74,23 @@ export function SeccionDeAsesores({ miembros, elegidos, onAlternar, onQuitar, pu
   );
 }
 
+/** Los equipos como filtro: se marcan varios a la vez. */
+export function SeccionDeEquipos({ equipos, elegidos, onAlternar, onQuitar }: { equipos: { id: string; name: string; color: string }[]; elegidos: string[]; onAlternar: (id: string) => void; onQuitar: () => void }) {
+  if (!equipos.length) return null;
+  return (
+    <Seccion id="equipos" titulo="Equipos" marcadas={elegidos.length} onQuitar={onQuitar}>
+      {equipos.map((e) => (
+        <button key={e.id} type="button" aria-pressed={elegidos.includes(e.id)} onClick={() => onAlternar(e.id)} className={FILA}>
+          <span aria-hidden className="grid size-[18px] shrink-0 place-items-center">
+            <span className="size-2.5 rounded-full" style={{ background: e.color }} />
+          </span>
+          <span className="min-w-0 flex-1 break-words">{e.name}</span>
+        </button>
+      ))}
+    </Seccion>
+  );
+}
+
 /** Las etiquetas que se van a filtrar, con su color y cuántos chats tiene cada una: se marcan varias a la vez. */
 export function SeccionDeEtiquetas({ etiquetas, elegidas, onAlternar, onQuitar, onEditar }: { onEditar?: () => void; etiquetas: { id: string; name: string; color: string }[] | undefined; elegidas: string[]; onAlternar: (id: string) => void; onQuitar: () => void }) {
   const { data: conteo } = useConteoPorEtiqueta();

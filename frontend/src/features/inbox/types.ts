@@ -14,6 +14,8 @@ export interface ConversationListItem {
   personId: string;
   channelId: string;
   assigneeId: string | null;
+  /** Equipo que atiende el chat, si tiene. */
+  teamId?: string | null;
   status: ConversationStatus;
   /** Mensajes de la persona que ESTE usuario aún no ha leído (personal, no del equipo). */
   unreadCount: number;
@@ -220,6 +222,8 @@ export interface InboxFilters {
   view: InboxView;
   channelId?: string;
   assigneeId?: string;
+  /** Uno o varios equipos separados por coma. */
+  teamId?: string;
   tagId?: string;
   /** Una o varias etapas de embudo separadas por coma. */
   stageId?: string;

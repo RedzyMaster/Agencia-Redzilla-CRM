@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/overlays";
 import { Aviso, Avatar, Badge, Card, Input, Skeleton, Switch } from "@/components/ui/primitives";
 import { resumenDeTiempos, TiemposDeRespuesta } from "@/features/inbox/components/tiempos-de-respuesta";
-import { PRESENCE_COLOR, PRESENCE_LABEL, useCarga, useGuardarReglas, useHistorialDeReparto, useReglas, type Asignacion, type Member, type ModoDeReparto, type ReglasDeReparto } from "@/features/team";
+import { PRESENCE_COLOR, PRESENCE_LABEL, useCarga, useEquipos, useGuardarReglas, useHistorialDeReparto, useMutacionesDeEquipos, useReglas, type Asignacion, type Equipo, type Member, type ModoDeReparto, type ReglasDeReparto } from "@/features/team";
 import { cn } from "@/lib/utils";
 import { useAccountSettings } from "../../hooks/use-settings";
 
@@ -75,20 +75,32 @@ function Historial({ onClose }: { onClose: () => void }) {
   );
 }
 
-function Formulario({ guardadas, equipo }: { guardadas: ReglasDeReparto; equipo: Member[] }) {
+interface PropsDelFormulario {
+  guardadas: ReglasDeReparto;
+  /** Las personas entre las que se reparte: las del equipo elegido o todas las activas. */
+  equipo: Member[];
+  deEquipo: boolean;
+  /** Los equipos a los que se puede pasar un chat cuando no hay nadie. */
+  respaldos: Equipo[];
+  /** Todavía no está guardado así (un equipo que estrena reglas propias). */
+  sinGuardar?: boolean;
+  guardando: boolean;
+  onGuardar: (r: ReglasDeReparto) => void;
+}
+
+function Formulario({ guardadas, equipo, deEquipo, respaldos, sinGuardar, guardando, onGuardar }: PropsDelFormulario) {
   const [r, setR] = useState(guardadas);
   const [turno, setTurno] = useState(0);
   const [historial, setHistorial] = useState(false);
   const [tiempos, setTiempos] = useState(false);
   const { data: carga } = useCarga(true);
   const { data: cuenta } = useAccountSettings();
-  const guardar = useGuardarReglas();
   const cambiar = (c: Partial<ReglasDeReparto>) => (setR((v) => ({ ...v, ...c })), setTurno(0));
   const chats = (userId: string) => carga?.find((c) => c.userId === userId)?.open ?? 0;
 
-  // Como en el servidor: reciben asesores y gerentes; si no hay ninguno, propietario y administradores.
+  // Como en el servidor: en un equipo recibe toda su gente; en el negocio, asesores y gerentes (sin ninguno, propietario y administradores).
   const asesores = equipo.filter((m) => m.role === "ADVISOR" || m.role === "MANAGER");
-  const posibles = asesores.length ? asesores : equipo.filter((m) => m.role === "OWNER" || m.role === "ADMIN");
+  const posibles = deEquipo ? equipo.filter((m) => m.role !== "VIEWER") : asesores.length ? asesores : equipo.filter((m) => m.role === "OWNER" || m.role === "ADMIN");
   const libres = posibles.filter(
     (m) => !r.noReciben.includes(m.userId) && (r.soloConectados ? m.presence === "ONLINE" : m.presence !== "BUSY") && !(r.tope && chats(m.userId) >= r.tope),
   );
@@ -96,7 +108,7 @@ function Formulario({ guardadas, equipo }: { guardadas: ReglasDeReparto; equipo:
   const siguiente = r.modo === "turnos" && fila.length ? turno % fila.length : 0;
   const automatico = r.modo === "turnos" || r.modo === "menos";
   const horarioValido = !r.horario || (r.horario.dias.length > 0 && r.horario.desde < r.horario.hasta);
-  const cambio = JSON.stringify(r) !== JSON.stringify(guardadas);
+  const cambio = !!sinGuardar || JSON.stringify(r) !== JSON.stringify(guardadas);
 
   return (
     <div className="space-y-4">
@@ -234,8 +246,19 @@ function Formulario({ guardadas, equipo }: { guardadas: ReglasDeReparto; equipo:
               <option value="repartir">Repartir de nuevo</option>
             </select>
           </Fila>
-          <Fila titulo="No hay nadie disponible">
-            <Badge tone="neutral">Espera en «Sin asignar»</Badge>
+          <Fila titulo="No hay nadie disponible" texto={automatico ? undefined : "Solo con reparto automático"}>
+            {respaldos.length ? (
+              <select aria-label="No hay nadie disponible" className={SELECT} disabled={!automatico} value={respaldos.some((e) => e.id === r.siNadie) ? r.siNadie! : ""} onChange={(e) => cambiar({ siNadie: e.target.value || null })}>
+                <option value="">Espera en «Sin asignar»</option>
+                {respaldos.map((e) => (
+                  <option key={e.id} value={e.id}>
+                    Pasar a {e.name}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <Badge tone="neutral">Espera en «Sin asignar»</Badge>
+            )}
           </Fila>
           <Fila titulo="Desactivas a una persona">
             <Badge tone="neutral">Sus chats se reparten</Badge>
@@ -245,7 +268,7 @@ function Formulario({ guardadas, equipo }: { guardadas: ReglasDeReparto; equipo:
 
       <div className="flex flex-wrap items-center justify-end gap-3">
         {cambio ? <span className="text-[13px] text-muted">Hay cambios sin guardar</span> : null}
-        <Button type="button" variant="primary" className="min-h-11" disabled={!cambio || !horarioValido} loading={guardar.isPending} onClick={() => guardar.mutate(r)}>
+        <Button type="button" variant="primary" className="min-h-11" disabled={!cambio || !horarioValido} loading={guardando} onClick={() => onGuardar(r)}>
           Guardar reparto
         </Button>
       </div>
@@ -258,9 +281,63 @@ function Formulario({ guardadas, equipo }: { guardadas: ReglasDeReparto; equipo:
   );
 }
 
-export function Reparto({ equipo }: { equipo: Member[] }) {
+/** Las reglas de un equipo: las del negocio hasta que se decidan unas propias. */
+function DeUnEquipo({ elegido, negocio, personas, respaldos }: { elegido: Equipo; negocio: ReglasDeReparto; personas: Member[]; respaldos: Equipo[] }) {
+  const { reglas } = useMutacionesDeEquipos();
+  const [propias, setPropias] = useState(!!elegido.routingRules);
+  return (
+    <div className="space-y-4">
+      <Card className="flex flex-wrap items-center justify-between gap-3 p-5">
+        <span className="min-w-0 flex-1 basis-40">
+          <b className="block text-sm">Reglas propias de {elegido.name}</b>
+          <small className="block text-[12px] text-muted">{propias ? "Este equipo reparte a su manera." : "Reparte como todo el negocio."}</small>
+        </span>
+        <Switch label={`Reglas propias de ${elegido.name}`} checked={propias} onCheckedChange={setPropias} />
+      </Card>
+      {propias ? (
+        <Formulario
+          guardadas={elegido.routingRules ?? negocio}
+          sinGuardar={!elegido.routingRules}
+          equipo={personas.filter((m) => elegido.userIds.includes(m.userId))}
+          deEquipo
+          respaldos={respaldos}
+          guardando={reglas.isPending}
+          onGuardar={(r) => reglas.mutate({ id: elegido.id, reglas: r })}
+        />
+      ) : elegido.routingRules ? (
+        <div className="flex justify-end">
+          <Button variant="primary" className="min-h-11" loading={reglas.isPending} onClick={() => reglas.mutate({ id: elegido.id, reglas: null })}>
+            Guardar reparto
+          </Button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+export function Reparto({ equipo, ambito, onAmbito }: { equipo: Member[]; ambito: string | null; onAmbito: (id: string | null) => void }) {
   const { data, isPending, isError, refetch } = useReglas();
+  const { data: equipos = [] } = useEquipos();
+  const guardar = useGuardarReglas();
   if (isPending) return <Skeleton className="h-72 w-full rounded-3xl" />;
   if (isError) return <Aviso action={<Button size="sm" variant="secondary" onClick={() => refetch()}>Reintentar</Button>}>No se pudo cargar el reparto.</Aviso>;
-  return <Formulario guardadas={data} equipo={equipo} />;
+  const elegido = equipos.find((e) => e.id === ambito);
+  return (
+    <div className="space-y-4">
+      {equipos.length ? (
+        <div role="group" aria-label="De quién es el reparto" className="flex max-w-full gap-0.5 overflow-x-auto rounded-2xl bg-surface-2 p-1 sm:w-fit">
+          {[{ id: null as string | null, name: "Todo el negocio" }, ...equipos].map((e) => (
+            <button key={e.id ?? "negocio"} type="button" aria-pressed={(elegido?.id ?? null) === e.id} onClick={() => onAmbito(e.id)} className={cn("min-h-11 shrink-0 cursor-pointer rounded-xl px-3 text-[13px] font-bold sm:min-h-9", (elegido?.id ?? null) === e.id ? "bg-surface text-foreground shadow-card" : "text-muted")}>
+              {e.name}
+            </button>
+          ))}
+        </div>
+      ) : null}
+      {elegido ? (
+        <DeUnEquipo key={elegido.id} elegido={elegido} negocio={data} personas={equipo} respaldos={equipos.filter((e) => e.id !== elegido.id)} />
+      ) : (
+        <Formulario guardadas={data} equipo={equipo} deEquipo={false} respaldos={equipos} guardando={guardar.isPending} onGuardar={(r) => guardar.mutate(r)} />
+      )}
+    </div>
+  );
 }

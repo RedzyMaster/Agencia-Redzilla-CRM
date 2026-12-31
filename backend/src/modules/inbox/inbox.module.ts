@@ -1,3 +1,4 @@
+import { TeamsModule } from '../teams/teams.module.js';
 import { Module } from '@nestjs/common';
 import { BullModule } from '@nestjs/bullmq';
 import { IdentityModule } from '../identity/identity.module.js';
@@ -19,7 +20,7 @@ import { TemplatesController } from './templates.controller.js';
 import { INBOUND_QUEUE } from './inbox.types.js';
 
 @Module({
-  imports: [IdentityModule, ChannelsModule, BullModule.registerQueue({ name: INBOUND_QUEUE })],
+  imports: [IdentityModule, ChannelsModule, TeamsModule, BullModule.registerQueue({ name: INBOUND_QUEUE })],
   controllers: [InboxController, InboxResourcesController, TemplatesController, LibraryController, StickersController],
   providers: [InboxService, TemplatesService, TemplateAdminService, SavedViewsService, SavedPlacesService, GeocodingService, MediaStorageService, LibraryService, StickersService, InboundProcessor],
   exports: [InboxService, TemplatesService, MediaStorageService],

@@ -1,3 +1,4 @@
+import { TeamsService } from '../teams/teams.service.js';
 import { BadRequestException, Injectable, UnprocessableEntityException } from '@nestjs/common';
 import { z } from 'zod';
 import { TenantContext, isAdvisorScoped } from '../../common/context/tenant-context.js';
@@ -142,6 +143,7 @@ export class ContactsFilesService {
     private readonly audit: AuditService,
     private readonly exportMedia: ContactsExportMediaService,
     private readonly exportProgress: ContactsExportProgressService,
+    private readonly teams: TeamsService = new TeamsService(prisma),
   ) {}
 
   // ───────────── Exportar
@@ -149,7 +151,7 @@ export class ContactsFilesService {
   async export(input: ExportInput): Promise<{ filename: string; contentType: string; buffer: Buffer; rows: number }> {
     const scope = TenantContext.current();
     // Mismos filtros que la lista (y las acciones masivas): lo que se ve es lo que se exporta.
-    const where = personWhere(scope, toPersonFilter(input));
+    const where = personWhere(scope, await this.teams.resolver(scope.accountId, toPersonFilter(input)));
     if (input.ids) where.id = { in: input.ids };
 
     const columns = [...new Set(input.columns)];

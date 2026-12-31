@@ -84,6 +84,18 @@ const ajustes = (a: { enabled: boolean; autoReply: boolean; trainingMode: boolea
 
 const propuestaSchema = agentTurnSchema.pick({ reply: true, files: true });
 
+/** La ficha del chat muestra cada renglón como un punto con su título: por eso el formato es fijo y sin Markdown. */
+export const INSTRUCCION_DEL_RESUMEN = [
+  'Resume conversaciones de venta para un asesor que tiene pocos segundos.',
+  'Responde solo con estos renglones, en este orden, en texto plano: sin asteriscos, sin guiones, sin encabezado y con máximo 20 palabras cada uno.',
+  'Cliente: quién es y en qué va.',
+  'Necesidad: qué busca.',
+  'Datos: los datos que dio.',
+  'Objeciones: qué lo frena.',
+  'Siguiente paso: qué debería hacer el asesor ahora.',
+  'Si la conversación no dice nada de un renglón, omítelo. No inventes.',
+].join('\n');
+
 /** Agente de IA por cuenta: responde, etiqueta, precalifica, califica y pasa a un asesor. */
 @Injectable()
 export class AgentService {
@@ -543,7 +555,7 @@ export class AgentService {
       this.gateway.run(
         { accountId, conversationId, task: 'SUMMARIZE', humanAttended: atendidoPorPersona(conversation) },
         {
-          system: 'Resume conversaciones de venta para un asesor. En 3-5 líneas: quién es, qué necesita, qué datos dio, objeciones y siguiente paso sugerido.',
+          system: INSTRUCCION_DEL_RESUMEN,
           messages: [{ role: 'user', content: transcript || '(sin mensajes)' }],
           maxTokens: 600,
         },

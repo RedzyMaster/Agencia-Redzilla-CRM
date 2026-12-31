@@ -11,6 +11,7 @@ import { useSession } from "@/features/auth/store/session.store";
 import { inboxService } from "../api/inbox.service";
 import { inboxKeys, useImagenDelMensaje } from "../hooks/use-inbox";
 import { cn } from "@/lib/utils";
+import type { LugarEnCascada } from "../lib/cascada";
 import { nombreLegible } from "../lib/plantillas";
 import { esReenviable, esReenviado } from "../lib/reenviar";
 import type { Message } from "../types";
@@ -725,7 +726,7 @@ function NotaInterna({ m, authorName, time, editable }: { m: Message; authorName
   );
 }
 
-export function MessageBubble({ m, authorName, acciones, seleccion, notaEditable = false }: { m: Message; /** Se puede editar o quitar (nota interna propia, o cualquiera si se administra el equipo). */ notaEditable?: boolean; authorName?: string; acciones?: AccionesDeMensaje; /** Presente solo mientras se eligen mensajes para reenviar. */ seleccion?: SeleccionDeMensaje }) {
+export function MessageBubble({ m, authorName, acciones, seleccion, notaEditable = false, lugar = { primero: true, conHora: true } }: { m: Message; /** Su lugar en la tanda de mensajes seguidos de la misma persona. */ lugar?: LugarEnCascada; /** Se puede editar o quitar (nota interna propia, o cualquiera si se administra el equipo). */ notaEditable?: boolean; authorName?: string; acciones?: AccionesDeMensaje; /** Presente solo mientras se eligen mensajes para reenviar. */ seleccion?: SeleccionDeMensaje }) {
   const time = format(new Date(m.createdAt), "HH:mm");
 
   // Cambio de asesor: una tarjeta con color propio, más a la vista que una nota normal, para que nadie lo pase por alto.
@@ -776,7 +777,7 @@ export function MessageBubble({ m, authorName, acciones, seleccion, notaEditable
   const quien = inbound ? null : m.senderType === "USER" ? (authorName ?? null) : m.senderType === "AI" ? "Redzy" : "Automatización";
   return (
     <div
-      className={cn("relative flex animate-slide-up", inbound ? "justify-start" : "justify-end", reacciones.length > 0 && "mb-3", seleccion && "pl-9", seleccion && !seleccionable && "opacity-50", seleccionable && "cursor-pointer")}
+      className={cn("relative flex animate-slide-up", inbound ? "justify-start" : "justify-end", lugar.primero && "mt-2", reacciones.length > 0 && "mb-3", seleccion && "pl-9", seleccion && !seleccionable && "opacity-50", seleccionable && "cursor-pointer")}
       onClick={
         seleccionable
           ? (e) => {
@@ -803,19 +804,22 @@ export function MessageBubble({ m, authorName, acciones, seleccion, notaEditable
       ) : null}
       <div className={cn("flex max-w-[78%] min-w-0 flex-col", inbound ? "items-start" : "items-end")}>
       <div
+        data-lado={inbound ? "cliente" : "equipo"}
         className={cn(
-          // Un rectángulo con las esquinas suaves y sin punta (como el ejemplo): el color dice quién habla.
+          // Como en WhatsApp: el color dice quién habla y la primera burbuja de cada tanda lleva punta hacia su lado.
           "group/burbuja relative max-w-full rounded-lg px-3.5 py-2 text-[14px] leading-relaxed shadow-card",
-          // Lo que envía el equipo (o Redzy) va en el color de la marca; lo del cliente, en blanco.
-          inbound ? "bg-bubble-in" : "bg-brand text-brand-foreground [&_.text-muted]:text-white/75 [&_a]:text-white [&_a]:underline",
+          // Lo que envía el equipo (o Redzy) va en verde suave o en el color de la marca, según eligió la persona; lo del cliente, en blanco.
+          inbound ? "bg-bubble-in" : "burbuja-enviada",
+          lugar.primero && cn("burbuja-punta", inbound ? "rounded-tl-none" : "rounded-tr-none"),
           m.status === "FAILED" && "ring-1 ring-danger/40",
           m.optimistic && "opacity-80",
         )}
       >
+        <div className="burbuja-contenido">
         {/* B2 · Lo escribió la persona desde la app de su teléfono, no desde Redzy: se marca con icono y texto (no solo color). */}
         {!inbound && m.fromPhone ? (
           <p className="mb-1 flex">
-            <span className="inline-flex max-w-full items-center gap-1 rounded-full border border-white/70 bg-white/15 px-2 py-0.5 text-[11px] leading-4 font-semibold text-white">
+            <span className="inline-flex max-w-full items-center gap-1 rounded-full border border-current/50 bg-foreground/5 px-2 py-0.5 text-[11px] leading-4 font-semibold">
               <Smartphone className="size-3.5 shrink-0" aria-hidden /> Desde el teléfono
             </span>
           </p>
@@ -834,6 +838,7 @@ export function MessageBubble({ m, authorName, acciones, seleccion, notaEditable
         <LeidoPorLaIa m={m} />
         {m.type === "TEMPLATE" ? <BotonesDePlantilla payload={m.payload} /> : null}
         {m.status === "FAILED" && m.error ? <p className="mt-1 text-[11px] text-danger">{m.error}</p> : null}
+        </div>
         {acciones && !seleccion && m.type !== "TEMPLATE" ? <AtajosAlLado m={m} acciones={acciones} inbound={inbound} /> : null}
         {acciones && !seleccion && m.type !== "TEMPLATE" && (acciones.puedeResponder || esStickerGuardable(m) || (acciones.onReenviar && esReenviable(m)) || acciones.onDestacar) ? <MenuDeMensaje m={m} acciones={acciones} /> : null}
         {reacciones.length > 0 ? (
@@ -852,6 +857,7 @@ export function MessageBubble({ m, authorName, acciones, seleccion, notaEditable
         ) : null}
       </div>
       {/* Debajo del globo: la hora y, en lo que envía el equipo, quién lo envió (un asesor, Redzy o una automatización). Solo se ve dentro del CRM. */}
+      {lugar.conHora || reacciones.length > 0 ? (
       <div data-testid="hora-del-mensaje" className={cn("mt-1 flex items-center gap-1 px-1 text-[11px] text-muted", reacciones.length > 0 && "mt-4")}>
         {m.starredAt ? <Star className="size-3 fill-amber-400 text-amber-500" aria-label="Mensaje destacado" /> : null}
         <span>{time}</span>
@@ -863,6 +869,7 @@ export function MessageBubble({ m, authorName, acciones, seleccion, notaEditable
         ) : null}
         {!inbound ? <StatusIcon status={m.status} /> : null}
       </div>
+      ) : null}
       </div>
     </div>
   );

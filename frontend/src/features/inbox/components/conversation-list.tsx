@@ -26,16 +26,15 @@ import { ColumnaDeFiltros, PanelDeFiltros, type Secciones } from "./panel-de-fil
 import { FiltrosRapidos } from "./filtros-rapidos";
 import { BotonAdministrarEtiquetas, FilaDeFavoritos, SeccionDeAsesores, SeccionDeCanales, SeccionDeEtapas, SeccionDeEtiquetas, SeccionDeEtiquetasDelSistema } from "./secciones-de-filtros";
 import { BarraDeLote, BarraSuperiorDeLote } from "./barra-de-lote";
-import { useMenu } from "@/features/shell/hooks/use-menu";
 import { useReacomodo } from "../hooks/use-reacomodo";
 import { useOcultos } from "../hooks/use-ocultos";
 import { MenuConfiguracion } from "./menu-configuracion";
 import { AvisoOcupado } from "./estado-ocupado";
 import { ConversationItem } from "./conversation-item";
+import { EncabezadoConRedzy } from "./encabezado-con-redzy";
 
 export function ConversationList({ activeId }: { activeId?: string }) {
   const account = useActiveAccount();
-  const pendientes = useMenu().badges.inbox;
   const { filtros, consulta, cambiar, esAsesor, permitidas } = useFiltrosBandeja();
   const [nuevoContacto, setNuevoContacto] = useState(false);
   const { data: counts } = useInboxCounts();
@@ -264,15 +263,7 @@ export function ConversationList({ activeId }: { activeId?: string }) {
       <header className="space-y-3 px-4 pt-4 pb-3">
         <div className="flex items-center justify-between gap-2">
           <h1 className="sr-only">Bandeja</h1>
-          <div className="flex min-w-0 items-center gap-2" aria-hidden>
-            <span className="truncate text-[20px] font-bold tracking-tight text-foreground">RedzyChats</span>
-            <span
-              title={pendientes > 0 ? `${pendientes} sin ver` : "Todo visto"}
-              className="rounded-full bg-[#eef1f7] px-2.5 py-0.5 text-[13px] font-bold text-foreground tabular dark:bg-foreground/10"
-            >
-              {pendientes > 99 ? "99+" : pendientes}
-            </span>
-          </div>
+          <EncabezadoConRedzy sinLeer={counts?.unread} porResponder={counts?.unanswered} />
           <div className="flex shrink-0 items-center gap-1.5">
             {puedeAdministrarEtiquetas ? <BotonAdministrarEtiquetas onClick={() => setAdministrandoEtiquetas(true)} /> : null}
             <MenuConfiguracion />

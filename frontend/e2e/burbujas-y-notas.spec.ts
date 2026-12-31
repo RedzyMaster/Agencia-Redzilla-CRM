@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import { abrir, expect, mostrarNotas, test } from "./fixtures";
 
 /**
- * Quién escribió cada burbuja se distingue por color (IA azul, asesor verde, cliente blanco) y por el nombre de arriba;
+ * Quién escribió cada burbuja se distingue por color (el equipo en verde suave, el cliente en blanco) y por el nombre de abajo;
  * las notas del sistema tienen su propio color y las notas se pueden ocultar; «Añadir a mis stickers» guarda el sticker del chat.
  * La API de mensajes se simula para controlar qué hay en el chat.
  */
@@ -27,10 +27,9 @@ async function abrirChat(page: Page) {
 }
 const burbuja = (page: Page, texto: string) => page.locator("div.group\\/burbuja").filter({ hasText: texto });
 const fondo = (l: ReturnType<typeof burbuja>) => l.evaluate((el) => getComputedStyle(el).backgroundColor);
-const color = (l: ReturnType<typeof burbuja>) => l.evaluate((el) => getComputedStyle(el).color);
 
 test.describe("Colores de las burbujas, nombres y notas", () => {
-  test("lo del equipo (asesor y Redzy) va en el color de la marca y lo del cliente en blanco; quien escribió se lee bajo el globo, no dentro", async ({ app }) => {
+  test("lo del equipo (asesor y Redzy) va en verde suave y lo del cliente en blanco; quien escribió se lee bajo el globo, no dentro", async ({ app }) => {
     await abrirChat(app);
     const cliente = burbuja(app, "Hola, quiero precios");
     const ia = burbuja(app, "Claro, te cuento los planes");
@@ -38,9 +37,9 @@ test.describe("Colores de las burbujas, nombres y notas", () => {
     const [fc, fi, fa] = [await fondo(cliente), await fondo(ia), await fondo(asesor)];
     expect(fi).toBe(fa);
     expect(fc).not.toBe(fi);
-    // El de la marca es rojo: bastante más rojo que verde o azul.
+    // De fábrica, verde suave: el verde es el tono más alto.
     const [r, g, b] = fi.match(/[0-9.]+/g)!.map(Number);
-    expect(r! > g! + 80 && r! > b! + 80).toBe(true);
+    expect(g! > r! && g! > b!).toBe(true);
     // Ningún nombre dentro del globo: ni el del cliente ni el de quien responde.
     await expect(cliente.getByText("Visitante web", { exact: true })).toHaveCount(0);
     await expect(ia.getByText("Redzy", { exact: true })).toHaveCount(0);

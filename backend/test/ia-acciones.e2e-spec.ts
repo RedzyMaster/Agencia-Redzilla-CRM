@@ -504,6 +504,24 @@ describe('Acciones del agente', () => {
       expect(await prisma.task.count({ where: { conversationId: c.conversationId, isNextAction: true, status: 'OPEN' } })).toBe(0);
     });
 
+    it('«Deshacer» no borra la espera si el cliente escribió después', async () => {
+      const c = await chatNuevo('Quiero hablar con alguien');
+      await prisma.conversation.update({ where: { id: c.conversationId }, data: { assigneeId: null } });
+      const trato = await oportunidad(c.personId);
+      const quien = await asesor();
+      await prisma.person.update({ where: { id: c.personId }, data: { ownerId: null } });
+      await prisma.opportunity.update({ where: { id: trato.id }, data: { ownerId: quien.id } });
+      acciones = { assignTo: quien.name };
+      await turno(c.conversationId);
+      const [nota] = (await notas(c.conversationId)).filter((n) => (n.payload as { kind?: string } | null)?.kind === 'ai-action');
+      const { person } = await prisma.conversation.findUniqueOrThrow({ where: { id: c.conversationId }, include: { person: { include: { identifiers: { where: { type: 'PHONE' } } } } } });
+      await pedir(duena, 'post', '/dev/simulate/inbound').send({ channelId: canalId, phone: person.identifiers[0].value, text: '¿Sigues ahí?' }).expect(202);
+      for (let i = 0; i < 80 && !(await prisma.message.count({ where: { conversationId: c.conversationId, body: '¿Sigues ahí?' } })); i++) await new Promise((r) => setTimeout(r, 100));
+      await deshacer(duena, c.conversationId, nota.id).expect(200);
+      expect((await chatDe(c.conversationId)).awaitingSince).not.toBeNull();
+      expect((await oportunidad(c.personId)).ownerId).toBe(quien.id);
+    });
+
     it('no se deshace si después contestó una persona', async () => {
       for (const pedida of [{ turnOff: true }, { assignTo: (await asesor()).name }]) {
         const c = await chatNuevo('Ya pagué');

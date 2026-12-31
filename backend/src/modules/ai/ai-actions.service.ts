@@ -131,7 +131,7 @@ export class AiActionsService {
       // Pudo dejar el equipo mientras la propuesta esperaba.
       const sigue = !!accion.userId && (await this.users.puedeRecibirTareas(accountId, accion.userId));
       const antes = await this.inbox.findForSystem(accountId, chat.id);
-      const hecha = { ...accion, userId: sigue ? accion.userId : null, antes: chat.assigneeId, duenoAntes: chat.person.ownerId, esperaba: antes?.awaitingSince?.toISOString() ?? null };
+      const hecha = { ...accion, userId: sigue ? accion.userId : null, antes: chat.assigneeId, duenoAntes: chat.person.ownerId, duenoDelTrato: (await this.prisma.opportunity.findFirst({ where: { accountId, conversationId: chat.id, closedAt: null }, select: { ownerId: true } }))?.ownerId ?? null, esperaba: antes?.awaitingSince?.toISOString() ?? null };
       const entrega = await this.routing.handoff(accountId, chat.id, { reason: describir(hecha, true), ...(hecha.userId ? { toUserId: hecha.userId } : {}) });
       return { ...hecha, tareaId: entrega?.tareaId ?? null };
     }
@@ -186,9 +186,11 @@ export class AiActionsService {
           } else if (chat.aiState === 'HANDED_OFF' && (!accion.userId || chat.assigneeId === accion.userId)) {
             if (chat.assigneeId !== (accion.antes ?? null)) await this.routing.assign(accountId, conversationId, accion.antes ?? null, 'MANUAL', { fromUserId: chat.assigneeId });
             await this.identity.setOwner(chat.personId, accion.duenoAntes ?? null);
-            await this.pipeline.setOwnerForConversation(accountId, conversationId, accion.duenoAntes ?? null);
+            await this.pipeline.setOwnerForConversation(accountId, conversationId, accion.duenoDelTrato ?? null);
             if (accion.tareaId) await this.tasks.undoCreated(accion.tareaId);
-            await this.inbox.updateForSystem(accountId, conversationId, { aiEnabled: true, aiState: 'ATTENDING', status: 'BOT', slaDueAt: null, awaitingSince: accion.esperaba ? new Date(accion.esperaba) : null });
+            // Si el cliente escribió después y nadie le contestó, sigue esperando.
+            const escribio = await this.prisma.message.findFirst({ where: { accountId, conversationId, direction: 'INBOUND', createdAt: { gt: nota.createdAt } }, select: { id: true } });
+            await this.inbox.updateForSystem(accountId, conversationId, { aiEnabled: true, aiState: 'ATTENDING', status: 'BOT', slaDueAt: null, awaitingSince: escribio ? chat.awaitingSince : accion.esperaba ? new Date(accion.esperaba) : null });
             listo = true;
           }
         }

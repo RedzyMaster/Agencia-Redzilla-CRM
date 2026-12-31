@@ -5,7 +5,7 @@
 export function aCsv(filas: unknown[][]) {
   const celda = (v: unknown) => {
     const t = String(v ?? "");
-    return `"${(/^[=+\-@\t\r]/.test(t) ? `'${t}` : t).replaceAll('"', '""')}"`;
+    return `"${(/^[=+\-@\t\r\n]/.test(t) ? `'${t}` : t).replaceAll('"', '""')}"`;
   };
   return `\uFEFF${filas.map((f) => f.map(celda).join(";")).join("\r\n")}`;
 }

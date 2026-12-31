@@ -12,6 +12,9 @@ import { MailService } from '../../infrastructure/mail/mail.service.js';
 import { PlanLimitsService } from '../plan-limits/plan-limits.service.js';
 import { deAUno, MAX_CORREOS_POR_VENTANA, VENTANA_DE_CORREOS_MS } from '../../infrastructure/mail/con-tope.js';
 
+/** Invitaciones por correo que una cuenta registrada sola puede mandar en 24 horas. */
+const MAX_INVITACIONES_POR_DIA = 30;
+
 @Injectable()
 export class UsersService {
   constructor(
@@ -134,14 +137,18 @@ export class UsersService {
       expiresAt: new Date(Date.now() + 7 * 86_400_000),
     };
     if (porCorreo) {
-      await deAUno(this.prisma, `invitacion:${destino}`, async (tx) => {
+      await deAUno(this.prisma, `invitacion-cuenta:${accountId}`, async (tx) => {
+        // Tope por cuenta, contando las canceladas: cancelar libera el cupo y no puede servir para escribirle a media internet.
+        const delDia = await tx.invitation.count({ where: { accountId, createdAt: { gt: new Date(Date.now() - 86_400_000) } } });
+        if (delDia >= MAX_INVITACIONES_POR_DIA) throw new HttpException('Llegaste al tope de invitaciones de hoy. Inténtalo mañana.', HttpStatus.TOO_MANY_REQUESTS);
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`invitacion:${destino}`}))`;
         const recientes = await tx.invitation.count({ where: { email: destino, createdAt: { gt: new Date(Date.now() - VENTANA_DE_CORREOS_MS) } } });
         if (recientes >= MAX_CORREOS_POR_VENTANA) throw new HttpException('Ya le enviamos varias invitaciones. Espera unos minutos.', HttpStatus.TOO_MANY_REQUESTS);
         await this.dejarSinEfecto(tx, accountId, destino);
         await tx.invitation.create({ data });
       });
     } else {
-      await this.prisma.$transaction(async (tx) => {
+      await deAUno(this.prisma, `invitacion:${destino}`, async (tx) => {
         await this.dejarSinEfecto(tx, accountId, destino);
         await tx.invitation.create({ data });
       });

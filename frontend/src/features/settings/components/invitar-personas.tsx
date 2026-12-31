@@ -82,7 +82,7 @@ export function InvitarPersonas({ cupos, onClose }: { cupos: number | null; onCl
       className="max-w-2xl"
       footer={
         <>
-          <Button variant="ghost" onClick={onClose}>
+          <Button variant="ghost" disabled={enviando} onClick={onClose}>
             {enlaces.length ? "Listo" : "Cancelar"}
           </Button>
           <Button variant="primary" className="min-h-11" loading={enviando} disabled={!correos.length || malos.length > 0} onClick={enviar}>

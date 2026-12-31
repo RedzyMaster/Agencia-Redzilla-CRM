@@ -107,7 +107,7 @@ function FilaPersona({ m, gestiona, soyYo, dispositivos }: { m: Member; gestiona
   );
 }
 
-function FilaInvitacion({ i, gestiona, onReenviar, onCancelar, reenviando }: { i: Invitacion; gestiona: boolean; onReenviar: () => void; onCancelar: () => void; reenviando: boolean }) {
+function FilaInvitacion({ i, gestiona, onReenviar, onCancelar, reenviando, ocupado }: { i: Invitacion; gestiona: boolean; onReenviar: () => void; onCancelar: () => void; reenviando: boolean; ocupado: boolean }) {
   const extras = [i.canManageTemplates ? "Plantillas" : null, i.canSendBroadcasts ? "Difusiones" : null].filter(Boolean).join(" y ");
   const dias = diasPara(i.expiresAt);
   return (
@@ -129,7 +129,7 @@ function FilaInvitacion({ i, gestiona, onReenviar, onCancelar, reenviando }: { i
       <div className="flex flex-wrap gap-2">
         {gestiona && i.role !== "OWNER" ? (
           <>
-            <Button size="sm" variant="secondary" className="min-h-11 xl:min-h-0" loading={reenviando} aria-label={`Reenviar la invitación a ${i.email}`} onClick={onReenviar}>
+            <Button size="sm" variant="secondary" className="min-h-11 xl:min-h-0" loading={reenviando} disabled={ocupado} aria-label={`Reenviar la invitación a ${i.email}`} onClick={onReenviar}>
               Reenviar
             </Button>
             <Button size="sm" variant="ghost" className="min-h-11 xl:min-h-0" aria-label={`Cancelar la invitación a ${i.email}`} onClick={onCancelar}>
@@ -277,7 +277,7 @@ export function TeamTab() {
                 <FilaPersona key={m.id} m={m} gestiona={gestiona} soyYo={m.userId === yo} dispositivos={push?.enabled ? (dispositivos.get(m.userId) ?? 0) : null} />
               ))}
               {verInvitaciones.map((i) => (
-                <FilaInvitacion key={i.id} i={i} gestiona={gestiona} reenviando={invite.isPending && invite.variables?.email === i.email} onReenviar={() => reenviar(i)} onCancelar={() => setPorCancelar(i)} />
+                <FilaInvitacion key={i.id} i={i} gestiona={gestiona} ocupado={invite.isPending} reenviando={invite.isPending && invite.variables?.email === i.email} onReenviar={() => reenviar(i)} onCancelar={() => setPorCancelar(i)} />
               ))}
             </ul>
           </>

@@ -35,6 +35,7 @@ async function equipoSimulado(page: Page) {
     return ruta.fulfill({ status: 201, json: { inviteUrl: "http://localhost/invitacion/abc", sentTo: null } });
   });
   await page.route(/\/api\/members\/invitations\/[^/]+$/, (ruta) => {
+    if (ruta.request().method() !== "DELETE" || !ruta.request().url().endsWith("/inv1")) return ruta.fulfill({ status: 404 });
     invitaciones = [];
     return ruta.fulfill({ status: 204 });
   });
@@ -61,6 +62,13 @@ test("invitar varios correos con rol y permisos, y cancelar una invitación", as
   ]);
   await ventana.getByRole("button", { name: "Listo" }).click();
 
+  // Reenviar conserva el rol y los permisos.
+  await main.getByRole("button", { name: /^Invitaciones/ }).click();
+  await main.getByRole("button", { name: /Reenviar/ }).click();
+  await expect.poll(() => enviadas.length).toBe(3);
+  expect(enviadas[2]).toEqual({ email: "sofia@ejemplo.co", role: "ADVISOR", canManageTemplates: false, canSendBroadcasts: true });
+  await app.keyboard.press("Escape");
+
   await main.getByRole("button", { name: "Cancelar la invitación a sofia@ejemplo.co" }).click();
   await app.getByRole("dialog", { name: "Cancelar invitación" }).getByRole("button", { name: "Cancelar invitación" }).click();
   await expect(main.getByText("sofia@ejemplo.co")).toHaveCount(0);
@@ -86,21 +94,30 @@ test("el equipo se filtra por nombre, rol y acceso", async ({ app }) => {
   expect(await app.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
 });
 
-test("las etiquetas muestran sus contactos y la auditoría se descarga", async ({ app }) => {
+test("las etiquetas muestran sus contactos", async ({ app }) => {
   await app.goto("/ajustes?tab=etiquetas");
   const main = app.getByRole("main");
   await expect(main.getByRole("region", { name: "Etiquetas del sistema" }).getByText(/\d+ contactos?/).first()).toBeVisible();
+});
 
-  // Algo que anotar: se crea una etiqueta y se borra.
-  const nombre = `Auditable ${Date.now()}`;
-  await main.getByLabel("Nombre de la etiqueta nueva").fill(nombre);
-  await main.getByRole("button", { name: "Agregar" }).click();
-  await main.getByRole("button", { name: `Eliminar ${nombre}` }).click();
-
-  await main.getByRole("button", { name: "Auditoría", exact: true }).click();
+test("la descarga de la auditoría lleva los filtros, no ejecuta fórmulas y avisa si quedó recortada", async ({ app }) => {
+  const pedidas: URL[] = [];
+  await app.route(/\/api\/audit(\?.*)?$/, (ruta) => {
+    pedidas.push(new URL(ruta.request().url()));
+    const fila = { id: "a" + pedidas.length, at: new Date().toISOString(), actor: { kind: "USER", name: "=1+1" }, source: null, text: "cambió un rol", object: { type: "contacto", id: null }, detail: [] };
+    return ruta.fulfill({ json: { items: [fila], nextCursor: "c" + pedidas.length } });
+  });
+  await app.goto("/ajustes?tab=auditoria");
+  const main = app.getByRole("main");
   await main.getByRole("button", { name: "30 días" }).click();
   await expect(main.getByTestId("lista-auditoria")).toBeVisible();
   const [archivo] = await Promise.all([app.waitForEvent("download"), main.getByRole("button", { name: "Descargar" }).click()]);
   expect(archivo.suggestedFilename()).toMatch(/^auditoria-\d{4}-\d{2}-\d{2}\.csv$/);
-  expect(await readFile(await archivo.path(), "utf8")).toContain('"Cuándo";"Quién";"Qué hizo"');
+  const texto = await readFile(await archivo.path(), "utf8");
+  expect(texto).toContain('"Cuándo";"Quién";"Qué hizo"');
+  expect(texto).toContain('"\'=1+1";"cambió un rol"');
+  await expect(app.getByText(/Acota las fechas/)).toBeVisible();
+  const descarga = pedidas.filter((u) => u.searchParams.get("take") === "100");
+  expect(descarga).toHaveLength(10);
+  expect(descarga.every((u) => u.searchParams.has("from") && u.searchParams.has("to"))).toBe(true);
 });

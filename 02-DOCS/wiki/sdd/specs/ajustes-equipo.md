@@ -72,7 +72,8 @@ Ajustes se ve como la maqueta aprobada en computador y celular, con los Redzys q
 - AC2 Cancelar una invitación la quita de la lista, libera el cupo y su enlace deja de servir.
 - AC3 No se puede cancelar la invitación de otra cuenta, ni siendo gerente, asesor u observador.
 - AC4 Volver a invitar un correo deja una sola invitación pendiente; el enlace anterior no sirve.
-- AC5 Cada etiqueta muestra sus contactos, sin contar fichas fusionadas.
+- AC5 Cada etiqueta muestra sus contactos, sin contar fichas fusionadas; el asesor y el observador no ven la cifra.
+- AC7 Una cuenta registrada sola manda como mucho 30 invitaciones en 24 horas, aunque las cancele.
 - AC6 La descarga de la auditoría respeta los filtros puestos y avisa si quedó recortada.
 
 ## Points to clarify

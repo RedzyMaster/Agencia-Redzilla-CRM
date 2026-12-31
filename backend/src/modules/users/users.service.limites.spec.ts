@@ -8,6 +8,7 @@ function montar(hayCupo: boolean) {
   const prisma = {
     invitation: { create: vi.fn(async () => ({})), count: vi.fn(async () => 0), updateMany: vi.fn(async () => ({ count: 0 })) },
     $transaction: vi.fn(),
+    $executeRaw: vi.fn(async () => 0),
     membership: {
       findFirst: vi.fn(async () => ({ id: 'm1', role: 'ADVISOR', isActive: false, userId: 'u2', canManageTemplates: false, canSendBroadcasts: false })),
       update: vi.fn(async () => ({})),

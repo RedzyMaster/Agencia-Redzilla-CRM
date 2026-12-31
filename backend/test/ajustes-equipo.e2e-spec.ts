@@ -91,6 +91,52 @@ describe('Ajustes: invitaciones y etiquetas', () => {
     expect(await prisma.invitation.count({ where: { email } })).toBe(2);
   });
 
+  it('cada permiso va por separado; volver a invitar a un desactivado solo le deja los de la invitación', async () => {
+    const email = correo('gerente');
+    const aceptar = (url: string) => http().post('/api/auth/invitations/accept').send({ token: tokenDe(url), name: 'Persona Nueva', password: 'Redzy2026!nueva' }).expect((r) => expect(r.status).toBeLessThan(300));
+    const miembro = () => prisma.membership.findFirstOrThrow({ where: { accountId: dueno.accountId, user: { email } } });
+    await aceptar((await invitar(dueno, { email, role: 'MANAGER', canSendBroadcasts: true }).expect(201)).body.inviteUrl);
+    expect(await miembro()).toMatchObject({ role: 'MANAGER', canManageTemplates: false, canSendBroadcasts: true });
+    // Activo: se suma el permiso nuevo sin quitar el que tenía.
+    await aceptar((await invitar(dueno, { email, role: 'ADVISOR', canManageTemplates: true }).expect(201)).body.inviteUrl);
+    expect(await miembro()).toMatchObject({ role: 'ADVISOR', canManageTemplates: true, canSendBroadcasts: true });
+    await prisma.membership.update({ where: { id: (await miembro()).id }, data: { isActive: false } });
+    await aceptar((await invitar(dueno, { email, role: 'ADVISOR', canManageTemplates: true }).expect(201)).body.inviteUrl);
+    expect(await miembro()).toMatchObject({ isActive: true, canManageTemplates: true, canSendBroadcasts: false });
+
+    const admin = correo('admin');
+    await invitar(dueno, { email: admin, role: 'ADMIN', canManageTemplates: true, canSendBroadcasts: true }).expect(201);
+    expect((await pendientes(admin))[0]).toMatchObject({ canManageTemplates: false, canSendBroadcasts: false });
+  });
+
+  it('el asesor y el observador no cancelan invitaciones ni ven cuántos contactos tiene cada etiqueta', async () => {
+    const email = correo('tres');
+    await invitar(dueno, { email, role: 'ADVISOR' }).expect(201);
+    const [{ id }] = await pendientes(email);
+    for (const quien of ['asesor1@redzilla.co', 'observador@redzilla.co']) {
+      const s = await login(quien);
+      await como(s, 'delete', `/members/invitations/${id}`).expect(403);
+      const tags = (await como(s, 'get', '/tags').expect(200)).body as { contactos?: number }[];
+      expect(tags.length).toBeGreaterThan(0);
+      expect(tags.every((t) => t.contactos === undefined)).toBe(true);
+    }
+    expect(await pendientes(email)).toHaveLength(1);
+  });
+
+  it('cancelar libera el cupo', async () => {
+    const activos = await prisma.membership.count({ where: { accountId: dueno.accountId, isActive: true } });
+    const porAceptar = await prisma.invitation.count({ where: { accountId: dueno.accountId, acceptedAt: null, expiresAt: { gt: new Date() } } });
+    await prisma.planLimit.update({ where: { plan }, data: { maxUsers: activos + porAceptar + 1 } });
+    // Los límites del plan se leen con caché corta en otros módulos: se prueba contra el tope real de la base.
+    const email = correo('cupo');
+    await invitar(dueno, { email, role: 'ADVISOR' }).expect(201);
+    await invitar(dueno, { email: correo('sobra'), role: 'ADVISOR' }).expect(403);
+    const [{ id }] = await pendientes(email);
+    await como(dueno, 'delete', `/members/invitations/${id}`).expect(204);
+    await invitar(dueno, { email: correo('sobra'), role: 'ADVISOR' }).expect(201);
+    await prisma.planLimit.update({ where: { plan }, data: { maxUsers: 100 } });
+  });
+
   it('cada etiqueta dice cuántos contactos tiene, sin contar fichas fusionadas', async () => {
     const tag = await prisma.tag.create({ data: { accountId: dueno.accountId, name: `Conteo ${marca}` } });
     const [a, b] = await prisma.person.findMany({ where: { accountId: dueno.accountId, mergedIntoId: null }, take: 2 });

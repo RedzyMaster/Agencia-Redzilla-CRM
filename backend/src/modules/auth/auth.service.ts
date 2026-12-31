@@ -202,7 +202,7 @@ export class AuthService {
         (await tx.user.create({ data: { email: invitation.email, name: input.name, passwordHash } }));
       // R43: aceptar una invitación a alguien que ya es miembro puede cambiarle el cargo; pasa por la misma guarda que
       // `PATCH /members/:id` (solo si el cargo cambia de verdad).
-      const current = existing ? await tx.membership.findUnique({ where: { accountId_userId: { accountId: invitation.accountId, userId: existing.id } }, select: { role: true } }) : null;
+      const current = existing ? await tx.membership.findUnique({ where: { accountId_userId: { accountId: invitation.accountId, userId: existing.id } }, select: { role: true, isActive: true } }) : null;
       if (current && current.role !== invitation.role) {
         const blocker = await this.guards.roleChangeBlocker(invitation.accountId, existing!.id);
         if (blocker) throw new ConflictException(blocker);
@@ -212,12 +212,16 @@ export class AuthService {
         ...(invitation.canManageTemplates ? { canManageTemplates: true } : {}),
         ...(invitation.canSendBroadcasts ? { canSendBroadcasts: true } : {}),
       };
+      // Quien estaba desactivado vuelve solo con los permisos de esta invitación, que es lo que la lista muestra.
+      const limpiar = invitation.role === 'VIEWER' || current?.isActive === false;
       await tx.membership.upsert({
         where: { accountId_userId: { accountId: invitation.accountId, userId: u.id } },
         create: { accountId: invitation.accountId, userId: u.id, role: invitation.role, ...permisos },
-        update: { role: invitation.role, isActive: true, ...permisos, ...(invitation.role === 'VIEWER' ? { canManageTemplates: false, canSendBroadcasts: false } : {}) },
+        update: { role: invitation.role, isActive: true, ...(limpiar ? { canManageTemplates: false, canSendBroadcasts: false } : {}), ...permisos },
       });
-      await tx.invitation.update({ where: { id: invitation.id }, data: { acceptedAt: new Date() } });
+      // Se vuelve a mirar aquí: entre abrir el enlace y este punto la pudieron cancelar.
+      const usada = await tx.invitation.updateMany({ where: { id: invitation.id, acceptedAt: null, expiresAt: { gt: new Date() } }, data: { acceptedAt: new Date() } });
+      if (usada.count === 0) throw new BadRequestException('La invitación ya no sirve');
       if (aceptaTerminos) await guardarAceptacion(tx, { accountId: invitation.accountId, userId: u.id, version: VERSION_TERMINOS, via: 'invitacion' });
       return u;
     });

@@ -16,7 +16,9 @@ export class TagsController {
   @AccountScoped()
   @Get()
   list() {
-    return this.tags.listWithCounts();
+    // Cuántos contactos hay en toda la cuenta no lo ve quien solo ve los suyos (asesor) ni el observador.
+    const { role } = TenantContext.current();
+    return role === 'ADVISOR' || role === 'VIEWER' ? this.tags.list() : this.tags.listWithCounts();
   }
 
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER')

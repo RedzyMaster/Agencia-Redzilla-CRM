@@ -42,6 +42,44 @@ test.describe("Archivos del agente", () => {
   });
 });
 
+/** Un Word mínimo (zip sin comprimir): lo justo para que el servidor saque su texto. */
+function word(texto: string) {
+  const nombre = Buffer.from("word/document.xml");
+  const datos = Buffer.from(`<w:document><w:body><w:p><w:r><w:t>${texto}</w:t></w:r></w:p></w:body></w:document>`);
+  const local = Buffer.alloc(30);
+  local.writeUInt32LE(0x04034b50, 0);
+  local.writeUInt16LE(nombre.length, 26);
+  const central = Buffer.alloc(46);
+  central.writeUInt32LE(0x02014b50, 0);
+  central.writeUInt32LE(datos.length, 20);
+  central.writeUInt16LE(nombre.length, 28);
+  const fin = Buffer.alloc(22);
+  fin.writeUInt32LE(0x06054b50, 0);
+  fin.writeUInt16LE(1, 10);
+  fin.writeUInt32LE(30 + nombre.length + datos.length, 16);
+  return Buffer.concat([local, nombre, datos, central, nombre, fin]);
+}
+
+test.describe("Archivos de Office", () => {
+  test.use({ rol: "propietario" });
+
+  test("subir un Word, verlo leído y quitarlo", async ({ app }, info) => {
+    await abrir(app, "/agente-ia");
+    await app.getByTestId("agente-fila").first().click();
+    const paso = app.getByTestId("paso-2");
+    const zona = paso.getByTestId("archivos-del-agente");
+    if (!(await zona.isVisible())) await paso.locator("summary").click();
+    const nombre = `precios-${info.project.name}.docx`;
+    // Sin tipo, como en un equipo sin Office: la pantalla lo pone por el nombre.
+    await zona.getByLabel("Subir archivos").setInputFiles({ name: nombre, mimeType: "application/octet-stream", buffer: word("Corte 25000") });
+    const fila = zona.getByTestId("archivo").filter({ hasText: nombre });
+    await expect(fila.getByText("Leído", { exact: true })).toBeVisible();
+    await fila.getByRole("button", { name: `Quitar ${nombre}` }).click();
+    await app.getByRole("dialog").getByRole("button", { name: "Quitar", exact: true }).click();
+    await expect(fila).toHaveCount(0);
+  });
+});
+
 /** Lo que el agente puede enviar, contra el servidor real: una foto, una ubicación y su «cuándo». */
 test.describe("Qué puede enviar", () => {
   test.use({ rol: "propietario" });

@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { abrir, expect, test } from "./fixtures";
+import { abrir, expect, mostrarNotas, test } from "./fixtures";
 
 /**
  * Notas de la ficha que se pueden quitar, y registro en el chat de quién hace cada acción (añadir o quitar una nota,
@@ -31,19 +31,22 @@ test.describe("Notas y registro de acciones", () => {
   test("una nota añadida se puede quitar y el chat deja escrito quién lo hizo", async ({ app }) => {
     const ficha = await abrirChatConFicha(app);
     const texto = `Nota de prueba ${Date.now()}`;
-    await ficha.getByPlaceholder("Nota fija sobre el cliente…").fill(texto);
+    await ficha.getByPlaceholder("Escribe una nota interna…").fill(texto);
     await ficha.getByRole("button", { name: "Guardar nota" }).click();
     await expect(ficha.getByText(texto)).toBeVisible();
     await ficha.getByRole("button", { name: new RegExp(`Quitar la nota: ${texto}`) }).click();
     await expect(ficha.getByText(texto)).toHaveCount(0);
+    await cerrarFicha(app);
+    await mostrarNotas(app);
     await expect(app.getByText(new RegExp(`añadió una nota en la ficha:\\s*«${texto}»`)).last()).toBeVisible();
     await expect(app.getByText(new RegExp(`quitó una nota de la ficha:\\s*«${texto}»`)).last()).toBeVisible();
   });
 
   test("activar y desactivar el bot deja escrito en el chat quién lo hizo", async ({ app }) => {
-    const ficha = await abrirChatConFicha(app);
+    await abrirChatConFicha(app);
     // El interruptor de la IA vive en el encabezado del chat, no en la ficha.
     await cerrarFicha(app);
+    await mostrarNotas(app);
     const interruptor = app.getByRole("switch", { name: "Redzy en esta conversación" });
     const antes = await interruptor.getAttribute("aria-checked");
     await interruptor.click();

@@ -58,7 +58,7 @@ export class GoogleAuthService {
   private async resolve(g: GoogleIdentity): Promise<Vuelta> {
     // 1. Ya entró antes con esta cuenta de Google: es esa persona, aunque su correo haya cambiado.
     const conocida = await this.prisma.authIdentity.findUnique({ where: { provider_subject: { provider: PROVEEDOR, subject: g.subject } }, select: { userId: true } });
-    if (conocida) return this.enter(conocida.userId);
+    if (conocida) return this.enter(conocida.userId, g.picture);
 
     // 2. Ese correo ya tiene cuenta en Redzy: entra a esa, no se crea otra.
     const existente = await findUserByEmail(this.prisma, g.email);
@@ -73,7 +73,7 @@ export class GoogleAuthService {
         const ya = await this.prisma.authIdentity.findUnique({ where: { provider_subject: { provider: PROVEEDOR, subject: g.subject } }, select: { userId: true } });
         if (ya?.userId !== existente.id) return { tipo: 'error', codigo: 'intenta-de-nuevo' };
       }
-      return this.enter(existente.id);
+      return this.enter(existente.id, g.picture);
     }
 
     // 3. Persona nueva: se guarda lo que Google dijo y se le pide el nombre del negocio.
@@ -85,8 +85,11 @@ export class GoogleAuthService {
     return { tipo: 'nueva', token };
   }
 
-  private async enter(userId: string): Promise<Vuelta> {
-    await this.prisma.user.update({ where: { id: userId }, data: { failedLoginAttempts: 0, lockedUntil: null, lastLoginAt: new Date() } });
+  private async enter(userId: string, foto: string | null): Promise<Vuelta> {
+    const actual = await this.prisma.user.findUnique({ where: { id: userId }, select: { avatarUrl: true } });
+    // La foto del perfil de Google se importa si la persona no tiene una, y se refresca si la que hay también vino de Google.
+    const traeFoto = foto && (!actual?.avatarUrl || /googleusercontent\.com|ggpht\.com/.test(actual.avatarUrl));
+    await this.prisma.user.update({ where: { id: userId }, data: { failedLoginAttempts: 0, lockedUntil: null, lastLoginAt: new Date(), ...(traeFoto ? { avatarUrl: foto } : {}) } });
     const { refreshToken } = await this.auth.openSession(userId);
     return { tipo: 'sesion', refreshToken };
   }

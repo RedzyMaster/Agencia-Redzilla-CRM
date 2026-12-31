@@ -15,7 +15,7 @@ const microfono = (page: Page) => page.getByRole("button", { name: "Grabar una n
 
 /** Ver `adjuntar-archivo.spec.ts`: los datos de demostración envejecen y la ventana de 24 h se simula abierta. */
 async function permitirEscribir(page: Page) {
-  await page.route(/\/api\/conversations\/[a-z0-9]+$/, async (route) => {
+  await page.route(/\/api\/conversations\/[^/]+$/, async (route) => {
     if (route.request().method() !== "GET") return route.fallback();
     try {
       const res = await route.fetch();
@@ -82,7 +82,7 @@ async function grabarYTerminar(page: Page, segundos = 1.3) {
 test.describe("Grabar una nota de voz", () => {
   test("graba, se puede escuchar, y se envía marcada como nota de voz con el audio real", async ({ app }) => {
     let pedido: Request | undefined;
-    await app.route(/\/api\/conversations\/[a-z0-9]+\/attachments$/, async (route) => {
+    await app.route(/\/api\/conversations\/[^/]+\/attachments$/, async (route) => {
       pedido = route.request();
       await route.fulfill({ status: 201, json: mensajeDeVoz() });
     });
@@ -114,7 +114,7 @@ test.describe("Grabar una nota de voz", () => {
 
   test("descartar tira la grabación: no se envía nada y el micrófono se suelta", async ({ app }) => {
     let pedidos = 0;
-    await app.route(/\/api\/conversations\/[a-z0-9]+\/attachments$/, (route) => {
+    await app.route(/\/api\/conversations\/[^/]+\/attachments$/, (route) => {
       pedidos += 1;
       return route.fulfill({ status: 201, json: mensajeDeVoz() });
     });
@@ -161,7 +161,7 @@ test.describe("Grabar una nota de voz", () => {
 
   test("si el servidor rechaza el envío, avisa y la grabación se queda para reintentar con el mismo identificador", async ({ app }) => {
     const ids: string[] = [];
-    await app.route(/\/api\/conversations\/[a-z0-9]+\/attachments$/, (route) => {
+    await app.route(/\/api\/conversations\/[^/]+\/attachments$/, (route) => {
       ids.push(route.request().headers()["x-client-id"]);
       if (ids.length === 1) return route.fulfill({ status: 503, json: { message: "Este servidor todavía no puede convertir grabaciones en notas de voz. Avisa al equipo técnico." } });
       return route.fulfill({ status: 201, json: mensajeDeVoz() });
@@ -184,7 +184,7 @@ test.describe("Grabar una nota de voz", () => {
   test("mientras se envía se puede cancelar: se corta la subida y no aparece ningún mensaje", async ({ app }) => {
     let liberar: () => void = () => undefined;
     const retenido = new Promise<void>((r) => (liberar = r));
-    await app.route(/\/api\/conversations\/[a-z0-9]+\/attachments$/, async (route) => {
+    await app.route(/\/api\/conversations\/[^/]+\/attachments$/, async (route) => {
       await retenido;
       await route.abort().catch(() => undefined);
     });

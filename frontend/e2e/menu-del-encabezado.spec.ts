@@ -18,7 +18,7 @@ async function itemsDelMenu(page: Page) {
 async function abrirChat(page: Page) {
   await abrir(page, "/bandeja?vista=todas");
   await fila(page, maria).first().click();
-  await expect(page).toHaveURL(/\/bandeja\/[a-z0-9]+/);
+  await expect(page).toHaveURL(/\/bandeja\/[^/]+/);
   await expect(mas(page)).toBeVisible();
 }
 

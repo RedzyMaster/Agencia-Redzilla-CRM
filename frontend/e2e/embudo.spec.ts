@@ -96,7 +96,7 @@ test.describe("Embudo de ventas", () => {
     // En el celular se arrastra con el dedo (mantener pulsado un momento) y la columna de destino queda fuera de la pantalla.
     test.skip(isMobile, "el arrastre con ratón es de escritorio");
     const movimientos: string[] = [];
-    await app.route(/\/api\/pipeline\/opportunities\/[a-z0-9]+\/stage$/, (route) => {
+    await app.route(/\/api\/pipeline\/opportunities\/[^/]+\/stage$/, (route) => {
       movimientos.push(route.request().postData() ?? "");
       return route.fulfill({ status: 200, json: {} });
     });
@@ -165,7 +165,7 @@ test.describe("Embudo de ventas", () => {
     await expect(tarjetas(app).first().getByRole("link")).toHaveCount(0); // el nombre ya no es un enlace: un clic en la tarjeta abre la hoja al lado
     await abrirFichaDe(tarjetas(app).first());
     await app.locator("[data-panel-ficha]").getByRole("link", { name: /Abrir en página completa/ }).click();
-    await expect(app).toHaveURL(/\/contactos\/[a-z0-9]+\?volver=/);
+    await expect(app).toHaveURL(/\/contactos\/[^/]+\?volver=/);
     await app.getByRole("link", { name: /Embudo de ventas/ }).click();
     await expect(app).toHaveURL(/\/pipeline\?.*q=a/);
   });
@@ -468,7 +468,7 @@ test.describe("Embudo de ventas", () => {
   test("personalizar una columna manda el nombre con icono y el color al servidor", async ({ app, isMobile }) => {
     test.skip(isMobile, "se prueba en escritorio");
     const envios: string[] = [];
-    await app.route(/\/api\/pipeline\/stages\/[a-z0-9]+$/, (route) => {
+    await app.route(/\/api\/pipeline\/stages\/[^/]+$/, (route) => {
       envios.push(route.request().postData() ?? "");
       return route.fulfill({ status: 200, json: [] });
     });
@@ -496,7 +496,7 @@ test.describe("Embudo de ventas", () => {
     test.skip(isMobile, "los atajos son de teclado");
     const envios: string[] = [];
     await app.route(/\/api\/contacts$/, (route) => (route.request().method() === "POST" ? route.fulfill({ status: 200, json: { personId: "p-nuevo", created: true } }) : route.continue()));
-    await app.route(/\/api\/pipeline\/[a-z0-9]+\/contacts$/, (route) => {
+    await app.route(/\/api\/pipeline\/[^/]+\/contacts$/, (route) => {
       if (route.request().method() !== "POST") return route.continue();
       envios.push(route.request().postData() ?? "");
       return route.fulfill({ status: 200, json: { added: 1 } });
@@ -610,7 +610,7 @@ test.describe("Embudo de ventas", () => {
 
   test("«Editar valor» del menú de la tarjeta manda el nuevo valor al servidor", async ({ app }) => {
     const envios: string[] = [];
-    await app.route(/\/api\/pipeline\/opportunities\/[a-z0-9]+$/, (route) => {
+    await app.route(/\/api\/pipeline\/opportunities\/[^/]+$/, (route) => {
       if (route.request().method() !== "PATCH") return route.continue();
       envios.push(route.request().postData() ?? "");
       return route.fulfill({ status: 200, json: {} });
@@ -628,7 +628,7 @@ test.describe("Embudo de ventas", () => {
     test.skip(isMobile, "se prueba en escritorio");
     const pregunta = "¿Qué tan probable es que las personas en esta etapa realicen una compra?";
     const envios: string[] = [];
-    await app.route(/\/api\/pipeline\/[a-z0-9]+\/stages$/, (route) => {
+    await app.route(/\/api\/pipeline\/[^/]+\/stages$/, (route) => {
       envios.push(route.request().postData() ?? "");
       return route.fulfill({ status: 200, json: [] });
     });
@@ -645,7 +645,7 @@ test.describe("Embudo de ventas", () => {
   test("al crear una columna se elige el tipo; en las de cierre no se pregunta la probabilidad", async ({ app, isMobile }) => {
     test.skip(isMobile, "se prueba en escritorio");
     const envios: string[] = [];
-    await app.route(/\/api\/pipeline\/[a-z0-9]+\/stages$/, (route) => {
+    await app.route(/\/api\/pipeline\/[^/]+\/stages$/, (route) => {
       envios.push(route.request().postData() ?? "");
       return route.fulfill({ status: 200, json: [] });
     });
@@ -665,7 +665,7 @@ test.describe("Embudo de ventas", () => {
   test("al crear una columna también se elige el color, con la paleta libre", async ({ app, isMobile }) => {
     test.skip(isMobile, "se prueba en escritorio");
     const envios: string[] = [];
-    await app.route(/\/api\/pipeline\/[a-z0-9]+\/stages$/, (route) => {
+    await app.route(/\/api\/pipeline\/[^/]+\/stages$/, (route) => {
       envios.push(route.request().postData() ?? "");
       return route.fulfill({ status: 200, json: [] });
     });
@@ -763,7 +763,7 @@ test.describe("Embudo de ventas", () => {
 
   test("el botón Chat de la hoja de vida siempre está: sin conversación, abre (o deja) un chat para el contacto", async ({ app }) => {
     const envios: string[] = [];
-    await app.route(/\/api\/contacts\/[a-z0-9]+$/, async (route) => {
+    await app.route(/\/api\/contacts\/[^/]+$/, async (route) => {
       const res = await route.fetch();
       const json = await res.json();
       json.conversations = []; // un contacto que todavía no tiene mensajes

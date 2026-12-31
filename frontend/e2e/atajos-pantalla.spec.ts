@@ -9,7 +9,7 @@ test.describe("Atajos de la bandeja", () => {
   test("J y K pasan al chat siguiente y al anterior", async ({ app }) => {
     await abrir(app, "/bandeja?vista=todas");
     await filas(app).first().click();
-    await expect(app).toHaveURL(/\/bandeja\/[a-z0-9]+/);
+    await expect(app).toHaveURL(/\/bandeja\/[^/]+/);
     const primero = idDe(app.url());
     await app.keyboard.press("j");
     await expect.poll(() => idDe(app.url())).not.toBe(primero);
@@ -36,7 +36,7 @@ test.describe("Atajos de la bandeja", () => {
 
   test("E archiva el chat abierto y no hace nada si no hay uno abierto", async ({ app }) => {
     const pedidos: string[] = [];
-    await app.route(/\/api\/conversations\/[a-z0-9]+\/archive$/, async (route) => {
+    await app.route(/\/api\/conversations\/[^/]+\/archive$/, async (route) => {
       pedidos.push(route.request().method());
       await route.fulfill({ status: 200, json: {} });
     });
@@ -45,7 +45,7 @@ test.describe("Atajos de la bandeja", () => {
     await app.waitForTimeout(300);
     expect(pedidos).toEqual([]);
     await filas(app).first().click();
-    await expect(app).toHaveURL(/\/bandeja\/[a-z0-9]+/);
+    await expect(app).toHaveURL(/\/bandeja\/[^/]+/);
     await app.keyboard.press("e");
     await expect(app.getByText("Archivaste 1 chat")).toBeVisible();
     expect(pedidos).toEqual(["PUT"]);
@@ -56,13 +56,13 @@ test.describe("Quien solo mira no archiva con el teclado", () => {
   test.use({ rol: "observador" });
   test("E no pide nada", async ({ app }) => {
     const pedidos: string[] = [];
-    await app.route(/\/api\/conversations\/[a-z0-9]+\/archive$/, async (route) => {
+    await app.route(/\/api\/conversations\/[^/]+\/archive$/, async (route) => {
       pedidos.push(route.request().method());
       await route.fulfill({ status: 200, json: {} });
     });
     await abrir(app, "/bandeja?vista=todas");
     await filas(app).first().click();
-    await expect(app).toHaveURL(/\/bandeja\/[a-z0-9]+/);
+    await expect(app).toHaveURL(/\/bandeja\/[^/]+/);
     await app.keyboard.press("e");
     await app.waitForTimeout(400);
     expect(pedidos).toEqual([]);

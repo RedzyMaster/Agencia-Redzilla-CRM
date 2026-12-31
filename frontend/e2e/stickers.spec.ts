@@ -18,7 +18,7 @@ const STICKERS = [
 ];
 
 async function permitirEscribir(page: Page) {
-  await page.route(/\/api\/conversations\/[a-z0-9]+$/, async (route) => {
+  await page.route(/\/api\/conversations\/[^/]+$/, async (route) => {
     if (route.request().method() !== "GET") return route.fallback();
     try {
       const res = await route.fetch();
@@ -108,7 +108,7 @@ test.describe("Stickers en el selector de emojis", () => {
 
   test("tocar un sticker lo envía por su identificador, sin texto, y cierra el selector", async ({ app }) => {
     let pedido: Request | undefined;
-    await app.route(/\/api\/conversations\/[a-z0-9]+\/sticker-messages$/, (route) => {
+    await app.route(/\/api\/conversations\/[^/]+\/sticker-messages$/, (route) => {
       pedido = route.request();
       return route.fulfill({ status: 201, json: mensajeSticker() });
     });
@@ -125,7 +125,7 @@ test.describe("Stickers en el selector de emojis", () => {
 
   test("si falla el envío avisa, el selector se queda y el reintento usa el mismo identificador", async ({ app }) => {
     const ids: string[] = [];
-    await app.route(/\/api\/conversations\/[a-z0-9]+\/sticker-messages$/, (route) => {
+    await app.route(/\/api\/conversations\/[^/]+\/sticker-messages$/, (route) => {
       ids.push(route.request().postDataJSON().clientId);
       if (ids.length === 1) return route.fulfill({ status: 404, json: { message: "Ese sticker ya no existe" } });
       return route.fulfill({ status: 201, json: mensajeSticker() });
@@ -149,7 +149,7 @@ test.describe("Stickers en el selector de emojis", () => {
       subida = route.request();
       return route.fulfill({ status: 201, json: { id: "s-nuevo", fileName: "nuevo.webp", sizeBytes: WEBP.byteLength, createdAt: new Date().toISOString() } });
     });
-    await app.route(/\/api\/conversations\/[a-z0-9]+\/sticker-messages$/, (route) => {
+    await app.route(/\/api\/conversations\/[^/]+\/sticker-messages$/, (route) => {
       envios += 1;
       return route.fulfill({ status: 201, json: mensajeSticker() });
     });
@@ -199,8 +199,8 @@ test.describe("Stickers en el selector de emojis", () => {
   });
 
   test("un sticker enviado desde el CRM se ve como sticker en el chat, no como aviso", async ({ app }) => {
-    await app.route(/\/api\/conversations\/[a-z0-9]+\/messages(\?.*)?$/, (route) => (route.request().method() === "GET" ? route.fulfill({ json: [mensajeSticker()] }) : route.fallback()));
-    await app.route(/\/api\/conversations\/[a-z0-9]+\/messages\/m-sticker\/media$/, (route) => route.fulfill({ status: 200, contentType: "image/webp", body: WEBP }));
+    await app.route(/\/api\/conversations\/[^/]+\/messages(\?.*)?$/, (route) => (route.request().method() === "GET" ? route.fulfill({ json: [mensajeSticker()] }) : route.fallback()));
+    await app.route(/\/api\/conversations\/[^/]+\/messages\/m-sticker\/media$/, (route) => route.fulfill({ status: 200, contentType: "image/webp", body: WEBP }));
     await abrirChat(app);
     await expect(app.getByRole("img", { name: "Sticker" })).toBeVisible();
     await expect(app.getByText(/todavía no se muestra aquí/)).toHaveCount(0);

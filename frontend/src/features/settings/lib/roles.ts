@@ -16,7 +16,7 @@ export const COMPARACION: { que: string; roles: (string | boolean)[] }[] = [
   { que: "Ver chats y contactos", roles: ["Todos", "Todos", "Solo los suyos", "Solo lee"] },
   { que: "Responder clientes", roles: [true, true, true, false] },
   { que: "Crear etiquetas", roles: [true, true, false, false] },
-  { que: "Plantillas y difusiones", roles: [true, "Con permiso", "Con permiso", false] },
+  { que: "Plantillas y difusiones", roles: [true, "Sí (se puede quitar)", "Sí (se puede quitar)", false] },
   { que: "Invitar y cambiar roles", roles: [true, false, false, false] },
   { que: "Conectar canales y pagar el plan", roles: [true, false, false, false] },
   { que: "Ver la auditoría", roles: [true, false, false, false] },

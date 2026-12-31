@@ -53,6 +53,7 @@
   --bubble-in: #ffffff;
   --bubble-out: #fdecec;
   --chat-bg: #f3f1ee;
+  --patron-url: url("/fondos/patron-claro.webp?v=7");
   /* Quién escribió cada burbuja: la IA en azul, el asesor en verde y el cliente en blanco; el nombre de cada uno en su color. */
   --bubble-ai: #e3effd;
   --bubble-advisor: #e2f4e6;
@@ -79,6 +80,7 @@
   --bubble-in: #1f1f23;
   --bubble-out: #3b1416;
   --chat-bg: #101012;
+  --patron-url: url("/fondos/patron-oscuro.webp?v=7");
   --bubble-ai: #14283f;
   --bubble-advisor: #15301c;
   --name-ai: #7db2ff;
@@ -286,16 +288,16 @@
   :root[data-fondo="liso"] .chat-pattern {
     background-image: none;
   }
-  /* Beige y verde suave, al estilo de los chats de mensajería: color tenue con puntos casi invisibles para leer sin esfuerzo. */
+  /* Beige, al estilo de los chats de mensajería: color tenue con puntos casi invisibles para leer sin esfuerzo. */
   :root[data-fondo="beige"] .chat-pattern {
     background-color: color-mix(in oklab, #e6d8bd 55%, var(--chat-bg));
     background-image: radial-gradient(color-mix(in oklab, #8a7350 12%, transparent) 1px, transparent 1px);
     background-size: 22px 22px;
   }
-  :root[data-fondo="verde"] .chat-pattern {
-    background-color: color-mix(in oklab, #a8d5b5 30%, var(--chat-bg));
-    background-image: radial-gradient(color-mix(in oklab, #3f7a55 12%, transparent) 1px, transparent 1px);
-    background-size: 22px 22px;
+  /* Por Defecto: el patrón de dibujos de Redzy, en gris muy tenue (la imagen ya trae su transparencia; hay una para claro y otra para oscuro). */
+  :root[data-fondo="defecto"] .chat-pattern {
+    background-image: var(--patron-url);
+    background-size: 406px auto;
   }
   :root[data-fondo="marca"] .chat-pattern {
     background-color: color-mix(in oklab, var(--brand) 7%, var(--chat-bg));
@@ -307,15 +309,6 @@
     background-image:
       repeating-radial-gradient(circle at 0 100%, transparent 0 26px, var(--onda) 26px 27px),
       repeating-radial-gradient(circle at 100% 0, transparent 0 26px, var(--onda) 26px 27px);
-    background-size: auto;
-  }
-  :root[data-fondo="cuadricula"] .chat-pattern {
-    --linea: color-mix(in oklab, var(--muted) 12%, transparent);
-    background-image: linear-gradient(var(--linea) 1px, transparent 1px), linear-gradient(90deg, var(--linea) 1px, transparent 1px);
-    background-size: 28px 28px;
-  }
-  :root[data-fondo="diagonales"] .chat-pattern {
-    background-image: repeating-linear-gradient(45deg, transparent 0 14px, color-mix(in oklab, var(--brand) 8%, transparent) 14px 15px);
     background-size: auto;
   }
   .tabular {
@@ -667,6 +660,17 @@ html.tema-cambiando *::after {
   }
 }
 
+/* La fila activa de los filtros: fondo sólido de la marca y letra blanca o negra según se lea mejor (misma regla que el sello). */
+.redzy-fila[aria-pressed="true"] { color: #fff; }
+@supports (color: color(from red srgb-linear r g b)) {
+  .redzy-fila[aria-pressed="true"] {
+    color: color(from var(--brand) srgb-linear
+      clamp(0, (0.1815 - (0.2126 * r + 0.7152 * g + 0.0722 * b)) * 1000000000, 1)
+      clamp(0, (0.1815 - (0.2126 * r + 0.7152 * g + 0.0722 * b)) * 1000000000, 1)
+      clamp(0, (0.1815 - (0.2126 * r + 0.7152 * g + 0.0722 * b)) * 1000000000, 1));
+  }
+}
+
 /* Redzy flota y los puntos de «Trabajando…» saltan solo sin «reducir movimiento» (A45). */
 @media (prefers-reduced-motion: no-preference) {
   .redzy-flota { animation: redzy-flota 5s ease-in-out infinite; }
@@ -681,6 +685,135 @@ html.tema-cambiando *::after {
 @keyframes redzy-punto {
   0%, 60%, 100% { opacity: 0.3; transform: none; }
   30% { opacity: 1; transform: translateY(-3px); }
+}
+
+/* Lista de chats: pequeñas animaciones de la fila. Todas se apagan con «reducir movimiento» del sistema. */
+@media (prefers-reduced-motion: no-preference) {
+  .lista-casilla-entra {
+    animation: lista-casilla-entra 280ms cubic-bezier(0.2, 1.4, 0.4, 1) both;
+  }
+  .lista-vence-pulso {
+    animation: lista-vence-pulso 1.6s ease-in-out infinite;
+  }
+  .lista-asesor-entra {
+    animation: lista-asesor-entra 520ms cubic-bezier(0.2, 1.5, 0.4, 1) both;
+  }
+}
+@keyframes lista-casilla-entra {
+  from { opacity: 0; transform: scale(0.5) translateX(-8px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes lista-asesor-entra {
+  0% { opacity: 0; transform: scale(0) rotate(-90deg); }
+  70% { opacity: 1; transform: scale(1.25) rotate(8deg); }
+  100% { transform: scale(1) rotate(0); }
+}
+@keyframes lista-vence-pulso {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.55; }
+}
+
+/* ── Columna de filtros ─────────────────────────────────────────────────────────────────────────────── */
+
+/* Las vistas no se pintan solas: la franja `redzy-marca-activa` se desliza hasta la activa y la fila queda transparente encima. */
+.redzy-vistas .redzy-fila[data-vista][aria-pressed="true"],
+.redzy-vistas .redzy-fila[data-vista][aria-pressed="true"]:hover {
+  background: transparent;
+}
+.redzy-fila { transition-property: color, background-color; }
+
+/* Una sección que se pliega: sin movimiento se abre y cierra de golpe; con movimiento, la altura se anima. */
+.redzy-plegable { display: grid; grid-template-rows: 0fr; }
+.redzy-plegable[data-abierta="true"] { grid-template-rows: 1fr; }
+.redzy-plegable > div { min-height: 0; overflow: hidden; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .redzy-marca-activa { transition: transform 0.32s cubic-bezier(0.3, 1.2, 0.5, 1), height 0.32s ease, width 0.32s ease, opacity 0.2s ease; }
+  .redzy-plegable { transition: grid-template-rows 0.24s ease; }
+
+  /* Al abrir la columna, las filas aparecen una tras otra (solo opacidad: así no se mueven de su sitio). */
+  @keyframes filtro-entra { from { opacity: 0; } to { opacity: 1; } }
+  .redzy-entra > * { animation: filtro-entra 0.34s ease-out both; }
+  .redzy-entra > :nth-child(2) { animation-delay: 30ms; }
+  .redzy-entra > :nth-child(3) { animation-delay: 60ms; }
+  .redzy-entra > :nth-child(4) { animation-delay: 90ms; }
+  .redzy-entra > :nth-child(5) { animation-delay: 120ms; }
+  .redzy-entra > :nth-child(6) { animation-delay: 150ms; }
+  .redzy-entra > :nth-child(7) { animation-delay: 180ms; }
+  .redzy-entra > :nth-child(8) { animation-delay: 210ms; }
+  .redzy-entra > :nth-child(n + 9) { animation-delay: 240ms; }
+
+  /* El número que cambia da un saltito. */
+  @keyframes numero-salta { 40% { transform: translateY(-3px) scale(1.3); } }
+  .redzy-numero-salta { animation: numero-salta 0.45s ease-out; }
+
+  /* Los asesores aparecen en abanico, uno tras otro. */
+  @keyframes asesor-abanico { from { opacity: 0; transform: scale(0.4) rotate(-20deg); } }
+  .redzy-abanico > * { animation: asesor-abanico 0.4s cubic-bezier(0.3, 1.4, 0.5, 1) both; animation-delay: calc(var(--i, 0) * 45ms); }
+
+  /* La columna se ensancha o se estrecha con rebote elástico. */
+  @keyframes filtros-abre { from { width: 2.5rem; } }
+  @keyframes filtros-cierra { from { width: 17rem; } }
+  .redzy-nav-abre { animation: filtros-abre 0.42s cubic-bezier(0.34, 1.35, 0.64, 1); }
+  .redzy-rail-cierra { animation: filtros-cierra 0.42s cubic-bezier(0.34, 1.35, 0.64, 1); }
+  /* La ficha del contacto (columna de la derecha) se pliega y se despliega igual que la de filtros. */
+  @keyframes ficha-abre { from { width: 2.5rem; } }
+  @keyframes ficha-cierra { from { width: 340px; } }
+  .redzy-ficha-abre { animation: ficha-abre 0.42s cubic-bezier(0.34, 1.35, 0.64, 1); }
+  .redzy-ficha-cierra { animation: ficha-cierra 0.42s cubic-bezier(0.34, 1.35, 0.64, 1); }
+}
+
+
+/* Movimientos de la ficha del contacto (se apagan con «reducir movimiento»). */
+@keyframes ficha-despliega {
+  from { grid-template-rows: 0fr; opacity: 0; }
+  to { grid-template-rows: 1fr; opacity: 1; }
+}
+@keyframes ficha-pliega {
+  from { grid-template-rows: 1fr; opacity: 1; }
+  to { grid-template-rows: 0fr; opacity: 0; }
+}
+@keyframes ficha-nota-entra {
+  from { opacity: 0; transform: translateY(-10px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes ficha-nota-sale {
+  from { opacity: 1; max-height: 12rem; }
+  to { opacity: 0; max-height: 0; padding-block: 0; margin: 0; transform: scale(0.96); }
+}
+@keyframes ficha-cae {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes ficha-rebote {
+  0% { transform: scale(0.8); }
+  55% { transform: scale(1.08); }
+  100% { transform: scale(1); }
+}
+@keyframes ficha-dibuja {
+  from { stroke-dashoffset: 16; }
+  to { stroke-dashoffset: 0; }
+}
+@keyframes ficha-campo-abre {
+  from { opacity: 0; transform: scaleX(0.6); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes ficha-confeti {
+  from { transform: translate(-50%, -50%) scale(0.6); opacity: 1; }
+  to { transform: translate(calc(-50% + var(--cx)), calc(-50% + var(--cy) + 26px)) rotate(var(--cr)); opacity: 0; }
+}
+.redzy-despliega { display: grid; animation: ficha-despliega 0.22s ease-out both; }
+.redzy-pliega { display: grid; animation: ficha-pliega 0.2s ease-in both; }
+.redzy-nota-entra { animation: ficha-nota-entra 0.28s ease-out both; }
+.redzy-nota-sale { overflow: hidden; animation: ficha-nota-sale 0.22s ease-in forwards; }
+.redzy-cae { animation: ficha-cae 0.3s ease-out both; }
+.redzy-rebote { animation: ficha-rebote 0.45s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.redzy-dibuja path { stroke-dasharray: 16; animation: ficha-dibuja 0.35s ease-out both; }
+.redzy-campo-abre { transform-origin: right center; animation: ficha-campo-abre 0.18s ease-out both; }
+.redzy-confeti { animation: ficha-confeti 0.95s cubic-bezier(0.2, 0.7, 0.3, 1) forwards; }
+@media (prefers-reduced-motion: reduce) {
+  .redzy-despliega, .redzy-pliega, .redzy-nota-entra, .redzy-nota-sale, .redzy-cae, .redzy-rebote, .redzy-campo-abre, .redzy-confeti { animation: none !important; }
+  .redzy-dibuja path { animation: none !important; stroke-dasharray: none; }
 }
 
 /* Suscripción · Al imprimir con el comprobante abierto, sale solo el comprobante. */

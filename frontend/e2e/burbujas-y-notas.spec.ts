@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { abrir, expect, test } from "./fixtures";
+import { abrir, expect, mostrarNotas, test } from "./fixtures";
 
 /**
  * Quién escribió cada burbuja se distingue por color (IA azul, asesor verde, cliente blanco) y por el nombre de arriba;
@@ -19,8 +19,8 @@ const MENSAJES = [
 const PIXEL = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
 
 async function abrirChat(page: Page) {
-  await page.route(/\/api\/conversations\/[a-z0-9]+\/messages(\?.*)?$/, (route) => (route.request().method() === "GET" ? route.fulfill({ json: MENSAJES }) : route.fallback()));
-  await page.route(/\/api\/conversations\/[a-z0-9]+\/messages\/s1\/media$/, (route) => route.fulfill({ contentType: "image/png", body: PIXEL }));
+  await page.route(/\/api\/conversations\/[^/]+\/messages(\?.*)?$/, (route) => (route.request().method() === "GET" ? route.fulfill({ json: MENSAJES }) : route.fallback()));
+  await page.route(/\/api\/conversations\/[^/]+\/messages\/s1\/media$/, (route) => route.fulfill({ contentType: "image/png", body: PIXEL }));
   await abrir(page, "/bandeja?vista=todas");
   await page.locator('a[href^="/bandeja/"]').filter({ hasText: /Visitante web/ }).click();
   await expect(page.getByText("Hola, quiero precios")).toBeVisible();
@@ -30,26 +30,30 @@ const fondo = (l: ReturnType<typeof burbuja>) => l.evaluate((el) => getComputedS
 const color = (l: ReturnType<typeof burbuja>) => l.evaluate((el) => getComputedStyle(el).color);
 
 test.describe("Colores de las burbujas, nombres y notas", () => {
-  test("la IA, el asesor y el cliente tienen cada uno su color de burbuja y de nombre, y el cliente lleva su nombre arriba", async ({ app }) => {
+  test("lo del equipo (asesor y Redzy) va en el color de la marca y lo del cliente en blanco; quien escribió se lee bajo el globo, no dentro", async ({ app }) => {
     await abrirChat(app);
     const cliente = burbuja(app, "Hola, quiero precios");
     const ia = burbuja(app, "Claro, te cuento los planes");
     const asesor = burbuja(app, "Yo te ayudo con el pago");
-    const fondos = [await fondo(cliente), await fondo(ia), await fondo(asesor)];
-    expect(new Set(fondos).size).toBe(3);
-    // Los nombres de arriba: cada uno de un color.
-    await expect(cliente.getByText("Visitante web", { exact: true })).toBeVisible();
-    await expect(ia.getByText("Redzy", { exact: true })).toBeVisible();
-    await expect(asesor.getByText("Laura Martínez", { exact: true })).toBeVisible();
-    const nombres = [await color(cliente.getByText("Visitante web", { exact: true }).locator("..")), await color(ia.getByText("Redzy", { exact: true }).locator("..")), await color(asesor.getByText("Laura Martínez", { exact: true }).locator(".."))];
-    expect(new Set(nombres).size).toBe(3);
-    // La IA, azul: más azul que rojo.
-    const [r, , b] = nombres[1]!.match(/[0-9.]+/g)!.map(Number);
-    expect(b! > r!).toBe(true);
+    const [fc, fi, fa] = [await fondo(cliente), await fondo(ia), await fondo(asesor)];
+    expect(fi).toBe(fa);
+    expect(fc).not.toBe(fi);
+    // El de la marca es rojo: bastante más rojo que verde o azul.
+    const [r, g, b] = fi.match(/[0-9.]+/g)!.map(Number);
+    expect(r! > g! + 80 && r! > b! + 80).toBe(true);
+    // Ningún nombre dentro del globo: ni el del cliente ni el de quien responde.
+    await expect(cliente.getByText("Visitante web", { exact: true })).toHaveCount(0);
+    await expect(ia.getByText("Redzy", { exact: true })).toHaveCount(0);
+    await expect(asesor.getByText("Laura Martínez", { exact: true })).toHaveCount(0);
+    // Bajo el globo: la hora y, en lo que envía el equipo, un punto y quién respondió.
+    const horas = app.getByTestId("hora-del-mensaje");
+    await expect(horas.filter({ hasText: /·\s*Redzy/ })).toHaveCount(1);
+    await expect(horas.filter({ hasText: /·\s*Laura Martínez/ })).toHaveCount(1);
   });
 
   test("las notas del sistema tienen un color distinto al de las notas internas", async ({ app }) => {
     await abrirChat(app);
+    await mostrarNotas(app);
     const interna = app.locator("div.mx-auto").filter({ hasText: "Nota interna · Laura Martínez" });
     const sistema = app.locator("div.mx-auto").filter({ hasText: "Nota del sistema" });
     await expect(interna).toBeVisible();
@@ -57,39 +61,38 @@ test.describe("Colores de las burbujas, nombres y notas", () => {
     expect(await fondo(interna)).not.toBe(await fondo(sistema));
   });
 
-  test("«Ocultar notas», a la izquierda de «Plantillas», despliega dos casillas que se pueden marcar a la vez", async ({ app }) => {
-    test.skip((app.viewportSize()?.width ?? 1280) < 640, "En el celular «Ocultar notas» está en el menú ⋮ del encabezado");
+  test("«Ocultar Notas» arranca activo (no se ve ninguna nota), tiene dos casillas y no se recuerda al recargar", async ({ app }) => {
+    test.skip((app.viewportSize()?.width ?? 1280) < 640, "En el celular «Ocultar Notas» está en el menú ⋮ del encabezado");
     await abrirChat(app);
-    await expect(app.getByText("Cliente interesado en el plan alto")).toBeVisible();
-    await expect(app.getByText("desactivó a Redzy en este chat")).toBeVisible();
+    // Siempre arranca sin notas a la vista.
+    await expect(app.getByText("Cliente interesado en el plan alto")).toHaveCount(0);
+    await expect(app.getByText("desactivó a Redzy en este chat")).toHaveCount(0);
 
-    const boton = app.getByRole("button", { name: "Ocultar notas", exact: true });
-    // Está en la barra de la caja de respuesta, junto a «Sugerir» (y a la izquierda de «Plantillas» cuando esta se ofrece).
+    const boton = app.getByRole("button", { name: "Ocultar Notas", exact: true });
+    // Está en la barra de la caja de respuesta, junto a «Sugerir».
     const sugerir = app.getByRole("button", { name: /Sugerir/ });
     expect((await boton.boundingBox())!.x).toBeLessThan((await sugerir.boundingBox())!.x);
     await boton.click();
-    const asesores = app.getByRole("checkbox", { name: "Ocultar notas de asesores" });
-    const sistema = app.getByRole("checkbox", { name: "Ocultar notas del sistema" });
+    const asesores = app.getByRole("checkbox", { name: "Ocultar Notas de asesores" });
+    const sistema = app.getByRole("checkbox", { name: "Ocultar Notas del sistema" });
+    await expect(asesores).toHaveAttribute("aria-checked", "true");
+    await expect(sistema).toHaveAttribute("aria-checked", "true");
     await asesores.click();
-    await expect(app.getByText("Cliente interesado en el plan alto")).toHaveCount(0);
-    await expect(app.getByText("desactivó a Redzy en este chat")).toBeVisible();
+    await expect(app.getByText("Cliente interesado en el plan alto")).toBeVisible();
+    await expect(app.getByText("desactivó a Redzy en este chat")).toHaveCount(0);
     await expect(burbuja(app, "Yo te ayudo con el pago")).toBeVisible();
 
     // Las dos a la vez: el desplegable sigue abierto.
     await sistema.click();
-    await expect(asesores).toHaveAttribute("aria-checked", "true");
-    await expect(sistema).toHaveAttribute("aria-checked", "true");
-    await expect(app.getByText("desactivó a Redzy en este chat")).toHaveCount(0);
+    await expect(asesores).toHaveAttribute("aria-checked", "false");
+    await expect(sistema).toHaveAttribute("aria-checked", "false");
+    await expect(app.getByText("desactivó a Redzy en este chat")).toBeVisible();
 
-    // Se recuerda al recargar y se vuelven a mostrar al desmarcar.
+    // No se recuerda: al recargar vuelven a ocultarse.
     await app.reload();
     await expect(app.getByText("Hola, quiero precios")).toBeVisible();
     await expect(app.getByText("Cliente interesado en el plan alto")).toHaveCount(0);
-    await boton.click();
-    await asesores.click();
-    await sistema.click();
-    await expect(app.getByText("Cliente interesado en el plan alto")).toBeVisible();
-    await expect(app.getByText("desactivó a Redzy en este chat")).toBeVisible();
+    await expect(app.getByText("desactivó a Redzy en este chat")).toHaveCount(0);
   });
 
   test("un sticker del chat se añade a mis stickers desde el menú del mensaje", async ({ app }) => {
@@ -120,25 +123,8 @@ test.describe("Colores de las burbujas, nombres y notas", () => {
 });
 
 test.describe("Fondo del chat por defecto", () => {
-  test("arranca en beige", async ({ app }) => {
+  test("arranca en «Por Defecto»", async ({ app }) => {
     await abrirChat(app);
-    await expect(app.locator("html")).toHaveAttribute("data-fondo", "beige");
-  });
-});
-
-test.describe("Punta de la burbuja", () => {
-  const msg = (id: string, minutos: number, extra: Record<string, unknown>) => ({ ...base, id, type: "TEXT", status: "SENT", createdAt: new Date(AHORA - 60_000 * minutos).toISOString(), ...extra });
-  const cliente = (id: string, minutos: number, body: string) => msg(id, minutos, { direction: "INBOUND", senderType: "CONTACT", status: "RECEIVED", body });
-  const asesor = (id: string, minutos: number, body: string) => msg(id, minutos, { direction: "OUTBOUND", senderType: "USER", senderUserId: "u1", senderName: "Laura Martínez", body });
-  const RACHAS = [cliente("p1", 9, "Cliente uno"), cliente("p2", 8, "Cliente dos"), cliente("p3", 7, "Cliente tres"), asesor("p4", 6, "Asesor uno"), asesor("p5", 5, "Asesor dos"), cliente("p6", 4, "Cliente cuatro")];
-  const tienePunta = (l: ReturnType<typeof burbuja>) => l.evaluate((el) => getComputedStyle(el, "::before").content !== "none");
-
-  test("solo el primer mensaje de una racha del mismo autor lleva punta; cuando el otro habla, vuelve a salir", async ({ app }) => {
-    await app.route(/\/api\/conversations\/[a-z0-9]+\/messages(\?.*)?$/, (route) => (route.request().method() === "GET" ? route.fulfill({ json: RACHAS }) : route.fallback()));
-    await abrir(app, "/bandeja?vista=todas");
-    await app.locator('a[href^="/bandeja/"]').filter({ hasText: /Visitante web/ }).click();
-    await expect(app.getByText("Cliente cuatro")).toBeVisible();
-    const esperado: [string, boolean][] = [["Cliente uno", true], ["Cliente dos", false], ["Cliente tres", false], ["Asesor uno", true], ["Asesor dos", false], ["Cliente cuatro", true]];
-    for (const [texto, punta] of esperado) expect(await tienePunta(burbuja(app, texto)), texto).toBe(punta);
+    await expect(app.locator("html")).toHaveAttribute("data-fondo", "defecto");
   });
 });

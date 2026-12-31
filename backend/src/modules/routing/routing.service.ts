@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, type OnModuleInit } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { InjectQueue } from '@nestjs/bullmq';
 import type { Queue } from 'bullmq';
@@ -16,6 +16,7 @@ import type { AssignmentReason } from '../../generated/prisma/client.js';
 import { pickAdvisor } from './pick-advisor.js';
 import { enVersionBasica } from '../tenancy/version-basica.js';
 import { textoDeAsignacion } from './nota-de-asignacion.js';
+import { MemberChangeGuards } from '../users/member-change-guards.js';
 
 export const SLA_QUEUE = 'sla';
 
@@ -28,7 +29,7 @@ export interface HandoffInput {
 }
 
 @Injectable()
-export class RoutingService {
+export class RoutingService implements OnModuleInit {
   private readonly logger = new Logger(RoutingService.name);
 
   constructor(
@@ -41,12 +42,42 @@ export class RoutingService {
     private readonly pipeline: PipelineService,
     private readonly tasks: TasksService,
     @InjectQueue(SLA_QUEUE) private readonly slaQueue: Queue,
+    // Con valor por defecto: las pruebas que arman el servicio a mano no necesitan pasarlo.
+    private readonly guards: MemberChangeGuards = new MemberChangeGuards(),
   ) {}
+
+  onModuleInit() {
+    this.guards.registerLeaveHandler((accountId, userId) => this.soltarChatsDe(accountId, userId));
+  }
+
+  /** Quien deja de atender no se queda con clientes esperando: sus chats sin resolver se reparten o quedan «Sin asignar». */
+  async soltarChatsDe(accountId: string, userId: string) {
+    for (const id of await this.inbox.sinResolverDe(accountId, userId)) {
+      // Uno que falle no deja a los demás con quien ya no atiende.
+      await this.pasarAOtro(accountId, id, userId).catch((e) => this.logger.error(`No se pudo soltar el chat ${id}: ${e instanceof Error ? e.message : 'error'}`));
+    }
+  }
+
+  private async pasarAOtro(accountId: string, conversationId: string, deQuien: string) {
+    const nuevo = await this.autoAssign(accountId, conversationId, 'COVERAGE', [deQuien], deQuien);
+    if (!nuevo) await this.assign(accountId, conversationId, null, 'COVERAGE', { fromUserId: deQuien });
+    return nuevo;
+  }
+
+  /** Quién atiende el chat de verdad: si quien lo tenía ya no atiende, lo pasa a otro (o lo deja sin asignar). */
+  private async vigente(accountId: string, conversationId: string, assigneeId: string | null) {
+    if (!assigneeId || !(await this.users.yaNoAtiende(accountId, assigneeId))) return assigneeId;
+    return this.pasarAOtro(accountId, conversationId, assigneeId);
+  }
 
   /** Asignación manual desde la bandeja. */
   async assignManual(conversationId: string, userId: string | null) {
     const scope = TenantContext.current();
     const conversation = await this.inbox.get(conversationId);
+    // Tomarlo uno mismo siempre vale (quien entra como agencia no es miembro); a otra persona, solo si atiende en esta cuenta.
+    if (userId && userId !== scope.userId && !(await this.users.puedeRecibirTareas(scope.accountId, userId))) {
+      throw new BadRequestException('Esa persona no puede recibir chats');
+    }
     return this.assign(scope.accountId, conversationId, userId, 'MANUAL', { fromUserId: conversation.assigneeId });
   }
 
@@ -139,7 +170,7 @@ export class RoutingService {
       `🤝 Paso a asesor · Motivo: ${input.reason}${input.summary ? `\n\n${input.summary}` : ''}`,
       'AI',
     );
-    let assignee = conversation.assigneeId;
+    let assignee = await this.vigente(accountId, conversationId, conversation.assigneeId);
     if (!assignee) {
       assignee = await this.autoAssign(accountId, conversationId, 'HANDOFF');
       if (!assignee) await this.inbox.addSystemNote(accountId, conversationId, '🕓 No había nadie disponible: el chat quedó sin asignar.');
@@ -225,6 +256,9 @@ export class RoutingService {
   @OnEvent(onDomain('message.received'))
   async onMessageReceived(e: DomainEventEnvelope<{ conversationId: string; humanHandling: boolean; isNewConversation: boolean }>) {
     if (!e.payload.humanHandling) return;
+    // Un chat reabierto o heredado puede traer a alguien que ya no atiende.
+    const conversation = await this.inbox.findForSystem(e.accountId, e.payload.conversationId);
+    if (conversation) await this.vigente(e.accountId, conversation.id, conversation.assigneeId).catch((err) => this.logger.error(err));
     await this.startSla(e.accountId, e.payload.conversationId, false).catch((err) => this.logger.error(err));
   }
 

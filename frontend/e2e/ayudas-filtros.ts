@@ -33,14 +33,33 @@ export const seccionDeFiltros = (page: Page, titulo: string) => page.getByRole("
 /** Las filas que se marcan de una sección (no el título, que la abre y la cierra). */
 export const filasDeSeccion = (page: Page, titulo: string) => seccionDeFiltros(page, titulo).locator("button[aria-pressed]");
 
-/** Una opción de una sección (un asesor, una etiqueta, un canal), con el panel a la vista. */
-export async function opcionDeFiltro(page: Page, titulo: string, nombre: string | RegExp) {
+/** Etiquetas, Etapas y Etiquetas del sistema empiezan compactadas cada vez que se abre la pantalla: se abren con su título. */
+export async function abrirSeccion(page: Page, titulo: string) {
   await abrirFiltros(page);
-  return filasDeSeccion(page, titulo).filter({ hasText: nombre });
+  const boton = tituloDeSeccion(page, titulo);
+  if ((await boton.getAttribute("aria-expanded")) !== "true") await boton.click();
+  await expect(boton).toHaveAttribute("aria-expanded", "true");
 }
 
-/** La fila «Favoritos», en la sección «Otros» del final (con Archivadas y Bloqueados). */
-export const filaDeFavoritos = (page: Page) => seccionDeFiltros(page, "Otros").getByRole("button", { name: /^Favoritos/ });
+/** El selector desplegable de canales (arriba de todo; solo existe si hay más de un canal): lo abre y devuelve su lista. */
+export async function abrirCanales(page: Page) {
+  await abrirFiltros(page);
+  const lista = page.getByRole("dialog", { name: "Elegir la línea a filtrar" });
+  if (!(await lista.isVisible())) await seccionDeFiltros(page, "Canales y números").getByRole("button", { name: /^Canales y números:/ }).click();
+  await expect(lista).toBeVisible();
+  return lista;
+}
+
+/** Una opción de una sección (un asesor, una etiqueta, un canal), con el panel a la vista y la sección abierta. */
+export async function opcionDeFiltro(page: Page, titulo: string, nombre: string | RegExp) {
+  if (titulo === "Canales y números") return (await abrirCanales(page)).getByRole("button", { name: nombre });
+  if (titulo !== "Asesores") await abrirSeccion(page, titulo);
+  else await abrirFiltros(page);
+  return seccionDeFiltros(page, titulo).locator("button[aria-pressed]").and(page.getByRole("button", { name: nombre }));
+}
+
+/** La fila «Favoritos»: va debajo de «Vencidas», con Archivadas y Bloqueados. */
+export const filaDeFavoritos = (page: Page) => panelDeFiltros(page).getByRole("button", { name: /^Favoritos/ });
 
 /** El título de una sección, que la abre y la cierra. */
 export const tituloDeSeccion = (page: Page, titulo: string) => page.getByRole("heading", { name: new RegExp(`^${titulo}(?! del sistema)`) }).getByRole("button");
@@ -73,6 +92,7 @@ export async function esperarVista(page: Page, nombre: string, activa = true) {
 export async function esperarLista(page: Page, texto: string) {
   if (enColumna(page)) {
     const cuantas = /^(\d+) etiquetas$/.exec(texto);
+    if (texto !== "Favoritos") await abrirSeccion(page, "Etiquetas");
     if (texto === "Favoritos") await expect(filaDeFavoritos(page)).toHaveAttribute("aria-pressed", "true");
     else if (cuantas) await expect(seccionDeFiltros(page, "Etiquetas").locator('button[aria-pressed="true"]')).toHaveCount(Number(cuantas[1]));
     else await expect(seccionDeFiltros(page, "Etiquetas").getByRole("button", { name: new RegExp(texto) })).toHaveAttribute("aria-pressed", "true");
@@ -91,4 +111,13 @@ export async function volverALaBandeja(page: Page) {
 export async function esperarListaAparte(page: Page, nombre: "Archivadas" | "Bloqueados") {
   if (enColumna(page)) await expect(columnaDeFiltros(page).getByRole("button", { name: new RegExp(`^${nombre}`) })).toHaveAttribute("aria-pressed", "true");
   else await expect(page.getByRole("button", { name: /Volver a la bandeja/ })).toBeVisible();
+}
+
+/** Abre la ventana «Administrar etiquetas del sistema» con «Añadir o Editar» al final de la sección «Etiquetas del sistema». */
+export async function abrirAdministradorDelSistema(page: Page) {
+  await abrirSeccion(page, "Etiquetas del sistema");
+  await seccionDeFiltros(page, "Etiquetas del sistema").getByRole("button", { name: "Añadir o Editar" }).click();
+  const dialogo = page.getByRole("dialog", { name: "Administrar etiquetas del sistema" });
+  await expect(dialogo).toBeVisible();
+  return dialogo;
 }

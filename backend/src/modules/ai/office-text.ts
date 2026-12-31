@@ -183,7 +183,7 @@ function formatos(estilos: string | null): Formato[] {
   const propios = new Map((estilos.match(/<numFmt\s[^<>]*>/g) ?? []).map((t) => [atributo(t, 'numFmtId'), sinEntidades(atributo(t, 'formatCode') ?? '')]));
   const celdas = bloques(estilos, 'cellXfs').next().value?.dentro ?? '';
   const vistos = new Map<number, Formato>();
-  return (celdas.match(/<xf\s[^<>]*>/g) ?? []).map((t) => {
+  return (celdas.match(/<xf\s[^<>]*>/g) ?? []).map((t: string) => {
     const id = Number(atributo(t, 'numFmtId') ?? 0);
     if (!vistos.has(id)) vistos.set(id, claseDeFormato(id, propios.get(String(id))));
     return vistos.get(id)!;

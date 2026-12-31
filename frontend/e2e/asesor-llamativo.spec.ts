@@ -12,14 +12,14 @@ const botonAsesor = (page: Page) => page.locator("header").getByRole("button", {
 async function abrirChat(page: Page) {
   await abrir(page, "/bandeja?vista=todas");
   await fila(page, maria).first().click();
-  await expect(page).toHaveURL(/\/bandeja\/[a-z0-9]+/);
+  await expect(page).toHaveURL(/\/bandeja\/[^/]+/);
   await expect(botonAsesor(page)).toBeVisible();
 }
 
 const estilo = (page: Page) =>
   botonAsesor(page).evaluate((e) => {
     const s = getComputedStyle(e);
-    return { borde: s.borderTopStyle, ancho: parseFloat(s.borderTopWidth), fondo: s.backgroundColor };
+    return { borde: s.borderTopStyle, ancho: parseFloat(s.borderTopWidth), fondo: s.backgroundColor, texto: s.color };
   });
 
 test.describe("Asesor asignado a la vista", () => {
@@ -39,15 +39,15 @@ test.describe("Asesor asignado a la vista", () => {
       await app.getByRole("menuitem", { name: /Sin asignar/ }).click();
       await expect(botonAsesor(app)).toHaveAttribute("aria-label", "Asignar");
       const sin = await estilo(app);
-      expect(sin.borde).toBe("dashed");
-      expect(sin.ancho).toBeGreaterThanOrEqual(1);
+      // Sin asesor: botón sin borde ni relleno, con el texto de la marca (rojo) para llamar la atención.
+      expect(sin.ancho).toBe(0);
 
       await botonAsesor(app).click();
       await app.getByRole("menuitem", { name: /Quedármela yo/ }).click();
       await expect(botonAsesor(app)).toHaveAttribute("aria-label", /^Asignada a /);
       const con = await estilo(app);
-      expect(con.borde).toBe("solid");
-      expect(con.fondo).not.toBe(sin.fondo);
+      expect(con.ancho).toBe(0);
+      expect(con.texto).not.toBe(sin.texto);
     } finally {
       await app.unroute(/\/api\/members(\?.*)?$/);
       await app.reload();

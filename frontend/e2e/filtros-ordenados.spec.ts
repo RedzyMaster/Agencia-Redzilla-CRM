@@ -19,7 +19,7 @@ test.describe("Entrar a la Bandeja", () => {
   test("con una búsqueda en la dirección no se abre nada solo", async ({ app }) => {
     await abrir(app, "/bandeja?q=Laura");
     await expect(app.locator('a[href^="/bandeja/"]').first()).toBeVisible();
-    await expect(app).not.toHaveURL(/\/bandeja\/[a-z0-9]+/);
+    await expect(app).not.toHaveURL(/\/bandeja\/[^/]+/);
   });
 });
 

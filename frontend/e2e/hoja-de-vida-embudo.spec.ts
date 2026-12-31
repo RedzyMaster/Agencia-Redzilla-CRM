@@ -43,7 +43,9 @@ async function idDe(app: Page, nombre: string): Promise<string> {
 const ETAPAS = ["Nuevo", "Calificado", "Propuesta", "Proceso de cierre", "Ganado"];
 
 /** U11: en celular la ficha escribe solo la etapa actual; las demás son círculos numerados. */
-test.describe("Hoja de vida · etapas en celular", () => {
+// El bloque «Embudo de Ventas» (los círculos de etapas) está oculto por ahora (MOSTRAR_BLOQUE_EMBUDO = false en contact-sidebar.tsx):
+// estas pruebas vuelven cuando se muestre otra vez. La etapa se cambia desde la tarjeta «Etapa actual» (etapas-por-embudo.spec.ts).
+test.describe.skip("Hoja de vida · etapas en celular", () => {
   test.beforeEach(async ({ app }) => {
     await app.setViewportSize({ width: 375, height: 812 });
   });

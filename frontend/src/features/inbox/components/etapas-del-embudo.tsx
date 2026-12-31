@@ -1,17 +1,18 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Plus, Trophy, XCircle } from "lucide-react";
+import { Check, Plus, XCircle } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/primitives";
-import { useActiveAccount, useSession } from "@/features/auth/store/session.store";
+import { useSession } from "@/features/auth/store/session.store";
 import { CloseDealDialog } from "@/features/pipeline/components/close-deal-dialog";
 import { useMoveOpportunity, usePipelineMutations, usePipelines } from "@/features/pipeline/hooks/use-pipeline";
 import type { Opportunity } from "@/features/pipeline/types";
-import { formatMoney, timeAgo } from "@/lib/format";
+import { timeAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { Confeti } from "./ficha-extras";
 import { embudosDeLaPersona, embudosParaAnadir, type EmbudoDeLaPersona } from "../lib/etapas-por-embudo";
 
 interface Props {
@@ -26,16 +27,18 @@ interface Props {
 
 /**
  * «Etapa del pipeline»: un bloque por cada embudo en el que está la persona, con sus etapas en vertical
- * (hechas, la actual y las que faltan). Se cambia de etapa pulsando una; Ganado y Perdido piden sus datos.
+ * (hechas, la actual y las que faltan), Aquí no se habla de dinero: ni valor ni
+ * precio. Se cambia de etapa pulsando una; Ganado y Perdido solo se ofrecen en los embudos de ventas y piden sus datos.
  */
 export function EtapasDelEmbudo({ personId, conversationId, nombre, opportunities, score, readOnly }: Props) {
-  const account = useActiveAccount();
   const acc = useSession((s) => s.activeAccountId);
   const qc = useQueryClient();
   const { data: pipelines } = usePipelines();
   const { create } = usePipelineMutations();
   const move = useMoveOpportunity({});
   const [closing, setClosing] = useState<{ kind: "WON" | "LOST"; opportunityId: string } | null>(null);
+  // Cada venta registrada lanza el confeti otra vez.
+  const [confeti, setConfeti] = useState(0);
 
   const embudos = embudosDeLaPersona(opportunities, pipelines ?? []);
   const paraAnadir = embudosParaAnadir(opportunities, pipelines ?? []);
@@ -48,6 +51,7 @@ export function EtapasDelEmbudo({ personId, conversationId, nombre, opportunitie
         onSuccess: () => {
           qc.invalidateQueries({ queryKey: ["contacts", acc] });
           setClosing(null);
+          if (extra?.value) setConfeti((n) => n + 1);
           if (extra?.value) toast.success("Venta registrada 🎉", { description: "Se reportará a los anuncios cuando el pago quede confirmado." });
         },
       },
@@ -69,18 +73,21 @@ export function EtapasDelEmbudo({ personId, conversationId, nombre, opportunitie
   }
 
   return (
-    <div className="space-y-4">
+    <div className="relative space-y-4">
+      <Confeti disparo={confeti} />
       {embudos.length === 0 ? <p className="text-[13px] text-muted">Todavía no está en ningún embudo.</p> : null}
 
       {embudos.map((e) => {
         const o = e.opportunity;
         const abierta = (o.stage?.kind ?? "OPEN") === "OPEN";
         const puedeMover = !readOnly && abierta;
+        const deVentas = e.pipeline.kind !== "FREE";
+        const posicion = e.etapas.findIndex((x) => x.estado === "actual") + 1;
         return (
           <section key={e.pipeline.id} aria-label={`Embudo ${e.pipeline.name}`} className="space-y-2.5 border-t border-border pt-3 first:border-t-0 first:pt-0">
             <div className="flex items-baseline justify-between gap-2">
-              <h3 className="truncate text-[11px] font-semibold tracking-wide text-muted uppercase">{e.pipeline.name}</h3>
-              <span className="font-display text-sm font-bold tabular">{formatMoney(o.value, account?.currency)}</span>
+              <h3 className="truncate text-[13px] font-semibold">{e.pipeline.name}</h3>
+              {posicion > 0 ? <span className="shrink-0 rounded-full bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-muted tabular">Etapa {posicion} de {e.etapas.length}</span> : null}
             </div>
 
             <ol aria-label={`Etapas de ${e.pipeline.name}`}>
@@ -93,12 +100,21 @@ export function EtapasDelEmbudo({ personId, conversationId, nombre, opportunitie
                         className={cn(
                           "grid size-5 shrink-0 place-items-center rounded-full border-2 transition",
                           estado === "pendiente" ? "border-border bg-surface" : "border-brand bg-brand text-white",
-                          estado === "actual" && "ring-4 ring-brand/20",
                         )}
                       >
-                        {estado === "hecha" ? <Check className="size-3" strokeWidth={3} /> : null}
+                        {estado !== "pendiente" ? (
+                          // La palomita se «dibuja» al llegar a la etapa.
+                          <svg viewBox="0 0 16 16" className="redzy-dibuja size-3" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                            <path d="M3 8.5l3.2 3.2L13 4.8" />
+                          </svg>
+                        ) : null}
                       </span>
-                      {!ultima ? <span className={cn("my-0.5 h-5 w-0.5", estado === "hecha" ? "bg-brand" : "bg-border")} /> : null}
+                      {!ultima ? (
+                        // La línea se llena de color, de arriba hacia abajo, cuando la etapa queda hecha.
+                        <span className="relative my-0.5 h-5 w-0.5 overflow-hidden bg-border">
+                          <span className={cn("absolute inset-0 origin-top bg-brand transition-transform duration-500 ease-out", estado === "hecha" ? "scale-y-100" : "scale-y-0")} />
+                        </span>
+                      ) : null}
                     </span>
                     <span className={cn("pt-px text-[13.5px]", estado === "actual" ? "font-semibold text-foreground" : estado === "hecha" ? "text-foreground" : "text-muted")}>{stage.name}</span>
                   </>
@@ -126,10 +142,10 @@ export function EtapasDelEmbudo({ personId, conversationId, nombre, opportunitie
               {timeAgo(o.stageEnteredAt)} en la etapa
             </p>
 
-            {abierta && !readOnly ? (
+            {abierta && !readOnly && deVentas ? (
               <div className="grid grid-cols-2 gap-2">
                 <Button size="sm" variant="primary" onClick={() => setClosing({ kind: "WON", opportunityId: o.id })}>
-                  <Trophy /> Ganado
+                  <Check /> Ganado
                 </Button>
                 <Button size="sm" variant="secondary" onClick={() => setClosing({ kind: "LOST", opportunityId: o.id })}>
                   <XCircle /> Perdido

@@ -8,6 +8,7 @@ import { ApiError } from "@/lib/api/client";
 import { contactsService } from "@/features/contacts/api/contacts.service";
 import { inboxService, type SendInput } from "../api/inbox.service";
 import { aplicarEnLote, resumenDelLote } from "../lib/lote";
+import { useOcultos } from "./use-ocultos";
 import type { DuracionSilencio, InboxFilters, Message } from "../types";
 
 /** Llaves de caché de la bandeja: un solo lugar para invalidar desde el tiempo real. */
@@ -395,7 +396,14 @@ export function useEstadoPersonal(conversationId: string) {
     qc.invalidateQueries({ queryKey: ["pipeline", acc] });
   };
   return {
-    marcarLeida: useMutation({ mutationFn: () => inboxService.markRead(conversationId), onSuccess: refrescar, onError: (e) => toast.error(e.message) }),
+    marcarLeida: useMutation({
+      mutationFn: () => inboxService.markRead(conversationId),
+      onSuccess: () => {
+        refrescar();
+        toast("Chat marcado como leído", { action: { label: "Deshacer", onClick: () => inboxService.markUnread(conversationId).then(refrescar, (e: Error) => toast.error(e.message)) } });
+      },
+      onError: (e) => toast.error(e.message),
+    }),
     marcarNoLeida: useMutation({ mutationFn: () => inboxService.markUnread(conversationId), onSuccess: refrescar, onError: (e) => toast.error(e.message) }),
     // Favorito y silencio son de esta persona. Si falla, la fila no cambia (solo se actualiza al guardar) y se avisa.
     favorito: useMutation({ mutationFn: (favorito: boolean) => inboxService.setFavorite(conversationId, favorito), onSuccess: () => { refrescar(); qc.invalidateQueries({ queryKey: ["inbox", acc, "favorites-count"] }); }, onError: (e) => toast.error(e.message) }),
@@ -403,7 +411,11 @@ export function useEstadoPersonal(conversationId: string) {
       mutationFn: (duracion: DuracionSilencio | null) => inboxService.setMuted(conversationId, duracion),
       onSuccess: (_, duracion) => {
         refrescar();
-        toast(duracion ? "Chat silenciado" : "Chat con sonido otra vez");
+        if (duracion) {
+          toast("Chat silenciado", { action: { label: "Deshacer", onClick: () => inboxService.setMuted(conversationId, null).then(refrescar, (e: Error) => toast.error(e.message)) } });
+        } else {
+          toast("Chat con sonido otra vez");
+        }
       },
       onError: (e) => toast.error(e.message),
     }),
@@ -440,15 +452,44 @@ export function useEstadoPersonal(conversationId: string) {
       onError: (e) => toast.error(e.message),
     }),
     // Eliminar el chat: lo vacía igual y además lo saca de la bandeja (como en WhatsApp: solo vuelve al buscarlo o si escribe de nuevo).
-    eliminar: useMutation({
-      mutationFn: () => inboxService.deleteChat(conversationId),
-      onSuccess: () => {
-        qc.invalidateQueries({ queryKey: ["inbox", acc] });
-        qc.invalidateQueries({ queryKey: ["contacts", acc] });
-        toast("Chat eliminado de la bandeja");
+    // El chat sale de la lista al instante, pero el borrado real (que vacía el chat y no se puede deshacer) espera unos
+    // segundos: si se pulsa «Deshacer» en ese tiempo, no se borra nada y el chat vuelve a su sitio.
+    eliminar: {
+      mutate: (_: undefined, opciones?: { onSuccess?: () => void }) => {
+        const { ocultar, mostrar } = useOcultos.getState();
+        let deshecho = false;
+        let hecho = false;
+        const borrar = () => {
+          if (deshecho || hecho) return;
+          hecho = true;
+          inboxService.deleteChat(conversationId).then(
+            () => {
+              qc.invalidateQueries({ queryKey: ["inbox", acc] });
+              qc.invalidateQueries({ queryKey: ["contacts", acc] });
+              mostrar(conversationId);
+            },
+            (e: Error) => {
+              mostrar(conversationId);
+              toast.error(e.message);
+            },
+          );
+        };
+        ocultar(conversationId);
+        opciones?.onSuccess?.();
+        toast("Chat eliminado de la bandeja", {
+          duration: 6000,
+          action: {
+            label: "Deshacer",
+            onClick: () => {
+              deshecho = true;
+              mostrar(conversationId);
+            },
+          },
+          onDismiss: borrar,
+          onAutoClose: borrar,
+        });
       },
-      onError: (e) => toast.error(e.message),
-    }),
+    },
     bloquear: useMutation({
       mutationFn: (bloqueada: boolean) => inboxService.setBlocked(conversationId, bloqueada),
       onSuccess: (r) => {

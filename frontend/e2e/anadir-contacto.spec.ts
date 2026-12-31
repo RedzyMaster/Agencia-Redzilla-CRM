@@ -7,7 +7,7 @@ import { abrir, expect, test } from "./fixtures";
  * de prueba); el servidor se prueba aparte con pruebas de Vitest.
  */
 const boton = (page: Page) => page.getByRole("button", { name: "Añadir contacto" });
-const ventana = (page: Page) => page.getByRole("dialog", { name: /Nuevo contacto/ });
+const ventana = (page: Page) => page.getByRole("dialog", { name: /Nuevo Contacto/ });
 const continuar = (page: Page) => ventana(page).getByRole("button", { name: "Continuar" });
 
 async function simularAlta(page: Page, respuesta: { personId: string; created: boolean } = { personId: "cprueba1", created: true }) {

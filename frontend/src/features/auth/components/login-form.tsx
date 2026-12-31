@@ -10,6 +10,7 @@ import { toast } from "sonner";
 import { ENTRADA_ESCALA_KEY, marcarEntradaSinChat } from "@/features/shell/entrada";
 import { aplicarModoCompacto } from "@/features/shell/modo-compacto";
 import { useBarra } from "@/features/shell/store/barra.store";
+import { colapsarSeccionesDeFiltros } from "@/features/inbox/components/panel-de-filtros-base";
 import { Check, Eye, EyeOff, Loader2, Lock, Mail, TriangleAlert, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/primitives";
@@ -130,6 +131,8 @@ export function LoginForm() {
         // «Compactar» y «Ayuda» entran siempre apagadas al iniciar sesión.
         aplicarModoCompacto(false);
         useBarra.getState().cambiar("ayuda", false);
+        // Las secciones de la columna de filtros (Asesores, Asignación, Etiquetas…) también entran recogidas.
+        colapsarSeccionesDeFiltros();
         // Se entra de inmediato; la bienvenida sale cuando llega el dato (o, si tarda, sin cifra), sin hacer esperar a nadie.
         // En el primer ingreso saluda Redzy con la ventana de bienvenida (C1): este aviso se queda para los demás ingresos.
         if (res.user.bienvenidaVista)

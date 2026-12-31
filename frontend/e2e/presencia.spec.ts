@@ -21,7 +21,7 @@ test("se ve quién más está en el chat y cuándo escribe", async ({ app, brows
   });
   await asesora.route("**/api/auth/refresh", (route) => route.fulfill({ status: 200, contentType: "application/json", body: sesionDe("asesor") }));
   // Para poder escribir en cualquier chat de la demostración, la ventana se simula abierta.
-  await asesora.route(/\/api\/conversations\/[a-z0-9]+$/, async (route) => {
+  await asesora.route(/\/api\/conversations\/[^/]+$/, async (route) => {
     if (route.request().method() !== "GET") return route.fallback();
     const res = await route.fetch();
     const json = await res.json();

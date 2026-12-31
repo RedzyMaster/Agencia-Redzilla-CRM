@@ -17,7 +17,7 @@ function setup(opts: { tenia: string | null; notaFalla?: boolean; lecturaFalla?:
     membership: { findUnique: vi.fn(async () => ({ presence: 'ONLINE' })) },
     routingState: { upsert: vi.fn(async () => ({})) },
   };
-  const users = { namesById: vi.fn(async () => new Map([['ana', 'Ana'], ['beto', 'Beto'], ['gina', 'Gina']])) };
+  const users = { namesById: vi.fn(async () => new Map([['ana', 'Ana'], ['beto', 'Beto'], ['gina', 'Gina']])), puedeRecibirTareas: vi.fn(async () => true) };
   const events = { publish: vi.fn(async () => undefined) };
   const service = new RoutingService(
     prisma as never,

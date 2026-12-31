@@ -772,6 +772,21 @@ export class IdentityService {
     return { id: noteId, pinned };
   }
 
+  /** Cambiar el texto de una nota de la ficha: la puede cambiar quien la escribió o quien gestiona el equipo. El observador, no. */
+  async editNote(personId: string, noteId: string, body: string) {
+    const { accountId, userId, role } = TenantContext.current();
+    await this.ensure(personId, accountId);
+    const texto = body.trim();
+    if (!texto) throw new BadRequestException('La nota está vacía');
+    const note = await this.prisma.personNote.findFirst({ where: { id: noteId, personId, accountId }, select: { id: true, authorId: true } });
+    if (!note) throw new NotFoundException('La nota no existe');
+    if (role === 'VIEWER' || (role === 'ADVISOR' && note.authorId !== userId)) {
+      throw new ForbiddenException('Solo puede cambiar la nota quien la escribió o quien gestiona el equipo');
+    }
+    await this.prisma.personNote.update({ where: { id: noteId }, data: { body: texto } });
+    return { id: noteId, body: texto };
+  }
+
   /** Quitar una nota de la ficha: la puede quitar quien la escribió o quien gestiona el equipo. El observador, no. */
   async removeNote(personId: string, noteId: string, conversationId?: string) {
     const { accountId, userId, role } = TenantContext.current();

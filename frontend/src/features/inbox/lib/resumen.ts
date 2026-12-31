@@ -13,6 +13,21 @@ const NOMBRE_DE_TIPO: Record<string, string> = {
 };
 
 /** Texto de la vista previa: «[image]» pasa a «Foto». El texto normal queda igual. */
+export type TipoDeVistaPrevia = "foto" | "sticker" | "audio" | "video" | "documento" | "ubicacion" | "llamada";
+
+/**
+ * Si el último mensaje no es texto («Imagen», «Audio 0:32», «Documento»…), qué icono lleva y qué texto queda al lado.
+ * El audio con duración muestra solo la duración; sin ella, «Audio». Un texto normal devuelve `null`.
+ */
+export function iconoDeVistaPrevia(preview: string | null): { tipo: TipoDeVistaPrevia; texto: string } | null {
+  const t = textoDeVistaPrevia(preview).trim();
+  const audio = /^Audio(?: (\d+:\d{2}))?$/.exec(t);
+  if (audio) return { tipo: "audio", texto: audio[1] ?? "Audio" };
+  const fijos: Record<string, TipoDeVistaPrevia> = { Foto: "foto", Imagen: "foto", Sticker: "sticker", Video: "video", Documento: "documento", Ubicación: "ubicacion", Llamada: "llamada" };
+  const tipo = fijos[t];
+  return tipo ? { tipo, texto: t } : null;
+}
+
 export function textoDeVistaPrevia(preview: string | null): string {
   if (!preview) return "";
   const m = /^\[([a-z_]+)\]$/.exec(preview.trim());

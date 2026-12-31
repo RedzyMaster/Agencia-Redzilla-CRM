@@ -117,6 +117,8 @@ describe('Plantillas: aislamiento y permisos (e2e)', () => {
 
   it('A2 y A15: solo propietario o administrador actualiza; el observador no ve el selector ni envía', async () => {
     await request(server()).post('/api/templates/sync').set(as(advisor)).expect(403);
+    // El gerente trae el permiso de plantillas por defecto: aquí se le quita para comprobar que sin él no actualiza.
+    await prisma.membership.updateMany({ where: { accountId: owner.accountId, user: { email: 'gerente@redzilla.co' } }, data: { canManageTemplates: false } });
     await request(server()).post('/api/templates/sync').set(as(await login('gerente@redzilla.co'))).expect(403);
     await request(server()).post('/api/templates/sync').set(as(observer)).expect(403);
     await request(server()).get(`/api/conversations/${conversationId}/templates`).set(as(observer)).expect(403);

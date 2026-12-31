@@ -1,7 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowLeft, Check, Pencil, Plus, RotateCcw, Sparkles, Trash2, Users } from "lucide-react";
+import { ArrowLeft, Check, GripVertical, Pencil, Plus, RotateCcw, Sparkles, Trash2, Users } from "lucide-react";
+import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
+import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -15,12 +18,16 @@ import { useSettingsMutations } from "@/features/settings/hooks/use-settings";
 import { esDeFabrica, type Tag } from "@/features/settings/api/settings.service";
 import type { ContactListItem } from "@/features/contacts/types";
 import { cn } from "@/lib/utils";
+import { useVista } from "@/features/shell/store/vista.store";
+import { ordenarEtiquetas, ordenTrasMover } from "../lib/orden-etiquetas";
 import { NuevaEtiqueta } from "./nueva-etiqueta";
 import { SelectorDeColor } from "./selector-de-color";
 import { datoDelContacto, nombreDelContacto } from "./selector-de-contactos";
 
 /** Una etiqueta del catálogo: se ve normal, se edita (nombre y color) o pide confirmar antes de borrarse. */
 function Fila({ tag, chats, onVerChats }: { tag: Tag; chats: number | undefined; onVerChats: () => void }) {
+  // Se puede arrastrar de la agarradera de la izquierda (o con el teclado) para cambiar el orden.
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: tag.id });
   const { updateTag, deleteTag, restoreTag } = useSettingsMutations();
   const delSistema = !!tag.systemKey;
   const defabrica = esDeFabrica(tag);
@@ -84,14 +91,29 @@ function Fila({ tag, chats, onVerChats }: { tag: Tag; chats: number | undefined;
   }
 
   return (
-    <li className="flex items-center gap-3 rounded-xl border border-border px-3 py-2">
-      {delSistema ? <Sparkles aria-hidden className="size-4 shrink-0" style={{ color: tag.color }} /> : <span aria-hidden className="size-3.5 shrink-0 rounded-full" style={{ background: tag.color }} />}
+    <li
+      ref={setNodeRef}
+      style={{ transform: CSS.Transform.toString(transform), transition }}
+      className={cn("group/fila relative flex items-center gap-2 rounded-xl py-2 pr-3 pl-1 transition-colors hover:bg-surface-2", isDragging && "z-10 bg-surface shadow-lg ring-1 ring-border")}
+    >
+      <button
+        type="button"
+        ref={setActivatorNodeRef}
+        {...attributes}
+        {...listeners}
+        aria-label={`Mover ${tag.name}`}
+        title="Arrastra para cambiar el orden"
+        className="grid size-7 shrink-0 cursor-grab touch-none place-items-center rounded-md text-muted/60 transition hover:text-foreground active:cursor-grabbing"
+      >
+        <GripVertical className="size-4" aria-hidden />
+      </button>
+      {delSistema ? <Sparkles aria-hidden className="size-4 shrink-0" style={{ color: tag.color }} /> : <span aria-hidden className="mx-0.5 size-3 shrink-0 rounded-full" style={{ background: tag.color }} />}
       <span className="min-w-0 flex-1">
         <span className="block truncate text-sm font-medium">{tag.name}</span>
         <span className="block text-xs text-muted">{chats ? `${chats} ${chats === 1 ? "chat" : "chats"}` : "Sin chats"}</span>
       </span>
-      <Button variant="secondary" size="sm" aria-label={`Ver los chats con ${tag.name}`} title="Ver qué chats tienen esta etiqueta" onClick={onVerChats}>
-        <Users /> Chats
+      <Button variant="ghost" size="icon-sm" aria-label={`Ver los chats con ${tag.name}`} title="Ver qué chats tienen esta etiqueta" onClick={onVerChats}>
+        <Users />
       </Button>
       <Button variant="ghost" size="icon-sm" aria-label={`Editar ${tag.name}`} title="Cambiar nombre o color" onClick={empezarAEditar}>
         <Pencil />
@@ -253,13 +275,21 @@ function ChatsDeLaEtiqueta({ tag, catalogo, onVolver }: { tag: Tag; catalogo: Ta
  * varios para quitarles o ponerles etiquetas a la vez). Crear una nueva se hace con «Nueva etiqueta». Cada contacto
  * apunta a la etiqueta por su identidad, así que cualquier cambio queda aplicado a todos a la vez. Solo dueño, administrador y gerente.
  */
-export function AdministrarEtiquetas({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
+export function AdministrarEtiquetas({ open, onOpenChange, delSistema = false }: { open: boolean; onOpenChange: (v: boolean) => void; /** Dos ventanas aparte: las etiquetas de trabajo (por defecto) o las del sistema, cada una con lo suyo. */ delSistema?: boolean }) {
   const { data: catalogo } = useTags();
   const { data: conteo } = useConteoPorEtiqueta();
   const [elegida, setElegida] = useState<string | null>(null);
   const [creando, setCreando] = useState(false);
-  const [creandoDelSistema, setCreandoDelSistema] = useState(false);
   const tag = catalogo?.find((t) => t.id === elegida);
+  const orden = useVista((s) => s.ordenEtiquetas);
+  const setOrden = useVista((s) => s.setOrdenEtiquetas);
+  const lista = ordenarEtiquetas((catalogo ?? []).filter((t) => !!t.systemKey === delSistema), orden);
+  const sensores = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }));
+  const alSoltar = ({ active, over }: DragEndEvent) => {
+    if (!over || active.id === over.id) return;
+    const ids = lista.map((t) => t.id);
+    setOrden(ordenTrasMover(ids, ids.indexOf(String(active.id)), ids.indexOf(String(over.id)), orden));
+  };
   return (
     <Dialog
       open={open}
@@ -267,53 +297,41 @@ export function AdministrarEtiquetas({ open, onOpenChange }: { open: boolean; on
         if (!v) setElegida(null);
         onOpenChange(v);
       }}
-      title="Administrar etiquetas"
-      description={tag ? "Los chats que tienen esta etiqueta. Elige varios para cambiarles las etiquetas a la vez." : "Edita o borra etiquetas y mira qué chats tiene cada una. Lo que cambies se aplica a todos los contactos."}
+      title={delSistema ? "Administrar Etiquetas del Sistema" : "Administrar Etiquetas"}
+      description={
+        tag
+          ? "Los chats que tienen esta etiqueta. Elige varios para cambiarles las etiquetas a la vez."
+          : delSistema
+            ? "Las pone Redzy automáticamente. Puedes cambiarles el nombre y el color. Las cinco de fábrica se pueden devolver a su nombre original y no se borran; las que crees tú, sí."
+            : "Edita o borra etiquetas y mira qué chats tiene cada una. Lo que cambies se aplica a todos los contactos."
+      }
       className="max-w-md"
     >
       {tag && catalogo ? (
         <ChatsDeLaEtiqueta tag={tag} catalogo={catalogo} onVolver={() => setElegida(null)} />
       ) : (
         <>
-          {catalogo?.length ? (
-            <div className="-mx-1 max-h-[60vh] space-y-4 overflow-y-auto px-1 py-0.5">
-              {catalogo.some((t) => !t.systemKey) ? (
-                <ul className="space-y-2" aria-label="Etiquetas">
-                  {catalogo.filter((t) => !t.systemKey).map((t) => (
+          {lista.length ? (
+            <DndContext sensors={sensores} collisionDetection={closestCenter} onDragEnd={alSoltar}>
+              <SortableContext items={lista.map((t) => t.id)} strategy={verticalListSortingStrategy}>
+                <ul className="-mx-1 max-h-[60vh] space-y-0.5 overflow-y-auto px-1 py-0.5" aria-label={delSistema ? "Del sistema" : "Etiquetas"}>
+                  {lista.map((t) => (
                     <Fila key={t.id} tag={t} chats={conteo?.[t.id]} onVerChats={() => setElegida(t.id)} />
                   ))}
                 </ul>
-              ) : null}
-              {catalogo.some((t) => !!t.systemKey) ? (
-                <section aria-label="Etiquetas del sistema" className="space-y-2">
-                  <p className="text-xs text-muted">
-                    <strong className="text-foreground">Del sistema.</strong> Las pone Redzy automáticamente. Puedes cambiarles el nombre y el color. Las cinco de fábrica se pueden devolver a su nombre original y no se borran; las que crees tú, sí.
-                  </p>
-                  <ul className="space-y-2" aria-label="Del sistema">
-                    {catalogo.filter((t) => !!t.systemKey).map((t) => (
-                      <Fila key={t.id} tag={t} chats={conteo?.[t.id]} onVerChats={() => setElegida(t.id)} />
-                    ))}
-                  </ul>
-                </section>
-              ) : null}
-            </div>
+              </SortableContext>
+            </DndContext>
           ) : (
-            <p className="text-sm text-muted">Todavía no hay etiquetas. Crea la primera con «Nueva etiqueta».</p>
+            <p className="text-sm text-muted">{delSistema ? "Todavía no hay etiquetas del sistema. Crea la primera con «Nueva del sistema»." : "Todavía no hay etiquetas. Crea la primera con «Nueva etiqueta»."}</p>
           )}
           <div className="mt-4 border-t border-border pt-4">
-            <div className="grid grid-cols-2 gap-2">
-              <Button variant="ghost" size="sm" className="w-full border border-border-input" onClick={() => setCreando(true)}>
-                <Plus /> Nueva etiqueta
-              </Button>
-              <Button variant="ghost" size="sm" className="w-full border border-border-input" onClick={() => setCreandoDelSistema(true)}>
-                <Sparkles /> Nueva del sistema
-              </Button>
-            </div>
+            <Button variant="primary" className="h-11 w-full rounded-xl text-[15px] font-semibold shadow-md shadow-brand/25 transition hover:-translate-y-px hover:shadow-lg hover:shadow-brand/30 active:translate-y-0" onClick={() => setCreando(true)}>
+              {delSistema ? <Sparkles /> : <Plus strokeWidth={2.5} />} {delSistema ? "Nueva del sistema" : "Nueva etiqueta"}
+            </Button>
           </div>
         </>
       )}
-      <NuevaEtiqueta open={creando} onOpenChange={setCreando} />
-      <NuevaEtiqueta open={creandoDelSistema} onOpenChange={setCreandoDelSistema} delSistema />
+      <NuevaEtiqueta open={creando} onOpenChange={setCreando} delSistema={delSistema} />
     </Dialog>
   );
 }

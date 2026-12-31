@@ -48,7 +48,7 @@ async function primerChatAtendido(page: Page) {
     json.items = json.items.map((c: Record<string, unknown>, i: number) => (i === 0 ? { ...c, ...atendido } : c));
     await route.fulfill({ response: res, json });
   });
-  await page.route(/\/api\/conversations\/[a-z0-9]+$/, async (route) => {
+  await page.route(/\/api\/conversations\/[^/]+$/, async (route) => {
     if (route.request().method() !== "GET") return route.fallback();
     const res = await route.fetch();
     await route.fulfill({ response: res, json: { ...(await res.json()), ...atendido } });

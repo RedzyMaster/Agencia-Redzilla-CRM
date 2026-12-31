@@ -57,9 +57,9 @@ test.describe("Menú de la fila", () => {
       await app.mouse.move(2, 2);
       await app.waitForTimeout(500);
       const fondoFijada = await f.evaluate((el) => getComputedStyle(el).backgroundColor);
-      expect(fondoFijada).not.toBe("rgba(0, 0, 0, 0)");
+      // Ya no se pinta de amarillo: la fijada se distingue por el icono rojo, sin fondo propio.
+      expect(fondoFijada).toBe("rgba(0, 0, 0, 0)");
       const otra = fila(app, carlos);
-      expect(await otra.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe(fondoFijada);
       // Al abrirla se pone del color de «elegida» (verde) y al abrir otra vuelve a su color de fijada (en el celular el chat tapa la lista).
       if (esMovil(app)) return;
       await f.click();
@@ -99,7 +99,7 @@ test.describe("Menú de la fila", () => {
     await expect(fila(app, carlos)).toBeVisible();
 
     await fila(app, carlos).click();
-    await expect(app).toHaveURL(/\/bandeja\/[a-z0-9]+/);
+    await expect(app).toHaveURL(/\/bandeja\/[^/]+/);
     if (esMovil(app)) await app.getByRole("link", { name: "Volver" }).click();
     await expect(fila(app, carlos).getByRole("img", { name: "Marcada como no leída" })).toHaveCount(0);
   });

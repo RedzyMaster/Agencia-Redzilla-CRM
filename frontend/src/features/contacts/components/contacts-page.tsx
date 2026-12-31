@@ -270,7 +270,7 @@ export function ContactsPage() {
       </div>
 
       <Sheet open={!!ficha} onOpenChange={(v) => !v && setFicha(null)} title="Hoja de vida del contacto">
-        {ficha ? <ContactProfilePage personId={ficha} variant="panel" /> : null}
+        {ficha ? <ContactProfilePage personId={ficha} variant="panel" onEliminado={() => setFicha(null)} /> : null}
       </Sheet>
       <NuevoContactoDialog open={creating} onOpenChange={setCreating} />
       {puedeEliminar ? (

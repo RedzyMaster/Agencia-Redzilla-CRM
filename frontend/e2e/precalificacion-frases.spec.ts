@@ -13,7 +13,7 @@ const PRECALIFICACION = [
 ];
 
 async function conPrecalificacion(page: Page) {
-  await page.route(/\/api\/contacts\/[a-z0-9]+(\?.*)?$/, async (route) => {
+  await page.route(/\/api\/contacts\/[^/]+(\?.*)?$/, async (route) => {
     if (route.request().method() !== "GET") return route.fallback();
     const res = await route.fetch();
     const json = (await res.json()) as { person?: object };

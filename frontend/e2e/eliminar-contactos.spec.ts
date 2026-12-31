@@ -57,14 +57,15 @@ test.describe("Eliminar contactos", () => {
   test("un contacto creado a propósito se elimina de verdad y deja de aparecer", async ({ app }) => {
     const marca = `Prueba${Date.now()}`;
     await abrir(app, "/contactos?nuevo=1");
-    const v = app.getByRole("dialog", { name: /Nuevo contacto/ });
+    const v = app.getByRole("dialog", { name: /Nuevo Contacto/ });
     // El celular es obligatorio (número inventado y único por corrida) y, si la cuenta tiene varias líneas, también la línea.
     await v.getByLabel(/Número de celular/).fill(`300${String(Date.now()).slice(-7)}`);
     await v.getByLabel(/Dirección de email/).fill(`${marca.toLowerCase()}@correo.co`);
-    if (await v.locator("select").count()) await v.locator("select").selectOption({ index: 1 });
+    // La demostración tiene varias líneas: se espera a que aparezca el selector (se carga aparte del formulario).
+    await v.locator("select").selectOption({ index: 1 });
     await v.getByLabel(/^Nombre/).fill(marca);
     await v.getByRole("button", { name: "Continuar" }).click();
-    await expect(app).toHaveURL(/\/contactos(\/|\?c=)[a-z0-9]+$/); // la ficha del contacto nuevo
+    await expect(app).toHaveURL(/\/contactos(\/|\?c=)[^/]+$/); // la ficha del contacto nuevo
 
     await abrir(app, "/contactos");
     await app.getByPlaceholder(/Buscar por nombre/).fill(marca);
@@ -74,6 +75,33 @@ test.describe("Eliminar contactos", () => {
     await app.getByRole("dialog", { name: /¿Eliminar este contacto\?/ }).getByRole("button", { name: "Eliminar contacto" }).click();
     await expect(app.getByText("Contacto eliminado")).toBeVisible();
     await expect(filaContacto(app, marca)).toHaveCount(0);
+  });
+
+  test("desde la ficha: pide confirmar y vuelve a la lista (petición simulada)", async ({ app }) => {
+    let enviado: { ids?: string[] } | null = null;
+    await app.route(/\/api\/contacts\/delete$/, async (route) => {
+      enviado = route.request().postDataJSON();
+      await route.fulfill({ json: { deleted: 1 } });
+    });
+    await abrir(app, "/contactos");
+    await app.locator("tbody tr").first().getByRole("link").first().click();
+    await app.getByRole("button", { name: "Eliminar contacto" }).click();
+    const ventana = app.getByRole("dialog", { name: /¿Eliminar a / });
+    await expect(ventana).toContainText("No se puede deshacer");
+    await ventana.getByRole("button", { name: "Eliminar definitivamente" }).click();
+    await expect(app.getByRole("dialog")).toHaveCount(0); // se cierran la confirmación y la ficha
+    await expect(app).toHaveURL(/\/contactos$/);
+    expect(enviado!.ids).toHaveLength(1);
+  });
+
+  test("desde la página completa de la ficha vuelve a la lista (petición simulada)", async ({ app }) => {
+    await app.route(/\/api\/contacts\/delete$/, (route) => route.fulfill({ json: { deleted: 1 } }));
+    await abrir(app, "/contactos");
+    const href = await app.locator("tbody tr").first().getByRole("link").first().getAttribute("href");
+    await abrir(app, href!);
+    await app.getByRole("button", { name: "Eliminar contacto" }).click();
+    await app.getByRole("dialog", { name: /¿Eliminar a / }).getByRole("button", { name: "Eliminar definitivamente" }).click();
+    await expect(app).toHaveURL(/\/contactos$/);
   });
 });
 
@@ -85,6 +113,10 @@ test.describe("Eliminar contactos: sin permiso", () => {
         await abrir(app, "/contactos");
         await expect(app.locator("tbody tr").first()).toBeVisible();
         await expect(app.getByRole("checkbox")).toHaveCount(0);
+        // Tampoco en la ficha.
+        await app.locator("tbody tr").first().getByRole("link").first().click();
+        await expect(app.getByRole("button", { name: "Chat" }).or(app.getByRole("link", { name: "Chat" })).first()).toBeVisible();
+        await expect(app.getByRole("button", { name: "Eliminar contacto" })).toHaveCount(0);
       });
     });
   }

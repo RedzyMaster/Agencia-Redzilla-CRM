@@ -12,10 +12,8 @@ const fila = (page: Page, nombre: RegExp) => page.locator('a[href^="/bandeja/"]'
 const carlos = /Carlos Andrés/;
 const laura = /Laura Gómez/;
 
-const enCelular = (page: Page) => (page.viewportSize()?.width ?? 1280) < 640;
-/** «Archivar» o «Desarchivar» del chat abierto: en el celular vive dentro del ⋮; en pantallas anchas es un botón del encabezado. */
+/** «Archivar» o «Desarchivar» del chat abierto: vive dentro del ⋮ del encabezado, como opción destacada. */
 async function botonDeArchivo(page: Page, accion: "Archivar" | "Desarchivar") {
-  if (!enCelular(page)) return page.getByRole("button", { name: accion, exact: true });
   await page.getByRole("button", { name: "Más opciones del chat" }).click();
   return page.getByRole("menuitem", { name: `${accion} chat` });
 }
@@ -39,11 +37,9 @@ test.describe("Sin «Resolver»", () => {
       const boton = await botonDeArchivo(app, "Archivar");
       const guardado = app.waitForResponse((r) => r.request().method() === "PUT" && r.url().endsWith("/archive"));
       await boton.click();
-      // El botón del encabezado devuelve a la lista; desde el ⋮ del celular el chat sigue abierto y se sale a mano.
-      if (enCelular(app)) {
-        await guardado;
-        await abrir(app, "/bandeja?vista=todas");
-      } else await expect(app).toHaveURL(/\/bandeja(\?|$)/);
+      // Desde el ⋮ del encabezado se archiva y se vuelve a la lista.
+      await guardado;
+      await expect(app).toHaveURL(/\/bandeja(\?|$)/);
       await expect(fila(app, laura)).toHaveCount(0);
       await abrirFiltros(app);
       await app.getByRole("button", { name: "Archivadas" }).click();
@@ -75,7 +71,7 @@ test.describe("Archivar y desarchivar desde el chat", () => {
       await fila(app, laura).click();
       const desarchivar = await botonDeArchivo(app, "Desarchivar");
       await expect(desarchivar).toBeVisible();
-      await expect(app.getByRole(enCelular(app) ? "menuitem" : "button", { name: enCelular(app) ? "Archivar chat" : "Archivar", exact: true })).toHaveCount(0);
+      await expect(app.getByRole("menuitem", { name: "Archivar chat", exact: true })).toHaveCount(0);
       await desarchivar.click();
       await expect(app.getByText("Chat devuelto a la bandeja")).toBeVisible();
       await abrir(app, "/bandeja?vista=todas");
@@ -96,7 +92,7 @@ test.describe("Archivar y desarchivar desde el chat", () => {
 test.describe("Vaciar chat", () => {
   test("va debajo de «Bloquear contacto», en rojo, y pide confirmar antes de borrar", async ({ app }) => {
     let borrados = 0;
-    await app.route(/\/api\/conversations\/[a-z0-9]+\/clear$/, async (route) => {
+    await app.route(/\/api\/conversations\/[^/]+\/clear$/, async (route) => {
       if (route.request().method() !== "POST") return route.fallback();
       borrados++;
       await route.fulfill({ json: { ok: true } });
@@ -136,7 +132,7 @@ test.describe("Vaciar chat", () => {
 test.describe("Eliminar chat", () => {
   test("pide confirmar, manda el borrado de ese chat y deja claro que el contacto se queda", async ({ app }) => {
     const metodos: string[] = [];
-    await app.route((url) => /[/]api[/]conversations[/][a-z0-9]+$/.test(url.pathname), async (route) => {
+    await app.route((url) => /[/]api[/]conversations[/][^/]+$/.test(url.pathname), async (route) => {
       if (route.request().method() !== "DELETE") return route.fallback();
       metodos.push("DELETE");
       await route.fulfill({ json: { ok: true } });
@@ -154,7 +150,8 @@ test.describe("Eliminar chat", () => {
     await app.getByRole("menuitem", { name: "Eliminar chat" }).click();
     await app.getByRole("dialog").getByRole("button", { name: "Eliminar chat" }).click();
     await expect(app.getByText("Chat eliminado de la bandeja")).toBeVisible();
-    expect(metodos).toHaveLength(1);
+    // El borrado real espera unos segundos por si se pulsa «Deshacer».
+    await expect.poll(() => metodos.length, { timeout: 12_000 }).toBe(1);
   });
 });
 

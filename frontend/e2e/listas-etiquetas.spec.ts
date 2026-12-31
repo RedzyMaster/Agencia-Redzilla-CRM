@@ -12,7 +12,7 @@ const fila = (page: Page, nombre: RegExp) => page.locator('a[href^="/bandeja/"]'
 async function etiquetarDesdeElChat(page: Page, chat: RegExp, etiqueta: string, poner: boolean) {
   await abrir(page, "/bandeja?vista=todas");
   await fila(page, chat).click();
-  await expect(page).toHaveURL(/\/bandeja\/[a-z0-9]+/);
+  await expect(page).toHaveURL(/\/bandeja\/[^/]+/);
   // El botón «Etiquetas» del encabezado del chat (el título de la sección de filtros se llama igual, pero abre y cierra).
   await page.getByRole("button", { name: "Etiquetas", exact: true }).and(page.locator(":not([aria-expanded])")).click();
   const casilla = page.getByRole("dialog").getByRole("checkbox", { name: etiqueta });

@@ -20,11 +20,11 @@ const enviar = (page: Page) => dialogo(page).getByRole("button", { name: "Enviar
 const direccion = (page: Page) => dialogo(page).getByLabel("Dirección", { exact: true });
 const ciudad = (page: Page) => dialogo(page).getByLabel("Ciudad", { exact: true });
 const buscar = (page: Page) => dialogo(page).getByRole("button", { name: "Buscar en el mapa" });
-const rutaDeEnvio = /\/api\/conversations\/[a-z0-9]+\/messages$/;
+const rutaDeEnvio = /\/api\/conversations\/[^/]+\/messages$/;
 const rutaDeBusqueda = /\/api\/places\/search$/;
 
 async function permitirEscribir(page: Page) {
-  await page.route(/\/api\/conversations\/[a-z0-9]+$/, async (route) => {
+  await page.route(/\/api\/conversations\/[^/]+$/, async (route) => {
     if (route.request().method() !== "GET") return route.fallback();
     try {
       const res = await route.fetch();

@@ -78,6 +78,12 @@ export class UsersService {
     return !!member;
   }
 
+  /** ¿Es del equipo de esta cuenta y ya no atiende (desactivada u observadora)? Quien no es miembro (entra como agencia) no cuenta. */
+  async yaNoAtiende(accountId: string, userId: string): Promise<boolean> {
+    const fuera = await this.prisma.membership.findFirst({ where: { accountId, userId, OR: [{ isActive: false }, { role: 'VIEWER' }] }, select: { id: true } });
+    return !!fuera;
+  }
+
   async listMembers() {
     const { accountId } = TenantContext.current();
     const members = await this.prisma.membership.findMany({
@@ -133,8 +139,8 @@ export class UsersService {
     // Propietario y administrador ya lo pueden todo; el observador no escribe: solo gerente y asesor guardan permisos.
     const conPermisos = role === 'MANAGER' || role === 'ADVISOR';
     const data = {
-      canManageTemplates: conPermisos && Boolean(permisos.canManageTemplates),
-      canSendBroadcasts: conPermisos && Boolean(permisos.canSendBroadcasts),
+      canManageTemplates: conPermisos && (permisos.canManageTemplates ?? true),
+      canSendBroadcasts: conPermisos && (permisos.canSendBroadcasts ?? true),
       accountId,
       email: destino,
       role,
@@ -218,8 +224,15 @@ export class UsersService {
     // Igual con difusiones: el observador nunca envía, y al pasar a observador pierde el permiso.
     if (data.canSendBroadcasts && role === 'VIEWER') throw new BadRequestException('El observador no puede usar difusiones');
     if (role === 'VIEWER' && member.canSendBroadcasts) data.canSendBroadcasts = false;
+    // Gerente y asesor envían por defecto: quien pasa a serlo desde otro cargo recibe los dos permisos.
+    const atiende = (r: AccountRole) => r === 'MANAGER' || r === 'ADVISOR';
+    if (atiende(role) && !atiende(member.role)) {
+      data.canManageTemplates ??= true;
+      data.canSendBroadcasts ??= true;
+    }
     const updated = await this.prisma.membership.update({ where: { id: membershipId }, data });
     await this.audit.log('member.updated', 'Membership', membershipId, data);
+    if (!updated.isActive || updated.role === 'VIEWER') await this.guards.memberLeft(accountId, member.userId);
     return updated;
   }
 

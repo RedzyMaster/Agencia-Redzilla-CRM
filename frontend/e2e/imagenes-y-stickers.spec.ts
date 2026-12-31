@@ -40,11 +40,11 @@ const HISTORIAL = [
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFElEQVR4nGP8z8Dwn4GBgYGJAQoAHxcCAr7M4HYAAAAASUVORK5CYII=", "base64");
 
 async function abrirConArchivos(page: Page, pedidos: string[]) {
-  await page.route(/\/api\/conversations\/[a-z0-9]+\/messages(\?.*)?$/, async (route) => {
+  await page.route(/\/api\/conversations\/[^/]+\/messages(\?.*)?$/, async (route) => {
     if (route.request().method() !== "GET") return route.fallback();
     await route.fulfill({ json: HISTORIAL });
   });
-  await page.route(/\/api\/conversations\/[a-z0-9]+\/messages\/f\d+\/media$/, async (route) => {
+  await page.route(/\/api\/conversations\/[^/]+\/messages\/f\d+\/media$/, async (route) => {
     const id = route.request().url().match(/messages\/(f\d+)\/media/)![1];
     pedidos.push(id);
     if (id === "f4") return route.fulfill({ status: 404, json: { message: "El archivo ya no está disponible en WhatsApp" } });

@@ -14,8 +14,8 @@ const clip = (page: Page) => page.getByRole("button", { name: "Adjuntar un archi
 const dialogo = (page: Page) => page.getByRole("dialog", { name: "Enviar ubicación" });
 const guardar = (page: Page) => dialogo(page).getByRole("button", { name: "Guardar este lugar" });
 const nombreAGuardar = (page: Page) => dialogo(page).getByLabel("Nombre del lugar (opcional)");
-const rutaDeLugares = /\/api\/saved-places(\/[a-z0-9]+)?$/;
-const rutaDeEnvio = /\/api\/conversations\/[a-z0-9]+\/messages$/;
+const rutaDeLugares = /\/api\/saved-places(\/[^/]+)?$/;
+const rutaDeEnvio = /\/api\/conversations\/[^/]+\/messages$/;
 
 /** Un servidor de lugares de mentira: lista, alta y baja sobre un arreglo en memoria. */
 async function simularLugares(page: Page, iniciales: Lugar[]) {
@@ -42,7 +42,7 @@ async function simularLugares(page: Page, iniciales: Lugar[]) {
 }
 
 async function permitirEscribir(page: Page) {
-  await page.route(/\/api\/conversations\/[a-z0-9]+$/, async (route) => {
+  await page.route(/\/api\/conversations\/[^/]+$/, async (route) => {
     if (route.request().method() !== "GET") return route.fallback();
     try {
       const res = await route.fetch();

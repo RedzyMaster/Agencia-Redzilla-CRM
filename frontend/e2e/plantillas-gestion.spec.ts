@@ -506,7 +506,7 @@ test.describe("Plantilla con archivo en la conversación", () => {
 test("B12: una plantilla enviada con documento muestra en el chat el nombre del archivo y su texto una sola vez", async ({ app }) => {
   const enviado = { id: "e2e_con_pdf", conversationId: "x", direction: "OUTBOUND", senderType: "USER", senderUserId: null, type: "TEMPLATE", body: "Hola Ana, aquí va tu factura de diciembre.", mediaUrl: null, templateName: "factura", status: "DELIVERED", error: null, aiModel: null, createdAt: new Date(Date.UTC(2026, 11, 3, 15)).toISOString(), reactions: [], attachment: { id: "a2", kind: "DOCUMENT", mimeType: "application/pdf", fileName: "factura-diciembre.pdf" } };
   await abrir(app, "/bandeja?vista=todas");
-  await app.route(/\/api\/conversations\/[a-z0-9]+\/messages(\?.*)?$/, async (route) => {
+  await app.route(/\/api\/conversations\/[^/]+\/messages(\?.*)?$/, async (route) => {
     if (route.request().method() !== "GET") return route.fallback();
     await route.fulfill({ json: [enviado] });
   });

@@ -135,9 +135,9 @@ test.describe("Plantillas en la conversación", () => {
     const enviados = await interceptarEnvio(app);
     await simularVentana(app, false);
     await abrirChat(app, /Carlos Andrés Pérez/);
-    await expect(app.getByRole("button", { name: "Elegir plantilla" })).toBeVisible();
+    await expect(app.getByRole("button", { name: /Elegir plantilla|^Plantillas$/ })).toBeVisible();
     await expect(app.getByPlaceholder(/Escribe un mensaje/)).toHaveCount(0);
-    await app.getByRole("button", { name: "Elegir plantilla" }).click();
+    await app.getByRole("button", { name: /Elegir plantilla|^Plantillas$/ }).click();
     await selector(app).getByRole("button", { name: /seguimiento_general/ }).click();
     await selector(app).getByRole("textbox", { name: "Dato 1" }).fill("Jorgito");
     expect(await desplazamientoHorizontal(app)).toBe(0);
@@ -152,7 +152,7 @@ test.describe("Plantillas en la conversación", () => {
 test("una plantilla enviada muestra sus botones en el chat, solo como información", async ({ app }) => {
   const enviado = { id: "e2e_con_botones", conversationId: "x", direction: "OUTBOUND", senderType: "USER", senderUserId: null, type: "TEMPLATE", body: "Hola Ana, esta es una prueba", mediaUrl: null, templateName: "saludo_prueba", status: "DELIVERED", error: null, aiModel: null, createdAt: new Date(Date.UTC(2026, 11, 3, 15)).toISOString(), reactions: [], attachment: null, payload: { buttons: ["Recibido", "Confirmar_una_cita_con_un_nombre_larguísimo_sin_espacios_para_probar_el_ancho"] } };
   await abrir(app, "/bandeja?vista=todas");
-  await app.route(/\/api\/conversations\/[a-z0-9]+\/messages(\?.*)?$/, async (route) => {
+  await app.route(/\/api\/conversations\/[^/]+\/messages(\?.*)?$/, async (route) => {
     if (route.request().method() !== "GET") return route.fallback();
     await route.fulfill({ json: [enviado] });
   });

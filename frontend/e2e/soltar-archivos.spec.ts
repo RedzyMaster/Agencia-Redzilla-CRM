@@ -5,12 +5,11 @@ import { abrir, expect, modoNota, test, simularVentana } from "./fixtures";
  * Soltar archivos sobre el chat para adjuntarlos. Un formato que WhatsApp no admite (por ejemplo un video MOV) se rechaza con
  * un aviso que dice qué formatos sí se pueden enviar de esa clase. El servidor se simula: no se manda nada a WhatsApp.
  */
-const caja = (page: Page) => page.getByPlaceholder(/Escribe un mensaje|Nota visible/);
 const tarjeta = (page: Page) => page.getByTestId("adjunto-pendiente");
 const avisos = (page: Page) => page.locator("[data-sonner-toast]");
 
 async function permitirEscribir(page: Page, abierta = true) {
-  await page.route(/\/api\/conversations\/[a-z0-9]+$/, async (route) => {
+  await page.route(/\/api\/conversations\/[^/]+$/, async (route) => {
     if (route.request().method() !== "GET") return route.fallback();
     try {
       const res = await route.fetch();
@@ -30,7 +29,7 @@ async function abrirChat(page: Page, abierta = true) {
   await permitirEscribir(page, abierta);
   await abrir(page, "/bandeja?vista=todas");
   await page.locator('a[href^="/bandeja/"]').filter({ hasText: /Carlos Andrés Pérez/ }).click();
-  await expect(page.getByRole("button", { name: /^(Nota interna|Más para responder)$/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^(Nota interna|Notas Internas|Más para responder)$/ })).toBeVisible();
 }
 
 type Soltable = { name: string; type: string; contenido?: string };

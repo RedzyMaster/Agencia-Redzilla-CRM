@@ -377,6 +377,26 @@ describe('Acciones del agente', () => {
     expect((await ficha(c.personId)).identifiers).toMatchObject([{ value: c.correo, method: 'MANUAL' }]);
   });
 
+  it('no vuelve a anotar un dato que alguien quitó, y sí uno distinto', async () => {
+    const c = await escenario();
+    acciones = { email: c.correo, city: 'Cali' };
+    await turno(c.conversationId);
+    const deCiudad = (await notas(c.conversationId)).find((n) => n.body?.includes('ciudad'))!;
+    await deshacer(duena, c.conversationId, deCiudad.id).expect(200);
+    await pedir(duena, 'put', `/contacts/${c.personId}/email`).send({ email: '' }).expect(200);
+
+    // El cliente sigue escribiendo; lo de antes sigue en la conversación.
+    await prisma.message.create({ data: { accountId: duena.accountId, conversationId: c.conversationId, direction: 'INBOUND', senderType: 'CONTACT', body: `Quedo atenta. Mejor escríbanme a otra${base}@correo.co`, status: 'DELIVERED' } });
+    await turno(c.conversationId);
+    expect(await ficha(c.personId)).toMatchObject({ city: null, identifiers: [] });
+    expect(await notas(c.conversationId)).toHaveLength(2);
+
+    await prisma.message.create({ data: { accountId: duena.accountId, conversationId: c.conversationId, direction: 'INBOUND', senderType: 'CONTACT', body: 'Ese sí es mi correo', status: 'DELIVERED' } });
+    acciones = { email: `otra${base}@correo.co` };
+    await turno(c.conversationId);
+    expect((await ficha(c.personId)).identifiers).toMatchObject([{ value: `otra${base}@correo.co` }]);
+  });
+
   it('no crea un segundo recordatorio mientras haya uno pendiente', async () => {
     const c = await escenario();
     await turno(c.conversationId);

@@ -57,6 +57,7 @@ export class AiActionsService {
     if (ctx.activas.includes('DATA')) {
       // Solo lo que el cliente escribió tal cual.
       const escrito = dicho.join('\n');
+      const yaAnotados = await this.anotados(accountId, conversationId);
       const datos: [campo: 'name' | 'email' | 'city', valor: string | null | undefined][] = [
         ['name', pedida.name],
         ['email', pedida.email],
@@ -64,12 +65,29 @@ export class AiActionsService {
       ];
       for (const [campo, crudo] of datos) {
         const valor = crudo?.trim().slice(0, 120);
-        if (!valor || !aparece(valor, escrito)) continue;
+        if (!valor || !aparece(valor, escrito) || yaAnotados.has(`${campo}:${valor.toLowerCase()}`)) continue;
         if (campo === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(valor)) continue;
         plan.push({ tipo: 'DATA', campo, valor });
       }
     }
     return plan;
+  }
+
+  /**
+   * Datos que Redzy ya anotó alguna vez de este cliente, según sus notas. No se repiten: si una persona lo quitó (a mano o con
+   * «Deshacer»), no vuelve solo porque siga escrito en el chat.
+   */
+  private async anotados(accountId: string, conversationId: string): Promise<Set<string>> {
+    const notas = await this.prisma.message.findMany({
+      where: { accountId, type: 'NOTE', senderType: 'AI', conversation: { person: { conversations: { some: { id: conversationId } } } } },
+      select: { payload: true },
+    });
+    return new Set(
+      notas.flatMap((n) => {
+        const accion = (n.payload as { action?: Accion } | null)?.action;
+        return accion?.tipo === 'DATA' ? [`${accion.campo}:${accion.valor.toLowerCase()}`] : [];
+      }),
+    );
   }
 
   /** Hace lo planeado y anota cada cosa. Una que falle no detiene las demás ni la conversación. */

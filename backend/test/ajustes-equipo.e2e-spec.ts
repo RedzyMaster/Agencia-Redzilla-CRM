@@ -104,6 +104,10 @@ describe('Ajustes: invitaciones y etiquetas', () => {
     await aceptar((await invitar(dueno, { email, role: 'ADVISOR', canManageTemplates: true }).expect(201)).body.inviteUrl);
     expect(await miembro()).toMatchObject({ isActive: true, canManageTemplates: true, canSendBroadcasts: false });
 
+    // Activo que pasa a observador: pierde los permisos.
+    await aceptar((await invitar(dueno, { email, role: 'VIEWER' }).expect(201)).body.inviteUrl);
+    expect(await miembro()).toMatchObject({ role: 'VIEWER', canManageTemplates: false, canSendBroadcasts: false });
+
     const admin = correo('admin');
     await invitar(dueno, { email: admin, role: 'ADMIN', canManageTemplates: true, canSendBroadcasts: true }).expect(201);
     expect((await pendientes(admin))[0]).toMatchObject({ canManageTemplates: false, canSendBroadcasts: false });
@@ -121,6 +125,15 @@ describe('Ajustes: invitaciones y etiquetas', () => {
       expect(tags.every((t) => t.contactos === undefined)).toBe(true);
     }
     expect(await pendientes(email)).toHaveLength(1);
+  });
+
+  it('cancelar en una cuenta no toca la invitación del mismo correo en otra', async () => {
+    const email = correo('dos-cuentas');
+    const enOtra = await prisma.invitation.create({ data: { accountId: ajeno.accountId, email, role: 'ADVISOR', tokenHash: `otra-${marca}`, invitedById: (await prisma.user.findUniqueOrThrow({ where: { email: 'dueno@sonrisa.co' } })).id, expiresAt: new Date(Date.now() + 86_400_000) } });
+    await invitar(dueno, { email, role: 'ADVISOR' }).expect(201);
+    const [{ id }] = await pendientes(email);
+    await como(dueno, 'delete', `/members/invitations/${id}`).expect(204);
+    expect((await prisma.invitation.findUniqueOrThrow({ where: { id: enOtra.id } })).expiresAt.getTime()).toBeGreaterThan(Date.now());
   });
 
   it('cancelar libera el cupo', async () => {

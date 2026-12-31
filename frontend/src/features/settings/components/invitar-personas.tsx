@@ -76,7 +76,7 @@ export function InvitarPersonas({ cupos, onClose }: { cupos: number | null; onCl
   return (
     <Dialog
       open
-      onOpenChange={(v) => (v ? undefined : onClose())}
+      onOpenChange={(v) => (v || enviando ? undefined : onClose())}
       title="Invitar personas"
       description={cupos === null ? "Cada persona crea su contraseña con el enlace." : cupos === 0 ? "No te quedan cupos en tu plan." : `Te ${cupos === 1 ? "queda 1 cupo" : `quedan ${cupos} cupos`} en tu plan.`}
       className="max-w-2xl"

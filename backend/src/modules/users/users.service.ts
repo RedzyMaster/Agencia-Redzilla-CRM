@@ -180,13 +180,15 @@ export class UsersService {
       select: { email: true, role: true },
     });
     if (!invitacion) throw new NotFoundException('Invitación no encontrada');
-    await this.dejarSinEfecto(this.prisma, accountId, invitacion.email);
+    // Si no venció ninguna, la aceptaron en ese mismo momento: no se anota una cancelación que no pasó.
+    if ((await this.dejarSinEfecto(this.prisma, accountId, invitacion.email)) === 0) throw new NotFoundException('Invitación no encontrada');
     await this.audit.log('member.invitation_cancelled', 'Invitation', invitationId, { email: invitacion.email, role: invitacion.role });
   }
 
   /** Vence las invitaciones pendientes de ese correo en la cuenta: solo sirve el enlace más reciente. */
   private async dejarSinEfecto(db: Pick<PrismaService, 'invitation'>, accountId: string, email: string) {
-    await db.invitation.updateMany({ where: { accountId, email, role: { not: 'OWNER' }, acceptedAt: null, expiresAt: { gt: new Date() } }, data: { expiresAt: new Date() } });
+    const { count } = await db.invitation.updateMany({ where: { accountId, email, role: { not: 'OWNER' }, acceptedAt: null, expiresAt: { gt: new Date() } }, data: { expiresAt: new Date() } });
+    return count;
   }
 
   async updateMember(membershipId: string, input: { role?: AccountRole; isActive?: boolean; canManageTemplates?: boolean; canSendBroadcasts?: boolean }) {

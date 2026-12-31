@@ -27,7 +27,7 @@ function TarjetaPersona({ m, soyYo, carga, abrir }: { m: Member; soyYo: boolean;
   const dentro = (
     <>
       <span className="relative shrink-0">
-        <Avatar name={m.name} size={44} />
+        <Avatar name={m.name} src={m.avatarUrl} size={44} />
         <span aria-hidden className="absolute -right-0.5 -bottom-0.5 size-3.5 rounded-full border-2 border-surface" style={{ background: PRESENCE_COLOR[m.presence] }} />
       </span>
       <span className="min-w-0 flex-1 basis-40">

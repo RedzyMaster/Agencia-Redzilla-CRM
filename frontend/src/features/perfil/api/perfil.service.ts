@@ -4,6 +4,7 @@ import { getSocket } from "@/lib/realtime/socket";
 
 export const perfilService = {
   guardarNombre: (name: string) => api.patch<{ name: string }>("/perfil/nombre", { name }, { noAccount: true }),
+  guardarFoto: (photo: string | null) => api.patch<{ avatarUrl: string | null }>("/perfil/foto", { photo }, { noAccount: true }),
   cerrarOtrasSesiones: async () => {
     // Este navegador conserva sus avisos y su conexión en vivo.
     const avisos = (await currentSubscription().catch(() => null))?.endpoint;

@@ -174,7 +174,7 @@ export function FichaAsesor({ id, onVolver }: { id: string; onVolver: () => void
         <div aria-hidden className="h-20 bg-[linear-gradient(110deg,#261a1d,#8d1217)]" />
         <div className="-mt-10 flex flex-wrap items-end gap-4 px-5 pb-5">
           <span className="relative shrink-0">
-            <Avatar name={m.name} size={96} className="border-4 border-surface" />
+            <Avatar name={m.name} src={m.avatarUrl} size={96} className="border-4 border-surface" />
             <span aria-hidden className="absolute right-1 bottom-1 size-5 rounded-full border-4 border-surface" style={{ background: PRESENCE_COLOR[m.presence] }} />
           </span>
           <div className="min-w-0 flex-1 basis-52 sm:pt-12">

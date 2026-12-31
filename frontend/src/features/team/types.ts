@@ -41,7 +41,7 @@ export interface Carga {
 }
 
 export interface FichaDeMiembro {
-  member: Pick<Member, "id" | "userId" | "name" | "email" | "role" | "isActive" | "presence" | "lastSeenAt" | "canManageTemplates" | "canSendBroadcasts">;
+  member: Pick<Member, "id" | "userId" | "name" | "email" | "avatarUrl" | "role" | "isActive" | "presence" | "lastSeenAt" | "canManageTemplates" | "canSendBroadcasts">;
   /** Con qué entra. Nunca trae la contraseña. */
   access: { password: boolean; google: string | null; facebook: string | null };
   devices: number;

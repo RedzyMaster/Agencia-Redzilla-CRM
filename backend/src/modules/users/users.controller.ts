@@ -1,6 +1,7 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put } from '@nestjs/common';
 import { z } from 'zod';
 import { AccountScoped, CurrentUser, PermitidoBloqueada, type AuthUser } from '../../common/decorators/auth.decorators.js';
+import { fotoSchema } from './foto.js';
 import { UsersService } from './users.service.js';
 import { whatsappDuenoSchema, type WhatsappDuenoInput } from './whatsapp-dueno.js';
 
@@ -9,6 +10,7 @@ const inviteSchema = z.object({ email: z.string().trim().toLowerCase().email(), 
 const updateMemberSchema = z.object({ role: roleEnum.optional(), isActive: z.boolean().optional(), canManageTemplates: z.boolean().optional(), canSendBroadcasts: z.boolean().optional() });
 const viewSchema = z.object({ ficha: z.boolean().nullable().optional(), menuCompacto: z.boolean().nullable().optional() });
 const nombreSchema = z.object({ name: z.string().trim().min(2).max(80) });
+const fotoBody = z.object({ photo: fotoSchema.nullable() });
 const presenceSchema = z.object({ presence: z.enum(['ONLINE', 'BUSY', 'OFFLINE']) });
 
 @Controller('members')
@@ -74,6 +76,11 @@ export class PerfilController {
   @Patch('nombre')
   nombre(@CurrentUser() user: AuthUser, @Body({ schema: nombreSchema }) body: z.infer<typeof nombreSchema>) {
     return this.users.guardarNombre(user.id, body.name);
+  }
+
+  @Patch('foto')
+  foto(@CurrentUser() user: AuthUser, @Body({ schema: fotoBody }) body: z.infer<typeof fotoBody>) {
+    return this.users.guardarFoto(user.id, body.photo);
   }
 
   @Patch('whatsapp')

@@ -27,7 +27,7 @@ export class MemberProfileService {
     const { accountId } = TenantContext.current();
     const member = await this.prisma.membership.findFirst({
       where: { id: membershipId, accountId },
-      include: { user: { select: { id: true, name: true, email: true, passwordHash: true, identities: { select: { provider: true, email: true } } } } },
+      include: { user: { select: { id: true, name: true, email: true, avatarUrl: true, passwordHash: true, identities: { select: { provider: true, email: true } } } } },
     });
     if (!member) throw new NotFoundException('Esa persona no es de este equipo');
     const userId = member.userId;
@@ -61,6 +61,7 @@ export class MemberProfileService {
         userId,
         name: member.user.name,
         email: member.user.email,
+        avatarUrl: member.user.avatarUrl,
         role: member.role,
         isActive: member.isActive,
         presence: member.presence,

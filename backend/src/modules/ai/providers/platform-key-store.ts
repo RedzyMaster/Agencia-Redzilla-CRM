@@ -35,3 +35,6 @@ export class PlatformKeyStore {
 }
 
 export const platformKeyStore = new PlatformKeyStore();
+
+/** Modelo elegido en el panel por proveedor, en memoria como las llaves. Sin elegir, vale el de fábrica. */
+export const platformModelStore = new Map<string, string>();

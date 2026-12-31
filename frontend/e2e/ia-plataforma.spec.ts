@@ -186,3 +186,22 @@ test.describe("IA de la plataforma (cliente)", () => {
     await expect(app.getByRole("link", { name: "IA de la plataforma" })).toHaveCount(0);
   });
 });
+
+test.describe("IA de la plataforma: modelo de arranque", () => {
+  test.use({ rol: "operador" });
+
+  test("se elige el modelo de Gemini y queda guardado; los proveedores de pago no lo ofrecen", async ({ app }, info) => {
+    await abrir(app, RUTA);
+    const modelo = app.getByLabel("Modelo de Google Gemini");
+    await expect(modelo).toBeVisible();
+    await expect(app.getByTestId("proveedor-anthropic").locator("select")).toHaveCount(0);
+    await modelo.selectOption("gemini-3.8-flash");
+    await expect(app.getByText("Google Gemini usa ahora gemini-3.8-flash")).toBeVisible();
+    await app.reload();
+    await expect(modelo).toHaveValue("gemini-3.8-flash");
+    expect(await desplazamientoHorizontal(app)).toBe(0);
+    await app.screenshot({ path: `e2e/capturas/ia-plataforma/${info.project.name}-modelos.png`, fullPage: true });
+    await modelo.selectOption("gemini-3.6-flash");
+    await expect(modelo).toHaveValue("gemini-3.6-flash");
+  });
+});

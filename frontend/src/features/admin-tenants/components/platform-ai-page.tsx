@@ -19,6 +19,12 @@ const SOURCE: Record<PlatformKeyProvider["source"], { label: string; tone: "succ
   ninguna: { label: "Sin llave", tone: "danger" },
 };
 const ACCION: Record<string, string> = { SET: "puso o cambió", REMOVE: "quitó", TEST: "probó" };
+/** Para qué sirve el modelo de cada proveedor dentro de la IA de arranque. */
+const PARA_QUE: Record<string, string> = {
+  groq: "Contesta a los clientes.",
+  gemini: "Lee audios, fotos y PDF, y contesta si Groq falla.",
+  openrouter: "Contesta si fallan los anteriores.",
+};
 const PROVEEDOR: Record<string, string> = { groq: "Groq", gemini: "Gemini", openrouter: "OpenRouter", openai: "OpenAI", anthropic: "Anthropic" };
 
 /** Botón táctil: al menos 44 px de alto en el celular. */
@@ -194,6 +200,38 @@ function FilaLlave({ proveedor, slot }: { proveedor: PlatformKeyProvider; slot: 
   );
 }
 
+function ModeloDeArranque({ proveedor }: { proveedor: PlatformKeyProvider }) {
+  const refrescar = useRefrescar();
+  const cambiar = useMutation({
+    mutationFn: (model: string) => adminService.setPlatformModel(proveedor.provider, model),
+    onSuccess: (r) => toast.success(`${proveedor.label} usa ahora ${r.model}`),
+    onError: (e) => toast.error(e.message),
+    onSettled: refrescar,
+  });
+  const id = `modelo-${proveedor.provider}`;
+  return (
+    <div className="space-y-1 rounded-xl bg-surface-2 p-3">
+      <label htmlFor={id} className="block text-[13px] font-medium">
+        Modelo de {proveedor.label}
+      </label>
+      <select
+        id={id}
+        className="h-11 w-full rounded-lg border border-border bg-surface px-3 text-base disabled:opacity-60 sm:h-10 sm:text-sm"
+        value={cambiar.isPending ? cambiar.variables : proveedor.model!}
+        disabled={cambiar.isPending}
+        onChange={(e) => cambiar.mutate(e.target.value)}
+      >
+        {proveedor.models.map((m) => (
+          <option key={m} value={m}>
+            {m}
+          </option>
+        ))}
+      </select>
+      <p className="text-xs text-muted">{cambiar.isPending ? "Probando el modelo…" : PARA_QUE[proveedor.provider]}</p>
+    </div>
+  );
+}
+
 function TopeDelPlan({ plan, dailyCap, accounts, defaultCap }: { plan: string; dailyCap: number | null; accounts: number; defaultCap: number }) {
   const refrescar = useRefrescar();
   const [valor, setValor] = useState(String(dailyCap ?? defaultCap));
@@ -260,6 +298,7 @@ export function PlatformAiPage() {
                   action={<Badge tone={SOURCE[p.source].tone}>{SOURCE[p.source].label}</Badge>}
                 />
                 <div className="mt-3 space-y-3">
+                  {p.model ? <ModeloDeArranque proveedor={p} /> : null}
                   {p.slots.map((s) => (
                     <FilaLlave key={s.slot} proveedor={p} slot={s} />
                   ))}
@@ -352,12 +391,13 @@ export function PlatformAiPage() {
       {llaves && llaves.changes.length > 0 ? (
         <section aria-labelledby="t-cambios" className="space-y-3">
           <h2 id="t-cambios" className="font-display text-lg font-bold">
-            Últimos cambios en las llaves
+            Últimos cambios en llaves y modelos
           </h2>
           <Card className="divide-y divide-border">
             {llaves.changes.map((c) => (
               <p key={c.id} className="px-4 py-2.5 text-sm break-words">
-                <span className="font-medium">{c.by ?? "Alguien del equipo"}</span> {ACCION[c.action] ?? c.action} la {SLOT_LABEL[c.slot as KeySlot]?.toLowerCase() ?? c.slot} de {PROVEEDOR[c.provider] ?? c.provider}
+                <span className="font-medium">{c.by ?? "Alguien del equipo"}</span>{" "}
+                {c.action === "MODEL" ? `cambió el modelo de ${PROVEEDOR[c.provider] ?? c.provider} a ${c.slot}` : `${ACCION[c.action] ?? c.action} la ${SLOT_LABEL[c.slot as KeySlot]?.toLowerCase() ?? c.slot} de ${PROVEEDOR[c.provider] ?? c.provider}`}
                 {c.action === "TEST" ? (c.ok ? " (funcionó)" : " (no respondió)") : ""} <span className="text-muted">· {timeAgo(c.at)}</span>
               </p>
             ))}

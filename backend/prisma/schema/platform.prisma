@@ -489,6 +489,14 @@ model PlatformAiKey {
   @@id([provider, slot])
 }
 
+/// Modelo de la IA de arranque elegido en el administrador; sin fila vale el de fábrica.
+model PlatformAiModel {
+  provider    String   @id
+  model       String
+  updatedById String?
+  updatedAt   DateTime @updatedAt
+}
+
 /// D6 · Quién puso, quitó o probó cada llave y cuándo (nunca guarda la llave).
 model PlatformAiKeyChange {
   id        String   @id @default(cuid())

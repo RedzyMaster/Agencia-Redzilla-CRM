@@ -7,7 +7,7 @@ import { AI_PROVIDERS, AiProviderError, type AiCallInput, type AiCallResult, typ
 import { computeCostUsd } from './cost.js';
 import { env } from '../../config/env.js';
 import { GeminiReader, type ArchivoParaLeer } from './providers/gemini-reader.js';
-import { platformKeyStore } from './providers/platform-key-store.js';
+import { platformKeyStore, platformModelStore } from './providers/platform-key-store.js';
 import { startOfDayInZone } from '../../common/time/dia-en-zona.js';
 
 /** Responder y sugerir hablan con el cliente (o por el asesor frente a él): atención al cliente. El resto trabaja por dentro. */
@@ -219,7 +219,7 @@ export class AiGatewayService {
     let rows = await find(role);
     // El trabajo interno sin cadena propia usa la de atención al cliente.
     if (!rows.length && role === 'INTERNO') rows = await find('ATENCION');
-    const free = DEFAULT_CHAIN.filter((d) => this.providers.get(d.provider)?.hasPlatformKey?.());
+    const free = DEFAULT_CHAIN.filter((d) => this.providers.get(d.provider)?.hasPlatformKey?.()).map((d) => ({ ...d, model: platformModelStore.get(d.provider) ?? d.model }));
     if (rows.length) {
       const own: ChainStep[] = rows.map((r, i) => ({ provider: r.provider, model: r.model, key: r.apiKey, isFallback: i > 0 }));
       // Si fallan los pasos propios, responde la IA de arranque (sujeta al tope diario de la cuenta).

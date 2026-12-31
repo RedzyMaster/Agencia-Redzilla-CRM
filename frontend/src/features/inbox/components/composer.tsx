@@ -132,7 +132,8 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
   const propuestaTexto = propuesta?.text;
   // La propuesta que está en el cuadro, aunque se edite: con ella salen sus archivos. Vaciar el cuadro la suelta.
   const [usando, setUsando] = useState<string | null>(null);
-  if (usando && textos.reply.trim().length <= 1) setUsando(null);
+  // Una propuesta de un solo carácter ("✅") no cuenta como cuadro vacío: soltarla y volver a marcarla no terminaría nunca.
+  if (usando && textos.reply !== propuestaTexto && textos.reply.trim().length <= 1) setUsando(null);
   // Un borrador idéntico a la propuesta (al volver al chat) también la está usando.
   if (propuestaId && textos.reply === propuestaTexto && usando !== propuestaId) setUsando(propuestaId);
   // Lo que hay en el cuadro ahora mismo, para decidir cuando la IA contesta y la persona ya pudo haber escrito.

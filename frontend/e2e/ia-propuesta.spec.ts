@@ -173,3 +173,15 @@ test.describe("Propuesta usada y editada", () => {
     await expect.poll(() => enviado).toMatchObject({ suggestionId: "s-e2e" });
   });
 });
+
+test.describe("Propuesta de un solo signo", () => {
+  test.use({ rol: "propietario" });
+
+  test("se pone en el cuadro sin romper el chat", async ({ app }) => {
+    await prepararChat(app, { propuesta: true, descartes: 0, envios: 0 });
+    await app.route(/\/api\/ai\/conversations\/[a-z0-9]+\/suggestion$/, (r) => r.fulfill({ json: { id: "s-corta", text: "✅", source: "TRAINING" } }));
+    await abrirChat(app);
+    await expect(app.getByTestId("propuesta-ia-texto")).toHaveText("✅");
+    await expect(caja(app)).toHaveValue("✅");
+  });
+});

@@ -6,13 +6,13 @@ tags: [sdd, verification]
 timestamp: 2026-12-31T23:40:00Z
 topic: sdd
 slug: ia-conversacion-natural
-source_state: antes de la revisión
+source_state: tras la revisión de tres lentes
 ---
 
 # Verification — ia-conversacion-natural — 2026-12-31
 
 ## Stack gate
-- backend: build y lint sin errores; unit 5890/5890; e2e test/ia- test/reparto test/bandeja test/inbox 280/280.
+- backend: build y lint sin errores; unit 5890/5890; e2e test/ia- test/reparto test/bandeja test/inbox 289/289.
 - frontend: tsc y build; lint 0 errores; Playwright de IA en escritorio-1440 y movil-390: 98 pasan, 2 omitidas.
 
 ## Criterios
@@ -27,5 +27,8 @@ source_state: antes de la revisión
 
 ## Capas no ejecutadas
 - **NO-APLICA** — Gemini y WhatsApp reales: simulados. Falta ver con un número real que «escribiendo…» y la reacción se vean.
+
+## Revisión
+- Tres revisores (errores, seguridad, pruebas): 1 bloqueante 0, a corregir 8 y varios menores; corregidos con su prueba. Sin cubrir: chat web sin conversación natural y el texto partido del chat de prueba.
 
 ## Verdict: PASS

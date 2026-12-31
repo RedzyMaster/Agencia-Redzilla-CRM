@@ -129,6 +129,7 @@ function Cifras({ f, rango }: { f: FichaDeMiembro; rango: Rango }) {
 
 export function FichaAsesor({ id, onVolver }: { id: string; onVolver: () => void }) {
   const yo = useSession((s) => s.user?.id);
+  const setNombreDeSesion = useSession((s) => s.setNombre);
   const { update, renombrar, enviarClave } = useTeamMutations();
   const [atajo, setAtajo] = useState<Atajo | null>("7 días");
   const [rango, setRango] = useState<Rango>(() => rangoDe("7 días"));
@@ -282,7 +283,7 @@ export function FichaAsesor({ id, onVolver }: { id: string; onVolver: () => void
             <Button variant="ghost" onClick={() => setNombre(null)}>
               Cancelar
             </Button>
-            <Button variant="primary" loading={renombrar.isPending} disabled={(nombre ?? "").trim().length < 2} onClick={() => renombrar.mutate({ id: m.id, name: (nombre ?? "").trim() }, { onSuccess: () => setNombre(null) })}>
+            <Button variant="primary" loading={renombrar.isPending} disabled={(nombre ?? "").trim().length < 2} onClick={() => renombrar.mutate({ id: m.id, name: (nombre ?? "").trim() }, { onSuccess: (r) => (soyYo && setNombreDeSesion(r.name), setNombre(null)) })}>
               Guardar
             </Button>
           </>

@@ -117,6 +117,39 @@ test("la ficha de una persona muestra su cuenta, sus cifras por fechas y lo que 
   expect(await app.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
 });
 
+test("desde la ficha se manda el enlace, se cambia nombre, rol y acceso, y el historial respeta las fechas", async ({ app }) => {
+  const enviadas: string[] = [];
+  const historial: URL[] = [];
+  // Nada se cambia en la cuenta de la demo: se anota lo que la pantalla pide.
+  await app.route(/\/api\/members\/[^/]+(\/name|\/password-reset)?$/, (ruta) => {
+    const p = ruta.request();
+    if (p.method() === "GET") return ruta.fallback();
+    enviadas.push(`${p.method()} ${new URL(p.url()).pathname.replace(/members\/[^/]+/, "members/X")} ${p.postData() ?? ""}`);
+    return p.url().endsWith("/password-reset") ? ruta.fulfill({ status: 204 }) : ruta.fulfill({ json: { name: "Otro Nombre" } });
+  });
+  app.on("request", (r) => /\/api\/audit\?/.test(r.url()) && historial.push(new URL(r.url())));
+  await app.goto("/ajustes?tab=equipo");
+  const main = app.getByRole("main");
+  await main.getByRole("button", { name: "Ver la ficha de Camilo Rojas" }).click();
+  await expect.poll(() => historial.length).toBeGreaterThan(0);
+  expect(historial[0]!.searchParams.has("actorId") && historial[0]!.searchParams.has("from") && historial[0]!.searchParams.has("to")).toBe(true);
+  await main.getByRole("button", { name: "Enviar cambio" }).click();
+  await main.getByRole("button", { name: "Editar nombre" }).click();
+  const ventana = app.getByRole("dialog", { name: "Editar nombre" });
+  await ventana.getByLabel("Nombre").fill("Otro Nombre");
+  await ventana.getByRole("button", { name: "Guardar" }).click();
+  await expect(ventana).toHaveCount(0);
+  await main.getByLabel("Rol de Camilo Rojas").selectOption("MANAGER");
+  await main.getByRole("button", { name: "Desactivar" }).click();
+  await app.getByRole("dialog").getByRole("button", { name: "Desactivar" }).click();
+  await expect.poll(() => enviadas).toEqual([
+    expect.stringContaining("POST /api/members/X/password-reset"),
+    'PATCH /api/members/X/name {"name":"Otro Nombre"}',
+    expect.stringContaining('"role":"MANAGER"'),
+    expect.stringContaining('"isActive":false'),
+  ]);
+});
+
 test("las etiquetas muestran sus contactos", async ({ app }) => {
   await app.goto("/ajustes?tab=etiquetas");
   const main = app.getByRole("main");

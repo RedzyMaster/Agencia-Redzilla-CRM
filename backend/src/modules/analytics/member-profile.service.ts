@@ -1,11 +1,15 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { TenantContext } from '../../common/context/tenant-context.js';
+import { UsersService } from '../users/users.service.js';
 
 /** La ficha de una persona del equipo: con qué entra, qué tiene entre manos y cuándo estuvo conectada. Siempre de la cuenta activa. */
 @Injectable()
 export class MemberProfileService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly users: UsersService,
+  ) {}
 
   /** Chats abiertos y sin responder de cada persona, para la lista del equipo. */
   async workload() {
@@ -30,7 +34,7 @@ export class MemberProfileService {
     const abiertos = { accountId, assigneeId: userId, status: { not: 'RESOLVED' as const } };
     const rango = { gte: from, lte: to };
 
-    const [devices, porCanal, waiting, contestados, asignados, antes, changes, cuentas] = await Promise.all([
+    const [devices, porCanal, waiting, contestados, asignados, antes, changes, nameEditable] = await Promise.all([
       this.prisma.pushSubscription.count({ where: { accountId, userId } }),
       this.prisma.conversation.groupBy({ by: ['channelId'], where: abiertos, _count: { _all: true } }),
       this.prisma.conversation.count({ where: { ...abiertos, awaitingSince: { not: null }, person: { blockedAt: null } } }),
@@ -39,7 +43,7 @@ export class MemberProfileService {
       // Cómo estaba al empezar el rango: el último cambio de antes.
       this.prisma.presenceLog.findFirst({ where: { accountId, userId, createdAt: { lt: from } }, orderBy: { createdAt: 'desc' }, select: { presence: true } }),
       this.prisma.presenceLog.findMany({ where: { accountId, userId, createdAt: rango }, orderBy: { createdAt: 'desc' }, take: 500, select: { presence: true, createdAt: true } }),
-      this.prisma.membership.count({ where: { userId } }),
+      this.users.nombreEditable(userId),
     ]);
     const canales = await this.prisma.channelConnection.findMany({ where: { accountId, id: { in: porCanal.map((c) => c.channelId) } }, select: { id: true, type: true } });
     const tipo = new Map(canales.map((c) => [c.id, c.type]));
@@ -67,8 +71,7 @@ export class MemberProfileService {
       // Solo «con qué entra»: la contraseña y su huella nunca salen del servidor.
       access: { password: Boolean(member.user.passwordHash), google: identidad('google'), facebook: identidad('facebook') },
       devices,
-      // El nombre es el mismo en todas las cuentas de la persona: otro solo lo cambia si pertenece únicamente a esta.
-      nameEditable: cuentas === 1,
+      nameEditable,
       figures: {
         open: porCanal.reduce((s, c) => s + c._count._all, 0),
         waiting,

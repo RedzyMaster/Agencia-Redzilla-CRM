@@ -50,7 +50,7 @@ describe('Equipo: la ficha de una persona', () => {
   });
 
   afterAll(async () => {
-    await prisma.person.deleteMany({ where: { accountId: dueno.accountId, name: { contains: `ficha ${marca}` } } });
+    await prisma.person.deleteMany({ where: { name: { contains: `ficha ${marca}` } } });
     await prisma.presenceLog.deleteMany({ where: { userId: asesor.userId } });
     await prisma.membership.deleteMany({ where: { userId: asesor.userId } });
     await prisma.passwordReset.deleteMany({ where: { userId: asesor.userId } });
@@ -89,6 +89,20 @@ describe('Equipo: la ficha de una persona', () => {
     await prisma.presenceLog.create({ data: { accountId: dueno.accountId, userId: asesor.userId, presence: 'BUSY', createdAt: hace(3 * 24 * 60) } });
     await prisma.presenceLog.create({ data: { accountId: dueno.accountId, userId: asesor.userId, presence: 'ONLINE', createdAt: hace(30) } });
 
+    // Nada de esto debe sumar: una nota, otra respuesta en el mismo chat, una de hace tres días y lo de otra cuenta.
+    const msg = (conversationId: string, extra: Record<string, unknown> = {}) =>
+      prisma.message.create({ data: { accountId: dueno.accountId, conversationId, direction: 'OUTBOUND', type: 'TEXT', body: 'x', senderType: 'USER', senderUserId: asesor.userId, createdAt: hace(40), ...extra } });
+    await msg(contestado.id);
+    const viejo = await chat({ status: 'RESOLVED', createdAt: hace(3 * 24 * 60), firstResponseAt: hace(3 * 24 * 60 - 100) });
+    await msg(viejo.id, { createdAt: hace(3 * 24 * 60) });
+    const soloNota = await chat({ status: 'RESOLVED' });
+    await msg(soloNota.id, { type: 'NOTE' });
+    const otroCanal = await prisma.channelConnection.findFirstOrThrow({ where: { accountId: ajeno.accountId } });
+    const otraPersona = await prisma.person.create({ data: { accountId: ajeno.accountId, name: `Cliente ficha ${marca}` } });
+    const otroChat = await prisma.conversation.create({ data: { accountId: ajeno.accountId, personId: otraPersona.id, channelId: otroCanal.id, assigneeId: asesor.userId, status: 'OPEN', awaitingSince: hace(5), firstResponseAt: new Date() } });
+    await prisma.message.create({ data: { accountId: ajeno.accountId, conversationId: otroChat.id, direction: 'OUTBOUND', type: 'TEXT', body: 'x', senderType: 'USER', senderUserId: asesor.userId } });
+    await prisma.presenceLog.create({ data: { accountId: ajeno.accountId, userId: asesor.userId, presence: 'OFFLINE', createdAt: hace(10) } });
+
     const hoy = (await ficha(dueno, asesor.id).expect(200)).body;
     expect(hoy.figures).toEqual({ open: 2, waiting: 1, answered: 1, responseMinutes: 10 });
     expect(hoy.channels).toEqual([{ type: canal.type, count: 2 }]);
@@ -113,6 +127,7 @@ describe('Equipo: la ficha de una persona', () => {
   it('el enlace de contraseña se crea para esa persona y la respuesta no trae nada', async () => {
     const res = await como(dueno, 'post', `/members/${asesor.id}/password-reset`).expect(204);
     expect(res.text).toBe('');
+    expect(await prisma.auditLog.count({ where: { accountId: dueno.accountId, action: 'member.password_link_sent', entityId: asesor.id } })).toBe(1);
     expect(await prisma.passwordReset.count({ where: { userId: asesor.userId } })).toBe(1);
   });
 
@@ -120,13 +135,23 @@ describe('Equipo: la ficha de una persona', () => {
     await como(dueno, 'patch', `/members/${asesor.id}/name`).send({ name: 'Nombre Nuevo' }).expect(200);
     expect((await prisma.user.findUniqueOrThrow({ where: { id: asesor.userId } })).name).toBe('Nombre Nuevo');
     await como(dueno, 'patch', `/members/${asesor.id}/name`).send({ name: 'x' }).expect(400);
+    expect((await prisma.auditLog.findFirstOrThrow({ where: { action: 'member.renamed', entityId: asesor.id } })).diff).toEqual({ from: asesor.nombre, name: 'Nombre Nuevo' });
+
+    // Un administrador sí puede, pero no con el propietario.
+    const propietario = await prisma.membership.findFirstOrThrow({ where: { accountId: dueno.accountId, role: 'OWNER' } });
+    const suId = { accountId_userId: { accountId: gerente.accountId, userId: gerente.userId } };
+    await prisma.membership.update({ where: suId, data: { role: 'ADMIN' } });
+    try {
+      await como(gerente, 'patch', `/members/${asesor.id}/name`).send({ name: 'Nombre Nuevo' }).expect(200);
+      await como(gerente, 'patch', `/members/${propietario.id}/name`).send({ name: 'No Pasa' }).expect(400);
+    } finally {
+      await prisma.membership.update({ where: suId, data: { role: 'MANAGER' } });
+    }
 
     await prisma.membership.create({ data: { accountId: ajeno.accountId, userId: asesor.userId, role: 'ADVISOR' } });
     const res = await como(dueno, 'patch', `/members/${asesor.id}/name`).send({ name: 'No Pasa' }).expect(409);
     expect(res.body.message).toContain('otra cuenta');
     expect((await ficha(dueno, asesor.id).expect(200)).body.nameEditable).toBe(false);
 
-    const propietario = await prisma.membership.findFirstOrThrow({ where: { accountId: dueno.accountId, role: 'OWNER', userId: { not: dueno.userId } } }).catch(() => null);
-    if (propietario) await como(dueno, 'patch', `/members/${propietario.id}/name`).send({ name: 'No Pasa' }).expect(400);
   });
 });

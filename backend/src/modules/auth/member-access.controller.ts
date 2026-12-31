@@ -21,5 +21,6 @@ export class MemberAccessController {
     const email = await this.users.correoDeMiembro(TenantContext.current().accountId, id);
     if (!email) throw new NotFoundException('Esa persona no es de este equipo');
     await this.resets.forgot(email);
+    await this.users.anotarEnlaceDeClave(id);
   }
 }

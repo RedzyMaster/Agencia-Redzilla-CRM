@@ -142,8 +142,16 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection {
       where: { accountId, userId, presence: { not: 'BUSY' } },
       data: { presence, lastSeenAt },
     });
-    if (count > 0) this.realtime.toAccount(accountId, 'presence.updated', { userId, presence });
-    else await this.prisma.membership.updateMany({ where: { accountId, userId }, data: { lastSeenAt } });
+    if (count > 0) {
+      this.realtime.toAccount(accountId, 'presence.updated', { userId, presence });
+      // Las conexiones de la ficha y el tiempo conectado de Informes salen de aquí. Si falla, no se corta la conexión.
+      await this.anotarCambio(accountId, userId, presence).catch((e: Error) => this.logger.warn(`No se anotó la conexión: ${e.message}`));
+    } else await this.prisma.membership.updateMany({ where: { accountId, userId }, data: { lastSeenAt } });
+  }
+
+  private async anotarCambio(accountId: string, userId: string, presence: 'ONLINE' | 'OFFLINE') {
+    const anterior = await this.prisma.presenceLog.findFirst({ where: { accountId, userId }, orderBy: { createdAt: 'desc' }, select: { presence: true } });
+    if (anterior?.presence !== presence) await this.prisma.presenceLog.create({ data: { accountId, userId, presence } });
   }
 
   /**

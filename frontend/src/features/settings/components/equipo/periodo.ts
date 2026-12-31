@@ -13,7 +13,8 @@ export function rangoDe(atajo: Atajo, ahora = new Date()): Rango {
   const inicio = (diasAtras: number) => new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate() - diasAtras);
   if (atajo === "Ayer") return { from: inicio(1).toISOString(), to: new Date(inicio(0).getTime() - 1).toISOString() };
   const atras = atajo === "Hoy" ? 0 : Number.parseInt(atajo, 10) - 1;
-  return { from: inicio(atras).toISOString(), to: ahora.toISOString() };
+  // Hasta el final de hoy, no hasta este instante: así entra lo que pase con la ficha abierta.
+  return { from: inicio(atras).toISOString(), to: new Date(inicio(-1).getTime() - 1).toISOString() };
 }
 
 export interface Dia {

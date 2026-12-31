@@ -53,7 +53,10 @@ export function useTeamMutations() {
       },
       onError: (e) => toast.error(e.message),
     }),
-    renombrar: useMutation({ mutationFn: (v: { id: string; name: string }) => teamService.rename(v.id, v.name), onSuccess: () => (refresh(), toast.success("Nombre actualizado")), onError: (e) => toast.error(e.message) }),
+    renombrar: useMutation({ mutationFn: (v: { id: string; name: string }) => teamService.rename(v.id, v.name), onSuccess: () => {
+        refresh();
+        toast.success("Nombre actualizado");
+      }, onError: (e) => toast.error(e.message) }),
     enviarClave: useMutation({ mutationFn: teamService.passwordReset, onSuccess: () => toast.success("Le enviamos el enlace a su correo"), onError: (e) => toast.error(e.message) }),
     presence: useMutation({ mutationFn: teamService.setPresence, onSuccess: refresh }),
   };

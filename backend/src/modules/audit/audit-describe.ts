@@ -174,6 +174,10 @@ export function describirAccion(action: string, diffCrudo: unknown): AccionDescr
       return dar(`invitó a una persona al equipo${typeof d.role === 'string' && ROLES[d.role] ? ` como ${ROLES[d.role].toLowerCase()}` : ''}`, det(['Cargo', typeof d.role === 'string' ? ROLES[d.role] : undefined]));
     case 'member.invitation_cancelled':
       return dar('canceló una invitación al equipo', det(['Cargo', typeof d.role === 'string' ? ROLES[d.role] : undefined]));
+    case 'member.renamed':
+      return dar('cambió el nombre de una persona del equipo', det(['Antes', txt(d.from)], ['Ahora', txt(d.name)]));
+    case 'member.password_link_sent':
+      return dar('envió a una persona del equipo el enlace para cambiar su contraseña');
     case 'member.updated':
       return dar('cambió el cargo o los permisos de una persona del equipo', det(['Cargo nuevo', typeof d.role === 'string' ? ROLES[d.role] : undefined]));
 

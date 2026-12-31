@@ -6,13 +6,16 @@ import { UsersService } from './users.service.js';
 /** A5 · Tope de personas: invitar y reactivar piden cupo; con el tope lleno no se crea nada. */
 function montar(hayCupo: boolean) {
   const prisma = {
-    invitation: { create: vi.fn(async () => ({})), count: vi.fn(async () => 0) },
+    invitation: { create: vi.fn(async () => ({})), count: vi.fn(async () => 0), updateMany: vi.fn(async () => ({ count: 0 })) },
+    $transaction: vi.fn(),
+    $executeRaw: vi.fn(async () => 0),
     membership: {
       findFirst: vi.fn(async () => ({ id: 'm1', role: 'ADVISOR', isActive: false, userId: 'u2', canManageTemplates: false, canSendBroadcasts: false })),
       update: vi.fn(async () => ({})),
     },
     user: { findUnique: vi.fn(async () => ({ email: 'dueno@x.co' })) },
   };
+  prisma.$transaction.mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) => fn(prisma));
   const limits = {
     asegurarCupo: vi.fn(async () => {
       if (!hayCupo) throw new ForbiddenException({ code: 'PLAN_LIMIT', message: 'tope' });
@@ -68,5 +71,35 @@ describe('equipo · tope de personas (A5)', () => {
       expect(prisma.membership.update).toHaveBeenCalledOnce();
     });
     expect(limits.asegurarCupo).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('equipo · invitaciones por correo de una cuenta registrada sola', () => {
+  function porCorreo(delDia: number) {
+    const m = montar(true);
+    // Primero se cuentan las pendientes de ese correo, luego las de la cuenta en el día y por último las enviadas al destino.
+    m.prisma.invitation.count.mockImplementation((async (args: { where: { createdAt?: unknown; accountId?: string } }) => (args.where.createdAt && args.where.accountId ? delDia : 0)) as never);
+    const user = m.prisma.user as unknown as Record<string, unknown>;
+    user.findUniqueOrThrow = vi.fn(async () => ({ email: 'dueno@x.co' }));
+    const mail = { assertEnabled: vi.fn(), send: vi.fn() };
+    const service = new UsersService(m.prisma as never, { randomToken: () => 't', sha256: (s: string) => s } as never, {} as never, { log: vi.fn() } as never, undefined, { isSelfService: vi.fn(async () => true) } as never, mail as never, m.limits as never);
+    return { ...m, service, mail };
+  }
+
+  it('con 30 en el día (canceladas incluidas) responde 429 y no escribe a nadie', async () => {
+    const { service, prisma, mail } = porCorreo(30);
+    await expect(TenantContext.run(ctx, () => service.invite('otra@x.co', 'ADVISOR'))).rejects.toMatchObject({ status: 429 });
+    expect(prisma.invitation.create).not.toHaveBeenCalled();
+    expect(mail.send).not.toHaveBeenCalled();
+    const conteo = (prisma.invitation.count.mock.calls as unknown as [{ where: Record<string, unknown> }][]).map((c) => c[0].where).find((w) => w.createdAt && w.accountId)!;
+    // Sin filtrar por vigencia: cancelar no reinicia el tope.
+    expect(Object.keys(conteo).sort()).toEqual(['accountId', 'createdAt']);
+  });
+
+  it('con 29 la envía, anula antes la pendiente de ese correo solo en su cuenta y no devuelve el enlace', async () => {
+    const { service, prisma, mail } = porCorreo(29);
+    await expect(TenantContext.run(ctx, () => service.invite('Otra@x.co', 'ADVISOR'))).resolves.toEqual({ inviteUrl: null, sentTo: 'otra@x.co' });
+    expect(prisma.invitation.updateMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ accountId: 'a1', email: 'otra@x.co' }) }));
+    expect(mail.send).toHaveBeenCalledOnce();
   });
 });

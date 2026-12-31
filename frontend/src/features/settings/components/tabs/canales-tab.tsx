@@ -7,6 +7,9 @@ import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/overlays";
 import { Aviso, Badge, Card, CardHeader, Skeleton, Switch, Tip } from "@/components/ui/primitives";
 import { EmptyState } from "@/components/brand/brand";
+import { BOTON_DEL_HEROE, Heroe } from "@/features/shell/components/piezas-cuenta";
+import { useNumeroSoporte } from "@/features/shell/hooks/use-numero-soporte";
+import { enlaceDeAyuda } from "@/features/shell/soporte";
 import { useActiveAccount } from "@/features/auth/store/session.store";
 import { ChannelIcon, CHANNEL_META } from "@/features/inbox/components/channel-icon";
 import { timeAgo } from "@/lib/format";
@@ -35,6 +38,7 @@ export function ChannelsTab() {
   // R1 · En el Básico solo se muestra WhatsApp; los demás canales se conservan, sin verse.
   const data = basico ? todos?.filter((c) => c.type === "WHATSAPP") : todos;
   const puedeEditar = role === "OWNER" || role === "ADMIN";
+  const numeroSoporte = useNumeroSoporte();
   const puedeLlamadas = puedeEditar || role === "MANAGER";
   const [editando, setEditando] = useState<Channel | null>(null);
   const [llamadas, setLlamadas] = useState<Channel | null>(null);
@@ -54,18 +58,27 @@ export function ChannelsTab() {
       },
     );
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
+      {/* Sin canales, la tarjeta vacía ya trae su Redzy y su botón. */}
+      {data?.length ? (
+      <Heroe
+        imagen="/redzy/informes/llamada.webp"
+        accion={
+          puedeEditar ? (
+            <Button variant="primary" className={BOTON_DEL_HEROE} onClick={() => setConectandoWhatsapp(true)}>
+              <Plus /> Conectar WhatsApp
+            </Button>
+          ) : null
+        }
+      >
+        <h2 className="text-xl font-bold">Tus números de WhatsApp</h2>
+        <p className="text-[13px] text-white/80">Todo lo que te escriban llega a la misma bandeja.</p>
+      </Heroe>
+      ) : null}
       <Card>
         <CardHeader
           title="Canales conectados"
           description={basico ? "Los números de WhatsApp de tu cuenta. Todos llegan a la misma bandeja." : "Los números de WhatsApp y el chat web de tu cuenta. Todos llegan a la misma bandeja."}
-          action={
-            puedeEditar && data?.length ? (
-              <Button size="sm" variant="primary" className="min-h-11 sm:min-h-0" onClick={() => setConectandoWhatsapp(true)}>
-                <Plus /> Conectar WhatsApp
-              </Button>
-            ) : null
-          }
         />
         {isPending ? (
           <div role="status" aria-label="Cargando canales" className="space-y-2 p-5">
@@ -163,6 +176,19 @@ export function ChannelsTab() {
           </p>
         </details>
       </Card>
+      {basico && puedeEditar && data?.length ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-dashed border-border p-5">
+          <div className="min-w-0">
+            <h2 className="text-base font-bold">¿Otro número?</h2>
+            <p className="text-[13px] text-muted">Si tu plan no lo incluye, lo ampliamos.</p>
+          </div>
+          <Button asChild variant="secondary" className="min-h-11">
+            <a href={enlaceDeAyuda(cuenta?.name, numeroSoporte)} target="_blank" rel="noopener noreferrer">
+              Preguntar por WhatsApp
+            </a>
+          </Button>
+        </div>
+      ) : null}
       <ConectarCanal open={conectando} onClose={() => setConectando(false)} />
       <ConectarWhatsapp open={conectandoWhatsapp} onClose={() => setConectandoWhatsapp(false)} />
       <EditarCanal channel={editando} onClose={() => setEditando(null)} />

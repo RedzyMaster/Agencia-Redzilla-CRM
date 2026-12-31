@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useSession } from "@/features/auth/store/session.store";
 import type { AccountRole } from "@/features/auth/types";
+import type { Permisos } from "../types";
 import { teamService } from "../api/team.service";
 
 export function useMembers() {
@@ -22,9 +23,14 @@ export function useMemberMap() {
 export function useTeamMutations() {
   const qc = useQueryClient();
   const acc = useSession((s) => s.activeAccountId);
-  const refresh = () => qc.invalidateQueries({ queryKey: ["members", acc] });
+  const refresh = () => {
+    qc.invalidateQueries({ queryKey: ["members", acc] });
+    // Las invitaciones ocupan cupo del plan.
+    qc.invalidateQueries({ queryKey: ["billing", acc, "limites"] });
+  };
   return {
-    invite: useMutation({ mutationFn: (v: { email: string; role: AccountRole }) => teamService.invite(v.email, v.role), onSuccess: refresh, onError: (e) => toast.error(e.message) }),
+    invite: useMutation({ mutationFn: (v: { email: string; role: AccountRole; permisos?: Permisos }) => teamService.invite(v.email, v.role, v.permisos), onSuccess: refresh }),
+    cancelar: useMutation({ mutationFn: teamService.cancelInvitation, onSuccess: () => (refresh(), toast.success("Invitación cancelada")), onError: (e) => toast.error(e.message) }),
     update: useMutation({
       mutationFn: (v: { id: string; role?: AccountRole; isActive?: boolean; canManageTemplates?: boolean; canSendBroadcasts?: boolean }) => teamService.update(v.id, v),
       onSuccess: () => {

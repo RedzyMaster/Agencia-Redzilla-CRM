@@ -125,6 +125,9 @@ model Invitation {
   accountId   String
   email       String
   role        AccountRole
+  /// Permisos extra que se conceden al aceptar (solo cuentan para gerente y asesor).
+  canManageTemplates Boolean @default(false)
+  canSendBroadcasts  Boolean @default(false)
   tokenHash   String      @unique
   invitedById String
   expiresAt   DateTime

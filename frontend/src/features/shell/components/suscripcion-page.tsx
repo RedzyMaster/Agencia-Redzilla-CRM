@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Aviso, Card } from "@/components/ui/primitives";
 import { PageContainer } from "@/components/layout/page-header";
 import { BOTON_DEL_HEROE, Cabecera, Dato, Heroe, PestanasDeCuenta, Titulo } from "./piezas-cuenta";
+import { aCsv } from "@/lib/csv";
 import { descargarArchivo } from "@/features/contacts/descargar-archivo";
 import { useNumeroSoporte } from "../hooks/use-numero-soporte";
 import { enlaceDeAyuda } from "../soporte";
@@ -61,15 +62,9 @@ function Comprobante({ pago, alAbrir }: { pago: PagoDeSuscripcion; alAbrir: () =
   );
 }
 
-/** El historial del año para Excel (en español separa con punto y coma y necesita la marca UTF-8 para las tildes). */
+/** El historial del año para Excel. */
 function csvDePagos(pagos: PagoDeSuscripcion[]) {
-  const celda = (v: unknown) => {
-    const t = String(v ?? "");
-    // Lo que empiece por = + - @ se abriría en Excel como fórmula.
-    return `"${(/^[=+\-@]/.test(t) ? `'${t}` : t).replaceAll('"', '""')}"`;
-  };
-  const filas = [["Fecha", "Concepto", "Valor (COP)", "Estado", "Número"], ...pagos.map((p) => [fechaDe(p), conceptoDe(p), p.amountCop, PALABRA_DEL_PAGO[p.status], p.id])];
-  return `\uFEFF${filas.map((f) => f.map(celda).join(";")).join("\r\n")}`;
+  return aCsv([["Fecha", "Concepto", "Valor (COP)", "Estado", "Número"], ...pagos.map((p) => [fechaDe(p), conceptoDe(p), p.amountCop, PALABRA_DEL_PAGO[p.status], p.id])]);
 }
 
 const FILTROS = [

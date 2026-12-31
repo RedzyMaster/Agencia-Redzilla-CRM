@@ -19,6 +19,9 @@ export const FONDOS = [
 /** «propio» es la imagen que sube la persona y «color» un color liso que ella elige (se guardan solo en este navegador). */
 export type FondoChat = (typeof FONDOS)[number]["id"] | "propio" | "color";
 
+/** Color de los mensajes que envía el equipo: el verde suave de fábrica o el color de la marca. */
+export type ColorDeMensajes = "suave" | "marca";
+
 export const COLOR_DE_FONDO_VALIDO = /^#[0-9a-f]{6}$/i;
 
 
@@ -32,6 +35,9 @@ interface VistaState {
   /** Fondo detrás de los mensajes del chat (solo en este navegador). */
   fondo: FondoChat;
   setFondo: (fondo: FondoChat) => void;
+  /** Color de los mensajes enviados (solo en este navegador). */
+  colorDeMensajes: ColorDeMensajes;
+  setColorDeMensajes: (color: ColorDeMensajes) => void;
   /** Qué notas se ven dentro del chat: las internas del equipo y las del sistema (solo en este navegador). */
   verNotas: boolean;
   verNotasDelSistema: boolean;
@@ -54,7 +60,7 @@ interface VistaState {
   setMenuCompacto: (compacto: boolean) => void;
 }
 
-const elegirGuardado = (s: VistaState) => ({ filtrosContraidos: s.filtrosContraidos, ordenEtiquetas: s.ordenEtiquetas, menuCompacto: s.menuCompacto, ficha: s.ficha, fondo: s.fondo, fondoPropio: s.fondoPropio, fondoColor: s.fondoColor, fondoBrillo: s.fondoBrillo });
+const elegirGuardado = (s: VistaState) => ({ filtrosContraidos: s.filtrosContraidos, ordenEtiquetas: s.ordenEtiquetas, menuCompacto: s.menuCompacto, ficha: s.ficha, fondo: s.fondo, colorDeMensajes: s.colorDeMensajes, fondoPropio: s.fondoPropio, fondoColor: s.fondoColor, fondoBrillo: s.fondoBrillo });
 
 export const useVista = create<VistaState>()(
   persist(
@@ -65,6 +71,8 @@ export const useVista = create<VistaState>()(
       setOrdenEtiquetas: (ordenEtiquetas) => set({ ordenEtiquetas }),
       fondo: "defecto",
       setFondo: (fondo) => set({ fondo }),
+      colorDeMensajes: "suave",
+      setColorDeMensajes: (colorDeMensajes) => set({ colorDeMensajes }),
       fondoBrillo: 0,
       // Las notas arrancan ocultas: se ven solo si la persona las activa.
       verNotas: false,

@@ -3,13 +3,13 @@
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
-import { AlertTriangle, AtSign, BellOff, Bot, CalendarDays, ChevronDown, ChevronRight, Clock, CornerDownRight, ExternalLink, Globe, History, Mail, MapPin, Pencil, Image as ImageIcon, Plus, RefreshCw, Sparkles, Star, StickyNote, Tag, Target, Trash2, Trophy, X } from "lucide-react";
+import { AlertTriangle, AtSign, BellOff, Bot, CalendarDays, ChevronDown, ChevronRight, Clock, CornerDownRight, ExternalLink, Globe, History, Mail, MapPin, Pencil, Image as ImageIcon, Star, StickyNote, Target, Trash2, Trophy, X } from "lucide-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { useMediaQuery } from "@/lib/use-media";
 import { DatosDelCliente } from "./datos-del-cliente";
-import { Avatar, TagChip, Textarea, Tip } from "@/components/ui/primitives";
+import { Avatar, Textarea, Tip } from "@/components/ui/primitives";
 import { useActiveAccount, useSession } from "@/features/auth/store/session.store";
 import { useVista } from "@/features/shell/store/vista.store";
 import { useContactMutations, useContactProfile } from "@/features/contacts/hooks/use-contacts";
@@ -27,7 +27,8 @@ import type { ConversationDetail, Message } from "../types";
 import { ChannelIcon } from "./channel-icon";
 import { EtapaActual } from "./etapa-actual";
 import { EtapasDelEmbudo } from "./etapas-del-embudo";
-import { EtiquetasDialogo } from "./etiquetas-dialogo";
+import { OrigenDelContacto } from "./origen-del-contacto";
+import { ResumenDeRedzy } from "./resumen-de-redzy";
 import { Bandera, BotonCopiar, CampoDeNota, conMenciones } from "./ficha-extras";
 import { FichaHistorial } from "./ficha-historial";
 import { useMembers } from "@/features/team";
@@ -272,7 +273,6 @@ export function ContactSidebar({ conversation, modo = "columna", onCerrar, anima
   const volverAqui = `?volver=${encodeURIComponent(usePathname() + (consultaActual ? `?${consultaActual}` : ""))}`;
   const [summarizing, setSummarizing] = useState(false);
   const enCelular = useMediaQuery("(max-width: 639px)");
-  const [etiquetando, setEtiquetando] = useState(false);
   const [editando, setEditando] = useState<{ clave: string; texto: string } | null>(null);
   // La nota que se está quitando: se desvanece antes de borrarse de verdad.
   const [saliendo, setSaliendo] = useState<string | null>(null);
@@ -305,19 +305,16 @@ export function ContactSidebar({ conversation, modo = "columna", onCerrar, anima
   }
 
   const person = profile?.person;
-  const referral = conversation.referral;
   const readOnly = account?.role === "VIEWER";
   const telefono = formatPhone(conversation.person.identifiers.find((i) => i.type === "PHONE")?.value) || "—";
   const nombre = conversation.person.name?.trim() || (telefono !== "—" ? telefono : "Sin nombre");
-  // El mismo tono que usa el avatar de iniciales (ver Avatar), para que la franja y la foto combinen.
+  // El mismo tono que usa el avatar de iniciales (ver Avatar), para que el nombre y la foto combinen.
   const datosCliente = datosDelCliente(conversation.person.identifiers, conversation.channel.type);
   const tonoAvatar = [...nombre].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 360, 7);
-  // La franja de color y el color oscuro de los títulos salen del mismo tono que el avatar; en tema oscuro cambian a tonos propios (franja honda, letras claras).
+  // El color del nombre sale del mismo tono que el avatar; en tema oscuro, más claro.
   const estiloDelTono = {
     "--t-claro": `hsl(${tonoAvatar} 45% 28%)`,
     "--t-osc": `hsl(${tonoAvatar} 70% 82%)`,
-    "--f-claro": `hsl(${tonoAvatar} 55% 86%)`,
-    "--f-osc": `hsl(${tonoAvatar} 30% 22%)`,
   } as CSSProperties;
   const usuario = datosCliente.usuario;
   const correo = conversation.person.identifiers.find((i) => i.type === "EMAIL")?.value.trim() || null;
@@ -325,7 +322,6 @@ export function ContactSidebar({ conversation, modo = "columna", onCerrar, anima
   const llegada = new Date(conversation.createdAt);
   const diaDeIngreso = llegada.toLocaleDateString("es-CO", { day: "numeric", month: "short", year: "numeric" }).replace(/ de /g, " ");
   const horaDeIngreso = llegada.toLocaleTimeString("es-CO", { hour: "numeric", minute: "2-digit" });
-  const origenCorto = referral ? (referral.headline ?? "Anuncio de Meta") : conversation.channel.name;
   // Cómo va la conversación, en el aro de la foto: atención vencida, esperando al equipo, activa o sin ventana.
   const estadoDelChat = estaVencido(conversation)
     ? { aro: "ring-danger", texto: "Atención vencida" }
@@ -417,7 +413,7 @@ export function ContactSidebar({ conversation, modo = "columna", onCerrar, anima
       aria-label="Ficha del contacto"
       style={estiloDelTono}
       className={cn(
-        "scroll-thin overflow-y-auto border-l border-border bg-surface [--franja:var(--f-claro)] [--tono:var(--t-claro)] dark:[--franja:var(--f-osc)] dark:[--tono:var(--t-osc)]",
+        "scroll-thin overflow-y-auto border-l border-border bg-surface [--tono:var(--t-claro)] dark:[--tono:var(--t-osc)]",
         // Columna fija en pantallas anchas; panel sobre el chat en las medianas; pantalla completa en el celular.
         modo === "columna" && "w-[340px] shrink-0 overflow-x-hidden",
         modo === "columna" && animarApertura && "redzy-ficha-abre",
@@ -434,15 +430,15 @@ export function ContactSidebar({ conversation, modo = "columna", onCerrar, anima
           </button>
         </div>
       ) : (
-        // En columna, la misma cabecera que la de los filtros: título y un botón redondo de línea fina que pliega la columna. Detrás, la inicial grande y muy suave.
-        <div className="relative flex h-[4.5rem] items-center justify-between gap-2 bg-(--franja) px-4 pb-4 text-(--tono)">
-          <h2 className="relative truncate text-[20px] font-bold tracking-tight">Datos de Contacto</h2>
+        // En columna: una cabecera sobria, con el título y el botón que pliega la columna. Se queda arriba al bajar.
+        <div className="sticky top-0 z-20 flex h-16 items-center justify-between gap-2 border-b border-border bg-surface px-5 text-foreground">
+          <h2 className="truncate text-[16px] font-bold">Datos de contacto</h2>
           <button
             type="button"
             onClick={onCerrar}
             aria-label="Ocultar ficha"
             title="Ocultar la información del contacto"
-            className="relative grid size-7 shrink-0 cursor-pointer place-items-center rounded-full border border-current bg-transparent transition hover:border-brand hover:bg-brand hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+            className="relative grid size-8 shrink-0 cursor-pointer place-items-center rounded-full bg-foreground/[0.045] text-muted transition hover:bg-foreground/[0.08] hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
           >
             <ChevronRight className="size-4" strokeWidth={1.75} />
           </button>
@@ -451,9 +447,7 @@ export function ContactSidebar({ conversation, modo = "columna", onCerrar, anima
 
       {/* Identidad: quién es, siempre a la vista (no se pliega) */}
       <section aria-label="Identidad">
-        {/* Fuera de la columna (panel o pantalla completa) no hay cabecera de color: la franja va sola. */}
-        {modo !== "columna" ? <div className="h-10 bg-(--franja)" /> : null}
-        <div className="relative -mt-5 rounded-t-3xl bg-surface px-8 pt-8 pb-1">
+        <div className="relative px-8 pt-6 pb-1">
           <div className="flex items-center justify-center gap-3">
             {/* El aro de la foto dice cómo va la conversación; las insignias, si es favorita, está silenciada o la atiende Redzy. */}
             <span key={conversation.id} title={estadoDelChat.texto} className={cn("redzy-rebote relative block shrink-0 rounded-full ring-2 ring-offset-2 ring-offset-surface", estadoDelChat.aro)}>
@@ -501,8 +495,7 @@ export function ContactSidebar({ conversation, modo = "columna", onCerrar, anima
             </FilaDeDato>
             <FilaDeDato indice={2} icono={<CalendarDays />} etiqueta="Fecha Ingreso" valor={diaDeIngreso} />
             <FilaDeDato indice={3} icono={<Clock />} etiqueta="Hora Ingreso" valor={horaDeIngreso} />
-            <FilaDeDato indice={4} icono={<MapPin />} etiqueta="Origen" valor={origenCorto} titulo={origenCorto} />
-            <FilaDeDato indice={5} icono={<Globe />} etiqueta="País">
+            <FilaDeDato indice={4} icono={<Globe />} etiqueta="País">
               {pais ? (
                 <span className="inline-flex items-center gap-1.5">
                   <Bandera codigo={pais.code} />
@@ -539,45 +532,11 @@ export function ContactSidebar({ conversation, modo = "columna", onCerrar, anima
         </div>
       </section>
 
-      {/* El resumen de Redzy, centrado y sin título (el título queda solo para lectores de pantalla). */}
-      <section aria-labelledby="titulo-resumen" className="px-8 pt-1 pb-6 text-center">
-        <h2 id="titulo-resumen" className="sr-only">
-          Redzy y resumen
-        </h2>
-        <h3 className="mb-2 text-[11px] font-semibold tracking-wide text-muted uppercase">Resumen de Redzy</h3>
-        <div className="flex items-start justify-center gap-2">
-          <Sparkles className="mt-0.5 size-4 shrink-0 text-brand" />
-          {conversation.summary ? (
-            <p className="text-[13.5px] leading-relaxed text-foreground/90">{conversation.summary}</p>
-          ) : (
-            <p className="text-[13px] text-muted">Redzy escribirá el resumen con los próximos mensajes.</p>
-          )}
-          <button onClick={regenerate} className="shrink-0 rounded p-1 text-muted hover:bg-surface-2 hover:text-foreground" aria-label="Regenerar resumen">
-            <RefreshCw className={cn("size-3.5", summarizing && "animate-spin")} />
-          </button>
-        </div>
-      </section>
+      <ResumenDeRedzy resumen={conversation.summary} generando={summarizing} onRegenerar={regenerate} />
 
-      {/* Las etiquetas que tiene el cliente: se quitan con la «×» y se ponen con «Añadir». */}
-      <Block id="etiquetas" icon={<Tag />} title="Etiquetas" cuenta={conversation.person.tags.length}>
-        <div className="flex flex-wrap items-center gap-1.5">
-          {conversation.person.tags.length ? (
-            conversation.person.tags.map((t) => <TagChip key={t.tag.id} name={t.tag.name} color={t.tag.color} ai={t.source === "AI"} onRemove={readOnly ? undefined : () => contact.untag.mutate(t.tag.id)} />)
-          ) : (
-            <p className="text-[13px] text-muted">Todavía no tiene etiquetas.</p>
-          )}
-          {readOnly ? null : (
-            <button
-              type="button"
-              onClick={() => setEtiquetando(true)}
-              aria-label="Añadir o quitar etiquetas"
-              className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-md border border-dashed border-border-input px-2 text-xs font-medium text-muted transition hover:border-brand hover:text-brand focus-visible:outline-2 focus-visible:outline-brand"
-            >
-              <Plus className="size-3" /> Añadir
-            </button>
-          )}
-        </div>
-        {etiquetando ? <EtiquetasDialogo persona={{ id: conversation.personId, name: conversation.person.name, tags: conversation.person.tags }} open onOpenChange={setEtiquetando} /> : null}
+      {/* De dónde llegó: un anuncio de Meta, directo por el canal, una lista importada… */}
+      <Block id="origen" icon={<MapPin />} title="Origen">
+        <OrigenDelContacto conversation={conversation} primerOrigen={person?.source} />
       </Block>
 
       {/* Lo compartido en el chat */}

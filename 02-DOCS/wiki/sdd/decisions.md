@@ -1074,3 +1074,11 @@ Decisión   — (b), aprobada con la maqueta `raw/maquetas/cuenta/cuenta.html`.
 Why        — Que las dudas de pago y uso no dependan de escribir a soporte.
 Límite     — El comprobante no es factura electrónica. El reporte no se guarda en el CRM. Las preguntas y novedades son texto fijo en `features/ayuda/preguntas.ts`.
 Regla      — Cerrar otras sesiones también quita sus avisos y corta su tiempo real; el acceso ya emitido vence solo.
+
+## 2026-12-31 — Color de los mensajes: verde suave por defecto, marca a elección  (feature: bandeja-ajustes)
+
+Contexto   — Los mensajes enviados iban en el rojo de la marca: cansaban y tapaban los botones de la burbuja.
+Opciones   — (a) un color por cuenta; (b) cada persona elige en su navegador.
+Decisión   — (b). «Por defecto» es verde suave; «Color de la marca» queda en la tuerca de la bandeja.
+Why        — Lo eligió la persona responsable (2026-12-31).
+También    — Solo el primer mensaje de cada tanda lleva punta y la hora repetida se muestra una vez. En la ficha, «Origen» reemplaza a «Etiquetas», que siguen en el encabezado del chat.

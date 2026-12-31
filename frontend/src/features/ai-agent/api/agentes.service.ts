@@ -22,7 +22,9 @@ export interface ArchivoDelAgente {
   name: string;
   /** KNOWLEDGE: lo que sabe. SEND: lo que puede enviar. */
   use?: "KNOWLEDGE" | "SEND";
-  kind: "TEXT" | "DOCUMENT" | "IMAGE" | "AUDIO" | "VIDEO" | "LOCATION";
+  kind: "TEXT" | "DOCUMENT" | "IMAGE" | "AUDIO" | "VIDEO" | "LOCATION" | "WEB";
+  /** Solo en un sitio web: cómo quedó cada página. */
+  web?: { todo: boolean; paginas: { url: string; estado: "READY" | "CUT" | "FAILED"; motivo?: string }[] } | null;
   whenToSend?: string | null;
   lat?: number | null;
   lng?: number | null;
@@ -54,6 +56,7 @@ export const agentesService = {
   remove: (id: string) => api.delete<{ deleted: boolean }>(`/ai/agents/${id}`),
   files: (id: string) => api.get<ArchivoDelAgente[]>(`/ai/agents/${id}/files`),
   uploadFile: (id: string, file: File, use: "KNOWLEDGE" | "SEND" = "KNOWLEDGE") => api.upload<ArchivoDelAgente>(`/ai/agents/${id}/files${use === "SEND" ? "?use=SEND" : ""}`, file, { headers: { "x-file-name": encodeURIComponent(file.name) } }),
+  addSite: (id: string, sitio: { urls: string[]; todo: boolean }) => api.post<ArchivoDelAgente>(`/ai/agents/${id}/files/website`, sitio),
   addLocation: (id: string, lugar: { name: string; lat: number; lng: number; address?: string; whenToSend: string }) => api.post<ArchivoDelAgente>(`/ai/agents/${id}/files/location`, lugar),
   editFile: (id: string, fileId: string, cambios: { whenToSend: string }) => api.patch<ArchivoDelAgente>(`/ai/agents/${id}/files/${fileId}`, cambios),
   retryFile: (id: string, fileId: string) => api.post<ArchivoDelAgente>(`/ai/agents/${id}/files/${fileId}/retry`, {}),

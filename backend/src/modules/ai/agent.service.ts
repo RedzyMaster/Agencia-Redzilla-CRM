@@ -112,7 +112,7 @@ export class AgentService {
   private async archivosDe(accountId: string, cfg: object) {
     const agentId = (cfg as { id?: string }).id;
     if (!agentId) return [];
-    return this.prisma.aiAgentFile.findMany({ where: { accountId, agentId, use: 'KNOWLEDGE', status: 'READY' }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { name: true, readText: true } });
+    return this.prisma.aiAgentFile.findMany({ where: { accountId, agentId, use: 'KNOWLEDGE', OR: [{ status: 'READY' }, { kind: 'WEB' }] }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { name: true, readText: true } });
   }
 
   /** Lo que el agente puede enviar: solo lo que tiene su «cuándo». El código es su puesto en la lista. */

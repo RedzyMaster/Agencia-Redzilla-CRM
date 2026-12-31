@@ -94,6 +94,8 @@ model AiAgentFile {
   status     String   @default("READING")
   readText   String?
   readError  String?
+  /// Solo en un sitio web (kind WEB): qué direcciones, si se sigue todo el sitio y cómo quedó cada página
+  web        Json?
   createdAt  DateTime @default(now())
 
   agent AiAgent @relation(fields: [agentId], references: [id], onDelete: Cascade)

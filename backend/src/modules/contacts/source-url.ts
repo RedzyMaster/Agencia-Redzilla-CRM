@@ -64,10 +64,11 @@ export function isPrivateAddress(ip: string): boolean {
   }
   if (v === 6) {
     const x = ip.toLowerCase();
-    if (x === '::' || x === '::1') return true;
     const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(x); // IPv4 dentro de IPv6
     if (mapped) return isPrivateAddress(mapped[1]);
-    return /^f[cd]/.test(x) || /^fe[89ab]/.test(x) || x.startsWith('ff'); // única local, enlace local, multidifusión
+    // Solo se visita internet de verdad (2000::/3). Todo lo demás es local, reservado o esconde una IPv4 dentro
+    // (::ffff:7f00:1, 64:ff9b::…); también se niegan los túneles 6to4 y Teredo por lo mismo.
+    return !/^[23][0-9a-f]{3}:/.test(x) || /^2002:|^2001:(?:0{0,4}:|db8:)/.test(x);
   }
   return true; // lo que no es una IP válida no se visita
 }

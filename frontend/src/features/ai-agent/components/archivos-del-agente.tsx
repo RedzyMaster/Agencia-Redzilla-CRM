@@ -3,9 +3,10 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { FileText, ImageIcon, Loader2, MapPin, Mic, RotateCw, Trash2, Upload, Video } from "lucide-react";
+import { FileText, Globe, ImageIcon, Loader2, MapPin, Mic, RotateCw, Trash2, Upload, Video } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/overlays";
+import { AnadirSitio, PaginasDelSitio } from "./sitio-web-del-agente";
 import { useSession } from "@/features/auth/store/session.store";
 import { cn } from "@/lib/utils";
 import { agentesService, type ArchivoDelAgente } from "../api/agentes.service";
@@ -22,13 +23,15 @@ const conTipo = (f: File) => {
   return tipo && f.type !== tipo ? new File([f], f.name, { type: tipo }) : f;
 };
 const NO_CABE = { CUT: "Leído, pero no cabe entero: la IA usa solo una parte", OUT: "Leído, pero no cabe: la IA no lo usa. Quita otro archivo" } as const;
-export const ICONO = { TEXT: FileText, DOCUMENT: FileText, IMAGE: ImageIcon, AUDIO: Mic, VIDEO: Video, LOCATION: MapPin } as const;
+export const ICONO = { TEXT: FileText, DOCUMENT: FileText, IMAGE: ImageIcon, AUDIO: Mic, VIDEO: Video, LOCATION: MapPin, WEB: Globe } as const;
 
 /** Los archivos que el agente sabe. Se guardan y se leen al subirlos: no esperan a «Guardar cambios». */
 export function ArchivosDelAgente({ agenteId, canEdit }: { agenteId: string; canEdit: boolean }) {
   const acc = useSession((s) => s.activeAccountId);
   const qc = useQueryClient();
-  const { data: todos = [], isError } = useQuery({ queryKey: ["ai", acc, "archivos", agenteId], queryFn: () => agentesService.files(agenteId), enabled: !!acc });
+  const { data: todos = [], isError } = useQuery({ queryKey: ["ai", acc, "archivos", agenteId], queryFn: () => agentesService.files(agenteId), enabled: !!acc,
+    // Un sitio web se lee por detrás: se pregunta hasta que termine.
+    refetchInterval: (q) => (q.state.data?.some((a) => a.kind === "WEB" && a.status === "READING") ? 2000 : false) });
   const archivos = todos.filter((a) => a.use !== "SEND");
   const [subiendo, setSubiendo] = useState<string[]>([]);
   const [quitar, setQuitar] = useState<ArchivoDelAgente | null>(null);
@@ -62,7 +65,7 @@ export function ArchivosDelAgente({ agenteId, canEdit }: { agenteId: string; can
 
   return (
     <div className="space-y-2" data-testid="archivos-del-agente">
-      <p className="text-sm font-medium">Archivos que se sabe</p>
+      <p className="text-sm font-medium">Archivos y sitios web que se sabe</p>
       {canEdit ? (
         <label
           onDragOver={(e) => {
@@ -97,6 +100,7 @@ export function ArchivosDelAgente({ agenteId, canEdit }: { agenteId: string; can
           />
         </label>
       ) : null}
+      {canEdit ? <AnadirSitio agenteId={agenteId} onListo={releer} /> : null}
       {isError ? <p className="text-[13px] text-danger">No pudimos cargar los archivos.</p> : null}
       <ul className="space-y-2">
         {archivos.map((a) => {
@@ -111,14 +115,17 @@ export function ArchivosDelAgente({ agenteId, canEdit }: { agenteId: string; can
                   <span className="text-xs text-warning">Leyendo…</span>
                 ) : a.status === "READY" && a.left ? (
                   <span className="text-xs text-warning">{NO_CABE[a.left]}</span>
+                ) : a.status === "READY" && a.readError ? (
+                  <span className="text-xs text-warning">{a.readError}</span>
                 ) : a.status === "READY" ? (
                   <span className="text-xs text-success">Leído</span>
                 ) : (
                   <span className="text-xs text-danger">{a.readError ?? "No se pudo leer"}</span>
                 )}
+                {a.web && !leyendo ? <PaginasDelSitio web={a.web} /> : null}
               </span>
               {/* También uno que quedó «Leyendo» porque el servidor se reinició. */}
-              {canEdit && a.status !== "READY" && !(reintentar.isPending && reintentar.variables === a.id) && !subiendo.length ? (
+              {canEdit && (a.status !== "READY" || a.kind === "WEB") && !(a.kind === "WEB" && a.status === "READING") && !(reintentar.isPending && reintentar.variables === a.id) && !subiendo.length ? (
                 <Button size="icon" variant="ghost" className="size-11" aria-label={`Volver a leer ${a.name}`} onClick={() => reintentar.mutate(a.id)}>
                   <RotateCw />
                 </Button>
@@ -139,7 +146,7 @@ export function ArchivosDelAgente({ agenteId, canEdit }: { agenteId: string; can
           </li>
         ))}
       </ul>
-      <p className="text-xs text-muted">{archivos.length} de {MAXIMO} archivos</p>
+      <p className="text-xs text-muted">{archivos.length} de {MAXIMO} entre archivos y sitios</p>
       <Dialog
         open={!!quitar}
         onOpenChange={(x) => !x && setQuitar(null)}

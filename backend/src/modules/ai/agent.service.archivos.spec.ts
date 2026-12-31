@@ -35,7 +35,7 @@ describe('Lo que el agente sabe, en la respuesta real y en la propuesta al aseso
     const agent = new AgentService(prisma as never, {} as never, { bloqueada: vi.fn(async () => false), config: vi.fn(async () => ({})), run } as never, inbox as never, { findById: vi.fn(async () => ({ qualification: [] })), updateFromAi: vi.fn() } as never, { catalog: vi.fn(async () => []), tagPersonByNames: vi.fn() } as never, {} as never, { handoff: vi.fn() } as never, { publish: vi.fn() } as never, {} as never, {} as never, { activeForPrompt: vi.fn(async () => []) } as never, { record: vi.fn() } as never, {} as never);
     await agent.runTurn('acc-1', 'c1', 'reply');
     // El mismo orden que la pantalla usa para decir qué no cabe.
-    expect(findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { accountId: 'acc-1', agentId: 'ag1', use: 'KNOWLEDGE', status: 'READY' }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] }));
+    expect(findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { accountId: 'acc-1', agentId: 'ag1', use: 'KNOWLEDGE', OR: [{ status: 'READY' }, { kind: 'WEB' }] }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] }));
     expect((run.mock.calls[0] as unknown as [unknown, { system: string }])[1].system).toContain('Corte: 30.000');
     const asesor = await (agent as unknown as { chatForAdvisor(a: string, c: string): Promise<{ ctx?: { files?: unknown[] } }> }).chatForAdvisor('acc-1', 'c1');
     expect(JSON.stringify(asesor)).toContain('Corte: 30.000');

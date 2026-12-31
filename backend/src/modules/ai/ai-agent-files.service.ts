@@ -1,10 +1,11 @@
-import { BadRequestException, Injectable, NotFoundException, PayloadTooLargeException } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, NotFoundException, PayloadTooLargeException } from '@nestjs/common';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { TenantContext } from '../../common/context/tenant-context.js';
 import { AuditService } from '../audit/audit.service.js';
 import { validarContenido, validarSubida } from '../inbox/attachment-rules.js';
 import { cabida, MARCA_RECORTADO } from './agent.prompts.js';
 import { EXCEL, OfficeDemasiado, textoDeOffice, WORD } from './office-text.js';
+import { DescargaDePaginas, direccionWeb, esInterna, leerSitio, MAX_PAGINAS, type PaginaLeida } from './web-site.js';
 import { InboxService } from '../inbox/inbox.service.js';
 import { MediaStorageService } from '../inbox/media-storage.service.js';
 import { UploadGate } from '../inbox/upload-gate.js';
@@ -19,6 +20,13 @@ export const NO_SE_ENVIA = 'La IA puede enviar PDF, fotos (JPG o PNG), videos (M
 export const USOS = ['KNOWLEDGE', 'SEND'] as const;
 export type Uso = (typeof USOS)[number];
 export const MAX_CUANDO = 300;
+/** Cuántos sitios se leen a la vez en este servidor. */
+const lecturas = new UploadGate(3);
+export interface Web {
+  todo: boolean;
+  urls: string[];
+  paginas: PaginaLeida[];
+}
 
 const PARA_ENVIAR = new Set(['application/pdf', 'image/jpeg', 'image/png', 'video/mp4', 'video/3gpp', 'audio/ogg', 'audio/mpeg', 'audio/mp4', 'audio/aac', 'audio/amr']);
 const frase = (t?: string) => t?.trim().slice(0, MAX_CUANDO) || null;
@@ -42,7 +50,7 @@ export const tipoDeConocimiento = (declarado: string) => {
   return ALIAS[tipo] ?? tipo;
 };
 
-const VISIBLE = { id: true, use: true, name: true, kind: true, whenToSend: true, lat: true, lng: true, address: true, sizeBytes: true, status: true, readError: true, createdAt: true } as const;
+const VISIBLE = { id: true, use: true, name: true, kind: true, whenToSend: true, lat: true, lng: true, address: true, sizeBytes: true, status: true, readError: true, web: true, createdAt: true } as const;
 
 function leerTexto(data: Uint8Array): Lectura {
   let crudo: string;
@@ -74,6 +82,7 @@ function aprendido(crudo: string): Lectura {
 /** Lo que cada agente sabe y puede enviar. Todo va filtrado por la cuenta activa y por el agente. */
 @Injectable()
 export class AiAgentFilesService {
+  private readonly logger = new Logger(AiAgentFilesService.name);
   private readonly turnos = new UploadGate();
   /** Los que se están leyendo ahora mismo en este servidor: no se leen dos veces a la vez. */
   private readonly leyendo = new Set<string>();
@@ -84,6 +93,7 @@ export class AiAgentFilesService {
     private readonly inbox: InboxService,
     private readonly reader: FileReaderService,
     private readonly audit: AuditService,
+    private readonly paginas: DescargaDePaginas,
   ) {}
 
   private async cuentaDelAgente(agentId: string) {
@@ -101,9 +111,15 @@ export class AiAgentFilesService {
   async list(agentId: string) {
     const accountId = await this.cuentaDelAgente(agentId);
     const filas = await this.prisma.aiAgentFile.findMany({ where: { accountId, agentId }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { ...VISIBLE, readText: true } });
-    const queda = cabida(filas.map((f) => (f.status === 'READY' && f.use !== 'SEND' ? f.readText : null)));
+    // Mientras un sitio se vuelve a leer, el agente sigue sabiendo lo de antes.
+    const queda = cabida(filas.map((f) => ((f.status === 'READY' || f.kind === 'WEB') && f.use !== 'SEND' ? f.readText : null)));
     // `left`: cuánto se queda fuera de lo que la IA recibe, para decirlo en la pantalla.
-    return filas.map(({ readText: _texto, ...f }, i) => ({ ...f, left: queda[i] }));
+    return filas.map(({ readText, ...f }, i) => ({
+      ...f,
+      // Un sitio «leyendo» que nadie está leyendo es que el servidor se reinició a medias.
+      ...(f.kind === 'WEB' && f.status === 'READING' && !this.leyendo.has(f.id) ? { status: readText ? 'READY' : 'FAILED', readError: 'No se terminó de leer: vuelve a leerlo' } : {}),
+      left: queda[i],
+    }));
   }
 
   /** Guarda el archivo en disco y su fila, sin pasar de 10 por uso ni del espacio de la cuenta. */
@@ -182,10 +198,67 @@ export class AiAgentFilesService {
     }
   }
 
-  /** Vuelve a leer uno que no se pudo (sin cupo, lector caído). */
+  /**
+   * Un sitio web del que el agente aprende. Responde enseguida («leyendo») y lee por detrás: treinta páginas
+   * pueden tardar más de lo que aguanta una petición.
+   */
+  async addSite(agentId: string, input: { urls: string[]; todo: boolean }) {
+    const accountId = await this.cuentaDelAgente(agentId);
+    const direcciones = input.urls.filter((u) => u.trim()).map((u) => {
+      const url = direccionWeb(u);
+      if (!url) throw new BadRequestException(`Esa dirección no sirve: ${u.trim().slice(0, 100)}`);
+      if (esInterna(url)) throw new BadRequestException('Esa dirección es interna y no se puede visitar');
+      return url;
+    });
+    const unicas = [...new Map(direcciones.map((u) => [u.toString(), u])).values()].slice(0, input.todo ? 1 : MAX_PAGINAS);
+    if (!unicas.length) throw new BadRequestException('Escribe la dirección de la página');
+    const web: Web = { todo: input.todo, urls: unicas.map(String), paginas: [] };
+    const nombre = `${unicas[0].hostname}${unicas[0].pathname === '/' ? '' : unicas[0].pathname}`.slice(0, 120);
+    const fila = await this.conCupo(accountId, agentId, 'KNOWLEDGE', () =>
+      this.prisma.aiAgentFile.create({ data: { accountId, agentId, use: 'KNOWLEDGE', kind: 'WEB', name: nombre, status: 'READING', web: web as object }, select: VISIBLE }),
+    );
+    await this.audit.log('ai.agent.file.added', 'AiAgent', agentId, { fileId: fila.id, kind: 'WEB' });
+    this.leerEnSegundoPlano(accountId, fila.id, web);
+    return fila;
+  }
+
+  private leerEnSegundoPlano(accountId: string, id: string, web: Web) {
+    this.leyendo.add(id);
+    void lecturas
+      .limit(async () => {
+        const sitio = await leerSitio(this.paginas, web.urls.map((u) => new URL(u)), web.todo);
+        const algo = !!sitio.texto;
+        // Si al volver a leerlo la página está caída, se conserva lo que ya sabía.
+        const antes = algo ? null : await this.prisma.aiAgentFile.findFirst({ where: { id, accountId }, select: { readText: true } });
+        const motivo = sitio.paginas.find((p) => p.motivo)?.motivo ?? 'No se encontró texto que leer';
+        // `updateMany`: si mientras tanto lo quitaron, no pasa nada.
+        await this.prisma.aiAgentFile.updateMany({
+          where: { id, accountId },
+          data: {
+            status: algo || antes?.readText ? 'READY' : 'FAILED',
+            ...(algo ? { readText: sitio.texto.replace(/\0/g, '') } : {}),
+            readError: algo ? null : antes?.readText ? `No se pudo volver a leer (${motivo}): sigue con lo de antes` : motivo,
+            web: { ...web, paginas: sitio.paginas } as object,
+          },
+        });
+      })
+      .catch(async (e: unknown) => {
+        this.logger.warn(`No se pudo leer el sitio ${id}: ${(e as Error).message}`);
+        await this.prisma.aiAgentFile.updateMany({ where: { id, accountId }, data: { status: 'FAILED', readError: 'No se pudo leer el sitio' } }).catch(() => undefined);
+      })
+      .finally(() => this.leyendo.delete(id));
+  }
+
+  /** Vuelve a leer uno que no se pudo (sin cupo, lector caído). Un sitio web se puede volver a leer siempre. */
   async retry(agentId: string, id: string) {
     const accountId = await this.cuentaDelAgente(agentId);
     const fila = await this.fila(accountId, agentId, id);
+    if (fila.kind === 'WEB') {
+      if (this.leyendo.has(id)) throw new BadRequestException('Ya se está leyendo');
+      await this.prisma.aiAgentFile.updateMany({ where: { id, accountId }, data: { status: 'READING', readError: null } });
+      this.leerEnSegundoPlano(accountId, id, fila.web as unknown as Web);
+      return this.prisma.aiAgentFile.findFirst({ where: { id, accountId }, select: VISIBLE });
+    }
     const { mimeType, storageRef } = fila;
     if (!mimeType || !storageRef) throw new BadRequestException('Eso no se lee');
     if (fila.status === 'READY') throw new BadRequestException('Ese archivo ya está leído');
@@ -245,8 +318,9 @@ export class AiAgentFilesService {
     const filas = await this.prisma.aiAgentFile.findMany({ where: { accountId, agentId: from } });
     if (!filas.length) return;
     await this.prisma.aiAgentFile.createMany({
-      data: filas.map(({ id: _id, agentId: _agentId, ...f }) => ({
+      data: filas.map(({ id: _id, agentId: _agentId, web, ...f }) => ({
         ...f,
+        ...(web ? { web } : {}),
         agentId: to,
         // Uno a medio leer no terminaría nunca en la copia: queda para volver a leerlo.
         ...(f.status === 'READING' ? { status: 'FAILED', readError: 'No se terminó de leer' } : {}),

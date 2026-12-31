@@ -10,6 +10,7 @@ function montar(hayCupo: boolean) {
     $transaction: vi.fn(),
     $executeRaw: vi.fn(async () => 0),
     membership: {
+      count: vi.fn(async () => 0),
       findFirst: vi.fn(async () => ({ id: 'm1', role: 'ADVISOR', isActive: false, userId: 'u2', canManageTemplates: false, canSendBroadcasts: false })),
       update: vi.fn(async () => ({})),
     },

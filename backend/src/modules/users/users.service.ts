@@ -117,6 +117,10 @@ export class UsersService {
     const { accountId, userId } = TenantContext.current();
     if (role === 'OWNER') throw new BadRequestException('Solo puede haber un propietario; invita como administrador');
     const destino = email.toLowerCase();
+    // Aceptar una invitación cambia el cargo: invitar al propietario lo dejaría con menos rango.
+    if (await this.prisma.membership.count({ where: { accountId, role: 'OWNER', user: { email: { equals: destino, mode: 'insensitive' } } } })) {
+      throw new BadRequestException('Ese correo es el del propietario de la cuenta');
+    }
     // A5 · Tope de personas: cuentan las activas y las invitaciones pendientes. Reenviar la invitación de un correo que ya está
     // pendiente no suma a nadie, así que no pide cupo.
     const yaInvitado = await this.prisma.invitation.count({ where: { accountId, email: destino, acceptedAt: null, expiresAt: { gt: new Date() } } });

@@ -94,7 +94,8 @@ En lugar de la fila de pestañas, un desplegable con un símbolo y una frase por
 
 - [ ] Subir un archivo para enviar pide el nombre (propone el original); sin nombre o con uno repetido no sube; el agente recibe el nombre elegido y se puede cambiar después.
 
-- [ ] Desde la lista se puede borrar un agente tras confirmar; con uno solo no se ofrece.
+- [ ] Duplicar y borrar están en un menú de tres puntos, en cada fila de la lista y arriba en la ficha del agente; borrar pide confirmar y el único agente no se puede borrar.
+- [ ] Cada número o canal lo atiende como mucho un agente (o ninguno); un agente puede atender varios.
 - [ ] El estado se elige en un desplegable que muestra símbolo y explicación, en computador y celular.
 
 ## Points to clarify
@@ -102,3 +103,8 @@ En lugar de la fila de pestañas, un desplegable con un símbolo y una frase por
 - **suposición tomada** — se envían a Gemini los nombres de los asesores activos (sin correos ni teléfonos). *Base:* sin nombres no puede asignar.
 - **pregunta abierta** — ¿WhatsApp permite «escribiendo…» en la conexión actual? Se comprueba antes de la parte C.
 - **decisión diferida** — cuánto cuestan los mensajes extra según el país; lo revisa el responsable con Meta.
+
+## Revisions
+
+- 2026-12-31 — el responsable pide que «Duplicar» y «Borrar» no queden escondidos en «Más opciones»: van en un menú de tres puntos (lista y ficha).
+- 2026-12-31 — recuerda la regla de un solo agente por número. Ya la garantiza la base de datos (`AiAgentChannel.channelId` es la clave).

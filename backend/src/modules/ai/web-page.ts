@@ -55,12 +55,14 @@ export function leerPagina(html: string): Pagina {
   let linea: string[] = [];
   const marco = new Set<string>();
   let enMarco = 0;
+  // Un `<footer>` dentro de una ficha (`<article>`) es de la ficha, no de la página: ahí van precios.
+  let enFicha = 0;
   const cerrar = () => {
     const limpia = sinEntidadesHtml(linea.join('')).replace(/\s+/g, ' ').trim();
     linea = [];
     if (!limpia || lineas.length >= MAX_LINEAS) return;
     lineas.push(limpia);
-    if (enMarco) marco.add(limpia);
+    if (enMarco && !enFicha) marco.add(limpia);
   };
 
   let i = 0;
@@ -91,6 +93,7 @@ export function leerPagina(html: string): Pagina {
     if (BLOQUE.has(nombre)) cerrar();
     else if (nombre === 'td' || nombre === 'th') linea.push(' ');
     if (nombre === 'nav' || nombre === 'footer') enMarco = Math.max(0, enMarco + (cierre ? -1 : 1));
+    if (nombre === 'article') enFicha = Math.max(0, enFicha + (cierre ? -1 : 1));
     if (cierre) continue;
     if (nombre === 'a' && enlaces.length < MAX_ENLACES) {
       const href = /\shref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/i.exec(html.slice(abre, Math.min(fin, abre + MAX_ETIQUETA)));

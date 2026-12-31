@@ -186,3 +186,10 @@ describe('leerSitio', () => {
     expect(r).toMatchObject({ texto: '', paginas: [{ estado: 'FAILED', motivo: expect.stringContaining('b.co') }] });
   });
 });
+
+describe('lo repetido entre páginas', () => {
+  it('el pie de una ficha no es el pie de la página', () => {
+    const r = leerPagina('<article><h2>Corte</h2><footer>$25.000</footer></article><footer>Calle 1</footer>');
+    expect([...r.marco]).toEqual(['Calle 1']);
+  });
+});

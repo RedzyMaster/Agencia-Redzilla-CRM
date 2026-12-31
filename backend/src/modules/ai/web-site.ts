@@ -122,7 +122,7 @@ export function pedir(url: URL, ms: number, lookup: net.LookupFunction = lookupP
           const comprimida = String(res.headers['content-encoding'] ?? '').toLowerCase();
           if (comprimida === 'gzip') datos = gunzipSync(datos, { maxOutputLength: MAX_BYTES_PAGINA });
           else if (comprimida === 'deflate') datos = inflateSync(datos, { maxOutputLength: MAX_BYTES_PAGINA });
-          else if (comprimida && comprimida !== 'identity') throw new Error('compresión que no se entiende');
+          else if (comprimida && comprimida !== 'identity' && comprimida !== 'none') throw new Error('compresión que no se entiende');
           const juego = /charset=["']?([\w-]+)/i.exec(tipo)?.[1] ?? /<meta[^<>]{0,200}charset=["']?([\w-]+)/i.exec(datos.subarray(0, 4000).toString('latin1'))?.[1];
           let decodificador: TextDecoder;
           try {
@@ -181,6 +181,8 @@ export class ColaDeLecturas {
       return await tarea();
     } finally {
       this.activas.delete(cuenta);
+      // La que acaba de leer pasa al final: con muchos sitios en cola no adelanta a las demás.
+      this.espera.sort((a, b) => Number(a.cuenta === cuenta) - Number(b.cuenta === cuenta));
       this.avanzar();
     }
   }

@@ -17,10 +17,12 @@ import type { Prisma } from '../../generated/prisma/client.js';
 import { claseDeArchivo, FileReaderService } from './file-reader.service.js';
 import { agenteDelCanal, agenteDelChat, agentePrincipal } from '../agents/agent-resolve.js';
 import { AiBudgetExceededError, AiDailyCapExceededError, AiGatewayService, AiUnavailableError } from './ai-gateway.service.js';
-import { agentTurnSchema, MAX_ENVIOS_POR_RESPUESTA, buildAgentSystem, buildPersonContext, toChatHistory, textoParaLaIa, type AgentTurn } from './agent.prompts.js';
+import { agentTurnSchema, schemaDelTurno, MAX_ENVIOS_POR_RESPUESTA, buildAgentSystem, buildPersonContext, toChatHistory, textoParaLaIa, type AgentTurn } from './agent.prompts.js';
 import { motivoDeFallo } from './motivo-de-fallo.js';
 import { SUGGESTED_MODELS } from './providers/ai-provider.js';
 import { AiSuggestionsService } from './ai-suggestions.service.js';
+import { AiActionsService } from './ai-actions.service.js';
+import { activasDe, describir, momentoDeAcciones, type Accion } from './agent-actions.js';
 import { AiLessonsService } from './ai-lessons.service.js';
 import { AiQuestionsService } from './ai-questions.service.js';
 import { clientTurns, mergeQualification, withoutCrmContext, type QualificationEntry } from './agent.quotes.js';
@@ -94,7 +96,14 @@ export class AgentService {
     private readonly lessons: AiLessonsService,
     private readonly questions: AiQuestionsService,
     private readonly files: FileReaderService,
+    private readonly actions: AiActionsService,
   ) {}
+
+  /** Lo que el agente puede hacer en el CRM; `undefined` si no tiene nada encendido. */
+  private accionesDe(accountId: string, cfg: object, personId?: string) {
+    const activas = activasDe((cfg as { actions?: unknown }).actions);
+    return activas.length ? this.actions.contexto(accountId, activas, personId) : undefined;
+  }
 
   // ───────────── Qué agente ─────────────
 
@@ -251,6 +260,8 @@ export class AgentService {
       knownQualification: conversation.person.qualification,
       tagCatalog: catalog.map((t) => t.name),
       referral: conversation.referral,
+      // Si atiende una persona, las acciones son suyas.
+      actions: mode === 'reply' ? await this.accionesDe(accountId, cfg, conversation.personId) : undefined,
     };
 
     let turn: AgentTurn;
@@ -261,7 +272,7 @@ export class AgentService {
         {
           system: buildAgentSystem(promptCtx),
           messages: toChatHistory(history, buildPersonContext(promptCtx)),
-          schema: agentTurnSchema,
+          schema: schemaDelTurno(!!promptCtx.actions),
           maxTokens: 2000,
         },
       );
@@ -304,9 +315,15 @@ export class AgentService {
       const archivos = this.elegidos(turn.files, enviables);
       const texto = turn.reply.trim() || (archivos.length ? 'Te lo envío.' : '');
       const contesto = !!texto;
+      // Si la calificación de este mismo turno ya movió al cliente, el movimiento pedido (pensado desde la etapa anterior) no se
+      // hace: podría devolverlo atrás.
+      const alDia = promptCtx.actions ? await this.accionesDe(accountId, cfg, conversation.personId) : undefined;
+      const movido = alDia?.embudo?.actual?.id !== promptCtx.actions?.embudo?.actual?.id;
+      const pedido: Accion[] = promptCtx.actions ? await this.actions.planear(accountId, conversationId, turn.actions, promptCtx.actions, clientTurns(history)) : [];
+      const plan = movido ? pedido.filter((a) => a.tipo !== 'STAGE') : pedido;
       if (contesto) {
         // Modo entrenamiento: nada llega al cliente hasta que una persona envíe la propuesta (o la corrija).
-        if (cfg.trainingMode) await this.suggestions.create(accountId, conversationId, { text: texto, model, source: 'TRAINING', ...(archivos.length ? { fileIds: archivos.map((f) => f.id) } : {}) });
+        if (cfg.trainingMode) await this.suggestions.create(accountId, conversationId, { text: texto, model, source: 'TRAINING', ...(archivos.length ? { fileIds: archivos.map((f) => f.id) } : {}), ...(plan.length ? { actions: plan } : {}) });
         else {
           const salida = await this.inbox.sendAsAi(accountId, conversationId, texto, model);
           enviado = true;
@@ -318,6 +335,8 @@ export class AgentService {
           if (!(await this.enviarArchivos(accountId, conversationId, archivos, model))) return { enviado, vistos: new Set(history.map((m) => m.id)) };
         }
       }
+      // En entrenamiento van dentro de la propuesta y se hacen solo si alguien la envía.
+      if (!cfg.trainingMode && plan.length) await this.actions.ejecutar(accountId, conversationId, plan);
       // Solo en respuestas al cliente (aquí): en «analyze» atiende una persona y no hay nada que enseñarle a la IA.
       if (turn.notSure) {
         const asked = clientTurns(history).at(-1);
@@ -403,7 +422,7 @@ export class AgentService {
     if (!text.trim()) throw new ServiceUnavailableException('Redzy no devolvió una propuesta nueva; vuelve a intentarlo.');
     // La corrección queda en la propuesta que estaba mal (la que se reemplaza), no en la nueva: ahí está el error del que se aprende.
     await this.prisma.aiSuggestion.update({ where: { id: pending.id }, data: { correction: feedback } });
-    const saved = await this.suggestions.create(accountId, conversationId, { text, model: result.model, source: pending.source, createdById: userId, ...(fileIds.length ? { fileIds } : {}) });
+    const saved = await this.suggestions.create(accountId, conversationId, { text, model: result.model, source: pending.source, createdById: userId, ...(fileIds.length ? { fileIds } : {}), ...(pending.actions ? { actions: pending.actions as unknown as Accion[] } : {}) });
     const lesson = asLesson ? await this.lessons.addFromCorrection(accountId, userId, feedback, pending.id) : null;
     return { id: saved.id, text, model: result.model, isFallback: result.isFallback, lessonCreated: !!lesson };
   }
@@ -593,7 +612,7 @@ export class AgentService {
       agentId
         ? this.prisma.aiAgent.findFirst({ where: { id: agentId, accountId } }).then((a) => {
             if (!a) throw new NotFoundException('Agente no encontrado');
-            return { ...ajustes(a), id: a.id };
+            return { ...ajustes(a), id: a.id, actions: a.actions };
           })
         : this.principal(accountId),
       this.prisma.account.findUniqueOrThrow({ where: { id: accountId }, select: { name: true } }),
@@ -601,15 +620,21 @@ export class AgentService {
       this.lessons.activeForPrompt(accountId),
     ]);
     const enviables = await this.enviablesDe(accountId, cfg);
-    const ctx = { config: cfg, accountName: account.name, tagCatalog: catalog.map((t) => t.name), lessons, files: await this.archivosDe(accountId, cfg), sendables: enviables };
+    const acciones = await this.accionesDe(accountId, cfg);
+    const ctx = { config: cfg, accountName: account.name, tagCatalog: catalog.map((t) => t.name), lessons, files: await this.archivosDe(accountId, cfg), sendables: enviables, actions: acciones };
     const result = await this.conMensajeClaro('probar a Redzy', () =>
       this.gateway.run(
         { accountId, task: 'LAB' },
-        { system: buildAgentSystem(ctx), messages: [...history, { role: 'user' as const, content: message }], schema: agentTurnSchema, maxTokens: 2000 },
+        { system: buildAgentSystem(ctx), messages: [...history, { role: 'user' as const, content: acciones ? `${momentoDeAcciones(acciones).join('\n')}\n\n${message}` : message }], schema: schemaDelTurno(!!acciones), maxTokens: 2000 },
       ),
     );
     const files = this.elegidos(result.data?.files, enviables).map((f) => ({ name: f.name, kind: f.kind }));
-    return { ...result.data, files, sent: message, model: result.model, isFallback: result.isFallback, costUsd: result.costUsd };
+    // En la prueba solo se dice lo que haría. No hay cliente: se toma como recién llegado a la primera etapa.
+    const pedida = (result.data as AgentTurn | undefined)?.actions;
+    const simulado = acciones?.embudo ? { ...acciones, embudo: { ...acciones.embudo, opportunityId: 'prueba', actual: acciones.embudo.etapas[0] ?? null } } : acciones;
+    const dicho = [...history.filter((h) => h.role === 'user').map((h) => h.content), message];
+    const haria = simulado ? (await this.actions.planear(accountId, 'prueba', pedida, simulado, dicho)).map((a) => describir(a, false)) : [];
+    return { ...result.data, actions: haria, files, sent: message, model: result.model, isFallback: result.isFallback, costUsd: result.costUsd };
   }
 }
 

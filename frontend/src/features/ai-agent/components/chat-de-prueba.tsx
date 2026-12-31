@@ -13,7 +13,7 @@ import { ICONO } from "./archivos-del-agente";
 import { coordenadas } from "./coordenadas";
 
 /** `ver`: lo que se muestra en lugar del texto (un archivo o un mapa); `entendio`: lo que la IA leyó de él. */
-type Turno = TurnoDePrueba & { ver?: string; entendio?: string; aviso?: string; enviaria?: Pick<ArchivoDelAgente, "name" | "kind">[] };
+type Turno = TurnoDePrueba & { ver?: string; entendio?: string; aviso?: string; enviaria?: Pick<ArchivoDelAgente, "name" | "kind">[]; haria?: string[] };
 type Envio = { texto: string } | { file: File } | { location: { lat: number; lng: number } };
 
 /** El mismo tope que en un chat real. */
@@ -46,7 +46,7 @@ export function ChatDePrueba({ agenteId, sinGuardar }: { agenteId: string; sinGu
       const aviso = r.handoff ? `Pasaría a una persona${r.handoffReason ? `: ${r.handoffReason}` : ""}` : undefined;
       return [
         { role: "user", content: r.sent, ...mostrado },
-        { role: "assistant", content: r.reply || (r.files?.length ? "Te lo envío." : "(sin texto)"), aviso, enviaria: r.files },
+        { role: "assistant", content: r.reply || (r.files?.length ? "Te lo envío." : "(sin texto)"), aviso, enviaria: r.files, haria: r.actions },
       ] satisfies Turno[];
     },
     onSuccess: (nuevos, envio) => {
@@ -85,6 +85,11 @@ export function ChatDePrueba({ agenteId, sinGuardar }: { agenteId: string; sinGu
                     </p>
                   );
                 })}
+                {t.haria?.map((a) => (
+                  <p key={a} data-testid="haria" className="mt-1 max-w-[85%] rounded-xl border border-dashed border-border px-3 py-2 text-[13px] break-words">
+                    Haría: {a}
+                  </p>
+                ))}
                 {t.entendio ? <p className="mt-1 max-w-[85%] text-xs break-words text-muted">Redzy entendió: {t.entendio}</p> : null}
                 {t.aviso ? <p className="mt-1 text-xs text-muted">{t.aviso}</p> : null}
               </div>

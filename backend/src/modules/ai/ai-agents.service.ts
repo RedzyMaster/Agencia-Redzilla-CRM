@@ -17,6 +17,7 @@ export interface CambiosDeAgente {
   knowledgeBase?: string;
   qualificationCriteria?: { key: string; question: string }[];
   replyDelaySeconds?: number;
+  actions?: string[];
 }
 
 const CON_CANALES = { channels: { select: { channelId: true } }, _count: { select: { files: { where: { use: 'KNOWLEDGE', status: 'READY' } } } } } as const;
@@ -33,6 +34,7 @@ const publico = (a: Fila) => ({
   knowledgeBase: a.knowledgeBase,
   qualificationCriteria: a.qualificationCriteria,
   replyDelaySeconds: a.replyDelaySeconds,
+  actions: a.actions,
   /** Archivos ya leídos: cuentan como «sabe algo» aunque no haya texto escrito. */
   readFiles: a._count?.files ?? 0,
 });
@@ -132,6 +134,7 @@ export class AiAgentsService {
         knowledgeBase: origen.knowledgeBase,
         qualificationCriteria: origen.qualificationCriteria as Prisma.InputJsonValue,
         replyDelaySeconds: origen.replyDelaySeconds,
+        actions: origen.actions,
       },
       include: CON_CANALES,
     });

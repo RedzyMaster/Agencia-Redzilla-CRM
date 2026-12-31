@@ -326,7 +326,8 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
       }
     : undefined;
   // Las notas se pueden ocultar (las internas del equipo y las del sistema por separado): solo cambia lo que se ve, nada se borra.
-  const visibles = messages?.filter((m) => m.type !== "NOTE" || (m.senderType === "SYSTEM" ? verNotasDelSistema : verNotas));
+  // Lo que Redzy hizo en el CRM se ve siempre: es un cambio real y desde ahí se deshace.
+  const visibles = messages?.filter((m) => m.type !== "NOTE" || m.payload?.kind === "ai-action" || (m.senderType === "SYSTEM" ? verNotasDelSistema : verNotas));
   const canAssignOthers = account && ["OWNER", "ADMIN", "MANAGER"].includes(account.role);
   // «WhatsApp · WhatsApp Ventas» repite la plataforma: si el nombre de la cuenta ya la dice, no se repite.
   const plataforma = CHANNEL_META[conversation.channel.type].label;

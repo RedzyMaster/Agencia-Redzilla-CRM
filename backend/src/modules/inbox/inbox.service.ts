@@ -2596,6 +2596,16 @@ export class InboxService {
     return note;
   }
 
+  /** Cambia la marca «deshecho» de la nota de una acción; `false` si ya no estaba como se esperaba. */
+  async marcarAccion(accountId: string, messageId: string, payload: Prisma.InputJsonObject, estaba: boolean): Promise<boolean> {
+    const { count } = await this.prisma.message.updateMany({ where: { id: messageId, accountId, type: 'NOTE', payload: { path: ['undone'], equals: estaba } }, data: { payload } });
+    if (count) {
+      const nota = await this.prisma.message.findFirst({ where: { id: messageId, accountId } });
+      if (nota) this.realtime.toAccount(accountId, 'message.updated', nota);
+    }
+    return count === 1;
+  }
+
   /**
    * Estado que Meta informa de un mensaje. El trabajo corre con concurrencia 8, así que la decisión «¿este estado avanza el
    * mensaje?» se toma dentro de la misma sentencia que lo escribe (`updateMany` condicional por los estados previos

@@ -16,6 +16,7 @@ type Agente = {
   knowledgeBase: string;
   qualificationCriteria: { key: string; question: string }[];
   replyDelaySeconds: number;
+  actions: string[];
 };
 
 const agente = (id: string, name: string, x: Partial<Agente> = {}): Agente => ({
@@ -29,6 +30,7 @@ const agente = (id: string, name: string, x: Partial<Agente> = {}): Agente => ({
   knowledgeBase: "",
   qualificationCriteria: [],
   replyDelaySeconds: 8,
+  actions: [],
   ...x,
 });
 

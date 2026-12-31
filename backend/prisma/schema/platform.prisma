@@ -61,6 +61,8 @@ model AiAgent {
   knowledgeBase         String   @default("")
   qualificationCriteria Json     @default("[]")
   replyDelaySeconds     Int      @default(8)
+  /// Lo que puede hacer en el CRM: STAGE, REMINDER, DATA. Vacío: solo conversa.
+  actions               String[] @default([])
   createdAt             DateTime @default(now())
   updatedAt             DateTime @updatedAt
 
@@ -138,6 +140,8 @@ model AiSuggestion {
   text           String
   /// Archivos del agente propuestos junto al texto (`AiAgentFile.id`)
   fileIds        String[]           @default([])
+  /// Acciones que se hacen si una persona envía la propuesta
+  actions        Json?
   /// Lo que se envió
   finalText      String?
   /// Parecido (0 a 1) entre lo propuesto y lo enviado

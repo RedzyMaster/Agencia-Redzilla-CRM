@@ -764,6 +764,32 @@ export class PipelineService {
     this.realtime.toAccount(accountId, 'opportunity.updated', { id: opp.id });
   }
 
+  /** El embudo donde está el cliente (o el principal, sin cliente) y sus etapas abiertas: nunca ganado ni perdido. */
+  async etapasParaIa(accountId: string, personId?: string) {
+    const opp = personId
+      ? await this.prisma.opportunity.findFirst({ where: { accountId, personId, stage: { kind: 'OPEN' } }, include: { stage: { select: { id: true, name: true } } }, orderBy: { updatedAt: 'desc' } })
+      : null;
+    if (personId && !opp) return null;
+    const pipelineId = opp?.pipelineId ?? (await this.prisma.pipeline.findFirst({ where: { accountId }, orderBy: [{ isDefault: 'desc' }, { position: 'asc' }], select: { id: true } }))?.id;
+    if (!pipelineId) return null;
+    const etapas = await this.prisma.stage.findMany({ where: { accountId, pipelineId, kind: 'OPEN' }, orderBy: { position: 'asc' }, select: { id: true, name: true } });
+    return { opportunityId: opp?.id ?? null, actual: opp ? { id: opp.stage.id, name: opp.stage.name } : null, etapas };
+  }
+
+  /** La IA mueve (o devuelve) entre etapas abiertas, solo si sigue donde se esperaba. */
+  async moveByAi(accountId: string, opportunityId: string, fromStageId: string, toStageId: string, /** Quien lo deshace, si es una persona. */ userId?: string): Promise<boolean> {
+    const opp = await this.prisma.opportunity.findFirst({ where: { id: opportunityId, accountId, stageId: fromStageId }, include: { stage: { select: { name: true, kind: true } } } });
+    if (!opp || opp.stage.kind !== 'OPEN') return false;
+    const stage = await this.prisma.stage.findFirst({ where: { id: toStageId, accountId, pipelineId: opp.pipelineId, kind: 'OPEN' } });
+    if (!stage) return false;
+    const { count } = await this.prisma.opportunity.updateMany({ where: { id: opp.id, accountId, stageId: fromStageId }, data: { stageId: stage.id, stageEnteredAt: new Date() } });
+    if (!count) return false;
+    await this.events.publish(accountId, 'opportunity.stage_changed', { opportunityId, personId: opp.personId, fromStageId, toStageId: stage.id, toStageName: stage.name, isQualified: stage.isQualified, ...(userId ? {} : { by: 'ai' }) });
+    await this.audit.logFor(accountId, userId ?? null, 'opportunity.moved', 'Opportunity', opp.id, { from: opp.stage.name, to: stage.name }, userId ? undefined : { kind: 'AI' });
+    this.realtime.toAccount(accountId, 'opportunity.updated', { id: opportunityId });
+    return true;
+  }
+
   async moveByStageName(accountId: string, opportunityId: string, stageName: string, origin?: AuditOrigin) {
     const opp = await this.prisma.opportunity.findFirst({ where: { id: opportunityId, accountId }, include: { stage: { select: { name: true } } } });
     if (!opp) return;

@@ -20,7 +20,7 @@ describe('La foto de cada persona', () => {
   const plan = `Prueba foto ${marca}`;
   const correo = (n: string) => `foto-${n}-${marca}@example.co`;
   const http = () => request(app.getHttpServer());
-  const como = (m: 'post' | 'patch', ruta: string, sesion = token) => http()[m](`/api${ruta}`).set('authorization', `Bearer ${sesion}`).set('x-account-id', accountId);
+  const como = (m: 'get' | 'post' | 'patch', ruta: string, sesion = token) => http()[m](`/api${ruta}`).set('authorization', `Bearer ${sesion}`).set('x-account-id', accountId);
   const invitar = async (email: string) => ((await como('post', '/members/invite').send({ email, role: 'ADVISOR' }).expect(201)).body.inviteUrl as string).split('/').pop()!;
   const aceptar = (t: string, extra: Record<string, unknown> = {}) => http().post('/api/auth/invitations/accept').send({ token: t, name: 'Persona Con Foto', password: CLAVE, ...extra });
   const fotoDe = async (email: string) => (await prisma.user.findUniqueOrThrow({ where: { email } })).avatarUrl;
@@ -76,6 +76,12 @@ describe('La foto de cada persona', () => {
     await como('patch', '/perfil/foto', suya).send({ photo: FOTO }).expect(200);
     expect(await fotoDe(email)).toBe(FOTO);
     expect(await fotoDe('daniel@redzilla.co')).not.toBe(FOTO);
+    // Llega a la lista y a la ficha del equipo.
+    const lista = (await como('get', '/members').expect(200)).body.members as { id: string; email: string; avatarUrl: string | null }[];
+    const suyo = lista.find((m) => m.email === email)!;
+    expect(suyo.avatarUrl).toBe(FOTO);
+    const rango = `from=${new Date(Date.now() - 86_400_000).toISOString()}&to=${new Date().toISOString()}`;
+    expect((await como('get', `/members/${suyo.id}/profile?${rango}`).expect(200)).body.member.avatarUrl).toBe(FOTO);
     await como('patch', '/perfil/foto', suya).send({ photo: 'https://ejemplo.co/yo.jpg' }).expect(400);
     await como('patch', '/perfil/foto', suya).send({ photo: null }).expect(200);
     expect(await fotoDe(email)).toBeNull();

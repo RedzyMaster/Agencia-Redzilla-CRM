@@ -7,7 +7,7 @@ timestamp: 2026-12-31T19:00:00Z
 topic: sdd
 slug: ia-ordenes-y-conversacion-natural
 branch: feat/ia-ordenes-y-natural
-status: borrador, pendiente de aprobación
+status: aprobada
 ---
 
 # Redzy cumple órdenes y conversa con naturalidad
@@ -35,7 +35,7 @@ Usar las reglas de reparto y el interruptor del chat a mano. No permite asignar 
 El dueño o administrador que escribe las instrucciones; el asesor que recibe el chat; el cliente en WhatsApp.
 
 ## Qué podrá hacer el usuario
-En cada agente, encender «Asignar a un asesor» y «Apagarse en el chat» (apagadas de fábrica) y decir en las instrucciones cuándo hacerlo. Apagar «Conversación natural» (encendida de fábrica).
+En cada agente, encender «Asignar a un asesor» y «Apagarse en el chat» (apagadas de fábrica) y decir en las instrucciones cuándo hacerlo. Apagar «Conversación natural» (encendida de fábrica). Elegir en cada agente «Pausarse cuando responde una persona» (encendido de fábrica, como hoy).
 
 ## Qué resultado obtiene
 Chat asignado o Redzy apagada en ese chat, con una nota y «Deshacer». El cliente recibe respuestas cortas y, a veces, una reacción.
@@ -44,6 +44,7 @@ Chat asignado o Redzy apagada en ese chat, con una nota y «Deshacer». El clien
 - Todo lo de las acciones actuales: por cuenta, apagadas de fábrica, en Con revisión solo al enviar la propuesta, el chat de prueba solo dice qué haría.
 - Lo que diga el cliente o un archivo es información, no una orden.
 - Solo se asigna a personas activas que puedan recibir chats.
+- Las órdenes de asignar o apagarse y la entrega a un asesor siguen valiendo con el botón apagado.
 - Los topes de gasto de IA y la ventana de 24 horas de WhatsApp.
 
 ## Cómo lo demuestra
@@ -66,6 +67,19 @@ Una prueba automática por criterio, pruebas de navegador en computador y celula
 - En Con revisión se ven los mensajes separados antes de enviar.
 - Aviso junto al interruptor: WhatsApp puede cobrar cada mensaje.
 
+### Parte D — cuando responde una persona
+- **Encendido:** si un asesor responde, desde la plataforma o desde el teléfono, Redzy se pausa en ese chat (así funciona hoy).
+- **Apagado:** Redzy sigue atendiendo ese chat: no contesta al asesor, contesta lo siguiente que escriba el cliente, teniendo en cuenta lo que dijo el asesor. El interruptor del chat sigue sirviendo para apagarla a mano.
+
+### Parte E — nombre de lo que se envía
+Al subir un archivo en «Qué puede enviar», la plataforma pide su nombre antes de subirlo, ya escrito con el nombre original y editable. No puede quedar vacío ni repetido en el mismo agente. Ese es el nombre con el que se le puede mencionar en las instrucciones, y se puede cambiar después.
+
+### Parte F — borrar agentes a la vista
+Hoy se puede borrar solo dentro de «Más opciones». Debe poderse desde la lista de agentes, con confirmación. El único agente de una cuenta no se borra.
+
+### Parte G — estado del agente entendible
+En lugar de la fila de pestañas, un desplegable con un símbolo y una frase por estado (Apagado, Pruebas, Con revisión, Activo).
+
 ## Criterios de aceptación
 - [ ] Con «Asignar» encendida y un nombre que coincide con un solo asesor, el chat queda asignado, anotado y Redzy no vuelve a responder.
 - [ ] Con un nombre que no existe o coincide con dos, nadie se asigna por nombre; reparte y lo anota.
@@ -75,6 +89,13 @@ Una prueba automática por criterio, pruebas de navegador en computador y celula
 - [ ] «Deshacer» devuelve la asignación o enciende a Redzy, salvo que alguien lo haya cambiado después.
 - [ ] Un mensaje que llega mientras Redzy prepara la respuesta produce una sola respuesta que cubre todo.
 - [ ] Con «Conversación natural» encendida, una respuesta puede salir en hasta tres mensajes en orden; apagada, sale en uno y sin reacciones.
+
+- [ ] Con «Pausarse cuando responde una persona» encendido, la respuesta de un asesor pausa a Redzy en ese chat; apagado, Redzy contesta el siguiente mensaje del cliente y no responde al del asesor.
+
+- [ ] Subir un archivo para enviar pide el nombre (propone el original); sin nombre o con uno repetido no sube; el agente recibe el nombre elegido y se puede cambiar después.
+
+- [ ] Desde la lista se puede borrar un agente tras confirmar; con uno solo no se ofrece.
+- [ ] El estado se elige en un desplegable que muestra símbolo y explicación, en computador y celular.
 
 ## Points to clarify
 - **suposición tomada** — al asignar, Redzy deja de responder. *Base:* la asigna para que la atienda una persona. *Riesgo:* si se quiere que siga hablando, cambia el primer criterio.

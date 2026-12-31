@@ -76,12 +76,20 @@ model AiAgentFile {
   id         String   @id @default(cuid())
   accountId  String
   agentId    String
-  /// TEXT, DOCUMENT, IMAGE o AUDIO
+  /// KNOWLEDGE (lo que el agente sabe) o SEND (lo que puede enviar)
+  use        String   @default("KNOWLEDGE")
+  /// TEXT, DOCUMENT, IMAGE, AUDIO, VIDEO o LOCATION
   kind       String
   name       String
-  mimeType   String
-  sizeBytes  Int
-  storageRef String
+  /// Vacíos en una ubicación
+  mimeType   String?
+  sizeBytes  Int?
+  storageRef String?
+  /// La frase del dueño: cuándo enviarlo
+  whenToSend String?
+  lat        Float?
+  lng        Float?
+  address    String?
   /// READING, READY o FAILED
   status     String   @default("READING")
   readText   String?
@@ -126,6 +134,8 @@ model AiSuggestion {
   status         AiSuggestionStatus @default(PENDING)
   /// Lo que propuso la IA
   text           String
+  /// Archivos del agente propuestos junto al texto (`AiAgentFile.id`)
+  fileIds        String[]           @default([])
   /// Lo que se envió
   finalText      String?
   /// Parecido (0 a 1) entre lo propuesto y lo enviado

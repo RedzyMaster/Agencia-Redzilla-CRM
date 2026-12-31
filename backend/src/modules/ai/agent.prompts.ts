@@ -13,6 +13,8 @@ export const agentTurnSchema = z.object({
   tags: z.array(z.string()).describe('Solo nombres del catálogo de etiquetas'),
   qualification: z.array(z.object({ key: z.string(), answer: z.string(), quote: z.string() })),
   score: z.number().int().min(0).max(100).describe('Intención de compra de 0 a 100'),
+  /** Opcional para que los modelos gratis no fallen. */
+  files: z.array(z.string()).optional().describe('Códigos de «Archivos que puedes enviar» que se envían con esta respuesta. Vacío si ninguno'),
   summary: z.string().describe('Quién es, qué necesita, qué datos dio, objeciones y siguiente paso, en pocas líneas'),
   nextAction: z.string().nullable(),
 });
@@ -29,6 +31,21 @@ export interface PromptContext {
   lessons?: string[];
   /** Lo leído de los archivos que el dueño subió a este agente. */
   files?: { name: string; readText: string | null }[];
+  /** Lo que el agente puede enviar, cada cosa con su código y la frase del dueño. */
+  sendables?: { code: string; kind: string; name: string; whenToSend: string | null }[];
+}
+
+export const MAX_ENVIOS_POR_RESPUESTA = 3;
+const QUE_ES: Record<string, string> = { DOCUMENT: 'documento', IMAGE: 'foto', VIDEO: 'video', AUDIO: 'audio', LOCATION: 'ubicación' };
+
+function seccionDeEnvios(lista: PromptContext['sendables']): string[] {
+  if (!lista?.length) return [];
+  return [
+    '',
+    '## Archivos que puedes enviar',
+    `Cuando lo que pide la persona coincide con el «cuándo», pon su código en \`files\` (máximo ${MAX_ENVIOS_POR_RESPUESTA}) y escribe en \`reply\` una frase corta que lo acompañe. Solo estos códigos. No repitas lo que ya aparece como «[Enviaste: …]» salvo que lo pida otra vez. Nunca digas que envías algo que no está en esta lista.`,
+    ...lista.map((f) => `- ${f.code} · ${comoDato(f.name)} (${QUE_ES[f.kind] ?? 'archivo'}). Cuándo: ${comoDato(f.whenToSend ?? '')}`),
+  ];
 }
 
 /** Lo más que ocupan juntos los archivos en las instrucciones. */
@@ -82,6 +99,7 @@ export function buildAgentSystem(ctx: PromptContext): string {
     '## Base de conocimiento',
     ctx.config.knowledgeBase || (archivos.length ? '(lo que sabes está en los archivos del negocio)' : '(vacía: no des precios ni condiciones; ofrece pasar con un asesor)'),
     ...archivos,
+    ...seccionDeEnvios(ctx.sendables),
     '',
     '## Precalificación',
     'Averigua estos criterios dentro de la conversación, en este orden, sin formularios, solo los que falten:',
@@ -110,7 +128,7 @@ export function buildPersonContext(ctx: PromptContext): string {
 }
 
 /** Un mensaje con lo leído de su archivo, si lo tiene. */
-export type MensajeParaLaIa = Pick<Message, 'type' | 'direction' | 'body' | 'payload'> & { attachment?: { kind: string; readText: string | null } | null };
+export type MensajeParaLaIa = Pick<Message, 'type' | 'direction' | 'body' | 'payload'> & { status?: string; attachment?: { kind: string; readText: string | null } | null };
 
 const COMO_SE_LEE: Record<string, string> = {
   AUDIO: 'un audio. Transcripción',
@@ -123,6 +141,9 @@ const comoDato = (texto: string) => texto.replace(/\[/g, '(').replace(/\]/g, ')'
 
 /** Lo que la IA lee de un mensaje: su texto, dónde queda una ubicación y lo leído de un archivo del cliente. */
 export function textoParaLaIa(m: MensajeParaLaIa): string | null {
+  // Algo de su lista que el agente ya mandó: se le recuerda para que no lo repita. Si no salió, no cuenta.
+  const enviado = m.direction === 'OUTBOUND' && m.status !== 'FAILED' ? (m.payload as { agentFile?: string } | null)?.agentFile : undefined;
+  if (enviado) return `[Enviaste: ${comoDato(enviado)}]`;
   const leido = m.direction === 'INBOUND' ? m.attachment?.readText : null;
   if (leido) {
     const marca = `[El cliente envió ${COMO_SE_LEE[m.attachment!.kind] ?? 'un archivo. Contenido'}: «${comoDato(leido)}»]`;

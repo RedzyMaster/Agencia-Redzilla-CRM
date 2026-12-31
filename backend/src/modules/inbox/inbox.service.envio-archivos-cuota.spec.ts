@@ -11,7 +11,7 @@ function setup(opts: { usado?: number; yaEnviado?: unknown; adjuntoCreado?: bool
     message: { findFirst: vi.fn().mockResolvedValue(opts.yaEnviado ?? null) },
     aiAgentFile: { groupBy: vi.fn().mockResolvedValue([]) },
     messageAttachment: {
-      create: vi.fn().mockResolvedValue({}), groupBy: vi.fn().mockResolvedValue([{ _max: { sizeBytes: opts.usado ?? 0 } }]),
+      create: vi.fn().mockResolvedValue({}), groupBy: vi.fn().mockResolvedValue([{ storageRef: 'acc-1/biblioteca', _max: { sizeBytes: opts.usado ?? 0 } }]),
       findFirst: vi.fn().mockResolvedValue(opts.adjuntoCreado ? { id: 'att' } : null),
     },
     conversation: { update: vi.fn().mockResolvedValue({}) },
@@ -44,9 +44,9 @@ describe('Espacio de la cuenta y subidas a la vez', () => {
 
   it('lo que saben los agentes también ocupa el espacio de la cuenta', async () => {
     const s = setup({ usado: MAX_ALMACENADO_POR_CUENTA - PNG.byteLength });
-    s.prisma.aiAgentFile.groupBy.mockResolvedValue([{ _max: { sizeBytes: 1 } }]);
+    s.prisma.aiAgentFile.groupBy.mockResolvedValue([{ storageRef: 'acc-1/agente', _max: { sizeBytes: 1 } }]);
     await expect(enviar(s)).rejects.toBeInstanceOf(PayloadTooLargeException);
-    expect(s.prisma.aiAgentFile.groupBy).toHaveBeenCalledWith({ by: ['storageRef'], where: { accountId: 'acc-1' }, _max: { sizeBytes: true } });
+    expect(s.prisma.aiAgentFile.groupBy).toHaveBeenCalledWith({ by: ['storageRef'], where: { accountId: 'acc-1', storageRef: { not: null } }, _max: { sizeBytes: true } });
   });
 
   it('dos subidas a la vez no pueden pasarse del tope juntas: la segunda cuenta lo que la primera ya reservó', async () => {

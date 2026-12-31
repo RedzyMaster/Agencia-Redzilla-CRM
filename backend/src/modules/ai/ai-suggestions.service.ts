@@ -13,6 +13,8 @@ export interface CreateSuggestionInput {
   createdById?: string;
   /** Lo que la persona dijo con «Corregir» para que la IA rehiciera la propuesta. */
   correction?: string;
+  /** Archivos del agente que van con el texto. */
+  fileIds?: string[];
 }
 
 /** Intentos al guardar una propuesta cuando varias llegan a la vez al mismo chat (cada choque deja pasar a otra). */
@@ -38,7 +40,7 @@ export class AiSuggestionsService {
       this.prisma.$transaction(async (tx) => {
         await tx.aiSuggestion.updateMany({ where: { accountId, conversationId, status: 'PENDING' }, data: { status: 'SUPERSEDED', resolvedAt: new Date() } });
         return tx.aiSuggestion.create({
-          data: { accountId, conversationId, source: input.source, text: input.text, model: input.model, createdById: input.createdById ?? null, correction: input.correction ?? null },
+          data: { accountId, conversationId, source: input.source, text: input.text, model: input.model, createdById: input.createdById ?? null, correction: input.correction ?? null, fileIds: input.fileIds ?? [] },
         });
       });
     let suggestion;
@@ -64,6 +66,22 @@ export class AiSuggestionsService {
     const { accountId } = TenantContext.current();
     await this.inbox.get(conversationId);
     return this.pending(accountId, conversationId);
+  }
+
+  /** Los archivos de una propuesta que siguen en la lista de su agente. */
+  async filesOf(accountId: string, fileIds: string[] | null | undefined) {
+    if (!fileIds?.length) return [];
+    return this.prisma.aiAgentFile.findMany({ where: { accountId, id: { in: fileIds }, use: 'SEND' }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] });
+  }
+
+  /** La persona quita un archivo de la propuesta antes de enviarla. */
+  async removeFile(conversationId: string, fileId: string) {
+    const { accountId } = TenantContext.current();
+    await this.inbox.get(conversationId);
+    const pending = await this.pending(accountId, conversationId);
+    if (!pending) return;
+    await this.prisma.aiSuggestion.updateMany({ where: { id: pending.id, accountId, status: 'PENDING' }, data: { fileIds: pending.fileIds.filter((id) => id !== fileId) } });
+    await this.inbox.emitConversation(accountId, conversationId);
   }
 
   /** Los chats de esta persona con una propuesta de la IA esperando, para marcarlos en la lista (un asesor, solo los suyos). */
@@ -111,7 +129,16 @@ export class AiSuggestionsService {
       where: { id: pending.id, status: 'PENDING' },
       data: { status: outcome.status, similarity: outcome.similarity, finalText: message.body, messageId: message.id, resolvedAt: new Date(), resolvedById: e.payload.userId ?? null },
     });
-    if (res.count) await this.inbox.emitConversation(e.accountId, e.payload.conversationId);
+    if (!res.count) return;
+    await this.inbox.emitConversation(e.accountId, e.payload.conversationId);
+    // La persona mandó la propuesta (tal cual o editada): sus archivos salen detrás. Si escribió otra cosa, no.
+    if (outcome.status === 'UNUSED') return;
+    for (const archivo of await this.filesOf(e.accountId, pending.fileIds)) {
+      const r = await this.inbox
+        .sendAgentFile(e.accountId, e.payload.conversationId, archivo, { senderType: 'USER', senderUserId: e.payload.userId })
+        .catch((err: Error) => ({ sent: false as const, reason: err.message }));
+      if (!r.sent) await this.inbox.addSystemNote(e.accountId, e.payload.conversationId, `No se pudo enviar «${archivo.name}»: ${r.reason}`);
+    }
   }
 
   /** Acierto de las últimas propuestas resueltas y reparto por estado. */

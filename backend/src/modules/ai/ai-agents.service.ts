@@ -19,7 +19,7 @@ export interface CambiosDeAgente {
   replyDelaySeconds?: number;
 }
 
-const CON_CANALES = { channels: { select: { channelId: true } }, _count: { select: { files: { where: { status: 'READY' } } } } } as const;
+const CON_CANALES = { channels: { select: { channelId: true } }, _count: { select: { files: { where: { use: 'KNOWLEDGE', status: 'READY' } } } } } as const;
 type Fila = Prisma.AiAgentGetPayload<{ include: typeof CON_CANALES }>;
 
 const publico = (a: Fila) => ({

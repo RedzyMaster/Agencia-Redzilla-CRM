@@ -1346,8 +1346,10 @@ export class InboxService {
       // Se cuenta cada archivo guardado una sola vez: un mensaje y su copia en la biblioteca comparten el mismo archivo.
       const guardados = await this.prisma.messageAttachment.groupBy({ by: ['storageRef'], where: { accountId, storageRef: { not: null } }, _max: { sizeBytes: true } });
       // Lo que saben los agentes usa el mismo cupo; una copia de un agente comparte el archivo y cuenta una sola vez.
-      const deAgentes = await this.prisma.aiAgentFile.groupBy({ by: ['storageRef'], where: { accountId }, _max: { sizeBytes: true } });
-      const usado = [...guardados, ...deAgentes].reduce((suma, g) => suma + (g._max.sizeBytes ?? 0), 0);
+      const deAgentes = await this.prisma.aiAgentFile.groupBy({ by: ['storageRef'], where: { accountId, storageRef: { not: null } }, _max: { sizeBytes: true } });
+      // Lo que un agente ya envió queda en el chat con la misma referencia: cuenta una sola vez.
+      const porArchivo = new Map([...guardados, ...deAgentes].filter((g) => g.storageRef !== null).map((g) => [g.storageRef, g._max.sizeBytes ?? 0]));
+      const usado = [...porArchivo.values()].reduce((suma, bytes) => suma + bytes, 0);
       const reservado = this.espacioReservado.get(accountId) ?? 0;
       if (usado + reservado + data.byteLength > MAX_ALMACENADO_POR_CUENTA) {
         throw new PayloadTooLargeException('La cuenta llegó al límite de espacio para archivos. Borra archivos de la biblioteca para seguir enviando.');
@@ -2034,7 +2036,7 @@ export class InboxService {
   async deliver(
     accountId: string,
     conversationId: string,
-    input: { senderType: SenderType; senderUserId?: string; type: 'TEXT' | 'TEMPLATE' | 'INTERACTIVE' | 'LOCATION' | ClaseDeArchivo; body?: string; /** Pregunta con botones de respuesta (tipo `INTERACTIVE`, solo WhatsApp). */ interactiveButtons?: { id: string; title: string }[]; /** Un lugar en el mapa (tipo `LOCATION`): se guarda como las ubicaciones que llegan y sale por el canal con su mapa. */ location?: { latitude: number; longitude: number; name?: string; address?: string }; media?: MediaParaEnviar; /** Un sticker: se guarda como imagen marcada `kind: 'sticker'` y sale por el canal como sticker. */ sticker?: boolean; /** Un mensaje reenviado desde otro chat: se guarda con la marca `forwarded` (solo la ve el equipo). */ forwarded?: boolean; templateName?: string; templateLanguage?: string; templateComponents?: unknown[]; templateButtons?: string[]; templateMedia?: SentMedia; aiModel?: string; clientId?: string; replyTo?: ReplyTo; /** Mensaje de una difusión: lleva la marca `payload.broadcast` y, si su chat está resuelto, no avisa a las pantallas. */ broadcast?: { id: string; name: string; recipientId: string } },
+    input: { senderType: SenderType; senderUserId?: string; type: 'TEXT' | 'TEMPLATE' | 'INTERACTIVE' | 'LOCATION' | ClaseDeArchivo; body?: string; /** Pregunta con botones de respuesta (tipo `INTERACTIVE`, solo WhatsApp). */ interactiveButtons?: { id: string; title: string }[]; /** Un lugar en el mapa (tipo `LOCATION`): se guarda como las ubicaciones que llegan y sale por el canal con su mapa. */ location?: { latitude: number; longitude: number; name?: string; address?: string }; media?: MediaParaEnviar; /** Nombre del archivo o ubicación de la lista del agente que se está enviando. */ agentFile?: string; /** Un sticker: se guarda como imagen marcada `kind: 'sticker'` y sale por el canal como sticker. */ sticker?: boolean; /** Un mensaje reenviado desde otro chat: se guarda con la marca `forwarded` (solo la ve el equipo). */ forwarded?: boolean; templateName?: string; templateLanguage?: string; templateComponents?: unknown[]; templateButtons?: string[]; templateMedia?: SentMedia; aiModel?: string; clientId?: string; replyTo?: ReplyTo; /** Mensaje de una difusión: lleva la marca `payload.broadcast` y, si su chat está resuelto, no avisa a las pantallas. */ broadcast?: { id: string; name: string; recipientId: string } },
   ): Promise<Message> {
     const conversation = await this.prisma.conversation.findFirstOrThrow({
       where: { id: conversationId, accountId },
@@ -2065,7 +2067,8 @@ export class InboxService {
             ? { buttons: input.templateButtons }
             : undefined;
     // La marca de difusión se suma a lo demás (los botones de la plantilla se conservan).
-    const payloadDelMensaje: Prisma.InputJsonObject | undefined = input.broadcast ? { ...payloadBase, broadcast: { id: input.broadcast.id, name: input.broadcast.name, recipientId: input.broadcast.recipientId } } : payloadBase;
+    const conLoDelAgente: Prisma.InputJsonObject | undefined = input.agentFile ? { ...payloadBase, agentFile: input.agentFile } : payloadBase;
+    const payloadDelMensaje: Prisma.InputJsonObject | undefined = input.broadcast ? { ...conLoDelAgente, broadcast: { id: input.broadcast.id, name: input.broadcast.name, recipientId: input.broadcast.recipientId } } : conLoDelAgente;
     const crearMensaje = (db: Pick<Prisma.TransactionClient, 'message'>) => db.message.create({
       data: {
         accountId,
@@ -2455,6 +2458,29 @@ export class InboxService {
     await this.events.publish(accountId, 'message.sent', { conversationId, messageId: message.id, senderType: 'AI' });
     await this.emitConversation(accountId, conversationId);
     return message;
+  }
+
+  /**
+   * Manda un archivo o una ubicación de la lista de un agente: la IA por su cuenta, o la persona que aprobó su propuesta.
+   * Las mismas reglas de canal y ventana de 24 h; lo que no sale devuelve el motivo.
+   */
+  async sendAgentFile(
+    accountId: string,
+    conversationId: string,
+    archivo: { kind: string; name: string; mimeType: string | null; sizeBytes: number | null; storageRef: string | null; lat: number | null; lng: number | null; address: string | null },
+    por: { senderType: 'AI'; aiModel: string } | { senderType: 'USER'; senderUserId?: string },
+  ): Promise<{ sent: true } | { sent: false; reason: string }> {
+    let contenido: Pick<Parameters<InboxService['deliver']>[2], 'type' | 'location' | 'media'>;
+    if (archivo.kind === 'LOCATION' && archivo.lat !== null && archivo.lng !== null) {
+      contenido = { type: 'LOCATION', location: { latitude: archivo.lat, longitude: archivo.lng, name: archivo.name, address: archivo.address ?? undefined } };
+    } else if (archivo.storageRef && archivo.mimeType) {
+      const data = await this.storage.read(accountId, archivo.storageRef);
+      contenido = { type: archivo.kind as ClaseDeArchivo, media: { storageRef: archivo.storageRef, mimeType: archivo.mimeType, fileName: archivo.name, sizeBytes: archivo.sizeBytes ?? data.byteLength, data } };
+    } else return { sent: false, reason: 'El archivo ya no está' };
+    const message = await this.deliver(accountId, conversationId, { ...contenido, ...por, agentFile: archivo.name });
+    if (por.senderType === 'AI') await this.events.publish(accountId, 'message.sent', { conversationId, messageId: message.id, senderType: 'AI' });
+    await this.emitConversation(accountId, conversationId);
+    return message.status === 'FAILED' ? { sent: false, reason: message.error ?? 'El canal no lo aceptó' } : { sent: true };
   }
 
   /**

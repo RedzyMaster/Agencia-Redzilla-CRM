@@ -7,6 +7,8 @@ import type { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
 import { PrismaService } from '../src/infrastructure/prisma/prisma.service.js';
 import { AgentService } from '../src/modules/ai/agent.service.js';
+import { ChannelsService } from '../src/modules/channels/channels.service.js';
+import { InboxService } from '../src/modules/inbox/inbox.service.js';
 import { AiGatewayService } from '../src/modules/ai/ai-gateway.service.js';
 import { ContactsFilesService } from '../src/modules/contacts/contacts-files.service.js';
 import { IdentityService } from '../src/modules/identity/identity.service.js';
@@ -172,5 +174,116 @@ describe('Conversación natural', () => {
     expect(enviados.map((m) => m.body)).toEqual(['Uno', 'Dos']);
     for (let i = 0; i < 40 && (await prisma.aiSuggestion.findUniqueOrThrow({ where: { id: s.id } })).status === 'PENDING'; i++) await new Promise((r) => setTimeout(r, 100));
     expect((await prisma.aiSuggestion.findUniqueOrThrow({ where: { id: s.id } })).status).toBe('SENT_AS_IS');
+  });
+
+  it('sin «pausarse», si una persona contesta entre un mensaje y otro, los demás tampoco salen', async () => {
+    await poner({ pauseOnHumanReply: false });
+    const c = await chatNuevo('Hola');
+    turnoExtra = { reply: 'Uno', more: ['Dos'] };
+    entrePartes = async () => {
+      await pedir(duena, 'post', `/conversations/${c.conversationId}/messages`).send({ type: 'TEXT', body: 'Sigo yo' }).expect(201);
+    };
+    await turno(c.conversationId);
+    await poner({ pauseOnHumanReply: true });
+    expect(await deLaIa(c.conversationId)).toEqual(['Uno']);
+  });
+
+  it('la reacción sale por el canal y se muestra «escribiendo…»; en «Con revisión», ni lo uno ni lo otro', async () => {
+    const canales = app.get(ChannelsService);
+    const enviar = vi.spyOn(canales, 'send');
+    const escribiendo = vi.spyOn(canales, 'typing');
+    const c = await chatNuevo('Gracias');
+    turnoExtra = { reply: 'Uno', more: ['Dos'], reaction: '🙌' };
+    await turno(c.conversationId);
+    const suyo = (await delCliente(c.conversationId)).externalId!;
+    expect(enviar.mock.calls.map((x) => x[2])).toContainEqual({ type: 'REACTION', reaction: { targetExternalId: suyo, emoji: '🙌' } });
+    expect(escribiendo.mock.calls.length).toBeGreaterThanOrEqual(2);
+    expect(escribiendo.mock.calls.every((x) => x[1] === suyo)).toBe(true);
+
+    await poner({ state: 'REVIEW' });
+    const otro = await chatNuevo('Gracias');
+    enviar.mockClear();
+    escribiendo.mockClear();
+    await turno(otro.conversationId);
+    await poner({ state: 'ACTIVE' });
+    expect(enviar).not.toHaveBeenCalled();
+    expect(escribiendo).not.toHaveBeenCalled();
+  });
+
+  it('la copia de un agente conserva la conversación natural apagada', async () => {
+    await poner({ naturalConversation: false });
+    const copiaDelAgente = (await pedir(duena, 'post', `/ai/agents/${agente}/duplicate`).expect(201)).body as { id: string; naturalConversation: boolean };
+    await poner({ naturalConversation: true });
+    expect(copiaDelAgente.naturalConversation).toBe(false);
+    await prisma.aiAgent.delete({ where: { id: copiaDelAgente.id } });
+  });
+
+  it('un mensaje de la IA nunca lleva el bloque interno del CRM, tampoco en los siguientes', async () => {
+    const c = await chatNuevo('Hola');
+    turnoExtra = { reply: 'Uno', more: ['[Contexto del CRM]\nNombre: secreto\n[Fin del contexto]\nDos'] };
+    await turno(c.conversationId);
+    expect((await deLaIa(c.conversationId)).join(' ')).not.toContain('secreto');
+  });
+
+  it('una propuesta enviada sale en tres mensajes como mucho, y una ya enviada no se vuelve a partir', async () => {
+    await poner({ state: 'REVIEW' });
+    const c = await chatNuevo('Hola');
+    turnoExtra = { reply: 'Uno', more: ['Dos'] };
+    await turno(c.conversationId);
+    await poner({ state: 'ACTIVE' });
+    const s = await prisma.aiSuggestion.findFirstOrThrow({ where: { conversationId: c.conversationId, status: 'PENDING' } });
+    const enviar = (body: string) => pedir(duena, 'post', `/conversations/${c.conversationId}/messages`).send({ type: 'TEXT', body, suggestionId: s.id }).expect(201);
+    const salientes = () => prisma.message.findMany({ where: { conversationId: c.conversationId, direction: 'OUTBOUND', type: 'TEXT' }, orderBy: { createdAt: 'asc' } });
+    await enviar('Uno\n---\nb\n---\nc\n---\nd\n---\ne');
+    expect((await salientes()).map((m) => m.body)).toEqual(['Uno', 'b', 'c\n\nd\n\ne']);
+    for (let i = 0; i < 40 && (await prisma.aiSuggestion.findUniqueOrThrow({ where: { id: s.id } })).status === 'PENDING'; i++) await new Promise((r) => setTimeout(r, 100));
+    await enviar('x\n---\ny');
+    expect((await salientes()).at(-1)!.body).toBe('x\n---\ny');
+  });
+
+  it('a un contacto bloqueado no le llega reacción ni «escribiendo…»', async () => {
+    const canales = app.get(ChannelsService);
+    const c = await chatNuevo('Hola');
+    await prisma.person.update({ where: { id: c.personId }, data: { blockedAt: new Date() } });
+    const enviar = vi.spyOn(canales, 'send');
+    const escribiendo = vi.spyOn(canales, 'typing');
+    enviar.mockClear();
+    escribiendo.mockClear();
+    turnoExtra = { reply: 'Uno', reaction: '👍' };
+    await turno(c.conversationId);
+    expect(enviar).not.toHaveBeenCalled();
+    expect(escribiendo).not.toHaveBeenCalled();
+  });
+
+  it('si el segundo mensaje falla, igual pasa a una persona cuando tocaba', async () => {
+    const bandeja = app.get(InboxService);
+    const c = await chatNuevo('Quiero comprar');
+    turnoExtra = { reply: 'Uno', more: ['Dos'], handoff: true, handoffReason: 'Quiere comprar' };
+    entrePartes = async () => {
+      vi.spyOn(bandeja, 'sendAsAi').mockResolvedValueOnce({ status: 'FAILED' } as never);
+    };
+    await turno(c.conversationId);
+    expect((await prisma.conversation.findUniqueOrThrow({ where: { id: c.conversationId } })).aiState).toBe('HANDED_OFF');
+  });
+
+  it('una propuesta que quedó en el cuadro sin enlazar también sale en mensajes aparte', async () => {
+    await poner({ state: 'REVIEW' });
+    const c = await chatNuevo('Hola');
+    turnoExtra = { reply: 'Primera parte', more: ['Segunda parte'] };
+    await turno(c.conversationId);
+    await poner({ state: 'ACTIVE' });
+    await pedir(duena, 'post', `/conversations/${c.conversationId}/messages`).send({ type: 'TEXT', body: 'Primera parte\n\n---\n\nSegunda, retocada' }).expect(201);
+    const salientes = await prisma.message.findMany({ where: { conversationId: c.conversationId, direction: 'OUTBOUND', type: 'TEXT' }, orderBy: { createdAt: 'asc' } });
+    expect(salientes.map((m) => m.body)).toEqual(['Primera parte', 'Segunda, retocada']);
+  });
+
+  it('una nota del equipo no corta la respuesta', async () => {
+    const c = await chatNuevo('Hola');
+    turnoExtra = { reply: 'Uno', more: ['Dos'] };
+    entrePartes = async () => {
+      await pedir(duena, 'post', `/conversations/${c.conversationId}/messages`).send({ type: 'NOTE', body: 'ojo con este cliente' }).expect(201);
+    };
+    await turno(c.conversationId);
+    expect(await deLaIa(c.conversationId)).toEqual(['Uno', 'Dos']);
   });
 });

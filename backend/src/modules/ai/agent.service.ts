@@ -266,18 +266,18 @@ export class AgentService {
     return new Promise<void>((listo) => setTimeout(listo, ms));
   }
 
-  /** Los demás mensajes de una respuesta. Si mientras tanto alguien toma el chat, se detiene y devuelve `false`. */
-  private async seguirEscribiendo(accountId: string, conversationId: string, primeroId: string | undefined, mensajes: string[], model: string): Promise<boolean> {
+  /** Los demás mensajes de una respuesta. Se detiene si alguien toma el chat mientras tanto o si un envío falla. */
+  private async seguirEscribiendo(accountId: string, conversationId: string, primeroId: string | undefined, mensajes: string[], model: string): Promise<'enviados' | 'tomado' | 'fallo'> {
     for (const texto of mensajes) {
       await this.inbox.escribiendo(accountId, conversationId).catch(() => {});
       await this.pausa(Math.min(1000 + texto.length * 25, 4000));
       const chat = await this.inbox.findForSystem(accountId, conversationId);
-      if (!chat || chat.status !== 'BOT' || !chat.aiEnabled || chat.aiState !== 'ATTENDING') return false;
+      if (!chat || chat.status !== 'BOT' || !chat.aiEnabled || chat.aiState !== 'ATTENDING') return 'tomado';
       const recientes = await this.inbox.recentMessages(accountId, conversationId, 10);
-      if (recientes.slice(recientes.findIndex((m) => m.id === primeroId) + 1).some(respondioUnaPersona)) return false;
-      if ((await this.inbox.sendAsAi(accountId, conversationId, texto, model))?.status === 'FAILED') return false;
+      if (recientes.slice(recientes.findIndex((m) => m.id === primeroId) + 1).some((m) => m.type !== 'NOTE' && respondioUnaPersona(m))) return 'tomado';
+      if ((await this.inbox.sendAsAi(accountId, conversationId, texto, model))?.status === 'FAILED') return 'fallo';
     }
-    return true;
+    return 'enviados';
   }
 
   /** Devuelve algo solo si la IA contestó (enviado o propuesto). `pendientes`: mensajes que la respuesta anterior no alcanzó a ver. */
@@ -402,7 +402,7 @@ export class AgentService {
       const archivos = this.elegidos(turn.files, enviables);
       const texto = turn.reply.trim() || (archivos.length ? 'Te lo envío.' : '');
       const contesto = !!texto;
-      const mensajes = mensajesDe(texto, promptCtx.natural ? turn.more : null);
+      const mensajes = mensajesDe(texto, promptCtx.natural ? turn.more?.map(withoutCrmContext) : null);
       // Si la calificación de este mismo turno ya movió al cliente, el movimiento pedido (pensado desde la etapa anterior) no se
       // hace: podría devolverlo atrás.
       const alDia = promptCtx.actions ? await this.accionesDe(accountId, cfg, conversation.personId) : undefined;
@@ -422,8 +422,10 @@ export class AgentService {
             await this.routing.handoff(accountId, conversationId, { reason: 'No se pudo enviar la respuesta con sus archivos' });
             return { enviado, vistos: new Set(history.map((m) => m.id)) };
           }
-          if (mensajes.length > 1 && salida?.status !== 'FAILED' && !(await this.seguirEscribiendo(accountId, conversationId, salida?.id, mensajes.slice(1), model))) return { enviado, vistos: new Set(history.map((m) => m.id)) };
-          if (!(await this.enviarArchivos(accountId, conversationId, archivos, model))) return { enviado, vistos: new Set(history.map((m) => m.id)) };
+          const resto = mensajes.length > 1 && salida?.status !== 'FAILED' ? await this.seguirEscribiendo(accountId, conversationId, salida?.id, mensajes.slice(1), model) : 'enviados';
+          // Alguien tomó el chat: lo demás sobra. Si fue un envío fallido, lo que había que hacer se hace igual.
+          if (resto === 'tomado') return { enviado, vistos: new Set(history.map((m) => m.id)) };
+          if (resto === 'enviados' && !(await this.enviarArchivos(accountId, conversationId, archivos, model))) return { enviado, vistos: new Set(history.map((m) => m.id)) };
         }
       }
       // Solo en respuestas al cliente (aquí): en «analyze» atiende una persona y no hay nada que enseñarle a la IA.

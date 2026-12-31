@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, HttpException, Injectable, Logger, NotFoundException, PayloadTooLargeException, UnprocessableEntityException } from '@nestjs/common';
-import { partirEnMensajes, REACCIONES } from '../ai/conversacion-natural.js';
+import { MAX_MENSAJES, partirEnMensajes, REACCIONES } from '../ai/conversacion-natural.js';
 import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { estaBloqueada } from '../tenancy/cuenta-bloqueada.js';
@@ -981,7 +981,7 @@ export class InboxService {
     }
 
     // Una propuesta de Redzy en varios mensajes sale igual: cada parte aparte.
-    const partes = input.type === 'TEXT' && input.suggestionId ? await this.partesDeLaPropuesta(scope.accountId, conversationId, input.suggestionId, body) : null;
+    const partes = input.type === 'TEXT' ? await this.partesDeLaPropuesta(scope.accountId, conversationId, body) : null;
     let message: Message;
     try {
       message = await this.deliver(scope.accountId, conversationId, {
@@ -1010,7 +1010,12 @@ export class InboxService {
     if (partes) {
       let anterior = message;
       for (const [i, parte] of partes.slice(1).entries()) {
-        if (anterior.status === 'FAILED') break;
+        // Lo que no salió queda a la vista del equipo, para que no se pierda.
+        if (anterior.status === 'FAILED') {
+          const pendiente = partes.slice(i + 1).join('\n\n');
+          await this.addSystemNote(scope.accountId, conversationId, `No salió el resto del mensaje:\n\n${pendiente}`);
+          break;
+        }
         anterior = await this.deliver(scope.accountId, conversationId, { senderType: 'USER', senderUserId: scope.userId, type: 'TEXT', body: parte, ...(input.clientId ? { clientId: `${input.clientId}:${i + 2}` } : {}) });
         this.realtime.toAccount(scope.accountId, 'message.created', anterior);
       }
@@ -1019,11 +1024,23 @@ export class InboxService {
     return this.registrarRespuestaHumana(conversationId, conversation, message, scope, partes ? body : undefined);
   }
 
-  private async partesDeLaPropuesta(accountId: string, conversationId: string, suggestionId: string, escrito: string): Promise<string[] | null> {
-    const propuesta = await this.prisma.aiSuggestion.findFirst({ where: { id: suggestionId, accountId, conversationId }, select: { text: true } });
-    if (!propuesta || partirEnMensajes(propuesta.text).length < 2) return null;
+  /**
+   * Los mensajes de una propuesta de Redzy, si lo escrito viene de una: lleva el separador y conserva al menos una de sus
+   * partes. Se mira el texto y no solo el enlace con la propuesta, que se pierde al llegar otra o al volver al chat: el
+   * cliente no debe recibir los «---».
+   */
+  private async partesDeLaPropuesta(accountId: string, conversationId: string, escrito: string): Promise<string[] | null> {
     const partes = partirEnMensajes(escrito);
-    return partes.length > 1 ? partes : null;
+    if (partes.length < 2) return null;
+    const recientes = await this.prisma.aiSuggestion.findMany({ where: { accountId, conversationId }, orderBy: { createdAt: 'desc' }, take: 5, select: { text: true } });
+    const deRedzy = recientes.some((p) => {
+      const suyas = partirEnMensajes(p.text);
+      return suyas.length > 1 && suyas.some((s) => partes.includes(s));
+    });
+    if (!deRedzy) return null;
+    // Nunca más mensajes de los que mandaría Redzy: lo que sobre va junto en el último.
+    if (partes.length > MAX_MENSAJES) partes.splice(MAX_MENSAJES - 1, partes.length, partes.slice(MAX_MENSAJES - 1).join('\n\n'));
+    return partes;
   }
 
   /** Entrega la ubicación del asesor por el canal. Dos peticiones iguales a la vez devuelven el mismo mensaje. */
@@ -2577,8 +2594,8 @@ export class InboxService {
 
   /** «Escribiendo…» en el canal, sobre el último mensaje del cliente. */
   async escribiendo(accountId: string, conversationId: string): Promise<void> {
-    const ultimo = await this.prisma.message.findFirst({ where: { accountId, conversationId, direction: 'INBOUND', externalId: { not: null } }, orderBy: { createdAt: 'desc' }, select: { externalId: true, conversation: { select: { channel: true } } } });
-    if (ultimo?.externalId) await this.channels.typing(ultimo.conversation.channel, ultimo.externalId);
+    const ultimo = await this.prisma.message.findFirst({ where: { accountId, conversationId, direction: 'INBOUND', externalId: { not: null } }, orderBy: { createdAt: 'desc' }, select: { externalId: true, conversation: { select: { channel: true, person: { select: { blockedAt: true } } } } } });
+    if (ultimo?.externalId && !ultimo.conversation.person.blockedAt) await this.channels.typing(ultimo.conversation.channel, ultimo.externalId);
   }
 
   /**
@@ -2591,7 +2608,7 @@ export class InboxService {
     const destino = ultimos.find((m) => m.id === messageId);
     if (!destino?.externalId || ultimos.some((m) => m.reactions.length)) return;
     const chat = await this.findForSystem(accountId, conversationId);
-    if (!chat) return;
+    if (!chat || chat.person.blockedAt) return;
     const adapter = this.channels.adapter(chat.channel.type);
     const identifier = adapter.canReact ? pickRecipient(chat.person.identifiers, adapter.recipientIdentifier) : null;
     if (!identifier) return;

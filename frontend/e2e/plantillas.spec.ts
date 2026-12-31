@@ -135,9 +135,9 @@ test.describe("Plantillas en la conversación", () => {
     const enviados = await interceptarEnvio(app);
     await simularVentana(app, false);
     await abrirChat(app, /Carlos Andrés Pérez/);
-    await expect(app.getByRole("button", { name: "Elegir plantilla" })).toBeVisible();
+    await expect(app.getByRole("button", { name: /Elegir plantilla|^Plantillas$/ })).toBeVisible();
     await expect(app.getByPlaceholder(/Escribe un mensaje/)).toHaveCount(0);
-    await app.getByRole("button", { name: "Elegir plantilla" }).click();
+    await app.getByRole("button", { name: /Elegir plantilla|^Plantillas$/ }).click();
     await selector(app).getByRole("button", { name: /seguimiento_general/ }).click();
     await selector(app).getByRole("textbox", { name: "Dato 1" }).fill("Jorgito");
     expect(await desplazamientoHorizontal(app)).toBe(0);

@@ -220,7 +220,7 @@ test.describe("Ventana de 24 h", () => {
     await abrirChat(app, /Carlos Andrés Pérez/);
     const aviso = app.getByRole("status").filter({ hasText: "Ventana de 24 horas cerrada" });
     await expect(aviso).toContainText("Solo puedes escribir con una plantilla aprobada");
-    await expect(app.getByRole("button", { name: "Elegir plantilla" })).toBeVisible();
+    await expect(app.getByRole("button", { name: /Elegir plantilla|^Plantillas$/ })).toBeVisible();
     expect(await desplazamientoHorizontal(app)).toBe(0);
   });
 
@@ -233,7 +233,7 @@ test.describe("Ventana de 24 h", () => {
     });
     await abrirChat(app, /Carlos Andrés Pérez/);
     await expect(app.getByPlaceholder(/Escribe un mensaje/)).toBeVisible();
-    await expect(app.getByRole("button", { name: "Elegir plantilla" })).toBeVisible({ timeout: 12_000 });
+    await expect(app.getByRole("button", { name: /Elegir plantilla|^Plantillas$/ })).toBeVisible({ timeout: 12_000 });
     await expect(app.getByPlaceholder(/Escribe un mensaje/)).toHaveCount(0);
   });
 });

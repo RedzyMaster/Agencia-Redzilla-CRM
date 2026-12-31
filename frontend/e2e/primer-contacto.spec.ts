@@ -76,7 +76,7 @@ test("con la ventana cerrada (ya había escrito) sigue el aviso de siempre y no 
   await abrirChat(app, CERRADA());
   await expect(aviso(app)).toContainText("Ventana de 24 horas cerrada");
   await expect(app.getByText("Aún no te ha escrito")).toHaveCount(0);
-  await expect(app.getByRole("button", { name: "Elegir plantilla" })).toBeVisible();
+  await expect(app.getByRole("button", { name: /Elegir plantilla|^Plantillas$/ })).toBeVisible();
   await expect(app.getByRole("button", { name: "Iniciar con un flujo" })).toHaveCount(0);
 });
 

@@ -642,12 +642,13 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
       ) : mode === "reply" && windowClosed ? (
         <div className="p-3">
           {/* Compacto: una sola fila (qué pasa + qué hacer + el botón). En el celular el botón baja a su propia línea. */}
-          <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-[13px] leading-snug">
+          <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-[13px] leading-snug sm:flex-nowrap sm:justify-center">
             <Clock className="size-4 shrink-0 text-warning" aria-hidden />
-            <p className="min-w-0 flex-1 max-sm:basis-[calc(100%-1.75rem)]">
+            <p className="min-w-0 flex-1 max-sm:basis-[calc(100%-1.75rem)] sm:flex-none sm:truncate">
               <strong className="font-semibold">Ventana de 24 horas cerrada.</strong> <span className="text-foreground/75">Solo puedes escribir con una plantilla aprobada.</span>
             </p>
-            <Button size="sm" variant="primary" className="max-sm:h-11 max-sm:w-full" onClick={() => setPlantillas(true)}>
+            {/* En el escritorio «Plantillas» ya está en la barra de arriba; el botón solo hace falta en el celular. */}
+            <Button size="sm" variant="primary" className="h-11 w-full sm:hidden" onClick={() => setPlantillas(true)}>
               <ChannelIcon type="WHATSAPP" className="size-4" />
               Elegir plantilla
             </Button>

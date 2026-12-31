@@ -981,7 +981,7 @@ export class InboxService {
     }
 
     // Una propuesta de Redzy en varios mensajes sale igual: cada parte aparte.
-    const partes = input.type === 'TEXT' ? await this.partesDeLaPropuesta(scope.accountId, conversationId, body) : null;
+    const partes = input.type === 'TEXT' ? await this.partesDeLaPropuesta(scope.accountId, conversationId, body, input.suggestionId) : null;
     let message: Message;
     try {
       message = await this.deliver(scope.accountId, conversationId, {
@@ -1029,13 +1029,14 @@ export class InboxService {
    * partes. Se mira el texto y no solo el enlace con la propuesta, que se pierde al llegar otra o al volver al chat: el
    * cliente no debe recibir los «---».
    */
-  private async partesDeLaPropuesta(accountId: string, conversationId: string, escrito: string): Promise<string[] | null> {
+  private async partesDeLaPropuesta(accountId: string, conversationId: string, escrito: string, enlazada?: string): Promise<string[] | null> {
     const partes = partirEnMensajes(escrito);
     if (partes.length < 2) return null;
-    const recientes = await this.prisma.aiSuggestion.findMany({ where: { accountId, conversationId }, orderBy: { createdAt: 'desc' }, take: 5, select: { text: true } });
+    const recientes = await this.prisma.aiSuggestion.findMany({ where: { accountId, conversationId }, orderBy: { createdAt: 'desc' }, take: 5, select: { id: true, status: true, text: true } });
     const deRedzy = recientes.some((p) => {
       const suyas = partirEnMensajes(p.text);
-      return suyas.length > 1 && suyas.some((s) => partes.includes(s));
+      // Enlazada y pendiente vale aunque se haya reescrito entera; sin enlace, hace falta que quede alguna parte suya.
+      return suyas.length > 1 && ((p.id === enlazada && p.status === 'PENDING') || suyas.some((s) => partes.includes(s)));
     });
     if (!deRedzy) return null;
     // Nunca más mensajes de los que mandaría Redzy: lo que sobre va junto en el último.

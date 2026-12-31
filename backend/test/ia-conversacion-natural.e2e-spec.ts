@@ -286,4 +286,16 @@ describe('Conversación natural', () => {
     await turno(c.conversationId);
     expect(await deLaIa(c.conversationId)).toEqual(['Uno', 'Dos']);
   });
+
+  it('una propuesta enlazada y reescrita entera también sale en mensajes aparte', async () => {
+    await poner({ state: 'REVIEW' });
+    const c = await chatNuevo('Hola');
+    turnoExtra = { reply: 'Hola Ana.', more: ['¿Te va el lunes?'] };
+    await turno(c.conversationId);
+    await poner({ state: 'ACTIVE' });
+    const s = await prisma.aiSuggestion.findFirstOrThrow({ where: { conversationId: c.conversationId, status: 'PENDING' } });
+    await pedir(duena, 'post', `/conversations/${c.conversationId}/messages`).send({ type: 'TEXT', body: 'Hola Ana!\n\n---\n\n¿Te va el martes?', suggestionId: s.id }).expect(201);
+    const salientes = await prisma.message.findMany({ where: { conversationId: c.conversationId, direction: 'OUTBOUND', type: 'TEXT' }, orderBy: { createdAt: 'asc' } });
+    expect(salientes.map((m) => m.body)).toEqual(['Hola Ana!', '¿Te va el martes?']);
+  });
 });

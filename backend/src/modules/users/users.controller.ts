@@ -1,11 +1,11 @@
-import { Body, Controller, Get, Param, Patch, Post, Put } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put } from '@nestjs/common';
 import { z } from 'zod';
 import { AccountScoped, CurrentUser, PermitidoBloqueada, type AuthUser } from '../../common/decorators/auth.decorators.js';
 import { UsersService } from './users.service.js';
 import { whatsappDuenoSchema, type WhatsappDuenoInput } from './whatsapp-dueno.js';
 
 const roleEnum = z.enum(['OWNER', 'ADMIN', 'MANAGER', 'ADVISOR', 'VIEWER']);
-const inviteSchema = z.object({ email: z.string().trim().toLowerCase().email(), role: roleEnum });
+const inviteSchema = z.object({ email: z.string().trim().toLowerCase().email(), role: roleEnum, canManageTemplates: z.boolean().optional(), canSendBroadcasts: z.boolean().optional() });
 const updateMemberSchema = z.object({ role: roleEnum.optional(), isActive: z.boolean().optional(), canManageTemplates: z.boolean().optional(), canSendBroadcasts: z.boolean().optional() });
 const viewSchema = z.object({ ficha: z.boolean().nullable().optional(), menuCompacto: z.boolean().nullable().optional() });
 const nombreSchema = z.object({ name: z.string().trim().min(2).max(80) });
@@ -24,7 +24,14 @@ export class UsersController {
   @AccountScoped('OWNER', 'ADMIN')
   @Post('invite')
   invite(@Body({ schema: inviteSchema }) body: z.infer<typeof inviteSchema>) {
-    return this.users.invite(body.email, body.role);
+    return this.users.invite(body.email, body.role, body);
+  }
+
+  @AccountScoped('OWNER', 'ADMIN')
+  @Delete('invitations/:id')
+  @HttpCode(204)
+  cancelInvitation(@Param('id') id: string) {
+    return this.users.cancelInvitation(id);
   }
 
   @AccountScoped('OWNER', 'ADMIN')

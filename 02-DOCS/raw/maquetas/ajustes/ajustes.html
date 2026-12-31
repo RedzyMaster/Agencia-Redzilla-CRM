@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Maqueta · Ajustes</title>
+<style>
+:root{--r:#e5232a;--r2:#a50f14;--n:#17171a;--f:#f6f6f3;--b:#e6e5e0;--m:#6f6e68}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--f);color:var(--n);font:14px/1.45 system-ui,"Segoe UI",sans-serif}
+.top{background:var(--n);color:#aaa;font-size:11px;letter-spacing:.08em;padding:9px 16px}
+main{max-width:1180px;margin:0 auto;padding:22px 16px 60px}
+.kick{font-size:11px;letter-spacing:.1em;color:var(--m);font-weight:700;text-transform:uppercase}
+h1{font-size:30px;font-weight:900;letter-spacing:-.02em;margin-bottom:12px}h1 span{color:var(--r)}
+h2{font-size:16px}h2+p,.sub{color:var(--m);font-size:13px}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--b);margin-bottom:16px;flex-wrap:wrap}
+.tabs button{background:none;border:0;border-bottom:4px solid transparent;padding:12px 14px;font:700 14px system-ui;color:var(--m);cursor:pointer}
+.tabs button.on{color:var(--n);border-color:var(--r)}
+section{display:none}section.on{display:block}
+.card{background:#fff;border:1px solid var(--b);border-radius:22px;padding:18px;margin-bottom:14px}
+.head{display:flex;gap:12px;align-items:center;margin-bottom:12px;flex-wrap:wrap}.head .t{flex:1;min-width:180px}
+.ic{width:42px;height:42px;border-radius:14px;background:#fde8e9;display:grid;place-items:center;font-size:19px;flex:none}
+.hero{display:flex;align-items:center;gap:18px;border-radius:24px;padding:16px 22px;color:#fff;background:linear-gradient(100deg,#201417 45%,#8d1217);margin-bottom:14px;flex-wrap:wrap}
+.hero img{width:118px;height:118px;object-fit:contain}.hero .t{flex:1;min-width:220px}.hero b{font-size:21px;display:block}.hero p{color:#f0cccc;font-size:13px}
+.bar{height:8px;border-radius:9px;background:#ffffff30;overflow:hidden;margin-top:8px;max-width:360px}.bar i{display:block;height:100%;background:#fff}
+.btn{border:1px solid var(--b);background:#fff;border-radius:12px;padding:9px 14px;font:600 13px system-ui;cursor:pointer;color:var(--n)}
+.btn.r{background:var(--r);border-color:var(--r);color:#fff}.btn.big{padding:13px 22px;font-size:15px}
+.g4{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:14px}.g3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.g2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.kpi{border:1px solid var(--b);border-radius:18px;padding:13px 15px;background:#fff}.kpi small{color:var(--m)}.kpi b{display:block;font-size:25px;font-weight:900}
+.kpi.red{background:linear-gradient(135deg,#ee3a3f,var(--r2));color:#fff;border:0}.kpi.red small{color:#ffd9da}
+.filtros{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+input,select{border:1px solid var(--b);border-radius:12px;padding:10px 12px;font:inherit;background:#fff;min-width:0}
+.filtros input{flex:1;min-width:200px}
+.chips{display:flex;gap:6px;flex-wrap:wrap}.chips button{border:1px solid var(--b);background:#fff;border-radius:99px;padding:7px 14px;cursor:pointer;font:600 13px system-ui}.chips button.on{background:var(--n);color:#fff}
+.tw{overflow-x:auto}table{width:100%;border-collapse:collapse;min-width:640px}th{text-align:left;font-size:11px;color:var(--m);text-transform:uppercase;padding:8px}td{padding:11px 8px;border-top:1px solid var(--b);vertical-align:middle}
+.per{display:flex;gap:10px;align-items:center}.av{width:38px;height:38px;border-radius:99px;display:grid;place-items:center;font-weight:800;font-size:13px;flex:none;position:relative}
+.av u{position:absolute;right:-1px;bottom:-1px;width:11px;height:11px;border-radius:99px;border:2px solid #fff;background:#bbb}.av u.on{background:#19a152}
+.per small{display:block;color:var(--m)}
+.tag{display:inline-block;font-size:11px;font-weight:800;border-radius:99px;padding:3px 10px;background:#e3f6ea;color:#11703a;white-space:nowrap}
+.tag.a{background:#fff2d6;color:#8a5a00}.tag.x{background:#fde4e4;color:var(--r2)}.tag.g{background:#efeee9;color:#55544f}
+.sw{display:inline-block;width:34px;height:20px;border-radius:99px;background:#dddcd6;position:relative;vertical-align:middle;margin-right:6px;cursor:pointer}.sw:after{content:"";position:absolute;width:16px;height:16px;border-radius:99px;background:#fff;top:2px;left:2px}.sw.on{background:var(--r)}.sw.on:after{left:16px}
+.perm{display:block;font-size:12px;color:var(--m);white-space:nowrap;margin:2px 0}
+.tile{border:1px solid var(--b);border-radius:18px;padding:14px;background:#fff}.tile p{font-size:12.5px;color:var(--m)}
+.si{color:#11703a;font-weight:900}.no{color:#c4c3bd}td.c,th.c{text-align:center}
+.modal{display:none;position:fixed;inset:0;background:#0009;z-index:9;place-items:center;padding:16px}.modal.on{display:grid}.modal .card{width:min(620px,100%);margin:0;max-height:92vh;overflow:auto}
+.roles{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:6px 0 12px}.rol{border:2px solid var(--b);border-radius:16px;padding:11px;cursor:pointer}.rol small{display:block;color:var(--m)}.rol.on{border-color:var(--r);background:#fff5f5}
+label{font-size:12px;color:var(--m);font-weight:700;display:block;margin:6px 0 4px}
+.paso{display:flex;gap:8px;margin-top:12px;justify-content:flex-end}
+.nota{font-size:11.5px;color:var(--m);margin-top:8px}
+@media(max-width:760px){.g4{grid-template-columns:1fr 1fr}.g3,.g2,.roles{grid-template-columns:1fr}.hero img{width:80px;height:80px}}
+</style>
+</head>
+<body>
+<div class="top">MAQUETA · datos inventados · se pueden tocar las pestañas y el botón «Invitar persona»</div>
+<main>
+<p class="kick">Tienda Demo · Ajustes</p>
+<h1 id="titulo">Tu <span>equipo</span></h1>
+<div class="tabs">
+<button class="on" onclick="ver('equipo','Tu <span>equipo</span>',this)">👥 Equipo</button>
+<button onclick="ver('canales','Tus <span>canales</span>',this)">💬 Canales</button>
+<button onclick="ver('plantillas','Tus <span>plantillas</span>',this)">📄 Plantillas</button>
+<button onclick="ver('etiquetas','Tus <span>etiquetas</span>',this)">🏷️ Etiquetas</button>
+<button onclick="ver('auditoria','Quién hizo <span>qué</span>',this)">🛡️ Auditoría</button>
+</div>
+
+<section id="equipo" class="on">
+  <div class="hero"><img src="saluda.webp" alt=""><div class="t"><b>Invita a quien atiende contigo</b><p>Cada persona recibe un enlace por correo, crea su contraseña y entra con el rol que elijas.</p><div class="bar"><i style="width:80%"></i></div><p style="margin-top:4px">4 de 5 cupos de tu plan usados</p></div><button class="btn r big" onclick="abrir()">＋ Invitar persona</button></div>
+  <div class="g4">
+    <div class="kpi red"><small>Personas activas</small><b>3</b><small>1 invitación por aceptar</small></div>
+    <div class="kpi"><small>Conectadas ahora</small><b>1</b><small>de 3</small></div>
+    <div class="kpi"><small>Sin avisos en el celular</small><b>2</b><small>no se enteran si llega un chat</small></div>
+    <div class="kpi"><small>Atención baja</small><b>1</b><small>dejó chats esperando</small></div>
+  </div>
+  <div class="card">
+    <div class="filtros"><div class="chips"><button class="on">Personas 3</button><button>Invitaciones 1</button><button>Sin acceso 1</button></div><input placeholder="🔎 Buscar por nombre o correo"><select><option>Todos los roles</option><option>Administrador</option><option>Gerente</option><option>Asesor</option><option>Observador</option></select></div>
+    <div class="tw"><table><tr><th>Persona</th><th>Rol</th><th>Permisos extra</th><th>Cómo va</th><th>Acceso</th></tr>
+    <tr><td><div class="per"><span class="av" style="background:#e1f4ee;color:#0d6b52">DG<u class="on"></u></span><span><b>Daniel Gómez</b> <span class="tag g">Tú</span><small>daniel@ejemplo.co · conectado</small></span></div></td><td><span class="tag x">Propietario</span></td><td class="sub">Todo, por su rol</td><td><span class="tag">Atención 94</span> <span class="tag">2 dispositivos</span></td><td>—</td></tr>
+    <tr><td><div class="per"><span class="av" style="background:#f5f0dc;color:#7a6311">LM<u></u></span><span><b>Laura Martínez</b><small>laura@ejemplo.co · hace 2 días</small></span></div></td><td><select><option>Gerente</option><option>Asesor</option><option>Administrador</option></select></td><td><span class="perm"><span class="sw on"></span>Plantillas</span><span class="perm"><span class="sw"></span>Difusiones</span></td><td><span class="tag x">Atención 40</span> <span class="tag">1 dispositivo</span></td><td><span class="sw on"></span></td></tr>
+    <tr><td><div class="per"><span class="av" style="background:#f7e2f3;color:#8a2a74">CR<u></u></span><span><b>Camilo Rojas</b><small>camilo@ejemplo.co · hace 1 día</small></span></div></td><td><select><option>Asesor</option><option>Gerente</option></select></td><td><span class="perm"><span class="sw"></span>Plantillas</span><span class="perm"><span class="sw"></span>Difusiones</span></td><td><span class="tag">Atención 78</span> <span class="tag g">Sin avisos</span></td><td><span class="sw on"></span></td></tr>
+    <tr><td><div class="per"><span class="av" style="background:#eee;color:#666">✉️</span><span><b>sofia@ejemplo.co</b><small>vence en 6 días</small></span></div></td><td>Asesor</td><td class="sub">Ninguno</td><td><span class="tag a">Invitación pendiente</span></td><td><button class="btn">Reenviar</button> <button class="btn">Cancelar</button></td></tr>
+    </table></div>
+  </div>
+  <div class="card">
+    <div class="head"><span class="ic">🛡️</span><div class="t"><h2>Qué puede hacer cada rol</h2><p>Para elegir bien antes de invitar.</p></div></div>
+    <div class="tw"><table><tr><th></th><th class="c">Administrador</th><th class="c">Gerente</th><th class="c">Asesor</th><th class="c">Observador</th></tr>
+    <tr><td>Ver chats y contactos</td><td class="c">Todos</td><td class="c">Todos</td><td class="c">Solo los suyos</td><td class="c">Solo lee</td></tr>
+    <tr><td>Responder clientes</td><td class="c si">✓</td><td class="c si">✓</td><td class="c si">✓</td><td class="c no">—</td></tr>
+    <tr><td>Crear etiquetas</td><td class="c si">✓</td><td class="c si">✓</td><td class="c no">—</td><td class="c no">—</td></tr>
+    <tr><td>Plantillas y difusiones</td><td class="c si">✓</td><td class="c">Con permiso</td><td class="c">Con permiso</td><td class="c no">—</td></tr>
+    <tr><td>Invitar y cambiar roles</td><td class="c si">✓</td><td class="c no">—</td><td class="c no">—</td><td class="c no">—</td></tr>
+    <tr><td>Conectar canales y pagar el plan</td><td class="c si">✓</td><td class="c no">—</td><td class="c no">—</td><td class="c no">—</td></tr>
+    <tr><td>Ver la auditoría</td><td class="c si">✓</td><td class="c no">—</td><td class="c no">—</td><td class="c no">—</td></tr></table></div>
+    <p class="nota">El propietario es uno solo y puede todo.</p>
+  </div>
+</section>
+
+<section id="canales">
+  <div class="hero"><img src="llamada.webp" alt=""><div class="t"><b>Tus números de WhatsApp</b><p>Todo lo que te escriban llega a la misma bandeja.</p></div><button class="btn r big">＋ Conectar WhatsApp</button></div>
+  <div class="g2">
+    <div class="card"><div class="head"><span class="ic">💬</span><div class="t"><h2>Ventas principal</h2><p>+57 300 123 4567 · último mensaje hace 4 min</p></div><span class="tag">Conectado</span></div><div class="head" style="margin:0"><button class="btn">✏️ Editar</button><button class="btn">📞 Horario de llamadas</button><button class="btn">Probar</button><span style="margin-left:auto"><span class="sw on"></span>Encendido</span></div></div>
+    <div class="card" style="border-style:dashed;text-align:center"><h2>¿Otro número?</h2><p>Tu plan Básico incluye 1. Con otro plan puedes sumar más.</p><p style="margin-top:10px"><button class="btn">Preguntar por WhatsApp</button></p></div>
+  </div>
+</section>
+
+<section id="plantillas">
+  <div class="hero"><img src="cartero.webp" alt=""><div class="t"><b>Mensajes aprobados por Meta</b><p>Los que puedes enviar cuando pasaron más de 24 horas.</p></div><button class="btn r big">＋ Nueva plantilla</button></div>
+  <div class="g4"><div class="kpi red"><small>Aprobadas</small><b>3</b><small>listas para usar</small></div><div class="kpi"><small>En revisión</small><b>1</b><small>Meta suele tardar minutos</small></div><div class="kpi"><small>Rechazadas</small><b>0</b></div><div class="kpi"><small>Borradores</small><b>1</b></div></div>
+  <div class="card"><div class="filtros"><input placeholder="🔎 Buscar plantilla"><select><option>Todas las categorías</option><option>Marketing</option><option>Utilidad</option></select><select><option>Todos los estados</option></select></div>
+    <div class="g3"><div class="tile"><span class="tag">Aprobada</span> <span class="tag g">Marketing · imagen</span><h2 style="margin-top:8px">promo_enero</h2><p>Hola {{1}}, este mes tienes…</p><p style="margin-top:8px"><button class="btn">Ver</button> <button class="btn">Usar en difusión</button></p></div><div class="tile"><span class="tag">Aprobada</span> <span class="tag g">Utilidad · texto</span><h2 style="margin-top:8px">recordatorio_cita</h2><p>Te esperamos el {{1}} a las {{2}}.</p><p style="margin-top:8px"><button class="btn">Ver</button> <button class="btn">Usar en difusión</button></p></div><div class="tile"><span class="tag a">En revisión</span> <span class="tag g">Marketing · video</span><h2 style="margin-top:8px">lanzamiento</h2><p>Mira lo nuevo que llegó…</p><p style="margin-top:8px"><button class="btn">Ver</button></p></div></div></div>
+</section>
+
+<section id="etiquetas">
+  <div class="hero"><img src="carpeta.webp" alt=""><div class="t"><b>Ordena tus clientes</b><p>Redzy usa solo estos nombres, así los filtros y las difusiones hablan el mismo idioma.</p></div></div>
+  <div class="card"><div class="head"><span class="ic">＋</span><div class="t"><h2>Nueva etiqueta</h2><p>Se ve como quedará antes de guardarla.</p></div></div>
+    <div class="filtros"><input placeholder="Nombre, por ejemplo: Cliente frecuente"><select><option>intención</option><option>servicio</option><option>objeción</option><option>origen</option><option>ciudad</option></select><span style="align-self:center">🔴 🟠 🟡 🟢 🔵 🟣</span><span class="tag x" style="align-self:center">Cliente frecuente</span><button class="btn r">Agregar</button></div></div>
+  <div class="card"><div class="filtros"><div class="chips"><button class="on">Todas</button><button>Tuyas</button><button>De Redzy ✨</button></div><input placeholder="🔎 Buscar etiqueta"></div>
+    <div class="g3"><div class="tile">✨ <b>Quiere comprar</b><p>intención · 18 contactos · la pone la IA</p></div><div class="tile">✨ <b>Pide precio</b><p>intención · 9 contactos · la pone la IA</p></div><div class="tile">🟢 <b>Cliente frecuente</b><p>servicio · 12 contactos</p></div><div class="tile">🔵 <b>Medellín</b><p>ciudad · 31 contactos</p></div></div></div>
+</section>
+
+<section id="auditoria">
+  <div class="hero"><img src="inventor.webp" alt=""><div class="t"><b>Todo queda anotado</b><p>Quién invitó, cambió un rol o envió una difusión, y cuándo.</p></div></div>
+  <div class="card"><div class="filtros"><div class="chips"><button class="on">Hoy</button><button>7 días</button><button>30 días</button></div><select><option>Todas las personas</option></select><select><option>Todo tipo de cambio</option><option>Equipo</option><option>Canales</option><option>Difusiones</option></select><button class="btn">⬇ Descargar</button></div>
+    <div class="head"><span class="ic">👥</span><div class="t"><b>Daniel invitó a sofia@ejemplo.co</b><p class="sub">Como Asesor · hoy 9:14</p></div></div>
+    <div class="head"><span class="ic">🔁</span><div class="t"><b>Daniel cambió el rol de Laura</b><p class="sub">De Asesor a Gerente · ayer 4:02 p. m.</p></div></div>
+    <div class="head"><span class="ic">📣</span><div class="t"><b>Laura envió la difusión «Promo»</b><p class="sub">A 23 personas · lunes 11:30</p></div></div></div>
+</section>
+</main>
+
+<div class="modal" id="m"><div class="card">
+  <div class="head"><span class="ic">✉️</span><div class="t"><h2>Invitar personas</h2><p>Te queda 1 cupo.</p></div><button class="btn" onclick="cerrar()">✕</button></div>
+  <label>Correo (puedes pegar varios, separados por coma)</label><input style="width:100%" placeholder="sofia@empresa.com">
+  <label>Rol</label>
+  <div class="roles">
+    <div class="rol" onclick="rol(this,false)"><b>Administrador</b><small>Todo, incluido equipo, canales y pagos</small></div>
+    <div class="rol" onclick="rol(this,true)"><b>Gerente</b><small>Ve todos los chats y ordena el trabajo</small></div>
+    <div class="rol on" onclick="rol(this,true)"><b>Asesor</b><small>Atiende solo sus chats y contactos</small></div>
+    <div class="rol" onclick="rol(this,false)"><b>Observador</b><small>Solo mira, no escribe</small></div>
+  </div>
+  <div id="extra"><label>Permisos extra</label><span class="perm"><span class="sw" onclick="this.classList.toggle('on')"></span>Puede crear plantillas</span><span class="perm"><span class="sw" onclick="this.classList.toggle('on')"></span>Puede enviar difusiones</span></div>
+  <div class="paso"><button class="btn" onclick="cerrar()">Cancelar</button><button class="btn r">Enviar invitación</button></div>
+</div></div>
+<script>
+function ver(id,t,b){document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id===id));document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x===b));titulo.innerHTML=t}
+function abrir(){m.classList.add('on')}function cerrar(){m.classList.remove('on')}
+function rol(e,x){document.querySelectorAll('.rol').forEach(r=>r.classList.toggle('on',r===e));extra.style.display=x?'':'none'}
+</script>
+</body>
+</html>

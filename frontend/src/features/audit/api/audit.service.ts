@@ -32,10 +32,10 @@ const inicioDia = (d: string) => new Date(`${d}T00:00:00`).toISOString();
 const finDia = (d: string) => new Date(`${d}T23:59:59.999`).toISOString();
 
 export const auditService = {
-  lista: (f: FiltrosAuditoria, cursor?: string) =>
+  lista: (f: FiltrosAuditoria, cursor?: string, take = 30) =>
     api.get<{ items: AccionAuditada[]; nextCursor: string | null }>("/audit", {
       query: {
-        take: 30,
+        take,
         actorId: f.actorId,
         kind: f.kind,
         type: f.type,

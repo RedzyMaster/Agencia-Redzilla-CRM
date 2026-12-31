@@ -2,15 +2,19 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { Bot, ChevronRight, Cog, Filter, Sparkles, User } from "lucide-react";
+import { toast } from "sonner";
+import { Bot, ChevronRight, Cog, Download, Filter, Sparkles, User } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { HojaInferior } from "@/components/ui/hoja-inferior";
 import { Aviso, Badge, Card, CardHeader, Field, Input, Select, Skeleton } from "@/components/ui/primitives";
 import { EmptyState } from "@/components/brand/brand";
+import { descargarArchivo } from "@/features/contacts/descargar-archivo";
+import { Heroe } from "@/features/shell/components/piezas-cuenta";
 import { useMembers } from "@/features/team";
+import { aCsv } from "@/lib/csv";
 import { fullDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import type { AccionAuditada, FiltrosAuditoria, QuienActuo } from "../api/audit.service";
+import { auditService, type AccionAuditada, type FiltrosAuditoria, type QuienActuo } from "../api/audit.service";
 import { useAuditoria, useTiposAuditoria } from "../hooks/use-audit";
 
 /** Todo control táctil mide al menos 44 px de alto en el celular, y los campos no hacen zoom (16 px). */
@@ -136,6 +140,39 @@ function Detalle({ a, onClose }: { a: AccionAuditada | null; onClose: () => void
   );
 }
 
+const ATAJOS = [
+  { dias: 1, nombre: "Hoy" },
+  { dias: 7, nombre: "7 días" },
+  { dias: 30, nombre: "30 días" },
+];
+
+/** AAAA-MM-DD en la hora local, contando hacia atrás desde hoy. */
+function haceDias(n: number) {
+  const d = new Date();
+  d.setDate(d.getDate() - n);
+  return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-");
+}
+
+/** Tope de la descarga: diez páginas de cien. */
+const PAGINAS_DE_DESCARGA = 10;
+
+async function descargar(filtros: FiltrosAuditoria) {
+  const filas: AccionAuditada[] = [];
+  let cursor: string | undefined;
+  for (let n = 0; n < PAGINAS_DE_DESCARGA; n++) {
+    const pagina = await auditService.lista(filtros, cursor, 100);
+    filas.push(...pagina.items);
+    cursor = pagina.nextCursor ?? undefined;
+    if (!cursor) break;
+  }
+  const csv = aCsv([
+    ["Cuándo", "Quién", "Qué hizo", "Sobre qué", "Detalle"],
+    ...filas.map((a) => [fullDate(a.at), a.actor.name, a.text, OBJETO[a.object.type] ?? "Cuenta", a.detail.map((d) => `${d.etiqueta}: ${d.valor}`).join(" | ")]),
+  ]);
+  descargarArchivo(new Blob([csv], { type: "text/csv;charset=utf-8" }), `auditoria-${haceDias(0)}.csv`);
+  if (cursor) toast.warning(`El archivo trae las ${filas.length} acciones más recientes. Acota las fechas para bajar el resto.`);
+}
+
 /** G2 · «Auditoría» en Ajustes: quién hizo qué y cuándo. Tarjetas en el celular (filtros en una hoja inferior), tabla en el computador. */
 export function AuditoriaTab() {
   const [filtros, setFiltros] = useState<FiltrosAuditoria>({});
@@ -144,6 +181,13 @@ export function AuditoriaTab() {
   const [abierta, setAbierta] = useState<AccionAuditada | null>(null);
   const { data, isPending, isError, hasNextPage, fetchNextPage, isFetchingNextPage, refetch } = useAuditoria(filtros);
   const items = data?.pages.flatMap((p) => p.items) ?? [];
+  const [bajando, setBajando] = useState(false);
+  const bajar = () => {
+    setBajando(true);
+    descargar(filtros)
+      .catch(() => toast.error("No se pudo descargar. Intenta de nuevo."))
+      .finally(() => setBajando(false));
+  };
 
   // Al bajar hasta el final carga la página siguiente (el botón «Cargar más» hace lo mismo para quien no desplaza).
   const centinela = useRef<HTMLDivElement>(null);
@@ -156,9 +200,36 @@ export function AuditoriaTab() {
   }, [hasNextPage, isFetchingNextPage, fetchNextPage, items.length]);
 
   return (
+    <div className="space-y-4">
+      <Heroe imagen="/redzy/informes/inventor.webp">
+        <h2 className="text-xl font-bold">Todo queda anotado</h2>
+        <p className="text-[13px] text-white/80">Quién invitó, cambió un rol o envió una difusión, y cuándo.</p>
+      </Heroe>
     <Card>
       <CardHeader title="Auditoría" description="Quién hizo qué y cuándo en tu cuenta: tu equipo, la IA, Redzy y lo automático. Solo se lee: no se edita ni se borra." />
       <div className="space-y-4 p-4 md:p-5">
+        <div className="flex flex-wrap items-center gap-2">
+          <div role="group" aria-label="Fechas rápidas" className="flex flex-wrap gap-1.5">
+            {ATAJOS.map((a) => {
+              const desde = haceDias(a.dias - 1);
+              const puesto = filtros.desde === desde && filtros.hasta === haceDias(0);
+              return (
+                <button
+                  key={a.dias}
+                  type="button"
+                  aria-pressed={puesto}
+                  onClick={() => setFiltros({ ...filtros, desde: puesto ? undefined : desde, hasta: puesto ? undefined : haceDias(0) })}
+                  className={cn("min-h-11 rounded-full border px-4 text-[13px] font-semibold sm:min-h-9", puesto ? "border-transparent bg-foreground text-background" : "border-border bg-surface")}
+                >
+                  {a.nombre}
+                </button>
+              );
+            })}
+          </div>
+          <Button variant="secondary" className="ml-auto min-h-11 sm:min-h-9" loading={bajando} disabled={!items.length} onClick={bajar}>
+            <Download className="size-4" aria-hidden /> Descargar
+          </Button>
+        </div>
         {/* Computador: los filtros a la vista. */}
         <div className="hidden items-end gap-3 md:grid md:grid-cols-3 xl:grid-cols-5" data-testid="filtros-escritorio">
           <CamposFiltros valor={filtros} onChange={setFiltros} />
@@ -277,5 +348,6 @@ export function AuditoriaTab() {
       </HojaInferior>
       <Detalle a={abierta} onClose={() => setAbierta(null)} />
     </Card>
+    </div>
   );
 }

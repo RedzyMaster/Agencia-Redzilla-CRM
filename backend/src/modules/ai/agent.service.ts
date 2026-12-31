@@ -17,7 +17,8 @@ import type { Prisma } from '../../generated/prisma/client.js';
 import { claseDeArchivo, FileReaderService } from './file-reader.service.js';
 import { agenteDelCanal, agenteDelChat, agentePrincipal } from '../agents/agent-resolve.js';
 import { AiBudgetExceededError, AiDailyCapExceededError, AiGatewayService, AiUnavailableError } from './ai-gateway.service.js';
-import { agentTurnSchema, buildAgentSystem, buildPersonContext, toChatHistory, textoParaLaIa, type AgentTurn } from './agent.prompts.js';
+import { agentTurnSchema, MAX_ENVIOS_POR_RESPUESTA, buildAgentSystem, buildPersonContext, toChatHistory, textoParaLaIa, type AgentTurn } from './agent.prompts.js';
+import { motivoDeFallo } from './motivo-de-fallo.js';
 import { SUGGESTED_MODELS } from './providers/ai-provider.js';
 import { AiSuggestionsService } from './ai-suggestions.service.js';
 import { AiLessonsService } from './ai-lessons.service.js';
@@ -71,6 +72,8 @@ const ajustes = (a: { enabled: boolean; autoReply: boolean; trainingMode: boolea
   replyDelaySeconds: a.replyDelaySeconds,
 });
 
+const propuestaSchema = agentTurnSchema.pick({ reply: true, files: true });
+
 /** Agente de IA por cuenta: responde, etiqueta, precalifica, califica y pasa a un asesor. */
 @Injectable()
 export class AgentService {
@@ -103,6 +106,43 @@ export class AgentService {
   /** El de las acciones sin canal (probar, o un chat cuyo canal no tiene agente y el asesor pide ayuda). */
   private async principal(accountId: string) {
     return (await agentePrincipal(this.prisma, accountId)) ?? this.gateway.config(accountId);
+  }
+
+  /** Lo leído de los archivos del agente. Sin agente guardado (ajustes viejos de la cuenta) no hay archivos. */
+  private async archivosDe(accountId: string, cfg: object) {
+    const agentId = (cfg as { id?: string }).id;
+    if (!agentId) return [];
+    return this.prisma.aiAgentFile.findMany({ where: { accountId, agentId, use: 'KNOWLEDGE', status: 'READY' }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { name: true, readText: true } });
+  }
+
+  /** Lo que el agente puede enviar: solo lo que tiene su «cuándo». El código es su puesto en la lista. */
+  private async enviablesDe(accountId: string, cfg: object) {
+    const agentId = (cfg as { id?: string }).id;
+    if (!agentId) return [];
+    const filas = await this.prisma.aiAgentFile.findMany({ where: { accountId, agentId, use: 'SEND', status: 'READY', whenToSend: { not: null } }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] });
+    return (filas ?? []).map((f, i) => ({ ...f, code: `A${i + 1}` }));
+  }
+
+  /** De los códigos que pidió el modelo, los que están en la lista, sin repetir y hasta el tope. */
+  private elegidos<T extends { code: string }>(codigos: string[] | undefined, lista: T[]): T[] {
+    const pedidos = new Set((codigos ?? []).map((c) => c.trim().toUpperCase()));
+    return lista.filter((f) => pedidos.has(f.code)).slice(0, MAX_ENVIOS_POR_RESPUESTA);
+  }
+
+  /** Manda los elegidos uno a uno, mientras el chat siga en manos de la IA. Lo que no salga pasa el chat a una persona. */
+  private async enviarArchivos(accountId: string, conversationId: string, archivos: Awaited<ReturnType<AgentService['enviablesDe']>>, aiModel: string): Promise<boolean> {
+    for (const archivo of archivos) {
+      const ahora = await this.inbox.findForSystem(accountId, conversationId);
+      if (!ahora || ahora.status !== 'BOT' || !ahora.aiEnabled || ahora.aiState !== 'ATTENDING') return false;
+      const r = await this.inbox
+        .sendAgentFile(accountId, conversationId, archivo, { senderType: 'AI', aiModel })
+        .catch((err: Error) => ({ sent: false as const, reason: motivoDeFallo(err) }));
+      if (!r.sent) {
+        await this.routing.handoff(accountId, conversationId, { reason: `No se pudo enviar «${archivo.name}»: ${r.reason}` });
+        return false;
+      }
+    }
+    return true;
   }
 
   // ───────────── Disparadores ─────────────
@@ -200,8 +240,11 @@ export class AgentService {
       this.tags.catalog(accountId),
       this.lessons.activeForPrompt(accountId),
     ]);
+    const enviables = await this.enviablesDe(accountId, cfg);
     const promptCtx = {
       lessons,
+      sendables: enviables,
+      files: await this.archivosDe(accountId, cfg),
       config: cfg,
       accountName: account.name,
       personName: conversation.person.name,
@@ -258,13 +301,21 @@ export class AgentService {
       const ahora = await this.inbox.findForSystem(accountId, conversationId);
       if (!ahora || ahora.status !== 'BOT' || !ahora.aiEnabled || ahora.aiState !== 'ATTENDING') return;
       let enviado = false;
-      const contesto = !!turn.reply.trim();
+      const archivos = this.elegidos(turn.files, enviables);
+      const texto = turn.reply.trim() || (archivos.length ? 'Te lo envío.' : '');
+      const contesto = !!texto;
       if (contesto) {
         // Modo entrenamiento: nada llega al cliente hasta que una persona envíe la propuesta (o la corrija).
-        if (cfg.trainingMode) await this.suggestions.create(accountId, conversationId, { text: turn.reply.trim(), model, source: 'TRAINING' });
+        if (cfg.trainingMode) await this.suggestions.create(accountId, conversationId, { text: texto, model, source: 'TRAINING', ...(archivos.length ? { fileIds: archivos.map((f) => f.id) } : {}) });
         else {
-          await this.inbox.sendAsAi(accountId, conversationId, turn.reply.trim(), model);
+          const salida = await this.inbox.sendAsAi(accountId, conversationId, texto, model);
           enviado = true;
+          // Sin el texto no salen archivos sueltos: lo toma una persona.
+          if (archivos.length && salida?.status === 'FAILED') {
+            await this.routing.handoff(accountId, conversationId, { reason: 'No se pudo enviar la respuesta con sus archivos' });
+            return { enviado, vistos: new Set(history.map((m) => m.id)) };
+          }
+          if (!(await this.enviarArchivos(accountId, conversationId, archivos, model))) return { enviado, vistos: new Set(history.map((m) => m.id)) };
         }
       }
       // Solo en respuestas al cliente (aquí): en «analyze» atiende una persona y no hay nada que enseñarle a la IA.
@@ -310,14 +361,28 @@ export class AgentService {
       this.tags.catalog(accountId),
       this.lessons.activeForPrompt(accountId),
     ]);
-    const ctx = { config: cfg, accountName: account.name, personName: conversation.person.name, knownQualification: conversation.person.qualification, tagCatalog: catalog.map((t) => t.name), lessons };
-    return { ctx, messages: toChatHistory(history, buildPersonContext(ctx)) };
+    const enviables = await this.enviablesDe(accountId, cfg);
+    const ctx = { config: cfg, accountName: account.name, personName: conversation.person.name, knownQualification: conversation.person.qualification, tagCatalog: catalog.map((t) => t.name), lessons, files: await this.archivosDe(accountId, cfg), sendables: enviables };
+    return { ctx, enviables, messages: toChatHistory(history, buildPersonContext(ctx)) };
+  }
+
+  private async proponer(accountId: string, conversationId: string, ctx: Parameters<typeof buildAgentSystem>[0], messages: ReturnType<typeof toChatHistory>, enviables: Awaited<ReturnType<AgentService['enviablesDe']>> = []) {
+    const system = `${buildAgentSystem(ctx)}\n\nEstás ayudando a un asesor humano: escribe SOLO el texto del próximo mensaje que él enviaría.`;
+    const pedido = { accountId, conversationId, task: 'SUGGEST' as const };
+    if (!enviables.length) {
+      const result = await this.gateway.run(pedido, { system, messages, maxTokens: 800 });
+      return { text: withoutCrmContext(result.text), fileIds: [] as string[], model: result.model, isFallback: result.isFallback };
+    }
+    const result = await this.gateway.run(pedido, { system, messages, schema: propuestaSchema, maxTokens: 800 });
+    const data = result.data!;
+    const archivos = this.elegidos(data.files, enviables);
+    return { text: withoutCrmContext(data.reply) || (archivos.length ? 'Te lo envío.' : ''), fileIds: archivos.map((f) => f.id), model: result.model, isFallback: result.isFallback };
   }
 
   /** «Corregir»: la persona dice qué estuvo mal y la IA rehace la propuesta pendiente. No se envía nada al cliente. */
   async correct(conversationId: string, feedback: string, asLesson: boolean) {
     const { accountId, userId } = TenantContext.current();
-    const { ctx, messages } = await this.chatForAdvisor(accountId, conversationId);
+    const { ctx, messages, enviables } = await this.chatForAdvisor(accountId, conversationId);
     const pending = await this.suggestions.pending(accountId, conversationId);
     if (!pending) throw new NotFoundException('No hay una propuesta para corregir');
     const nota = `Tu propuesta anterior fue: «${pending.text}».\nEl asesor la corrige así: «${feedback}».\nEscribe SOLO el nuevo mensaje corregido.`;
@@ -327,21 +392,18 @@ export class AgentService {
     else messages.push({ role: 'user', content: nota });
     let result;
     try {
-      result = await this.gateway.run(
-        { accountId, conversationId, task: 'SUGGEST' },
-        { system: `${buildAgentSystem(ctx)}\n\nEstás ayudando a un asesor humano: escribe SOLO el texto del próximo mensaje que él enviaría.`, messages, maxTokens: 800 },
-      );
+      result = await this.proponer(accountId, conversationId, ctx, messages, enviables);
     } catch (err) {
       if (err instanceof AiUnavailableError || err instanceof AiBudgetExceededError) {
         throw new ServiceUnavailableException('Redzy no está disponible o se alcanzó el tope de gasto: no se pudo corregir la propuesta.');
       }
       throw err;
     }
-    const text = withoutCrmContext(result.text);
+    const { text, fileIds } = result;
     if (!text.trim()) throw new ServiceUnavailableException('Redzy no devolvió una propuesta nueva; vuelve a intentarlo.');
     // La corrección queda en la propuesta que estaba mal (la que se reemplaza), no en la nueva: ahí está el error del que se aprende.
     await this.prisma.aiSuggestion.update({ where: { id: pending.id }, data: { correction: feedback } });
-    const saved = await this.suggestions.create(accountId, conversationId, { text, model: result.model, source: pending.source, createdById: userId });
+    const saved = await this.suggestions.create(accountId, conversationId, { text, model: result.model, source: pending.source, createdById: userId, ...(fileIds.length ? { fileIds } : {}) });
     const lesson = asLesson ? await this.lessons.addFromCorrection(accountId, userId, feedback, pending.id) : null;
     return { id: saved.id, text, model: result.model, isFallback: result.isFallback, lessonCreated: !!lesson };
   }
@@ -386,22 +448,13 @@ export class AgentService {
   /** Sugerencia de respuesta para el asesor (no se envía sola). */
   async suggest(conversationId: string) {
     const { accountId, userId } = TenantContext.current();
-    const { ctx, messages } = await this.chatForAdvisor(accountId, conversationId);
+    const { ctx, messages, enviables } = await this.chatForAdvisor(accountId, conversationId);
     if (!messages.length) return { text: '', model: null };
     if (messages.at(-1)?.role === 'assistant') messages.push({ role: 'user', content: '(La persona aún no responde. Sugiere un mensaje de seguimiento.)' });
-    const result = await this.conMensajeClaro('sugerir una respuesta', () =>
-      this.gateway.run(
-        { accountId, conversationId, task: 'SUGGEST' },
-        {
-          system: `${buildAgentSystem(ctx)}\n\nEstás ayudando a un asesor humano: escribe SOLO el texto del próximo mensaje que él enviaría.`,
-          messages,
-          maxTokens: 800,
-        },
-      ),
-    );
+    const result = await this.conMensajeClaro('sugerir una respuesta', () => this.proponer(accountId, conversationId, ctx, messages, enviables));
     // Se guarda para medir qué hizo la persona con ella; sin texto no hay nada que medir.
-    const text = withoutCrmContext(result.text);
-    const saved = text.trim() ? await this.suggestions.create(accountId, conversationId, { text, model: result.model, source: 'BUTTON', createdById: userId }) : null;
+    const { text, fileIds } = result;
+    const saved = text.trim() ? await this.suggestions.create(accountId, conversationId, { text, model: result.model, source: 'BUTTON', createdById: userId, ...(fileIds.length ? { fileIds } : {}) }) : null;
     return { id: saved?.id ?? null, text, model: result.model, isFallback: result.isFallback };
   }
 
@@ -540,21 +593,23 @@ export class AgentService {
       agentId
         ? this.prisma.aiAgent.findFirst({ where: { id: agentId, accountId } }).then((a) => {
             if (!a) throw new NotFoundException('Agente no encontrado');
-            return ajustes(a);
+            return { ...ajustes(a), id: a.id };
           })
         : this.principal(accountId),
       this.prisma.account.findUniqueOrThrow({ where: { id: accountId }, select: { name: true } }),
       this.tags.catalog(accountId),
       this.lessons.activeForPrompt(accountId),
     ]);
-    const ctx = { config: cfg, accountName: account.name, tagCatalog: catalog.map((t) => t.name), lessons };
+    const enviables = await this.enviablesDe(accountId, cfg);
+    const ctx = { config: cfg, accountName: account.name, tagCatalog: catalog.map((t) => t.name), lessons, files: await this.archivosDe(accountId, cfg), sendables: enviables };
     const result = await this.conMensajeClaro('probar a Redzy', () =>
       this.gateway.run(
         { accountId, task: 'LAB' },
         { system: buildAgentSystem(ctx), messages: [...history, { role: 'user' as const, content: message }], schema: agentTurnSchema, maxTokens: 2000 },
       ),
     );
-    return { ...result.data, sent: message, model: result.model, isFallback: result.isFallback, costUsd: result.costUsd };
+    const files = this.elegidos(result.data?.files, enviables).map((f) => ({ name: f.name, kind: f.kind }));
+    return { ...result.data, files, sent: message, model: result.model, isFallback: result.isFallback, costUsd: result.costUsd };
   }
 }
 

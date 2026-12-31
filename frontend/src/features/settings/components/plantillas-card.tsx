@@ -7,13 +7,14 @@ import { ChevronDown, Pencil, Plus, RefreshCw, Trash2, Upload, X } from "lucide-
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/overlays";
-import { Aviso, Badge, Card, CardHeader, Input, Segmented, Skeleton } from "@/components/ui/primitives";
+import { Aviso, Badge, Card, CardHeader, Input, Segmented, Select, Skeleton } from "@/components/ui/primitives";
 import { useSyncTemplates, useTemplateManagement, useTemplateMutations, useTemplates } from "@/features/inbox/hooks/use-inbox";
 import { inboxService } from "@/features/inbox/api/inbox.service";
 import { CATEGORY_LABEL, filtrarPlantillas, nombreIdioma, nombreLegible } from "@/features/inbox/lib/plantillas";
 import { ARCHIVOS, MOTIVO_RECHAZO, revisarArchivo } from "@/features/inbox/lib/plantilla-borrador";
 import type { MessageTemplate, TemplateSyncResult } from "@/features/inbox/types";
 import { VistaPlantilla } from "@/features/inbox/components/vista-plantilla";
+import { BOTON_DEL_HEROE, Dato, Heroe } from "@/features/shell/components/piezas-cuenta";
 import { PlantillaForm } from "./plantilla-form";
 
 const STATUS: Record<MessageTemplate["status"], { label: string; tone: "success" | "warning" | "danger" | "neutral" }> = {
@@ -210,11 +211,36 @@ export function PlantillasCard() {
   const [abierta, setAbierta] = useState<string | null>(null);
   const [texto, setTexto] = useState("");
   const [estado, setEstado] = useState<"" | MessageTemplate["status"]>("");
+  const [categoria, setCategoria] = useState<"" | MessageTemplate["category"]>("");
   // El resultado de actualizar se puede cerrar; el siguiente vuelve a salir.
   const [cerrado, setCerrado] = useState<TemplateSyncResult | null>(null);
-  const visibles = filtrarPlantillas(templates ?? [], { texto, estado: estado || undefined });
+  const visibles = filtrarPlantillas(templates ?? [], { texto, estado: estado || undefined }).filter((t) => !categoria || t.category === categoria);
+  const conEstado = (s: MessageTemplate["status"]) => (templates ?? []).filter((t) => t.status === s).length;
+  const quitarFiltros = () => (setTexto(""), setEstado(""), setCategoria(""));
   const total = templates?.length ?? 0;
   return (
+    <div className="space-y-4">
+      <Heroe
+        imagen="/redzy/informes/cartero.webp"
+        accion={
+          puede ? (
+            <Button variant="primary" className={BOTON_DEL_HEROE} onClick={() => setFormulario({ template: null })}>
+              <Plus /> Nueva plantilla
+            </Button>
+          ) : null
+        }
+      >
+        <h2 className="text-xl font-bold">Mensajes aprobados por Meta</h2>
+        <p className="text-[13px] text-white/80">Los que puedes enviar cuando pasaron más de 24 horas.</p>
+      </Heroe>
+      {templates ? (
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <Dato destacado titulo="Aprobadas" valor={conEstado("APPROVED")} detalle="listas para usar" />
+          <Dato titulo="En revisión" valor={conEstado("PENDING")} detalle="esperando a Meta" />
+          <Dato titulo="Rechazadas" valor={conEstado("REJECTED")} detalle="hay que corregirlas" />
+          <Dato titulo="En total" valor={total} detalle={total === 1 ? "plantilla" : "plantillas"} />
+        </div>
+      ) : null}
     <Card>
       <CardHeader
         className="flex-wrap"
@@ -225,9 +251,6 @@ export function PlantillasCard() {
             <div className="flex flex-wrap gap-2">
               <Button variant="secondary" size="sm" loading={sync.isPending} onClick={() => sync.mutate()}>
                 {!sync.isPending ? <RefreshCw /> : null} Actualizar plantillas
-              </Button>
-              <Button variant="primary" size="sm" onClick={() => setFormulario({ template: null })}>
-                <Plus /> Nueva plantilla
               </Button>
             </div>
           ) : null
@@ -258,6 +281,14 @@ export function PlantillasCard() {
           <div className="flex flex-wrap items-center gap-2 px-5 pt-3">
             <Input type="search" aria-label="Buscar plantilla" placeholder="Buscar por nombre o texto" className="h-9 max-w-xs min-w-0 flex-1 basis-48" value={texto} onChange={(e) => setTexto(e.target.value)} />
             <Segmented label="Estado de la plantilla" className="max-w-full overflow-x-auto [&>button]:shrink-0 [&>button]:whitespace-nowrap" value={estado} onChange={setEstado} options={ESTADOS} />
+            <Select aria-label="Categoría de la plantilla" className="h-9 w-52 max-md:h-11" value={categoria} onChange={(e) => setCategoria(e.target.value as MessageTemplate["category"] | "")}>
+              <option value="">Todas las categorías</option>
+              {(Object.keys(CATEGORY_LABEL) as MessageTemplate["category"][]).map((c) => (
+                <option key={c} value={c}>
+                  {CATEGORY_LABEL[c]}
+                </option>
+              ))}
+            </Select>
             <p role="status" className="ml-auto text-[12px] text-muted">
               {visibles.length === total ? `${total} ${total === 1 ? "plantilla" : "plantillas"}` : `${visibles.length} de ${total} plantillas`}
             </p>
@@ -265,17 +296,17 @@ export function PlantillasCard() {
           {visibles.length !== total ? (
             <div className="flex flex-wrap items-center gap-2 px-5 pt-3 text-sm text-muted">
               {!visibles.length ? <p>Ninguna plantilla coincide con lo que buscas.</p> : null}
-              <Button size="sm" variant="secondary" onClick={() => (setTexto(""), setEstado(""))}>
+              <Button size="sm" variant="secondary" onClick={quitarFiltros}>
                 Quitar filtros
               </Button>
             </div>
           ) : null}
-          <ul className="divide-y divide-border px-5 py-2">
+          <ul className="grid items-start gap-3 p-5 md:grid-cols-2 2xl:grid-cols-3">
             {visibles.map((t) => {
               const sinEditar = motivoSinEditar(t);
               const verla = abierta === t.id;
               return (
-                <li key={t.id} className="py-3" aria-label={`Plantilla ${t.name}`}>
+                <li key={t.id} className="min-w-0 rounded-2xl border border-border p-4" aria-label={`Plantilla ${t.name}`}>
                   <div className="flex flex-wrap items-center gap-2">
                     <button type="button" aria-expanded={verla} aria-label={`Ver ${t.name}`} onClick={() => setAbierta(verla ? null : t.id)} className="flex items-center gap-1 max-md:min-h-11 rounded-md text-left font-medium break-words hover:text-brand">
                       <ChevronDown className={`size-4 shrink-0 transition-transform ${verla ? "rotate-180" : ""}`} />
@@ -324,5 +355,6 @@ export function PlantillasCard() {
       <PlantillaForm open={formulario !== null} onOpenChange={(v) => (v ? undefined : setFormulario(null))} template={formulario?.template} accounts={gestion?.accounts ?? []} />
       {borrando ? <BorrarPlantilla template={borrando} onClose={() => setBorrando(null)} /> : null}
     </Card>
+    </div>
   );
 }

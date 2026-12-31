@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 import { inboxService } from "../api/inbox.service";
 import { ApiError } from "@/lib/api/client";
 import { librarDeLaAyuda } from "@/features/shell/components/ayuda-flotante";
-import { useCorregirPropuestaIa, useDescartarPropuestaIa, useEnviarArchivo, useGuardarBorrador, usePedirPropuestaIa, usePropuestaIa, useQuickReplies, useSendMessage } from "../hooks/use-inbox";
+import { useCorregirPropuestaIa, useDescartarPropuestaIa, useEnviarArchivo, useGuardarBorrador, usePedirPropuestaIa, usePropuestaIa, useQuitarArchivoDePropuesta, useQuickReplies, useSendMessage } from "../hooks/use-inbox";
 import { useGrabadora } from "../hooks/use-grabadora";
 import { PanelDeVoz } from "./panel-de-voz";
 import { BibliotecaDeArchivos } from "./biblioteca-de-archivos";
@@ -125,14 +125,29 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
   const { data: propuesta } = usePropuestaIa(conversation.id);
   const pedirPropuesta = usePedirPropuestaIa(conversation.id);
   const descartarPropuesta = useDescartarPropuestaIa(conversation.id);
+  const quitarArchivo = useQuitarArchivoDePropuesta(conversation.id);
   const corregirPropuesta = useCorregirPropuestaIa(conversation.id);
   const [propuestaPuesta, setPropuestaPuesta] = useState<string | null>(null);
   const propuestaId = propuesta?.id;
   const propuestaTexto = propuesta?.text;
+  // La propuesta que está en el cuadro, aunque se edite: con ella salen sus archivos. Vaciar el cuadro la suelta.
+  const [usando, setUsando] = useState<string | null>(null);
+  // Una propuesta de un solo carácter ("✅") no cuenta como cuadro vacío: soltarla y volver a marcarla no terminaría nunca.
+  if (usando && textos.reply !== propuestaTexto && textos.reply.trim().length <= 1) setUsando(null);
+  // Un borrador idéntico a la propuesta (al volver al chat) también la está usando.
+  if (propuestaId && textos.reply === propuestaTexto && usando !== propuestaId) setUsando(propuestaId);
+  // Lo que hay en el cuadro ahora mismo, para decidir cuando la IA contesta y la persona ya pudo haber escrito.
+  const respuestaActual = useRef(textos.reply);
+  useEffect(() => {
+    respuestaActual.current = textos.reply;
+  }, [textos.reply]);
   // Se ajusta al renderizar (patrón de React para estado derivado de lo que llega): cada propuesta se pone una sola vez.
   if (propuestaId && propuestaTexto && propuestaPuesta !== propuestaId) {
     setPropuestaPuesta(propuestaId);
-    if (puedeEscribir && !textos.reply.trim()) setTextos((t) => ({ ...t, reply: propuestaTexto }));
+    if (puedeEscribir && !textos.reply.trim()) {
+      setTextos((t) => ({ ...t, reply: propuestaTexto }));
+      setUsando(propuestaId);
+    }
   }
 
   // La nota interna se guarda sola en este navegador (diseño tolerante a errores). La respuesta ya no: va al servidor.
@@ -301,7 +316,8 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
     } else {
       // Si se está citando un mensaje, la respuesta lo lleva citado; después la cita se quita.
       const citaVista = cita ? { id: cita.id, preview: (cita.body ?? textoDeCita(cita)).slice(0, 120), fromContact: cita.direction === "INBOUND" } : undefined;
-      send.mutate({ type: "TEXT", body, clientId, replyToMessageId: cita?.id, cita: citaVista });
+      send.mutate({ type: "TEXT", body, clientId, replyToMessageId: cita?.id, cita: citaVista, suggestionId: usando && usando === propuestaId ? usando : undefined });
+      setUsando(null);
       onQuitarCita?.();
     }
     setText("");
@@ -315,6 +331,7 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
       setPropuestaPuesta(res.id);
       if (puedeEscribir) {
         const nueva = res.text;
+        if (!respuestaActual.current.trim() || respuestaActual.current === anterior) setUsando(res.id);
         setTextos((t) => (!t.reply.trim() || (!!anterior && t.reply === anterior) ? { ...t, reply: nueva } : t));
         ref.current?.focus();
       }
@@ -337,6 +354,7 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
       setMode("reply");
       setPropuestaPuesta(res.id);
       if (!puedeEscribir) return;
+      if (!respuestaActual.current.trim() || respuestaActual.current === anterior) setUsando(res.id);
       setTextos((t) => (!t.reply.trim() || (!!anterior && t.reply === anterior) ? { ...t, reply: nueva } : t));
       ref.current?.focus();
     } catch {
@@ -560,12 +578,16 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
       {mode === "reply" && propuestaId && propuestaTexto ? (
         <PropuestaIa
           texto={propuestaTexto}
+          archivos={propuesta?.files}
+          conArchivos={usando === propuestaId || textos.reply === propuestaTexto}
+          onQuitarArchivo={(id) => quitarArchivo.mutate(id)}
           puedeEscribir={puedeEscribir}
           motivoSinCaja={nuncaEscribio ? "Aún no te ha escrito: no se puede escribir texto libre. Copia la idea o envía una plantilla." : windowClosed ? "La ventana de 24 h está cerrada: no se puede escribir texto libre. Copia la idea y envía una plantilla." : "En este chat no se puede escribir ahora. Si te sirve, copia la idea."}
           enLaCaja={textos.reply === propuestaTexto}
           pensando={pedirPropuesta.isPending}
           onUsar={() => {
             setTextos((t) => ({ ...t, reply: propuestaTexto }));
+            setUsando(propuestaId);
             ref.current?.focus();
           }}
           onCopiar={copiarPropuesta}

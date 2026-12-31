@@ -17,7 +17,8 @@ export class WebchatAdapter implements ChannelAdapter {
     const externalId = `web_${randomUUID()}`;
     this.realtime.toUser(`webchat:${channel.id}:${target.recipient}`, 'message.created', {
       id: externalId,
-      body: message.body,
+      // El chat web no dibuja mapas: una ubicación llega como enlace.
+      body: message.location ? [message.body, `https://maps.google.com/?q=${message.location.latitude},${message.location.longitude}`].filter(Boolean).join('\n') : message.body,
       createdAt: new Date().toISOString(),
     });
     return { externalId };

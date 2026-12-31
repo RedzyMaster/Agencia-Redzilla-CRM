@@ -25,6 +25,16 @@ export class TagsService {
     });
   }
 
+  /** El catálogo con cuántos contactos tiene cada etiqueta (sin contar fichas fusionadas). */
+  async listWithCounts() {
+    const tags = await this.prisma.tag.findMany({
+      where: { accountId: TenantContext.current().accountId },
+      orderBy: [{ category: 'asc' }, { name: 'asc' }],
+      include: { _count: { select: { persons: { where: { person: { mergedIntoId: null } } } } } },
+    });
+    return tags.map(({ _count, ...tag }) => ({ ...tag, contactos: _count.persons }));
+  }
+
   catalog(accountId: string) {
     return this.prisma.tag.findMany({ where: { accountId }, select: { id: true, name: true, category: true } });
   }

@@ -14,6 +14,7 @@ const FILA = { id: 'f1', accountId: 'acc-1', messageId: null, kind: 'IMAGE', mim
 function setup(opts: { windowOpen?: boolean; canSend?: boolean; yaEnviado?: unknown; fila?: unknown } = {}) {
   const prisma = {
     message: { findFirst: vi.fn().mockResolvedValue(opts.yaEnviado ?? null) },
+    aiAgentFile: { groupBy: vi.fn().mockResolvedValue([]) },
     messageAttachment: {
       groupBy: vi.fn().mockResolvedValue([]),
       findFirst: vi.fn().mockResolvedValue(opts.fila === undefined ? FILA : opts.fila),

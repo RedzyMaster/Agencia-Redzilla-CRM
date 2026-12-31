@@ -38,9 +38,10 @@ export const ETIQUETAS_DE_LLAVES: Record<string, string> = {
   'ia.llave_puesta': 'Puso una llave de IA de la plataforma',
   'ia.llave_quitada': 'Quitó una llave de IA de la plataforma',
   'ia.llave_probada': 'Probó una llave de IA de la plataforma',
+  'ia.modelo_cambiado': 'Cambió el modelo de la IA de la plataforma',
 };
 
-export const ACCION_DE_LLAVE: Record<string, string> = { SET: 'ia.llave_puesta', REMOVE: 'ia.llave_quitada', TEST: 'ia.llave_probada' };
+export const ACCION_DE_LLAVE: Record<string, string> = { SET: 'ia.llave_puesta', REMOVE: 'ia.llave_quitada', TEST: 'ia.llave_probada', MODEL: 'ia.modelo_cambiado' };
 export const LLAVE_DE_ACCION: Record<string, string> = Object.fromEntries(Object.entries(ACCION_DE_LLAVE).map(([k, v]) => [v, k]));
 
 /** Todo lo que se puede filtrar por «tipo de acción», con su etiqueta. */

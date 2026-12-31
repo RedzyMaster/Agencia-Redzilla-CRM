@@ -901,7 +901,7 @@ export class InboxService {
 
   async sendFromUser(
     conversationId: string,
-    input: { type: 'TEXT' | 'NOTE' | 'TEMPLATE' | 'LOCATION'; body?: string; templateId?: string; values?: Record<string, string>; clientId?: string; replyToMessageId?: string; latitude?: number; longitude?: number; name?: string; address?: string },
+    input: { type: 'TEXT' | 'NOTE' | 'TEMPLATE' | 'LOCATION'; body?: string; templateId?: string; values?: Record<string, string>; clientId?: string; replyToMessageId?: string; suggestionId?: string; latitude?: number; longitude?: number; name?: string; address?: string },
     /** Archivo del encabezado elegido para este envío de plantilla. */
     templateFile?: UploadedMedia,
   ) {
@@ -990,6 +990,7 @@ export class InboxService {
         templateButtons: template?.buttons,
         templateMedia: template?.media,
         clientId: input.clientId,
+        suggestionId: input.type === 'TEXT' ? input.suggestionId : undefined,
       });
     } catch (e) {
       // Dos peticiones iguales a la vez: la segunda choca con el índice único y devuelve la que ganó.
@@ -1379,7 +1380,11 @@ export class InboxService {
     return this.subidas.exclusive(`cuota:${accountId}`, async () => {
       // Se cuenta cada archivo guardado una sola vez: un mensaje y su copia en la biblioteca comparten el mismo archivo.
       const guardados = await this.prisma.messageAttachment.groupBy({ by: ['storageRef'], where: { accountId, storageRef: { not: null } }, _max: { sizeBytes: true } });
-      const usado = guardados.reduce((suma, g) => suma + (g._max.sizeBytes ?? 0), 0);
+      // Lo que saben los agentes usa el mismo cupo; una copia de un agente comparte el archivo y cuenta una sola vez.
+      const deAgentes = await this.prisma.aiAgentFile.groupBy({ by: ['storageRef'], where: { accountId, storageRef: { not: null } }, _max: { sizeBytes: true } });
+      // Lo que un agente ya envió queda en el chat con la misma referencia: cuenta una sola vez.
+      const porArchivo = new Map([...guardados, ...deAgentes].filter((g) => g.storageRef !== null).map((g) => [g.storageRef, g._max.sizeBytes ?? 0]));
+      const usado = [...porArchivo.values()].reduce((suma, bytes) => suma + bytes, 0);
       const reservado = this.espacioReservado.get(accountId) ?? 0;
       if (usado + reservado + data.byteLength > MAX_ALMACENADO_POR_CUENTA) {
         throw new PayloadTooLargeException('La cuenta llegó al límite de espacio para archivos. Borra archivos de la biblioteca para seguir enviando.');
@@ -2068,7 +2073,7 @@ export class InboxService {
   async deliver(
     accountId: string,
     conversationId: string,
-    input: { senderType: SenderType; senderUserId?: string; type: 'TEXT' | 'TEMPLATE' | 'INTERACTIVE' | 'LOCATION' | ClaseDeArchivo; body?: string; /** Pregunta con botones de respuesta (tipo `INTERACTIVE`, solo WhatsApp). */ interactiveButtons?: { id: string; title: string }[]; /** Un lugar en el mapa (tipo `LOCATION`): se guarda como las ubicaciones que llegan y sale por el canal con su mapa. */ location?: { latitude: number; longitude: number; name?: string; address?: string }; media?: MediaParaEnviar; /** Un sticker: se guarda como imagen marcada `kind: 'sticker'` y sale por el canal como sticker. */ sticker?: boolean; /** Un mensaje reenviado desde otro chat: se guarda con la marca `forwarded` (solo la ve el equipo). */ forwarded?: boolean; templateName?: string; templateLanguage?: string; templateComponents?: unknown[]; templateButtons?: string[]; templateMedia?: SentMedia; aiModel?: string; clientId?: string; replyTo?: ReplyTo; /** Mensaje de una difusión: lleva la marca `payload.broadcast` y, si su chat está resuelto, no avisa a las pantallas. */ broadcast?: { id: string; name: string; recipientId: string } },
+    input: { senderType: SenderType; senderUserId?: string; type: 'TEXT' | 'TEMPLATE' | 'INTERACTIVE' | 'LOCATION' | ClaseDeArchivo; body?: string; /** Pregunta con botones de respuesta (tipo `INTERACTIVE`, solo WhatsApp). */ interactiveButtons?: { id: string; title: string }[]; /** Un lugar en el mapa (tipo `LOCATION`): se guarda como las ubicaciones que llegan y sale por el canal con su mapa. */ location?: { latitude: number; longitude: number; name?: string; address?: string }; media?: MediaParaEnviar; /** Nombre del archivo o ubicación de la lista del agente que se está enviando. */ agentFile?: string; suggestionId?: string; /** Un sticker: se guarda como imagen marcada `kind: 'sticker'` y sale por el canal como sticker. */ sticker?: boolean; /** Un mensaje reenviado desde otro chat: se guarda con la marca `forwarded` (solo la ve el equipo). */ forwarded?: boolean; templateName?: string; templateLanguage?: string; templateComponents?: unknown[]; templateButtons?: string[]; templateMedia?: SentMedia; aiModel?: string; clientId?: string; replyTo?: ReplyTo; /** Mensaje de una difusión: lleva la marca `payload.broadcast` y, si su chat está resuelto, no avisa a las pantallas. */ broadcast?: { id: string; name: string; recipientId: string } },
   ): Promise<Message> {
     const conversation = await this.prisma.conversation.findFirstOrThrow({
       where: { id: conversationId, accountId },
@@ -2099,7 +2104,10 @@ export class InboxService {
             ? { buttons: input.templateButtons }
             : undefined;
     // La marca de difusión se suma a lo demás (los botones de la plantilla se conservan).
-    const payloadDelMensaje: Prisma.InputJsonObject | undefined = input.broadcast ? { ...payloadBase, broadcast: { id: input.broadcast.id, name: input.broadcast.name, recipientId: input.broadcast.recipientId } } : payloadBase;
+    const conLoDelAgente: Prisma.InputJsonObject | undefined = input.agentFile || input.suggestionId
+      ? { ...payloadBase, ...(input.agentFile ? { agentFile: input.agentFile } : {}), ...(input.suggestionId ? { suggestionId: input.suggestionId } : {}) }
+      : payloadBase;
+    const payloadDelMensaje: Prisma.InputJsonObject | undefined = input.broadcast ? { ...conLoDelAgente, broadcast: { id: input.broadcast.id, name: input.broadcast.name, recipientId: input.broadcast.recipientId } } : conLoDelAgente;
     // Un audio que sale desde el CRM ya está en memoria: se mide aquí y la fila dice «Audio 0:32» desde el primer momento.
     const segundosDelAudio = input.type === 'AUDIO' && input.media ? duracionDeAudio(input.media.data) : null;
     const payloadConDuracion: Prisma.InputJsonObject | undefined = segundosDelAudio === null ? payloadDelMensaje : { ...payloadDelMensaje, seconds: Math.round(segundosDelAudio * 10) / 10 };
@@ -2523,6 +2531,29 @@ export class InboxService {
   }
 
   /**
+   * Manda un archivo o una ubicación de la lista de un agente: la IA por su cuenta, o la persona que aprobó su propuesta.
+   * Las mismas reglas de canal y ventana de 24 h; lo que no sale devuelve el motivo.
+   */
+  async sendAgentFile(
+    accountId: string,
+    conversationId: string,
+    archivo: { kind: string; name: string; mimeType: string | null; sizeBytes: number | null; storageRef: string | null; lat: number | null; lng: number | null; address: string | null },
+    por: { senderType: 'AI'; aiModel: string } | { senderType: 'USER'; senderUserId?: string },
+  ): Promise<{ sent: true } | { sent: false; reason: string }> {
+    let contenido: Pick<Parameters<InboxService['deliver']>[2], 'type' | 'location' | 'media'>;
+    if (archivo.kind === 'LOCATION' && archivo.lat !== null && archivo.lng !== null) {
+      contenido = { type: 'LOCATION', location: { latitude: archivo.lat, longitude: archivo.lng, name: archivo.name, address: archivo.address ?? undefined } };
+    } else if (archivo.storageRef && archivo.mimeType) {
+      const data = await this.storage.read(accountId, archivo.storageRef);
+      contenido = { type: archivo.kind as ClaseDeArchivo, media: { storageRef: archivo.storageRef, mimeType: archivo.mimeType, fileName: archivo.name, sizeBytes: archivo.sizeBytes ?? data.byteLength, data } };
+    } else return { sent: false, reason: 'El archivo ya no está' };
+    const message = await this.deliver(accountId, conversationId, { ...contenido, ...por, agentFile: archivo.name });
+    if (por.senderType === 'AI') await this.events.publish(accountId, 'message.sent', { conversationId, messageId: message.id, senderType: 'AI' });
+    await this.emitConversation(accountId, conversationId);
+    return message.status === 'FAILED' ? { sent: false, reason: message.error ?? 'El canal no lo aceptó' } : { sent: true };
+  }
+
+  /**
    * La IA iba a contestar y al final no lo hizo (se le adelantó un flujo, la pausaron o el envío falló): si el cliente no
    * tiene respuesta de una persona ni de la IA, queda esperando desde que escribió. Un mensaje automático no es respuesta.
    * Con `desde`, lo pendiente es un mensaje que la última respuesta no alcanzó a ver: cuenta aunque haya una respuesta después.
@@ -2738,7 +2769,7 @@ export class InboxService {
   messageForSystem(accountId: string, messageId: string) {
     return this.prisma.message.findFirst({
       where: { id: messageId, accountId },
-      select: { id: true, conversationId: true, type: true, direction: true, senderType: true, body: true, clientId: true },
+      select: { id: true, conversationId: true, type: true, direction: true, senderType: true, body: true, clientId: true, status: true, payload: true },
     });
   }
 

@@ -60,6 +60,13 @@ describe('consulta de auditoría del equipo (G3)', () => {
     expect(items[0]).toMatchObject({ accion: 'ia.llave_probada', cuenta: null, detalle: 'groq · principal · falló' });
   });
 
+  it('un cambio de modelo dice cuál se eligió', async () => {
+    const { service, cambios } = build([], [{ id: 'k2', createdAt: t('11:00:00'), provider: 'gemini', slot: 'gemini-3.8-flash', action: 'MODEL', ok: true, userId: 'op1' }]);
+    const { items } = await service.consultar(q({ accion: 'ia.modelo_cambiado' }));
+    expect(cambios).toHaveBeenCalledWith(expect.objectContaining({ acciones: ['MODEL'] }));
+    expect(items[0]).toMatchObject({ accion: 'ia.modelo_cambiado', etiqueta: 'Cambió el modelo de la IA de la plataforma', detalle: 'gemini · gemini-3.8-flash' });
+  });
+
   it('con una cuenta elegida no trae llaves (no son de ninguna cuenta)', async () => {
     const { service, cambios, listTeam } = build([]);
     await service.consultar(q({ cuentaId: 'a1' }));

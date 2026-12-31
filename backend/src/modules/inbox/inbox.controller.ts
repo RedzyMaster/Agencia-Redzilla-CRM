@@ -40,7 +40,7 @@ const listQuery = z.object({
 /** Identificador de envío: lo genera la pantalla; repetirlo no duplica el mensaje. */
 const clientId = z.string().min(8).max(64).refine((id) => !esClientIdReservado(id), 'Ese identificador de envío no es válido').optional();
 export const sendSchema = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('TEXT'), body: z.string().min(1).max(4096), clientId, replyToMessageId: z.string().min(1).max(64).optional() }),
+  z.object({ type: z.literal('TEXT'), body: z.string().min(1).max(4096), clientId, replyToMessageId: z.string().min(1).max(64).optional(), /** La propuesta de la IA que la persona está enviando: con ella salen sus archivos. */ suggestionId: z.string().min(1).max(64).optional() }),
   z.object({ type: z.literal('NOTE'), body: z.string().min(1).max(4096), clientId }),
   z.object({ type: z.literal('TEMPLATE'), templateId: z.string().min(1), values: z.record(z.string(), z.string().max(1024)).optional(), clientId }),
   /** Un lugar en el mapa. El nombre y la dirección son opcionales y se muestran en el mensaje. */

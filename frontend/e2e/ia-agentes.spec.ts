@@ -57,6 +57,7 @@ async function simular(app: Page) {
       estado.enviados.push({ metodo, ruta: `${id}/preview/file`, cuerpo: tipo });
       return route.fulfill({ json: tipo.startsWith("video") ? { ok: false, reason: "La IA todavía no puede ver un video" } : { ok: true, content: "[El cliente envió una imagen. Lo que se ve: «Un recibo»]" } });
     }
+    if (accion === "files") return route.fulfill({ json: [] });
     const cuerpo = peticion.postDataJSON() as Record<string, never> | null;
     if (metodo !== "GET") estado.enviados.push({ metodo, ruta: `${id ?? ""}${accion ? `/${accion}` : ""}`, cuerpo });
     const uno = estado.agentes.find((a) => a.id === id);
@@ -87,7 +88,7 @@ async function simular(app: Page) {
 }
 
 const fila = (app: Page, nombre: string) => app.getByTestId("agente-fila").filter({ hasText: nombre });
-const paso = (app: Page, n: 1 | 2 | 3) => app.getByTestId(`paso-${n}`);
+const paso = (app: Page, n: 1 | 2 | 3 | 4) => app.getByTestId(`paso-${n}`);
 
 test.describe("Agentes (dueño)", () => {
   test.use({ rol: "propietario" });
@@ -112,7 +113,8 @@ test.describe("Agentes (dueño)", () => {
     await app.getByRole("dialog").getByLabel("Nombre del agente").fill("Cobranza");
     await app.getByRole("dialog").getByRole("button", { name: "Crear" }).click();
     await expect(app.getByRole("heading", { name: "Cobranza" })).toBeVisible();
-    for (const n of [1, 2, 3] as const) await expect(paso(app, n)).toContainText("Falta");
+    for (const n of [1, 2, 4] as const) await expect(paso(app, n)).toContainText("Falta");
+    await expect(paso(app, 3)).toContainText("Opcional");
     await expect(app.getByTestId("mas-opciones")).not.toHaveJSProperty("open", true);
     expect(estado.enviados[0]).toMatchObject({ metodo: "POST", cuerpo: { name: "Cobranza" } });
   });
@@ -124,8 +126,8 @@ test.describe("Agentes (dueño)", () => {
     await expect(guardar).toBeDisabled();
     await app.getByLabel("Instrucciones").fill("Recibe y pasa al equipo");
     await expect(paso(app, 1)).toContainText("Listo");
-    await paso(app, 3).getByRole("checkbox", { name: /Chat web/ }).check();
-    await expect(paso(app, 3)).toContainText("Al guardar, Chat web deja de atenderlo Soporte");
+    await paso(app, 4).getByRole("checkbox", { name: /Chat web/ }).check();
+    await expect(paso(app, 4)).toContainText("Al guardar, Chat web deja de atenderlo Soporte");
     await guardar.click();
     await expect.poll(() => estado.enviados.length).toBe(2);
     expect(estado.enviados[0]).toEqual({ metodo: "PUT", ruta: "a3", cuerpo: { instructions: "Recibe y pasa al equipo" } });

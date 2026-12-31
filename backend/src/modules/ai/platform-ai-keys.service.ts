@@ -3,9 +3,9 @@ import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { CryptoService } from '../../infrastructure/crypto/crypto.service.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { env } from '../../config/env.js';
-import { AiGatewayService, startOfDayInZone } from './ai-gateway.service.js';
+import { AiGatewayService, DEFAULT_CHAIN, startOfDayInZone } from './ai-gateway.service.js';
 import { AI_PROVIDERS, PROVIDER_CATALOG, SUGGESTED_MODELS, type AiProvider } from './providers/ai-provider.js';
-import { KEY_SLOTS, platformKeyStore, type KeySlot } from './providers/platform-key-store.js';
+import { KEY_SLOTS, platformKeyStore, platformModelStore, type KeySlot } from './providers/platform-key-store.js';
 
 const CATALOG_IDS = PROVIDER_CATALOG.map((c) => c.provider);
 
@@ -54,6 +54,35 @@ export class PlatformAiKeysService implements OnModuleInit {
       }
     }
     platformKeyStore.replaceAll(keys);
+    const models = await this.prisma.platformAiModel.findMany();
+    platformModelStore.clear();
+    for (const m of models) platformModelStore.set(m.provider, m.model);
+  }
+
+  /** El modelo que usa hoy la IA de arranque con ese proveedor, o nada si no forma parte de ella. */
+  private modelFor(provider: string) {
+    const deFabrica = DEFAULT_CHAIN.find((d) => d.provider === provider)?.model;
+    return deFabrica ? (platformModelStore.get(provider) ?? deFabrica) : null;
+  }
+
+  /** Cambia el modelo de arranque. Con una llave puesta, primero comprueba que responde: un modelo que no contesta no se guarda. */
+  async setModel(provider: string, model: string, userId: string) {
+    if (!this.modelFor(provider)) throw new NotFoundException('Ese proveedor no forma parte de la IA de arranque');
+    if (!SUGGESTED_MODELS[provider]?.includes(model)) throw new BadRequestException('Ese modelo no está en la lista');
+    const key = platformKeyStore.first(provider);
+    if (key || this.providers.find((p) => p.name === provider)?.serverKey?.()) {
+      const result = await this.gateway.probe(provider, model, key);
+      if (!result.ok) {
+        const detalle = key ? (result.error ?? '').replaceAll(key, '••••') : (result.error ?? '');
+        throw new BadRequestException(`El modelo ${model} no respondió y no se cambió. ${detalle}`.trim());
+      }
+    }
+    const data = { model, updatedById: userId };
+    await this.prisma.platformAiModel.upsert({ where: { provider }, create: { provider, ...data }, update: data });
+    platformModelStore.set(provider, model);
+    // En este registro, para un cambio de modelo la columna del puesto lleva el modelo elegido.
+    await this.log(provider, model, 'MODEL', userId, true);
+    return { provider, model };
   }
 
   private check(provider: string, slot: string): { provider: string; slot: KeySlot } {
@@ -107,7 +136,10 @@ export class PlatformAiKeysService implements OnModuleInit {
           provider: c.provider,
           label: c.label,
           free: c.free,
-          testModel: TEST_MODEL[c.provider] ?? SUGGESTED_MODELS[c.provider]?.[0] ?? '',
+          testModel: this.modelFor(c.provider) ?? TEST_MODEL[c.provider] ?? SUGGESTED_MODELS[c.provider]?.[0] ?? '',
+          /** El de la IA de arranque; `null` si el proveedor solo sirve con llave propia de cada cuenta. */
+          model: this.modelFor(c.provider),
+          models: this.modelFor(c.provider) ? (SUGGESTED_MODELS[c.provider] ?? []) : [],
           slots,
           serverHasKey,
           /** De dónde sale la llave que se usa hoy: el panel, el servidor o ninguna. */
@@ -143,7 +175,7 @@ export class PlatformAiKeysService implements OnModuleInit {
     const row = await this.prisma.platformAiKey.findUnique({ where: { provider_slot: { provider, slot } } });
     if (!row) throw new NotFoundException('Esa llave no está puesta');
     const key = this.crypto.decrypt(row.keyEnc);
-    const result = await this.gateway.probe(provider, TEST_MODEL[provider] ?? SUGGESTED_MODELS[provider]?.[0] ?? '', key);
+    const result = await this.gateway.probe(provider, this.modelFor(provider) ?? TEST_MODEL[provider] ?? SUGGESTED_MODELS[provider]?.[0] ?? '', key);
     await this.prisma.platformAiKey.update({ where: { provider_slot: { provider, slot } }, data: { lastTestOk: result.ok, lastTestAt: new Date() } });
     await this.log(provider, slot, 'TEST', userId, result.ok);
     return { ok: result.ok, ms: result.ms, error: result.error ? result.error.replaceAll(key, '••••') : undefined };

@@ -89,11 +89,14 @@ export interface PlatformKeyProvider {
   slots: PlatformKeySlot[];
   serverHasKey: boolean;
   source: "panel" | "servidor" | "ninguna";
+  /** Modelo de la IA de arranque; `null` si ese proveedor no forma parte de ella. */
+  model: string | null;
+  models: string[];
 }
 
 export interface PlatformKeysOverview {
   providers: PlatformKeyProvider[];
-  changes: { id: string; provider: string; slot: string; action: "SET" | "REMOVE" | "TEST"; ok: boolean | null; by: string | null; at: string }[];
+  changes: { id: string; provider: string; slot: string; action: "SET" | "REMOVE" | "TEST" | "MODEL"; ok: boolean | null; by: string | null; at: string }[];
 }
 
 export interface PlanCaps {
@@ -138,6 +141,7 @@ export const adminService = {
   setPlatformKey: (provider: string, slot: KeySlot, key: string) => api.put<{ masked: string }>(`${PLATAFORMA}/keys/${provider}/${slot}`, { key }, { noAccount: true }),
   removePlatformKey: (provider: string, slot: KeySlot) => api.delete(`${PLATAFORMA}/keys/${provider}/${slot}`, { noAccount: true }),
   testPlatformKey: (provider: string, slot: KeySlot) => api.post<{ ok: boolean; ms: number; error?: string }>(`${PLATAFORMA}/keys/${provider}/${slot}/test`, {}, { noAccount: true }),
+  setPlatformModel: (provider: string, model: string) => api.put<{ model: string }>(`${PLATAFORMA}/models/${provider}`, { model }, { noAccount: true }),
   planCaps: () => api.get<PlanCaps>(`${PLATAFORMA}/plan-caps`, { noAccount: true }),
   setPlanCap: (plan: string, dailyCap: number) => api.put(`${PLATAFORMA}/plan-caps/${encodeURIComponent(plan)}`, { dailyCap }, { noAccount: true }),
   platformAccounts: () => api.get<PlatformAiAccount[]>(`${PLATAFORMA}/accounts`, { noAccount: true }),

@@ -801,7 +801,7 @@ export class PipelineService {
     this.realtime.toAccount(accountId, 'opportunity.updated', { id: opportunityId });
   }
 
-  async setOwnerForConversation(accountId: string, conversationId: string, ownerId: string) {
+  async setOwnerForConversation(accountId: string, conversationId: string, ownerId: string | null) {
     await this.prisma.opportunity.updateMany({ where: { accountId, conversationId, closedAt: null }, data: { ownerId } });
   }
 

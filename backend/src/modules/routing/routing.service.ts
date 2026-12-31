@@ -185,7 +185,7 @@ export class RoutingService implements OnModuleInit {
    * El agente de IA pasa la conversación a una persona: nota interna con el resumen,
    * asesor asignado, siguiente acción programada y reloj de SLA corriendo.
    */
-  async handoff(accountId: string, conversationId: string, input: HandoffInput) {
+  async handoff(accountId: string, conversationId: string, input: HandoffInput): Promise<{ tareaId: string } | undefined> {
     const conversation = await this.inbox.findForSystem(accountId, conversationId);
     if (!conversation) return;
     await this.inbox.updateForSystem(accountId, conversationId, {
@@ -208,9 +208,10 @@ export class RoutingService implements OnModuleInit {
       if (!assignee) await this.dejarEnEspera(accountId, conversationId);
     }
     await this.startSla(accountId, conversationId, conversation.firstResponseAt === null);
+    let tareaId: string | undefined;
     // J3 · Sin la pantalla de Seguimientos en el plan no se crea uno que nadie podría ver ni cerrar.
     if (assignee && !(await enVersionBasica(this.prisma, accountId))) {
-      await this.tasks.createForSystem(accountId, {
+      const tarea = await this.tasks.createForSystem(accountId, {
         title: 'Responder al cliente que pasó Redzy',
         dueAt: new Date(Date.now() + 5 * 60_000),
         conversationId,
@@ -220,8 +221,10 @@ export class RoutingService implements OnModuleInit {
         suggestedByAi: true,
         reason: input.reason,
       });
+      tareaId = tarea.id;
     }
     await this.events.publish(accountId, 'conversation.handoff', { conversationId, reason: input.reason, assigneeId: assignee, summary: input.summary ?? null });
+    return tareaId ? { tareaId } : undefined;
   }
 
   /** El chat quedó sin responsable: se dice por qué en el chat y se avisa a quien le toca tomarlo. */

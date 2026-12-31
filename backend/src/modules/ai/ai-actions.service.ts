@@ -122,15 +122,18 @@ export class AiActionsService {
   private async hacer(accountId: string, chat: { id: string; personId: string; assigneeId: string | null; person: { ownerId: string | null } }, accion: Accion): Promise<Accion | null> {
     if (accion.tipo === 'STAGE') return (await this.pipeline.moveByAi(accountId, accion.opportunityId, accion.de.id, accion.a.id)) ? accion : null;
     if (accion.tipo === 'OFF') {
-      await this.inbox.updateForSystem(accountId, chat.id, { aiEnabled: false, aiState: 'PAUSED' });
+      // Si ya se entregó a una persona, la entrega se queda como está.
+      const actual = await this.inbox.findForSystem(accountId, chat.id);
+      await this.inbox.updateForSystem(accountId, chat.id, { aiEnabled: false, ...(actual?.aiState === 'HANDED_OFF' ? {} : { aiState: 'PAUSED' as const }) });
       return accion;
     }
     if (accion.tipo === 'ASSIGN') {
       // Pudo dejar el equipo mientras la propuesta esperaba.
       const sigue = !!accion.userId && (await this.users.puedeRecibirTareas(accountId, accion.userId));
-      const hecha: Accion = { ...accion, userId: sigue ? accion.userId : null, antes: chat.assigneeId };
-      await this.routing.handoff(accountId, chat.id, { reason: describir(hecha, true), ...(hecha.userId ? { toUserId: hecha.userId } : {}) });
-      return hecha;
+      const antes = await this.inbox.findForSystem(accountId, chat.id);
+      const hecha = { ...accion, userId: sigue ? accion.userId : null, antes: chat.assigneeId, duenoAntes: chat.person.ownerId, esperaba: antes?.awaitingSince?.toISOString() ?? null };
+      const entrega = await this.routing.handoff(accountId, chat.id, { reason: describir(hecha, true), ...(hecha.userId ? { toUserId: hecha.userId } : {}) });
+      return { ...hecha, tareaId: entrega?.tareaId ?? null };
     }
     if (accion.tipo === 'DATA') {
       // El correo se guarda en minúsculas: así se reconoce al deshacer.
@@ -144,6 +147,15 @@ export class AiActionsService {
     if (!responsable || (await this.tasks.recordatorioDeIaPendiente(accountId, chat.id))) return null;
     const tarea = await this.tasks.createForSystem(accountId, { title: accion.titulo, dueAt: accion.cuando, conversationId: chat.id, personId: chat.personId, assigneeId: responsable, isReminder: true, suggestedByAi: true, reason: 'Lo anotó Redzy en el chat' });
     return { ...accion, taskId: tarea.id };
+  }
+
+  /** ¿Alguien del equipo escribió o reasignó el chat después de lo que hizo Redzy? */
+  private async tocadoDespues(accountId: string, conversationId: string, desde: Date): Promise<boolean> {
+    const [respuesta, reparto] = await Promise.all([
+      this.prisma.message.findFirst({ where: { accountId, conversationId, direction: 'OUTBOUND', senderType: 'USER', type: { not: 'NOTE' }, createdAt: { gt: desde } }, select: { id: true } }),
+      this.prisma.assignmentLog.findFirst({ where: { accountId, conversationId, createdAt: { gt: desde } }, select: { id: true } }),
+    ]);
+    return !!respuesta || !!reparto;
   }
 
   /** Devuelve las cosas como estaban, salvo que alguien las haya cambiado después. */
@@ -164,12 +176,19 @@ export class AiActionsService {
       else {
         const chat = await this.inbox.findForSystem(accountId, conversationId);
         if (accion.tipo === 'DATA') listo = !!chat && (await this.identity.vaciarSiSigue(accountId, chat.personId, accion.campo, accion.valor));
-        else if (chat && chat.status !== 'RESOLVED') {
-          // Solo si sigue como la dejó Redzy.
-          const intacto = accion.tipo === 'OFF' ? !chat.aiEnabled && chat.aiState === 'PAUSED' : chat.aiState === 'HANDED_OFF' && (!accion.userId || chat.assigneeId === accion.userId);
-          if (intacto) {
-            if (accion.tipo === 'ASSIGN' && chat.assigneeId !== (accion.antes ?? null)) await this.routing.assign(accountId, conversationId, accion.antes ?? null, 'MANUAL', { fromUserId: chat.assigneeId });
-            await this.inbox.updateForSystem(accountId, conversationId, { aiEnabled: true, aiState: 'ATTENDING', status: 'BOT', slaDueAt: null });
+        else if (chat && chat.status !== 'RESOLVED' && !(await this.tocadoDespues(accountId, conversationId, nota.createdAt))) {
+          if (accion.tipo === 'OFF') {
+            // Solo si sigue apagada. Una entrega a una persona no se deshace con esto.
+            if (!chat.aiEnabled) {
+              await this.inbox.updateForSystem(accountId, conversationId, { aiEnabled: true, ...(chat.aiState === 'PAUSED' ? { aiState: 'ATTENDING' as const, status: 'BOT' as const, slaDueAt: null } : {}) });
+              listo = true;
+            }
+          } else if (chat.aiState === 'HANDED_OFF' && (!accion.userId || chat.assigneeId === accion.userId)) {
+            if (chat.assigneeId !== (accion.antes ?? null)) await this.routing.assign(accountId, conversationId, accion.antes ?? null, 'MANUAL', { fromUserId: chat.assigneeId });
+            await this.identity.setOwner(chat.personId, accion.duenoAntes ?? null);
+            await this.pipeline.setOwnerForConversation(accountId, conversationId, accion.duenoAntes ?? null);
+            if (accion.tareaId) await this.tasks.undoCreated(accion.tareaId);
+            await this.inbox.updateForSystem(accountId, conversationId, { aiEnabled: true, aiState: 'ATTENDING', status: 'BOT', slaDueAt: null, awaitingSince: accion.esperaba ? new Date(accion.esperaba) : null });
             listo = true;
           }
         }

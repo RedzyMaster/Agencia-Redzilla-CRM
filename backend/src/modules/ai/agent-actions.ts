@@ -22,7 +22,7 @@ export type Accion =
   | { tipo: 'REMINDER'; titulo: string; cuando: string; taskId?: string; zona?: string }
   | { tipo: 'DATA'; campo: 'name' | 'email' | 'city'; valor: string }
   /** `userId` nulo: el nombre pedido no es de una sola persona; `nombre` es entonces lo pedido. `antes`: quién lo tenía. */
-  | { tipo: 'ASSIGN'; userId: string | null; nombre: string; antes?: string | null }
+  | { tipo: 'ASSIGN'; userId: string | null; nombre: string; antes?: string | null; duenoAntes?: string | null; esperaba?: string | null; tareaId?: string | null }
   | { tipo: 'OFF' };
 
 export interface ContextoDeAcciones {

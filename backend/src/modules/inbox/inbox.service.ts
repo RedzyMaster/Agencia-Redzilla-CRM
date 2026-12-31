@@ -2801,7 +2801,7 @@ export class InboxService {
   messageForSystem(accountId: string, messageId: string) {
     return this.prisma.message.findFirst({
       where: { id: messageId, accountId },
-      select: { id: true, conversationId: true, type: true, direction: true, senderType: true, body: true, clientId: true, status: true, payload: true },
+      select: { id: true, conversationId: true, type: true, direction: true, senderType: true, body: true, clientId: true, status: true, payload: true, createdAt: true },
     });
   }
 

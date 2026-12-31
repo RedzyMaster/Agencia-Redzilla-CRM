@@ -48,6 +48,12 @@ test("se crea un equipo, se filtra por él, tiene su reparto y se borra", async 
     await clientesFiltrados;
     await expect(app).toHaveURL(/\/contactos\?equipo=/);
     await expect(app.getByRole("main").getByRole("button", { name: /^Equipo/ })).toContainText("1");
+    // Exportar con el filtro puesto manda el equipo: sin él saldrían todos los contactos.
+    await app.getByRole("button", { name: "Exportar", exact: true }).first().click();
+    const exportacion = app.waitForRequest((r) => r.url().includes("/contacts/export") && r.method() === "POST");
+    await app.getByRole("dialog", { name: /Exportar Contactos/ }).getByRole("button", { name: "Descargar" }).click();
+    expect((await exportacion).postDataJSON().teamIds).toHaveLength(1);
+    await app.keyboard.press("Escape");
     await app.goBack();
 
     await app.getByRole("main").getByRole("button", { name: "Equipos", exact: true }).click();

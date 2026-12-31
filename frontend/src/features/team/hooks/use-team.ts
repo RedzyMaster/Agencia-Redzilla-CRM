@@ -65,7 +65,15 @@ export function useMutacionesDeEquipos() {
   const onError = (e: Error) => toast.error(e.message);
   return {
     guardar: useMutation({ mutationFn: (v: { id: string | null; datos: DatosDeEquipo }) => (v.id ? teamService.editarEquipo(v.id, v.datos) : teamService.crearEquipo(v.datos)), onSuccess: listo("Equipo guardado"), onError }),
-    borrar: useMutation({ mutationFn: teamService.borrarEquipo, onSuccess: listo("Equipo borrado"), onError }),
+    borrar: useMutation({
+      mutationFn: teamService.borrarEquipo,
+      onSuccess: () => {
+        // Si era el respaldo, las reglas guardadas en pantalla aún lo nombran: se vuelven a pedir.
+        qc.removeQueries({ queryKey: ["reparto", acc] });
+        listo("Equipo borrado")();
+      },
+      onError,
+    }),
     reglas: useMutation({ mutationFn: (v: { id: string; reglas: ReglasDeReparto | null }) => teamService.guardarReglasDeEquipo(v.id, v.reglas), onSuccess: listo("Reparto guardado"), onError }),
   };
 }

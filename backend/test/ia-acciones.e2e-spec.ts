@@ -8,6 +8,7 @@ import { AppModule } from '../src/app.module.js';
 import { PrismaService } from '../src/infrastructure/prisma/prisma.service.js';
 import { AgentService } from '../src/modules/ai/agent.service.js';
 import { AiGatewayService } from '../src/modules/ai/ai-gateway.service.js';
+import { ContactsFilesService } from '../src/modules/contacts/contacts-files.service.js';
 import { IdentityService } from '../src/modules/identity/identity.service.js';
 
 describe('Acciones del agente', () => {
@@ -21,6 +22,8 @@ describe('Acciones del agente', () => {
   let acciones: Record<string, unknown> | null = null;
   type Pedido = { system: string; messages: { content: string }[]; schema: { parse: (v: unknown) => { actions?: { city?: string } } } };
   let pedidos: Pedido[] = [];
+  /** Lo que cambia del turno simulado (puntaje, entrega a una persona). */
+  let turnoExtra: object = {};
   let consecutivo = 0;
   const personas: string[] = [];
   const base = String(Date.now()).slice(-6);
@@ -99,7 +102,7 @@ describe('Acciones del agente', () => {
     canalId = (await prisma.channelConnection.findFirstOrThrow({ where: { accountId, type: 'WHATSAPP' }, orderBy: { createdAt: 'asc' } })).id;
     vi.spyOn(app.get(AiGatewayService), 'run').mockImplementation((async (_ctx: unknown, pedido: Pedido) => {
       pedidos.push(pedido);
-      return { data: { reply: 'Claro', handoff: false, handoffReason: null, summary: '', score: 0, qualification: [], tags: [], nextAction: null, ...(acciones ? { actions: acciones } : {}) }, text: 'Claro', model: 'mock' };
+      return { data: { reply: 'Claro', handoff: false, handoffReason: null, summary: '', score: 0, qualification: [], tags: [], nextAction: null, ...(acciones ? { actions: acciones } : {}), ...turnoExtra }, text: 'Claro', model: 'mock' };
     }) as never);
     agente = ((await pedir(duena, 'get', '/ai/agents').expect(200)).body as { id: string }[])[0].id;
     await poner({ state: 'ACTIVE', replyDelaySeconds: 120 });
@@ -162,6 +165,12 @@ describe('Acciones del agente', () => {
     expect((await oportunidad(c.personId)).stageId).toBe(c.antes);
     expect(await tareas(c.conversationId)).toEqual([]);
     expect(await ficha(c.personId)).toMatchObject({ name: null, city: null, identifiers: [] });
+    // Queda quién deshizo, y el movimiento de vuelta es de esa persona y no de la IA.
+    const { id: userId } = await prisma.user.findFirstOrThrow({ where: { email: 'daniel@redzilla.co' }, select: { id: true } });
+    expect((await notas(c.conversationId))[0].payload).toMatchObject({ undone: true, undoneBy: userId });
+    const movida = await oportunidad(c.personId);
+    const registros = await prisma.auditLog.findMany({ where: { entityId: movida.id, action: 'opportunity.moved' } });
+    expect(registros.map((r) => r.actorId)).toContain(userId);
   });
 
   it('no pisa lo que ya estaba en la ficha ni anota lo que el cliente no escribió', async () => {
@@ -298,12 +307,74 @@ describe('Acciones del agente', () => {
     expect(await tareas(c.conversationId)).toHaveLength(1);
   });
 
+  it('no descarta un recordatorio que alguien reprogramó', async () => {
+    const c = await escenario();
+    await turno(c.conversationId);
+    const [nota] = (await notas(c.conversationId)).filter((n) => n.body?.includes('recordatorio'));
+    await prisma.task.updateMany({ where: { conversationId: c.conversationId }, data: { dueAt: new Date(Date.now() + 9 * 86_400_000) } });
+    await deshacer(duena, c.conversationId, nota.id).expect(409);
+    expect(await tareas(c.conversationId)).toHaveLength(1);
+  });
+
   it('la nota de una acción no hace que un mensaje sin contestar parezca leído', async () => {
     const c = await escenario();
     await turno(c.conversationId);
     // La respuesta no salió; las notas de las acciones quedan.
     await prisma.message.updateMany({ where: { conversationId: c.conversationId, senderType: 'AI', type: { not: 'NOTE' } }, data: { status: 'FAILED' } });
     expect((await pedir(duena, 'get', `/conversations/${c.conversationId}`).expect(200)).body.unreadCount).toBeGreaterThan(0);
+  });
+
+  it('si la calificación del mismo turno ya movió al cliente, el movimiento pedido no lo devuelve atrás', async () => {
+    const c = await escenario();
+    const { pipelineId } = c.destino;
+    await prisma.stage.findFirstOrThrow({ where: { pipelineId, isQualified: true, id: { not: c.antes } } });
+    const tercera = await prisma.stage.findFirstOrThrow({ where: { pipelineId, kind: 'OPEN', isQualified: false, id: { not: c.antes } } });
+    acciones = { stage: tercera.name };
+    turnoExtra = { score: 95, handoff: true, handoffReason: 'Quiere comprar' };
+    await turno(c.conversationId);
+    turnoExtra = {};
+    const final = await oportunidad(c.personId);
+    expect(final.stage.isQualified).toBe(true);
+    expect((await notas(c.conversationId)).filter((n) => (n.payload as { kind?: string } | null)?.kind === 'ai-action')).toEqual([]);
+  });
+
+  it('el correo dicho en un chat: la importación no lo usa, si una persona lo confirma se queda, si lo quita queda libre y lo que ella quitó no vuelve', async () => {
+    const identidad = app.get(IdentityService);
+    const c = await escenario();
+    acciones = { email: c.correo };
+    await turno(c.conversationId);
+    const [nota] = await notas(c.conversationId);
+    const mios = () => prisma.personIdentifier.findMany({ where: { personId: c.personId, type: 'EMAIL' } });
+
+    // Importar ese correo con otro teléfono no le suma el teléfono a este contacto.
+    const telefono = `57317${base}11`;
+    const duenos = await app.get(ContactsFilesService)['linkPhonesByEmail'](duena.accountId, 'CO', [{ row: 1, phone: telefono, email: c.correo }]);
+    expect(duenos.get(c.correo)).toBe(c.personId);
+    expect(await prisma.personIdentifier.count({ where: { personId: c.personId, type: 'PHONE', value: { contains: telefono } } })).toBe(0);
+    // Y junto a un teléfono nuevo deja la sugerencia de unión para que decida una persona.
+    const otra = await identidad.resolvePerson(duena.accountId, [{ type: 'PHONE', value: `57317${base}22` }, { type: 'EMAIL', value: c.correo }]);
+    personas.push(otra.personId);
+    expect(await prisma.identitySuggestion.count({ where: { OR: [{ personId: c.personId, candidateId: otra.personId }, { personId: otra.personId, candidateId: c.personId }] } })).toBe(1);
+
+    // Quien lo quita lo deja libre.
+    await pedir(duena, 'put', `/contacts/${c.personId}/email`).send({ email: '' }).expect(200);
+    expect(await mios()).toEqual([]);
+
+    // Puesto y quitado por una persona: la IA no lo vuelve a poner.
+    await pedir(duena, 'put', `/contacts/${c.personId}/email`).send({ email: c.correo }).expect(200);
+    await pedir(duena, 'put', `/contacts/${c.personId}/email`).send({ email: '' }).expect(200);
+    expect(await identidad.llenarSiVacio(duena.accountId, c.personId, 'email', c.correo)).toBe(false);
+    await deshacer(duena, c.conversationId, nota.id).expect(409);
+  });
+
+  it('un correo que una persona confirmó no lo borra «Deshacer»', async () => {
+    const c = await escenario();
+    acciones = { email: c.correo };
+    await turno(c.conversationId);
+    const [nota] = await notas(c.conversationId);
+    await pedir(duena, 'put', `/contacts/${c.personId}/email`).send({ email: c.correo }).expect(200);
+    await deshacer(duena, c.conversationId, nota.id).expect(409);
+    expect((await ficha(c.personId)).identifiers).toMatchObject([{ value: c.correo, method: 'MANUAL' }]);
   });
 
   it('no crea un segundo recordatorio mientras haya uno pendiente', async () => {

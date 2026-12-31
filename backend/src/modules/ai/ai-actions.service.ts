@@ -10,7 +10,7 @@ import { aInstante, describir, type Accion, type AccionPedida, type ClaveDeAccio
 const DIAS_MAXIMOS = 90;
 
 /** Entero, no como trozo de otra palabra: «Cali» no está en «calidad» ni «ana@x.co» en «mariana@x.co». */
-const aparece = (valor: string, texto: string) => new RegExp(`(?<![\\p{L}\\p{N}._-])${valor.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'iu').test(texto);
+export const aparece = (valor: string, texto: string) => new RegExp(`(?<![\\p{L}\\p{N}._+-])${valor.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}_-]|\\.[\\p{L}\\p{N}])`, 'iu').test(texto);
 
 /**
  * Lo que el agente hace en el CRM. El modelo solo pide: aquí se comprueba cada cosa contra lo que hay (etapas abiertas,

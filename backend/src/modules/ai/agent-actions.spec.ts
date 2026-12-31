@@ -1,3 +1,4 @@
+import { aparece } from './ai-actions.service.js';
 import { schemaDelTurno } from './agent.prompts.js';
 import { activasDe, aInstante, describir, momentoDeAcciones, seccionDeAcciones } from './agent-actions.js';
 
@@ -23,6 +24,14 @@ describe('acciones del agente', () => {
     expect(texto).not.toContain('`reminder`');
     expect(seccionDeAcciones({ ...ctx, activas: [] })).toEqual([]);
     expect(momentoDeAcciones(ctx)).toEqual(['Fecha y hora del negocio: 2027-01-05T10:00', 'Etapa actual en el embudo: Nuevo']);
+  });
+
+  it('un dato cuenta solo si el cliente lo escribió entero', () => {
+    expect(aparece('Cali', 'soy de cali.')).toBe(true);
+    expect(aparece('Cali', 'quiero calidad')).toBe(false);
+    expect(aparece('ana@x.co', 'Mi correo es ana@x.co. Gracias')).toBe(true);
+    expect(aparece('ana@x.co', 'mariana@x.co')).toBe(false);
+    expect(aparece('ana@x.co', 'ana@x.co.uk')).toBe(false);
   });
 
   it('un `actions` mal formado no tumba la respuesta', () => {

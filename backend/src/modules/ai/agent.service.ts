@@ -315,9 +315,12 @@ export class AgentService {
       const archivos = this.elegidos(turn.files, enviables);
       const texto = turn.reply.trim() || (archivos.length ? 'Te lo envío.' : '');
       const contesto = !!texto;
-      // Se vuelve a mirar el embudo: la calificación de este mismo turno pudo haberlo movido ya.
+      // Si la calificación de este mismo turno ya movió al cliente, el movimiento pedido (pensado desde la etapa anterior) no se
+      // hace: podría devolverlo atrás.
       const alDia = promptCtx.actions ? await this.accionesDe(accountId, cfg, conversation.personId) : undefined;
-      const plan: Accion[] = alDia ? await this.actions.planear(accountId, conversationId, turn.actions, alDia, clientTurns(history)) : [];
+      const movido = alDia?.embudo?.actual?.id !== promptCtx.actions?.embudo?.actual?.id;
+      const pedido: Accion[] = promptCtx.actions ? await this.actions.planear(accountId, conversationId, turn.actions, promptCtx.actions, clientTurns(history)) : [];
+      const plan = movido ? pedido.filter((a) => a.tipo !== 'STAGE') : pedido;
       if (contesto) {
         // Modo entrenamiento: nada llega al cliente hasta que una persona envíe la propuesta (o la corrija).
         if (cfg.trainingMode) await this.suggestions.create(accountId, conversationId, { text: texto, model, source: 'TRAINING', ...(archivos.length ? { fileIds: archivos.map((f) => f.id) } : {}), ...(plan.length ? { actions: plan } : {}) });

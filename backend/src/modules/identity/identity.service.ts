@@ -715,6 +715,8 @@ export class IdentityService {
     }
     const now = new Date();
     await this.prisma.$transaction([
+      // Un correo que solo se dijo en un chat no se guarda como retirado: seguiría atado a esta ficha y su dueño no podría usarlo.
+      this.prisma.personIdentifier.deleteMany({ where: { accountId, personId, type: 'EMAIL', method: 'DECLARED', ...(value ? { value: { not: value } } : {}) } }),
       this.prisma.personIdentifier.updateMany({ where: { personId, type: 'EMAIL', retiredAt: null, ...(value ? { value: { not: value } } : {}) }, data: { retiredAt: now } }),
       ...(value
         ? [

@@ -5,7 +5,7 @@ description: Tuerca con opciones, encabezado con Redzy, chats sin leer en rojo s
 tags: [ftd, bandeja, inbox]
 author: RedzyMaster
 branch: feat/bandeja-ajustes
-status: in-progress
+status: done
 timestamp: 2026-12-31T18:30:00Z
 ---
 
@@ -27,7 +27,7 @@ timestamp: 2026-12-31T18:30:00Z
 - [x] Reaccionar, destacar y reenviar se ven sobre los mensajes enviados.
 - [x] Burbujas en cascada: solo la primera de cada tanda lleva punta.
 - [x] Título de la ficha sobrio; resumen por puntos, sin asteriscos; bloque «Origen».
-- [ ] Integrar lo último de `desarrollo`, build y batería del servidor antes de la PR.
+- [x] Integrar lo último de `desarrollo`, build y batería del servidor antes de la PR.
 
 ## Evidencia (2026-12-31)
 - Nueva: `frontend/e2e/bandeja-ajustes.spec.ts` (11 pruebas) y `agent.service.resumen.spec.ts`; las pruebas de `agent.service` pasan (104).
@@ -37,5 +37,10 @@ timestamp: 2026-12-31T18:30:00Z
 
 - Ajuste pedido: el color del sistema se llama «Por defecto» y RedzyChats lleva ícono propio (`public/redzy/chats.webp`), compuesto con el Redzy oficial `brand/redzy-personaje.webp` sobre un globo de chat.
 
+- Con `desarrollo` (78d5de2d) integrado: servidor 5850 de 5850 pruebas; compilan servidor y web; lint sin errores; pantallas a 1440 y 390 px: 182 pasan, 24 omitidas y 4 fallos, todos de las tres pruebas que ya fallaban en `desarrollo`.
+- Riesgo: nivel 1. El cambio lo releyó la misma sesión que lo escribió; no hubo revisor aparte.
+- No ejecutado: el resumen con la IA real; pantallas a 375, 1024 y 1366 px; la batería completa de Playwright.
+- Para volver atrás: revertir la PR. No trae migraciones.
+
 ## Siguiente
-- Visto bueno de la persona sobre las capturas; después, integrar `desarrollo`, controles completos y PR con base `desarrollo`.
+- Fusionar la PR (base `desarrollo`) y probar en producción que un resumen nuevo salga por puntos.

@@ -76,7 +76,6 @@ const ajustes = (a: { enabled: boolean; autoReply: boolean; trainingMode: boolea
 
 const propuestaSchema = agentTurnSchema.pick({ reply: true, files: true });
 
-/** Agente de IA por cuenta: responde, etiqueta, precalifica, califica y pasa a un asesor. */
 /** La ficha del chat muestra cada renglón como un punto con su título: por eso el formato es fijo y sin Markdown. */
 export const INSTRUCCION_DEL_RESUMEN = [
   'Resume conversaciones de venta para un asesor que tiene pocos segundos.',
@@ -89,6 +88,7 @@ export const INSTRUCCION_DEL_RESUMEN = [
   'Si la conversación no dice nada de un renglón, omítelo. No inventes.',
 ].join('\n');
 
+/** Agente de IA por cuenta: responde, etiqueta, precalifica, califica y pasa a un asesor. */
 @Injectable()
 export class AgentService {
   private readonly logger = new Logger(AgentService.name);

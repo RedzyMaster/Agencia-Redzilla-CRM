@@ -1,1 +1,0 @@
-- [Verificación — equipo, parte 1](sdd/verifications/equipo-reparto-seguro-2026-12-31.md) — reparto seguro, envíos por defecto y eliminar contacto.

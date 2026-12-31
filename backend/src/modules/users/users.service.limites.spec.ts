@@ -10,7 +10,7 @@ function montar(hayCupo: boolean) {
     $transaction: vi.fn(),
     $executeRaw: vi.fn(async () => 0),
     membership: {
-      count: vi.fn(async () => 0),
+      findMany: vi.fn(async () => [{ user: { email: 'Juan.Perez@x.co' } }]),
       findFirst: vi.fn(async () => ({ id: 'm1', role: 'ADVISOR', isActive: false, userId: 'u2', canManageTemplates: false, canSendBroadcasts: false })),
       update: vi.fn(async () => ({})),
     },
@@ -102,5 +102,21 @@ describe('equipo · invitaciones por correo de una cuenta registrada sola', () =
     await expect(TenantContext.run(ctx, () => service.invite('Otra@x.co', 'ADVISOR'))).resolves.toEqual({ inviteUrl: null, sentTo: 'otra@x.co' });
     expect(prisma.invitation.updateMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ accountId: 'a1', email: 'otra@x.co' }) }));
     expect(mail.send).toHaveBeenCalledOnce();
+  });
+});
+
+describe('equipo · el propietario no pierde ni comparte su rango', () => {
+  it('no se le invita, sin importar mayúsculas; un correo parecido sí entra', async () => {
+    const { service, prisma } = montar(true);
+    await expect(TenantContext.run(ctx, () => service.invite('juan.perez@X.co', 'ADVISOR'))).rejects.toMatchObject({ status: 400 });
+    expect(prisma.invitation.create).not.toHaveBeenCalled();
+    await TenantContext.run(ctx, () => service.invite('juan_perez@x.co', 'ADVISOR'));
+    expect(prisma.invitation.create).toHaveBeenCalledOnce();
+  });
+
+  it('nadie pasa a ser propietario cambiando su cargo', async () => {
+    const { service, prisma } = montar(true);
+    await expect(TenantContext.run(ctx, () => service.updateMember('m1', { role: 'OWNER' }))).rejects.toMatchObject({ status: 400 });
+    expect(prisma.membership.update).not.toHaveBeenCalled();
   });
 });

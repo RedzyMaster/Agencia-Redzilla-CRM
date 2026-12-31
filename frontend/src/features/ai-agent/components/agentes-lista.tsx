@@ -8,6 +8,7 @@ import { Dialog } from "@/components/ui/overlays";
 import { useChannels } from "@/features/settings/hooks/use-settings";
 import { cn } from "@/lib/utils";
 import { useAccionesDeAgente, useAgentes } from "../hooks/use-agentes";
+import { MenuDelAgente } from "./menu-del-agente";
 import { ESTADOS, enLista, pasosQueFaltan } from "./estados-de-agente";
 
 const MAXIMO = 5;
@@ -58,9 +59,10 @@ export function AgentesLista({ canEdit, abrir }: { canEdit: boolean; abrir: (id:
       ) : null}
       {agentes.map((a) => {
         const faltan = pasosQueFaltan(a);
+        const estado = ESTADOS[a.state];
         return (
-          <Card key={a.id} className="p-0">
-            <button type="button" data-testid="agente-fila" onClick={() => abrir(a.id)} className="flex min-h-16 w-full items-center gap-3 rounded-2xl px-5 py-3 text-left hover:bg-surface-2">
+          <Card key={a.id} className="flex items-center p-0">
+            <button type="button" data-testid="agente-fila" onClick={() => abrir(a.id)} className="flex min-h-16 min-w-0 flex-1 items-center gap-3 rounded-2xl px-5 py-3 text-left hover:bg-surface-2">
               <span className="min-w-0 flex-1">
                 <span className="block text-[15px] font-semibold break-words">{a.name}</span>
                 {a.channelIds.length ? <span className="block text-[13px] break-words text-muted">{a.channelIds.map(nombreDeCanal).filter(Boolean).join(" · ")}</span> : null}
@@ -71,9 +73,17 @@ export function AgentesLista({ canEdit, abrir }: { canEdit: boolean; abrir: (id:
                   </span>
                 ) : null}
               </span>
-              <span className={cn("shrink-0 rounded-full px-2.5 py-1 text-xs font-medium", ESTADOS[a.state].tono)}>{ESTADOS[a.state].etiqueta}</span>
+              <span className={cn("flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium", estado.tono)}>
+                <estado.icono className="size-3.5" aria-hidden />
+                {estado.etiqueta}
+              </span>
               <ChevronRight className="size-4 shrink-0 text-muted" aria-hidden />
             </button>
+            {canEdit ? (
+              <div className="mr-2">
+                <MenuDelAgente agente={a} canales={a.channelIds.map(nombreDeCanal)} unico={agentes.length <= 1} lleno={agentes.length >= MAXIMO} alDuplicar={abrir} />
+              </div>
+            ) : null}
           </Card>
         );
       })}

@@ -120,7 +120,7 @@ async function request<T>(method: string, path: string, opts: RequestOptions = {
     // X5 · El operador quiso cambiar algo en la cuenta de otro sin permiso (o el permiso caducó): la franja de soporte se pone al día.
     if (res.status === 403 && data?.code === "SOPORTE_SOLO_LECTURA" && typeof window !== "undefined") window.dispatchEvent(new Event("redzy:soporte-solo-lectura"));
     const raw = data?.message;
-    const message = Array.isArray(raw) ? raw.join(" · ") : (raw ?? "Algo salió mal. Intenta de nuevo.");
+    const message = Array.isArray(raw) ? raw.join(" · ") : (raw ?? `Algo salió mal (código ${res.status}). Intenta de nuevo.`);
     throw new ApiError(message, res.status, data?.code, data);
   }
   return data as T;
@@ -217,7 +217,7 @@ async function uploadFile<T>(path: string, file: Blob, opts: UploadOptions = {},
   if (resultado.status < 200 || resultado.status >= 300) {
     const data = resultado.body as { message?: string | string[]; code?: string } | null;
     const raw = data?.message;
-    throw new ApiError(Array.isArray(raw) ? raw.join(" · ") : (raw ?? "Algo salió mal. Intenta de nuevo."), resultado.status, data?.code);
+    throw new ApiError(Array.isArray(raw) ? raw.join(" · ") : (raw ?? `Algo salió mal (código ${resultado.status}). Intenta de nuevo.`), resultado.status, data?.code);
   }
   opts.onProgress?.(1);
   return resultado.body as T;

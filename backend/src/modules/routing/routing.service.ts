@@ -29,6 +29,8 @@ export const ATTENTION = { onTime: +1, breach: -10 } as const;
 export interface HandoffInput {
   reason: string;
   summary?: string;
+  /** La persona elegida para atenderlo; sin ella lo decide el reparto. */
+  toUserId?: string;
 }
 
 @Injectable()
@@ -199,7 +201,8 @@ export class RoutingService implements OnModuleInit {
       `🤝 Paso a asesor · Motivo: ${input.reason}${input.summary ? `\n\n${input.summary}` : ''}`,
       'AI',
     );
-    let assignee = await this.vigente(accountId, conversationId, conversation.assigneeId);
+    let assignee = input.toUserId ?? (await this.vigente(accountId, conversationId, conversation.assigneeId));
+    if (input.toUserId && input.toUserId !== conversation.assigneeId) await this.assign(accountId, conversationId, input.toUserId, 'HANDOFF', { fromUserId: conversation.assigneeId });
     if (!assignee) {
       assignee = await this.autoAssign(accountId, conversationId, 'HANDOFF');
       if (!assignee) await this.dejarEnEspera(accountId, conversationId);

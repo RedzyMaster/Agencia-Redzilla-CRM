@@ -7,6 +7,8 @@ const ACCIONES: { clave: AccionDeAgente; titulo: string; que: string }[] = [
   { clave: "STAGE", titulo: "Mover en el embudo", que: "Pasa al cliente a otra etapa abierta. Nunca lo marca como ganado o perdido." },
   { clave: "REMINDER", titulo: "Crear un recordatorio", que: "Para tu equipo. Al cliente no le llega nada." },
   { clave: "DATA", titulo: "Anotar datos del cliente", que: "Nombre, correo y ciudad que el cliente escriba, solo si el dato está vacío." },
+  { clave: "ASSIGN", titulo: "Asignar a un asesor", que: "Cuando tus instrucciones lo digan. Si el nombre no es de una sola persona, lo reparte y lo anota. En ese chat deja de responder." },
+  { clave: "OFF", titulo: "Apagarse en un chat", que: "En el punto que digan tus instrucciones. Envía su última respuesta y se apaga solo en ese chat." },
 ];
 
 /** Lo que el agente puede hacer en el CRM además de responder. */

@@ -25,7 +25,7 @@ test.describe("Acciones del agente", () => {
       await expect(guardar).toBeDisabled();
     }
     await expect(interruptor).not.toBeChecked();
-    await expect(tarjeta.getByRole("switch")).toHaveCount(3);
+    await expect(tarjeta.getByRole("switch")).toHaveCount(5);
 
     await interruptor.click();
     await guardar.click();

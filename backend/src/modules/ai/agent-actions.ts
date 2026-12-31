@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 /** Lo que un agente puede hacer en el CRM. Todo viene apagado. */
-export const ACCIONES = ['STAGE', 'REMINDER', 'DATA'] as const;
+export const ACCIONES = ['STAGE', 'REMINDER', 'DATA', 'ASSIGN', 'OFF'] as const;
 export type ClaveDeAccion = (typeof ACCIONES)[number];
 
 /** Lo que el modelo pide, en el mismo turno en que responde. */
@@ -11,6 +11,8 @@ export const accionPedidaSchema = z.object({
   name: z.string().nullish(),
   email: z.string().nullish(),
   city: z.string().nullish(),
+  assignTo: z.string().nullish().describe('Nombre de la persona del equipo a la que asignar el chat, o null'),
+  turnOff: z.boolean().nullish().describe('true para dejar de responder en este chat'),
 });
 export type AccionPedida = z.infer<typeof accionPedidaSchema>;
 
@@ -18,13 +20,18 @@ type Etapa = { id: string; name: string };
 export type Accion =
   | { tipo: 'STAGE'; opportunityId: string; de: Etapa; a: Etapa }
   | { tipo: 'REMINDER'; titulo: string; cuando: string; taskId?: string; zona?: string }
-  | { tipo: 'DATA'; campo: 'name' | 'email' | 'city'; valor: string };
+  | { tipo: 'DATA'; campo: 'name' | 'email' | 'city'; valor: string }
+  /** `userId` nulo: el nombre pedido no es de una sola persona; `nombre` es entonces lo pedido. `antes`: quién lo tenía. */
+  | { tipo: 'ASSIGN'; userId: string | null; nombre: string; antes?: string | null }
+  | { tipo: 'OFF' };
 
 export interface ContextoDeAcciones {
   activas: ClaveDeAccion[];
   zona: string;
   ahora: Date;
   embudo: { opportunityId: string | null; actual: Etapa | null; etapas: Etapa[] } | null;
+  /** Quién puede recibir un chat; solo se carga si se puede asignar. */
+  equipo?: { userId: string; name: string }[];
 }
 
 export const activasDe = (actions: unknown): ClaveDeAccion[] => (Array.isArray(actions) ? ACCIONES.filter((a) => actions.includes(a)) : []);
@@ -64,6 +71,10 @@ export function seccionDeAcciones(ctx: ContextoDeAcciones | undefined): string[]
   if (ctx.activas.includes('STAGE') && ctx.embudo?.etapas.length) partes.push(`- \`stage\`: pasa al cliente a otra etapa del embudo cuando su situación cambió. Etapas: ${ctx.embudo.etapas.map((e) => e.name).join(' · ')}.`);
   if (ctx.activas.includes('REMINDER')) partes.push('- `reminder`: un recordatorio PARA EL EQUIPO (no le llega al cliente) cuando haya que volver a él en una fecha: título corto y `date` como AAAA-MM-DDTHH:mm.');
   if (ctx.activas.includes('DATA')) partes.push('- `name`, `email`, `city`: solo si el cliente lo escribió en la conversación, copiado tal cual.');
+  if (ctx.activas.includes('ASSIGN') && ctx.equipo?.length) {
+    partes.push(`- \`assignTo\`: asigna el chat a una persona SOLO cuando las instrucciones de la cuenta digan cuándo. Pon el nombre que digan, o el que escriba el cliente si las instrucciones lo permiten. Puedes decirle al cliente que alguien del equipo lo atenderá, sin prometer un nombre. Equipo: ${ctx.equipo.map((p) => p.name).join(' · ')}.`);
+  }
+  if (ctx.activas.includes('OFF')) partes.push('- `turnOff`: true SOLO cuando las instrucciones de la cuenta digan que dejes de responder en este punto. Tu respuesta de este turno sí se envía.');
   return partes;
 }
 
@@ -77,6 +88,11 @@ const CAMPO = { name: 'el nombre', email: 'el correo', city: 'la ciudad' } as co
 
 /** La acción en palabras: lo hecho (en la nota del chat) o lo que haría (propuesta y chat de prueba). */
 export function describir(a: Accion, hecho: boolean, zona?: string): string {
+  if (a.tipo === 'OFF') return hecho ? 'Se apagó en este chat' : 'Apagarse en este chat';
+  if (a.tipo === 'ASSIGN') {
+    if (a.userId) return `${hecho ? 'Asignó' : 'Asignar'} el chat a ${a.nombre}`;
+    return `${hecho ? 'Pasó' : 'Pasar'} el chat a una persona: no hay una sola persona del equipo que se llame «${a.nombre}»`;
+  }
   if (a.tipo === 'STAGE') return `${hecho ? 'Movió' : 'Mover'} en el embudo: de «${a.de.name}» a «${a.a.name}»`;
   if (a.tipo === 'DATA') return `${hecho ? 'Anotó' : 'Anotar'} ${CAMPO[a.campo]}: ${a.valor}`;
   const cuando = enZona(new Date(a.cuando), zona ?? a.zona ?? 'America/Bogota').replace('T', ' a las ');

@@ -428,4 +428,64 @@ describe('Acciones del agente', () => {
     expect(await prisma.task.count({ where: { accountId: duena.accountId } })).toBe(antes);
     expect((await oportunidad(c.personId)).stageId).toBe(c.antes);
   });
+
+  describe('asignar a un asesor y apagarse', () => {
+    const chatDe = (id: string) => prisma.conversation.findUniqueOrThrow({ where: { id } });
+    const asesor = async () => (await prisma.membership.findFirstOrThrow({ where: { accountId: duena.accountId, user: { email: 'asesor1@redzilla.co' } }, include: { user: true } })).user;
+
+    beforeAll(async () => {
+      await poner({ actions: ['ASSIGN', 'OFF'] });
+    });
+
+    it('con un nombre que es de una sola persona le asigna el chat y deja de responder; se puede deshacer', async () => {
+      const c = await chatNuevo('Quiero hablar con quien ve empresas');
+      const quien = await asesor();
+      const antes = await chatDe(c.conversationId);
+      acciones = { assignTo: quien.name.split(' ')[0].toLowerCase() };
+      await turno(c.conversationId);
+      expect(await chatDe(c.conversationId)).toMatchObject({ assigneeId: quien.id, aiState: 'HANDED_OFF', status: 'OPEN' });
+      expect(pedidos.at(-1)!.system).toContain(quien.name);
+      const nota = (await notas(c.conversationId)).find((n) => (n.payload as { kind?: string } | null)?.kind === 'ai-action')!;
+      expect(nota.body).toContain(`Asignó el chat a ${quien.name}`);
+      await deshacer(duena, c.conversationId, nota.id).expect(200);
+      expect(await chatDe(c.conversationId)).toMatchObject({ assigneeId: antes.assigneeId, aiState: 'ATTENDING', status: 'BOT' });
+    });
+
+    it('con un nombre que no existe no asigna por nombre: pasa a una persona y lo dice', async () => {
+      const c = await chatNuevo('Quiero hablar con Wilfredo');
+      acciones = { assignTo: 'Wilfredo' };
+      await turno(c.conversationId);
+      expect(await chatDe(c.conversationId)).toMatchObject({ aiState: 'HANDED_OFF' });
+      expect((await notas(c.conversationId)).map((n) => n.body).join('\n')).toContain('no hay una sola persona del equipo que se llame «Wilfredo»');
+    });
+
+    it('nunca asigna a un observador', async () => {
+      const c = await chatNuevo('Pásame con el observador');
+      const miron = await prisma.membership.findFirstOrThrow({ where: { accountId: duena.accountId, role: 'VIEWER' }, include: { user: true } });
+      acciones = { assignTo: miron.user.name };
+      await turno(c.conversationId);
+      expect((await chatDe(c.conversationId)).assigneeId).not.toBe(miron.userId);
+    });
+
+    it('se apaga solo en ese chat, tras responder; se puede deshacer', async () => {
+      const otro = await chatNuevo('Hola');
+      const c = await chatNuevo('Ya pagué');
+      acciones = { turnOff: true };
+      await turno(c.conversationId);
+      expect(await chatDe(c.conversationId)).toMatchObject({ aiEnabled: false, aiState: 'PAUSED' });
+      expect(await chatDe(otro.conversationId)).toMatchObject({ aiEnabled: true, aiState: 'ATTENDING' });
+      expect(await prisma.message.count({ where: { conversationId: c.conversationId, senderType: 'AI', type: 'TEXT' } })).toBe(1);
+      const [nota] = await notas(c.conversationId);
+      await deshacer(duena, c.conversationId, nota.id).expect(200);
+      expect(await chatDe(c.conversationId)).toMatchObject({ aiEnabled: true, aiState: 'ATTENDING', status: 'BOT' });
+    });
+
+    it('con las opciones apagadas no hace nada de esto', async () => {
+      await poner({ actions: [] });
+      const c = await chatNuevo('Ya pagué');
+      acciones = { turnOff: true, assignTo: (await asesor()).name };
+      await turno(c.conversationId);
+      expect(await chatDe(c.conversationId)).toMatchObject({ aiEnabled: true, aiState: 'ATTENDING' });
+    });
+  });
 });

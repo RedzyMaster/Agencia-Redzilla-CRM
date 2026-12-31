@@ -92,6 +92,11 @@ async function simular(app: Page) {
 const fila = (app: Page, nombre: string) => app.getByTestId("agente-fila").filter({ hasText: nombre });
 const paso = (app: Page, n: 1 | 2 | 3 | 4) => app.getByTestId(`paso-${n}`);
 
+async function elegirEstado(app: Page, nombre: string) {
+  await app.getByRole("button", { name: /^Estado del agente/ }).click();
+  await app.getByRole("menuitem", { name: new RegExp(`^${nombre}`) }).click();
+}
+
 test.describe("Agentes (dueño)", () => {
   test.use({ rol: "propietario" });
 
@@ -140,7 +145,7 @@ test.describe("Agentes (dueño)", () => {
   test("elegir «Pruebas» pide los números, con el indicativo del país", async ({ app }) => {
     const estado = await simular(app);
     await abrir(app, "/agente-ia?agente=a1");
-    await app.getByRole("group", { name: "Estado del agente" }).getByRole("button", { name: "Pruebas" }).click();
+    await elegirEstado(app, "Pruebas");
     const numeros = app.getByLabel("Números de prueba");
     await numeros.fill("300 111 2233");
     await expect(app.getByRole("alert").filter({ hasText: "indicativo" })).toBeVisible();
@@ -180,10 +185,9 @@ test.describe("Agentes (dueño)", () => {
   test("un número a medias escrito en «Pruebas» no viaja al cambiar de estado", async ({ app }) => {
     const estado = await simular(app);
     await abrir(app, "/agente-ia?agente=a1");
-    const grupo = app.getByRole("group", { name: "Estado del agente" });
-    await grupo.getByRole("button", { name: "Pruebas" }).click();
+    await elegirEstado(app, "Pruebas");
     await app.getByLabel("Números de prueba").fill("300");
-    await grupo.getByRole("button", { name: "Apagado" }).click();
+    await elegirEstado(app, "Apagado");
     await app.getByRole("button", { name: "Guardar cambios" }).click();
     await expect.poll(() => estado.enviados.length).toBe(1);
     expect(estado.enviados[0].cuerpo).toEqual({ state: "OFF" });
@@ -198,7 +202,7 @@ test.describe("Agentes (dueño)", () => {
     await expect(app.getByRole("alert").filter({ hasText: "pregunta" })).toBeVisible();
     await expect(guardar).toBeDisabled();
     await app.getByRole("button", { name: "Quitar pregunta" }).click();
-    await app.getByRole("group", { name: "Estado del agente" }).getByRole("button", { name: "Pruebas" }).click();
+    await elegirEstado(app, "Pruebas");
     await expect(app.getByText("Sin números, no le contesta a nadie.")).toBeVisible();
     await app.getByLabel("Números de prueba").fill(Array.from({ length: 11 }, (_, i) => `+57 300 111 22${10 + i}`).join(", "));
     await expect(app.getByRole("alert").filter({ hasText: "10 números" })).toBeVisible();
@@ -248,8 +252,8 @@ test.describe("Agentes (dueño)", () => {
   test("borrar pide confirmar y dice qué canales se quedan sin agente", async ({ app }) => {
     const estado = await simular(app);
     await abrir(app, "/agente-ia?agente=a2");
-    await app.getByTestId("mas-opciones").locator("summary").click();
-    await app.getByRole("button", { name: "Borrar agente" }).click();
+    await app.getByRole("button", { name: "Opciones de Soporte" }).click();
+    await app.getByRole("menuitem", { name: "Borrar agente" }).click();
     await expect(app.getByRole("dialog")).toContainText("Chat web se queda sin agente");
     await app.getByRole("dialog").getByRole("button", { name: "Borrar", exact: true }).click();
     await expect(fila(app, "Ventas")).toBeVisible();
@@ -289,5 +293,35 @@ test.describe("Agentes (gerente)", () => {
     await expect(app.getByLabel("Instrucciones")).toBeDisabled();
     await expect(app.getByRole("button", { name: "Guardar cambios" })).toHaveCount(0);
     await expect(app.getByTestId("chat-de-prueba").getByLabel("Mensaje de prueba")).toBeEnabled();
+  });
+});
+
+test.describe("Estado y borrado (dueño)", () => {
+  test.use({ rol: "propietario" });
+
+  test("el estado se elige en un desplegable que explica cada opción", async ({ app }) => {
+    await simular(app);
+    await abrir(app, "/agente-ia?agente=a1");
+    await app.getByRole("button", { name: "Estado del agente: Activo" }).click();
+    const menu = app.getByRole("menu");
+    await expect(menu.getByRole("menuitem")).toHaveCount(4);
+    await expect(menu).toContainText("Contesta solo a los números de prueba.");
+    await menu.getByRole("menuitem", { name: /^Apagado/ }).click();
+    await expect(app.getByRole("button", { name: "Estado del agente: Apagado" })).toBeVisible();
+  });
+
+  test("se borra desde la lista, tras confirmar", async ({ app }) => {
+    const estado = await simular(app);
+    await abrir(app, "/agente-ia");
+    await app.getByRole("button", { name: "Opciones de Soporte" }).click();
+    await app.getByRole("menuitem", { name: "Borrar agente" }).click();
+    await expect(app.getByRole("dialog")).toContainText("Chat web se queda sin agente");
+    await app.getByRole("dialog").getByRole("button", { name: "Cancelar" }).click();
+    expect(estado.enviados).toEqual([]);
+    await app.getByRole("button", { name: "Opciones de Soporte" }).click();
+    await app.getByRole("menuitem", { name: "Borrar agente" }).click();
+    await app.getByRole("dialog").getByRole("button", { name: "Borrar", exact: true }).click();
+    await expect.poll(() => estado.enviados[0]?.metodo).toBe("DELETE");
+    await expect(fila(app, "Soporte")).toHaveCount(0);
   });
 });

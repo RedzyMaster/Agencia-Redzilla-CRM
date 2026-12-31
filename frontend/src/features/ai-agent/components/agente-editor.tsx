@@ -1,12 +1,13 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { ArrowLeft, BookOpen, ChevronDown, Copy, MapPin, MessageCircle, Plus, Send, Smile, Trash2, type LucideIcon } from "lucide-react";
+import { ArrowLeft, BookOpen, ChevronDown, MapPin, MessageCircle, Plus, Send, Smile, Trash2, type LucideIcon } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { MenuDelAgente } from "./menu-del-agente";
 import { Mascot } from "@/components/brand/brand";
 import { Button } from "@/components/ui/button";
-import { Card, Field, Input, Segmented, Select, Skeleton, Textarea } from "@/components/ui/primitives";
+import { Card, Field, Input, Select, Skeleton, Textarea } from "@/components/ui/primitives";
 import { Dialog } from "@/components/ui/overlays";
 import { useSession } from "@/features/auth/store/session.store";
 import { useChannels } from "@/features/settings/hooks/use-settings";
@@ -20,7 +21,8 @@ import { CuandoRespondeUnaPersona } from "./cuando-responde-una-persona";
 import { Avanzado } from "./avanzado";
 import { ChatDePrueba } from "./chat-de-prueba";
 import { ErrorDeCarga } from "./agentes-lista";
-import { ESTADOS, enLista, pasosQueFaltan } from "./estados-de-agente";
+import { EstadoDelAgente } from "./estado-del-agente";
+import { enLista, pasosQueFaltan } from "./estados-de-agente";
 
 /** Con «+» y entre 8 y 15 cifras: sin el indicativo del país, el número del cliente nunca coincide. */
 const numeroValido = (n: string) => /^\+[0-9 ()-]+$/.test(n) && /^\d{8,15}$/.test(n.replace(/\D/g, ""));
@@ -82,11 +84,11 @@ function Formulario({ agente, agentes, canEdit, volver, abrir }: Props & { agent
   const acc = useSession((s) => s.activeAccountId);
   const { data: archivos = [] } = useQuery({ queryKey: ["ai", acc, "archivos", agente.id], queryFn: () => agentesService.files(agente.id), enabled: !!acc });
   const seEnvia = archivos.some((a) => a.use === "SEND" && !!a.whenToSend);
-  const { guardar, duplicar, borrar } = useAccionesDeAgente();
+  const { guardar } = useAccionesDeAgente();
   const [draft, setDraft] = useState<CambiosDeAgente>({});
   const [elegidos, setElegidos] = useState<string[] | null>(null);
   const [numeros, setNumeros] = useState<string | null>(null);
-  const [confirmar, setConfirmar] = useState<"salir" | "borrar" | null>(null);
+  const [confirmar, setConfirmar] = useState<"salir" | null>(null);
 
   const v = { ...agente, ...draft };
   const set = <K extends keyof CambiosDeAgente>(k: K, val: CambiosDeAgente[K]) =>
@@ -114,8 +116,8 @@ function Formulario({ agente, agentes, canEdit, volver, abrir }: Props & { agent
   const nombreDeCanal = (id: string) => canales.find((c) => c.id === id)?.name ?? "";
   const duenoDe = (canalId: string) => agentes.find((a) => a.id !== agente.id && a.channelIds.includes(canalId));
   const quitados = channelIds.filter((c) => duenoDe(c));
-  const estados: { value: Agente["state"]; label: string }[] = (["OFF", "TEST", "REVIEW", "ACTIVE"] as const).map((e) => ({ value: e, label: ESTADOS[e].etiqueta }));
-  if (agente.state === "ASSIST") estados.push({ value: "ASSIST", label: ESTADOS.ASSIST.etiqueta });
+  const estados: Agente["state"][] = ["OFF", "TEST", "REVIEW", "ACTIVE"];
+  if (agente.state === "ASSIST") estados.push("ASSIST");
 
   const enviar = () => {
     guardar.mutate(
@@ -157,9 +159,24 @@ function Formulario({ agente, agentes, canEdit, volver, abrir }: Props & { agent
               <div className={cn("h-full rounded-full transition-[width]", faltan.length ? "bg-brand" : "bg-success")} style={{ width: `${(hechos / 3) * 100}%` }} />
             </div>
           </div>
+          {canEdit ? (
+            <div className="self-start">
+              <MenuDelAgente
+                agente={agente}
+                canales={agente.channelIds.map(nombreDeCanal)}
+                unico={agentes.length <= 1}
+                lleno={agentes.length >= 5}
+                antesDeDuplicar={() => {
+                  if (sucio) toast.warning("Guarda los cambios antes de duplicar");
+                  return !sucio;
+                }}
+                alDuplicar={abrir}
+                alBorrar={volver}
+              />
+            </div>
+          ) : null}
         </div>
-        <Segmented label="Estado del agente" value={v.state} onChange={(e) => set("state", e === "ASSIST" ? undefined : e)} options={estados} disabled={!canEdit} className="max-w-full flex-wrap" />
-        <p className="text-[13px] text-muted">{ESTADOS[v.state].que}</p>
+        <EstadoDelAgente valor={v.state} opciones={estados} onChange={(e) => set("state", e === "ASSIST" ? undefined : e)} disabled={!canEdit} />
         {v.state === "TEST" ? (
           <Field label="Números de prueba" hint="Con el indicativo del país, separados por coma. Ejemplo: +57 300 111 2233. Un chat sin teléfono, como el de la web, no puede ser de prueba.">
             <Input aria-label="Números de prueba" value={textoDeNumeros} onChange={(e) => setNumeros(e.target.value)} inputMode="tel" disabled={!canEdit} />
@@ -233,7 +250,7 @@ function Formulario({ agente, agentes, canEdit, volver, abrir }: Props & { agent
 
           <CuandoRespondeUnaPersona pausa={v.pauseOnHumanReply ?? true} onChange={(p) => set("pauseOnHumanReply", p)} canEdit={canEdit} />
 
-          <Avanzado testId="mas-opciones" titulo="Más opciones" ayuda="Nombre, qué averiguar, espera, duplicar y borrar">
+          <Avanzado testId="mas-opciones" titulo="Más opciones" ayuda="Nombre, qué averiguar y espera">
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Nombre con el que atiende">
                 <Input aria-label="Nombre con el que atiende" value={v.name} onChange={(e) => set("name", e.target.value)} maxLength={40} disabled={!canEdit} />
@@ -302,24 +319,6 @@ function Formulario({ agente, agentes, canEdit, volver, abrir }: Props & { agent
                 </Button>
               ) : null}
             </div>
-            {canEdit ? (
-              <div className="flex flex-wrap gap-2 border-t border-border pt-4">
-                <Button
-                  onClick={() => (sucio ? toast.warning("Guarda los cambios antes de duplicar") : duplicar.mutate(agente.id, { onSuccess: (a) => abrir(a.id) }))}
-                  loading={duplicar.isPending}
-                  disabled={agentes.length >= 5}
-                >
-                  <Copy /> Duplicar
-                </Button>
-                {agentes.length > 1 ? (
-                  <Button variant="ghost" onClick={() => setConfirmar("borrar")}>
-                    <Trash2 /> Borrar agente
-                  </Button>
-                ) : (
-                  <p className="self-center text-xs text-muted">Es tu único agente: apágalo en vez de borrarlo.</p>
-                )}
-              </div>
-            ) : null}
           </Avanzado>
         </div>
 
@@ -338,22 +337,6 @@ function Formulario({ agente, agentes, canEdit, volver, abrir }: Props & { agent
             </Button>
             <Button variant="primary" onClick={volver}>
               Salir sin guardar
-            </Button>
-          </>
-        }
-      />
-      <Dialog
-        open={confirmar === "borrar"}
-        onOpenChange={(x) => !x && setConfirmar(null)}
-        title={`¿Borrar ${agente.name}?`}
-        description={`${agente.channelIds.length ? `${enLista(agente.channelIds.map(nombreDeCanal))} ${agente.channelIds.length === 1 ? "se queda" : "se quedan"} sin agente. ` : ""}Los chats y los mensajes se conservan.`}
-        footer={
-          <>
-            <Button variant="ghost" onClick={() => setConfirmar(null)}>
-              Cancelar
-            </Button>
-            <Button variant="primary" onClick={() => void borrar.mutateAsync(agente.id).then(volver, () => {})} loading={borrar.isPending}>
-              Borrar
             </Button>
           </>
         }

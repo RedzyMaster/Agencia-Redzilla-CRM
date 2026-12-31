@@ -394,7 +394,8 @@ export class AgentService {
         const asked = clientTurns(history).at(-1);
         if (asked) await this.questions.record(accountId, conversationId, withoutCrmContext(asked)).catch((err) => this.logger.warn(`No se pudo guardar la pregunta sin respuesta: ${(err as Error).message}`));
       }
-      if (turn.handoff) {
+      // Si además se asigna a alguien, ese paso ya lo entrega: no se reparte dos veces.
+      if (turn.handoff && !plan.some((a) => a.tipo === 'ASSIGN')) {
         await this.routing.handoff(accountId, conversationId, {
           reason: turn.handoffReason ?? 'Listo para atención personalizada',
           summary: turn.summary,

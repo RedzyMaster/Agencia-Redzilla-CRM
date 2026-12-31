@@ -2890,6 +2890,7 @@ export class InboxService {
       assigneeId?: string | null;
       status?: ConversationStatus;
       aiState?: AiState;
+      aiEnabled?: boolean;
       summary?: string;
       awaitingSince?: Date | null;
       slaDueAt?: Date | null;

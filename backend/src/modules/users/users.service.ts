@@ -81,6 +81,12 @@ export class UsersService {
     return !!member;
   }
 
+  /** El equipo que puede recibir un chat, con su nombre: activos y no observadores. */
+  async quienesRecibenChats(accountId: string): Promise<{ userId: string; name: string }[]> {
+    const filas = await this.prisma.membership.findMany({ where: { accountId, isActive: true, role: { not: 'VIEWER' } }, select: { userId: true, user: { select: { name: true } } }, orderBy: { createdAt: 'asc' } });
+    return filas.map((m) => ({ userId: m.userId, name: m.user.name }));
+  }
+
   /** ¿Es del equipo de esta cuenta y ya no atiende (desactivada u observadora)? Quien no es miembro (entra como agencia) no cuenta. */
   async yaNoAtiende(accountId: string, userId: string): Promise<boolean> {
     const fuera = await this.prisma.membership.findFirst({ where: { accountId, userId, OR: [{ isActive: false }, { role: 'VIEWER' }] }, select: { id: true } });

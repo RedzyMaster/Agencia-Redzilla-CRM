@@ -28,6 +28,10 @@ source_state: rama feat/ia-envia-archivos, base 33f6ea21
 ## Revisión (riesgo 2)
 - Vuelta 1: 1 bloqueante (los archivos salían con un mensaje solo parecido), corregido; texto fallido, quitar a la vez, errores internos y ubicación en chat web, corregidos; huecos de pruebas, cubiertos.
 
+- Vuelta 2: lo escrito mientras la IA pensaba quedaba marcado como su propuesta, corregido; huecos de pruebas, cubiertos.
+- Vuelta 3: seguridad y pruebas sin hallazgos; corrección encontró un bucle de pantalla con propuestas de un solo signo, corregido después de la vuelta (un solo cambio de condición, con prueba) y confirmado aparte.
+- Últimas corridas: servidor `ai`, `inbox`, `channels` 2472 pasan más las nuevas de `ai-envios` (20/20); e2e de IA 87/87; navegador `ia-propuesta`, `ia-sugerir`, `ia-corregir` 41 pasan, 3 omitidas.
+
 ## Cómo revertir
 - Revertir la PR. La migración solo agrega columnas y permite vacíos: puede quedarse.
 

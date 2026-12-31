@@ -6,13 +6,13 @@ tags: [sdd, verification]
 timestamp: 2026-12-31T23:00:00Z
 topic: sdd
 slug: ia-asignar-y-agentes
-source_state: 43dcf68d (dirty, antes del commit)
+source_state: tras las dos rondas de revisión
 ---
 
 # Verification — ia-asignar-y-agentes — 2026-12-31
 
 ## Stack gate
-- backend: build, tsc y lint sin errores; unit 5879/5879; e2e test/ia- test/reparto test/bandeja test/inbox 269/269.
+- backend: build, tsc y lint sin errores; unit 5886/5886; e2e test/ia- test/reparto test/bandeja test/inbox 275/275.
 - frontend: tsc y build; lint 0 errores (4 avisos anteriores); Playwright ia-agentes, ia-acciones, ia-pausa, ia-archivos en escritorio-1440 y movil-390: 52/52.
 - Prueba antigua que falla también sin estos cambios: ia-encabezado-y-volver «quien habló va en negrita».
 
@@ -30,5 +30,8 @@ source_state: 43dcf68d (dirty, antes del commit)
 ## Capas no ejecutadas
 - **NO-APLICA** — Gemini y WhatsApp reales: el modelo va simulado; que entienda la orden escrita en las instrucciones se prueba a mano.
 - **HERRAMIENTA-AUSENTE** — ninguna.
+
+## Revisión
+- Dos rondas: 1 bloqueante, 5 a corregir y 1 menor; todos corregidos con su prueba.
 
 ## Verdict: PASS

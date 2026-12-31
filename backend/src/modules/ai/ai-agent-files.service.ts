@@ -4,6 +4,7 @@ import { TenantContext } from '../../common/context/tenant-context.js';
 import { AuditService } from '../audit/audit.service.js';
 import { validarContenido, validarSubida } from '../inbox/attachment-rules.js';
 import { cabida, MARCA_RECORTADO } from './agent.prompts.js';
+import { EXCEL, textoDeOffice, WORD } from './office-text.js';
 import { InboxService } from '../inbox/inbox.service.js';
 import { MediaStorageService } from '../inbox/media-storage.service.js';
 import { UploadGate } from '../inbox/upload-gate.js';
@@ -13,7 +14,7 @@ export const MAX_ARCHIVOS = 10;
 /** El mismo tope que el lector: más grande no se le puede entregar. */
 export const MAX_BYTES_ARCHIVO = 14 * 1024 * 1024;
 const MAX_TEXTO_PLANO = 12_000;
-export const NO_APRENDE = 'La IA aprende de PDF, fotos (JPG o PNG), audios y texto';
+export const NO_APRENDE = 'La IA aprende de PDF, Word (.docx), Excel (.xlsx), fotos (JPG o PNG), audios y texto';
 export const NO_SE_ENVIA = 'La IA puede enviar PDF, fotos (JPG o PNG), videos (MP4 o 3GP) y audios';
 export const USOS = ['KNOWLEDGE', 'SEND'] as const;
 export type Uso = (typeof USOS)[number];
@@ -31,6 +32,8 @@ const CLASES: Record<string, string> = {
   'audio/mp4': 'AUDIO',
   'audio/aac': 'AUDIO',
   'text/plain': 'TEXT',
+  [WORD]: 'DOCUMENT',
+  [EXCEL]: 'DOCUMENT',
 };
 /** Nombres que algunos navegadores dan al mismo tipo. */
 const ALIAS: Record<string, string> = { 'audio/x-m4a': 'audio/mp4', 'audio/m4a': 'audio/mp4', 'audio/mp3': 'audio/mpeg' };
@@ -49,6 +52,18 @@ function leerTexto(data: Uint8Array): Lectura {
     // Un .txt guardado «en ANSI» desde Windows.
     crudo = new TextDecoder('windows-1252').decode(data);
   }
+  return aprendido(crudo);
+}
+
+function leerOffice(mimeType: string, data: Uint8Array): Lectura {
+  try {
+    return aprendido(textoDeOffice(mimeType, data));
+  } catch {
+    return { ok: false, reason: 'No se pudo abrir: guárdalo de nuevo como .docx o .xlsx, sin contraseña' };
+  }
+}
+
+function aprendido(crudo: string): Lectura {
   // La base no admite el carácter nulo.
   const texto = crudo.replace(/\0/g, '').trim();
   if (!texto) return { ok: false, reason: 'El archivo está vacío' };
@@ -188,7 +203,9 @@ export class AiAgentFilesService {
     const leido =
       fila.kind === 'TEXT'
         ? leerTexto(data)
-        : await this.reader.readLoose(accountId, fila.mimeType, data, true).catch((): Lectura => ({ ok: false, reason: 'El lector no está disponible ahora' }));
+        : fila.mimeType === WORD || fila.mimeType === EXCEL
+          ? leerOffice(fila.mimeType, data)
+          : await this.reader.readLoose(accountId, fila.mimeType, data, true).catch((): Lectura => ({ ok: false, reason: 'El lector no está disponible ahora' }));
     await this.prisma.aiAgentFile.updateMany({
       where: { id: fila.id, accountId },
       data: leido.ok ? { status: 'READY', readText: leido.text, readError: null } : { status: 'FAILED', readText: null, readError: leido.reason },

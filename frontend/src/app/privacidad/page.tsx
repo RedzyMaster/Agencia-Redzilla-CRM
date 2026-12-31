@@ -10,7 +10,7 @@ const COMPANY = "REDZILLA AGENCIA IA - DIGITAL MARKETING S.A.S";
 const NIT = "901954093-7";
 const ADDRESS = "Calle 11a # 25-35, Colombia";
 const EMAIL = "gerencia@agenciaredzilla.com";
-const UPDATED = "30 de diciembre de 2026";
+const UPDATED = "31 de diciembre de 2026";
 
 function Section({ id, title, children }: { id?: string; title: string; children: React.ReactNode }) {
   return (
@@ -99,7 +99,7 @@ export default function PrivacyPage() {
             "Meta, para el envío y la recepción de mensajes.",
             "Proveedores de alojamiento e infraestructura que mantienen el servicio en funcionamiento.",
             "Proveedores de inteligencia artificial (como Anthropic, OpenAI, Google u OpenRouter), cuando las funciones de inteligencia artificial están en uso.",
-            "Google (Gemini), para leer los audios, imágenes y documentos PDF que una persona envía a una empresa que tiene la inteligencia artificial respondiendo, y los que la empresa sube para que su asistente aprenda de ellos: se transcriben o describen, y lo leído acompaña las instrucciones que recibe el proveedor que redacta las respuestas. Redzy usa el plan de pago de Google: según sus condiciones, Google no usa ese contenido para mejorar sus productos y lo conserva por un tiempo limitado para detectar usos prohibidos y cumplir la ley. Si la empresa conecta su propia llave de Google, rigen las condiciones del plan de esa empresa.",
+            "Google (Gemini), para leer los audios, imágenes, videos y documentos PDF que una persona envía a una empresa que tiene la inteligencia artificial respondiendo, y los que la empresa sube para que su asistente aprenda de ellos: se transcriben o describen, y lo leído acompaña las instrucciones que recibe el proveedor que redacta las respuestas. Redzy usa el plan de pago de Google: según sus condiciones, Google no usa ese contenido para mejorar sus productos y lo conserva por un tiempo limitado para detectar usos prohibidos y cumplir la ley. Si la empresa conecta su propia llave de Google, rigen las condiciones del plan de esa empresa.",
             "Google, para el ingreso con «Continuar con Google»: al elegirlo, la persona sale a Google para identificarse y vuelve a Redzy; Google trata esos datos según su propia política.",
             "Meta (Facebook), para el ingreso con «Continuar con Facebook»: al elegirlo, la persona sale a Facebook para identificarse y vuelve a Redzy; Meta trata esos datos según su propia política. Este permiso es aparte del de la conexión de WhatsApp.",
             "Google Maps, para convertir en un punto del mapa la dirección y la ciudad que un usuario escribe al enviar una ubicación. Solo la dirección y la ciudad escritas viajan a Google: no se envía el nombre, el teléfono ni la conversación de la persona. Si lo que se escribe es el domicilio de alguien, ese texto sí llega a Google.",

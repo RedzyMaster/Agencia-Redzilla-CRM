@@ -134,6 +134,7 @@ const COMO_SE_LEE: Record<string, string> = {
   AUDIO: 'un audio. Transcripción',
   IMAGE: 'una imagen. Lo que se ve',
   DOCUMENT: 'un documento. Contenido',
+  VIDEO: 'un video. Lo que se ve y se oye',
 };
 
 /** Lo que dice un archivo es un dato del cliente: sin los signos de las marcas, no puede cerrar la suya ni fingir otra. */

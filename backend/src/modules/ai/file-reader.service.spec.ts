@@ -38,6 +38,11 @@ describe('Lector de archivos del cliente', () => {
     expect(inbox.saveReading).toHaveBeenCalledWith('acc-1', 'a1', { text: '¿Hasta qué hora atienden?' });
   });
 
+  it('un video de 15 MB sí entra, aunque pase del tope de los demás', async () => {
+    const { leer } = montar(adjunto({ kind: 'VIDEO', mimeType: 'video/mp4', sizeBytes: 15 * 1024 * 1024 }), mp4(30));
+    expect((await leer()).ok).toBe(true);
+  });
+
   it('lo ya leído no se vuelve a enviar', async () => {
     const { leer, gateway } = montar(adjunto({ readText: 'hola' }));
     expect(await leer()).toEqual({ ok: true, text: 'hola' });
@@ -48,6 +53,8 @@ describe('Lector de archivos del cliente', () => {
     ['IMAGE', 'image/jpeg', 'image', 'image/jpeg'],
     ['DOCUMENT', 'application/pdf', 'document', 'application/pdf'],
     ['AUDIO', 'audio/mp4', 'audio', 'audio/m4a'],
+    ['VIDEO', 'video/mp4', 'video', 'video/mp4'],
+    ['VIDEO', 'video/3gpp', 'video', 'video/3gpp'],
   ])('envía %s %s como %s', async (kind, mimeType, tipo, enviado) => {
     const { leer, gateway } = montar(adjunto({ kind, mimeType }), pdf(1));
     expect((await leer()).ok).toBe(true);
@@ -55,7 +62,9 @@ describe('Lector de archivos del cliente', () => {
   });
 
   it.each([
-    ['un video', adjunto({ kind: 'VIDEO', mimeType: 'video/mp4' }), ogg(1), /video/],
+    ['un video en un formato que no es de WhatsApp', adjunto({ kind: 'VIDEO', mimeType: 'video/x-matroska' }), ogg(1), /formato/],
+    ['un video de más de 16 MB', adjunto({ kind: 'VIDEO', mimeType: 'video/mp4', sizeBytes: 17 * 1024 * 1024 }), ogg(1), /pesa demasiado/],
+    ['un video de más de 5 minutos', adjunto({ kind: 'VIDEO', mimeType: 'video/mp4' }), mp4(301), /5 minutos/],
     ['un Word', adjunto({ kind: 'DOCUMENT', mimeType: 'application/msword' }), ogg(1), /formato/],
     ['un archivo enorme', adjunto({ sizeBytes: 15 * 1024 * 1024 }), ogg(1), /pesa demasiado/],
     ['un audio de más de 5 minutos', adjunto(), ogg(301), /5 minutos/],

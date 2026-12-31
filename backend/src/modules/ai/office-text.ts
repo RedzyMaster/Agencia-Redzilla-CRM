@@ -11,6 +11,7 @@ const MAX_ENTRADAS = 1000;
 const MAX_SALIDA = 20_000;
 /** Hasta dónde se respeta la posición de una columna de Excel. */
 const MAX_COLUMNAS = 100;
+const MAX_HOJAS = 100;
 
 export class OfficeIlegible extends Error {}
 export class OfficeDemasiado extends OfficeIlegible {}
@@ -40,11 +41,14 @@ function abrir(data: Uint8Array) {
   const b = Buffer.from(data.buffer, data.byteOffset, data.byteLength);
   const entradas = indice(b);
   let libre = MAX_DESCOMPRIMIDO;
+  // Cada parte se abre una sola vez: el tope de arriba no ve una que ocupa mucho comprimida y nada abierta.
+  const abiertas = new Set<string>();
   return {
     nombres: () => [...entradas.keys()],
     leer(nombre: string): string | null {
       const e = entradas.get(nombre);
-      if (!e) return null;
+      if (!e || abiertas.has(nombre)) return null;
+      abiertas.add(nombre);
       const crudo = b.subarray(e.inicio, e.inicio + e.comprimido);
       if (e.metodo !== 0 && e.metodo !== 8) throw new OfficeIlegible('compresión desconocida');
       let suelto: Buffer;
@@ -238,7 +242,7 @@ function deExcel(zip: ReturnType<typeof abrir>): string {
   let i = 0;
   for (const s of libro.match(/<sheet\s[^<>]*>/g) ?? []) {
     i++;
-    if (salida.length > MAX_SALIDA) break;
+    if (i > MAX_HOJAS || salida.length > MAX_SALIDA) break;
     // Las hojas ocultas suelen ser borradores o costos: no se aprenden.
     if (/\sstate="(?:hidden|veryHidden)"/.test(s)) continue;
     const destino = rutas.get(atributo(s, 'r:id')) ?? `worksheets/sheet${i}.xml`;

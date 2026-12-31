@@ -26,3 +26,10 @@ slug: ia-entiende-y-actua
 
 ## Cómo revertir
 Revertir la PR. No hay migración.
+
+## Revisión y correcciones posteriores
+Un revisor, tres vueltas. Encontró que un Word o Excel armado a propósito podía congelar el servidor (búsquedas que releían el XML y una hoja releída miles de veces), que el texto repetido no tenía tope, que las celdas vacías corrían columnas y que las horas salían como decimales. Todo corregido con pruebas. El último arreglo (una parte se abre una sola vez y máximo 100 hojas) es el que el revisor pidió en la tercera vuelta y no tuvo una cuarta mirada.
+
+Última corrida del servidor: 5771 de 5773 unitarias; las 2 que fallan son pruebas de tiempo de importar contactos (no tocado), que solas pasan 110/110. `test/ia-*`: 160/160.
+
+Pendiente posible: el lector de Excel de importar contactos (`broadcasts/import-reader.ts`) y el de la IA son dos; unificarlos pediría que aquel lea varias hojas.

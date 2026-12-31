@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { zip } from '../../../test/zip-de-prueba.js';
+import { zip, zipCrudo } from '../../../test/zip-de-prueba.js';
 import { EXCEL, textoDeOffice, WORD } from './office-text.js';
 
 const p = (t: string) => `<w:p><w:r><w:t xml:space="preserve">${t}</w:t></w:r></w:p>`;
@@ -82,6 +82,17 @@ describe('XML hostil: no frena el servidor', () => {
   const excel = (partes: Record<string, string>) => zip({ 'xl/workbook.xml': '<sheets><sheet name="H" sheetId="1"/></sheets>', ...partes });
   const MUCHO = 2_000_000;
   const veces = (s: string) => s.repeat(Math.ceil(MUCHO / s.length));
+
+  it('miles de hojas que apuntan a la misma parte hueca', () => {
+    // Bloques vacíos de deflate: varios MB comprimidos que abiertos no son nada, así que el tope de tamaño no los ve.
+    const hueca = Buffer.alloc(4 * 1024 * 1024);
+    for (let i = 0; i + 5 <= hueca.length; i += 5) hueca.set([0x00, 0x00, 0x00, 0xff, 0xff], i);
+    hueca.set([0x01, 0x00, 0x00, 0xff, 0xff], hueca.length - (hueca.length % 5) - 5);
+    const data = zipCrudo({ 'xl/workbook.xml': Buffer.from(`<sheets>${'<sheet r:id="a"/>'.repeat(5000)}</sheets>`), 'xl/_rels/workbook.xml.rels': Buffer.from('<Relationship Id="a" Target="h.xml"/>') }, { 'xl/h.xml': hueca });
+    const antes = Date.now();
+    expect(textoDeOffice(EXCEL, data)).toBe('');
+    expect(Date.now() - antes).toBeLessThan(2000);
+  });
 
   it.each([
     ['espacios en un Word', WORD, word(p(' '.repeat(MUCHO)))],

@@ -17,6 +17,7 @@ import { acceptMediaFile } from '../channels/template-draft.js';
 import { DIFUSION_ENTREGABLE, DIFUSION_VENTANA_MS, INBOX_VIEWS, MESSAGE_STATUS_EVENT, SERVICE_WINDOW_MS, EchoBeforeMessageError, StatusBeforeMessageError, broadcastMark, claveChatSilencioso, TX_CON_CANDADO, type BroadcastMedia, type BroadcastSendResult, type InboxView, type MessageStatusEvent } from './inbox.types.js';
 import { pickRecipient } from './recipient.js';
 import { SEND_BLOCK_MESSAGES, sendState, type SendBlock } from './send-state.js';
+import { duracionDeAudio } from './audio-duration.js';
 import { vistaPreviaDelTipo } from './message-preview.js';
 import { textoDeLlamada, type EstadoDeLlamada } from './llamada-texto.js';
 import { condicionesDeBusqueda, fragmentoAlrededor, MIN_BUSQUEDA_EN_MENSAJES } from './inbox-search.js';
@@ -154,6 +155,9 @@ export interface ActivityInWindowParams {
   assigneeId?: string;
   tagId?: string;
 }
+
+/** Un audio más grande que esto no se descarga solo para medirlo. */
+const MAX_BYTES_PARA_MEDIR_AUDIO = 20 * 1024 * 1024;
 
 const conversationInclude = {
   person: {
@@ -1325,6 +1329,36 @@ export class InboxService {
 
   private readonly logger = new Logger(InboxService.name);
 
+  /**
+   * Mide cuánto dura un audio recién recibido y lo anota en el mensaje y en la fila de la lista («Audio 0:32»). Si el
+   * formato no se reconoce o algo falla, la fila se queda en «Audio»: nunca frena ni rompe la llegada del mensaje.
+   */
+  private async medirAudioRecibido(accountId: string, conversationId: string, messageId: string, providerMediaId: string) {
+    try {
+      const conversation = await this.prisma.conversation.findFirst({ where: { id: conversationId, accountId }, include: { channel: true } });
+      const adapter = conversation ? this.channels.adapter(conversation.channel.type) : undefined;
+      if (!conversation || !adapter?.fetchMedia) return;
+      const archivo = await adapter.fetchMedia(conversation.channel, providerMediaId);
+      if (archivo.data.byteLength > MAX_BYTES_PARA_MEDIR_AUDIO) return;
+      const segundos = duracionDeAudio(archivo.data);
+      if (segundos === null) return;
+      const mensaje = await this.prisma.message.findFirst({ where: { id: messageId, accountId }, select: { payload: true, createdAt: true } });
+      if (!mensaje) return;
+      const payload = { ...((mensaje.payload as Record<string, unknown> | null) ?? {}), seconds: Math.round(segundos * 10) / 10 };
+      await this.prisma.message.update({ where: { id: messageId }, data: { payload: payload as Prisma.InputJsonValue } });
+      // Solo si ese audio sigue siendo lo último del chat: si ya llegó otro mensaje, la fila no se toca.
+      const { count } = await this.prisma.conversation.updateMany({
+        where: { id: conversationId, accountId, lastMessageAt: mensaje.createdAt, lastMessagePreview: 'Audio' },
+        data: { lastMessagePreview: vistaPreviaDelTipo('AUDIO', payload) },
+      });
+      if (count === 0) return;
+      const actual = await this.prisma.conversation.findFirst({ where: { id: conversationId, accountId }, include: conversationInclude });
+      if (actual) this.realtime.toAccount(accountId, 'conversation.updated', actual);
+    } catch (err) {
+      this.logger.warn(`No se pudo medir la duración del audio ${messageId}: ${(err as Error).message}`);
+    }
+  }
+
   /** Subidas en curso del servidor: tope de archivos a la vez y espacio reservado por cuenta mientras se envían. */
   readonly subidas = new UploadGate();
   private readonly espacioReservado = new Map<string, number>();
@@ -1812,6 +1846,8 @@ export class InboxService {
 
     this.realtime.toAccount(msg.accountId, 'message.created', message);
     this.realtime.toAccount(msg.accountId, 'conversation.updated', updated);
+    // La duración del audio no la manda WhatsApp: se mide aparte, sin frenar la llegada del mensaje.
+    if (msg.type === 'AUDIO' && msg.media?.providerMediaId) void this.medirAudioRecibido(msg.accountId, conversation.id, message.id, msg.media.providerMediaId);
     // Sin eventos no responde el bot, no corren automatizaciones ni suenan avisos.
     if (blocked) return { conversation: updated, message, isNew };
 
@@ -2048,6 +2084,9 @@ export class InboxService {
             : undefined;
     // La marca de difusión se suma a lo demás (los botones de la plantilla se conservan).
     const payloadDelMensaje: Prisma.InputJsonObject | undefined = input.broadcast ? { ...payloadBase, broadcast: { id: input.broadcast.id, name: input.broadcast.name, recipientId: input.broadcast.recipientId } } : payloadBase;
+    // Un audio que sale desde el CRM ya está en memoria: se mide aquí y la fila dice «Audio 0:32» desde el primer momento.
+    const segundosDelAudio = input.type === 'AUDIO' && input.media ? duracionDeAudio(input.media.data) : null;
+    const payloadConDuracion: Prisma.InputJsonObject | undefined = segundosDelAudio === null ? payloadDelMensaje : { ...payloadDelMensaje, seconds: Math.round(segundosDelAudio * 10) / 10 };
     const crearMensaje = (db: Pick<Prisma.TransactionClient, 'message'>) => db.message.create({
       data: {
         accountId,
@@ -2060,7 +2099,7 @@ export class InboxService {
         templateName: input.templateName,
         aiModel: input.aiModel,
         clientId: input.clientId,
-        payload: payloadDelMensaje,
+        payload: payloadConDuracion,
         status: 'PENDING',
         ...(input.media
           ? { attachment: { create: { accountId, kind: input.type as ClaseDeArchivo, mimeType: input.media.mimeType, fileName: input.media.fileName, sizeBytes: input.media.sizeBytes, storageRef: input.media.storageRef, status: 'READY' as const } } }
@@ -2130,7 +2169,7 @@ export class InboxService {
     this.avisarEstadoDeDifusion(message, message.status === 'FAILED' ? 'FAILED' : 'SENT', message.status === 'FAILED' ? (message.errorCode ?? undefined) : undefined, message.status === 'FAILED' ? (message.error ?? undefined) : undefined);
     await this.prisma.conversation.update({
       where: { id: conversationId },
-      data: { lastMessageAt: new Date(), lastMessagePreview: (textoDelMensaje ?? vistaPreviaDelTipo(input.type, input.sticker ? { kind: 'sticker' } : undefined)).slice(0, 140) },
+      data: { lastMessageAt: new Date(), lastMessagePreview: (textoDelMensaje ?? vistaPreviaDelTipo(input.type, input.sticker ? { kind: 'sticker' } : payloadConDuracion)).slice(0, 140) },
     });
     if (!silencioso) this.realtime.toAccount(accountId, 'message.updated', (await this.conNombreDeAutor([message]))[0]);
     return message;
@@ -2346,6 +2385,34 @@ export class InboxService {
    * El equipo reacciona con un emoji a un mensaje (o quita su reacción con `null`). Se manda a WhatsApp y se guarda como
    * reacción del equipo; solo hay una por mensaje. Las reacciones, como el texto, solo van dentro de la ventana de 24 h.
    */
+  /** Borra una nota interna del chat (solo notas de una persona del equipo): la puede borrar quien la escribió o la gerencia. */
+  async deleteNote(conversationId: string, messageId: string) {
+    const scope = TenantContext.current();
+    if (scope.role === 'VIEWER') throw new ForbiddenException('El observador no puede borrar notas');
+    const nota = await this.prisma.message.findFirst({ where: { id: messageId, accountId: scope.accountId, conversationId, type: 'NOTE', senderType: 'USER' }, select: { id: true, senderUserId: true } });
+    if (!nota) throw new NotFoundException('Nota no encontrada');
+    const esGerencia = scope.role === 'OWNER' || scope.role === 'ADMIN' || scope.role === 'MANAGER';
+    if (!esGerencia && nota.senderUserId !== scope.userId) throw new ForbiddenException('Solo puedes borrar tus propias notas');
+    await this.prisma.message.delete({ where: { id: nota.id } });
+    return { ok: true };
+  }
+
+  /** Cambia el texto de una nota interna del chat (mismos permisos que para borrarla) y avisa en vivo para que se vea ya. */
+  async editNote(conversationId: string, messageId: string, body: string) {
+    const scope = TenantContext.current();
+    if (scope.role === 'VIEWER') throw new ForbiddenException('El observador no puede cambiar notas');
+    const texto = body.trim();
+    if (!texto) throw new BadRequestException('La nota está vacía');
+    const nota = await this.prisma.message.findFirst({ where: { id: messageId, accountId: scope.accountId, conversationId, type: 'NOTE', senderType: 'USER' }, select: { id: true, senderUserId: true } });
+    if (!nota) throw new NotFoundException('Nota no encontrada');
+    const esGerencia = scope.role === 'OWNER' || scope.role === 'ADMIN' || scope.role === 'MANAGER';
+    if (!esGerencia && nota.senderUserId !== scope.userId) throw new ForbiddenException('Solo puedes cambiar tus propias notas');
+    const actualizada = await this.prisma.message.update({ where: { id: nota.id }, data: { body: texto } });
+    const [conNombre] = await this.conNombreDeAutor([actualizada]);
+    this.realtime.toAccount(scope.accountId, 'message.updated', conNombre);
+    return conNombre;
+  }
+
   async reactToMessage(conversationId: string, messageId: string, emoji: string | null) {
     const scope = TenantContext.current();
     if (scope.role === 'VIEWER') throw new ForbiddenException('El observador no puede reaccionar');

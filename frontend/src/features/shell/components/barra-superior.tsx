@@ -8,6 +8,7 @@ import Link from "next/link";
 import { Bell, Check, LifeBuoy, PanelLeftClose, Settings, type LucideIcon } from "lucide-react";
 import { useActiveAccount } from "@/features/auth/store/session.store";
 import { prepararSonido, sonarMensaje } from "@/features/inbox/lib/sonido";
+import { usePushPreferences } from "@/features/push/hooks/use-push-preferences";
 import { useChannels } from "@/features/settings/hooks/use-settings";
 import { formatPhone } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -21,7 +22,7 @@ import { ContadorDePrueba } from "./contador-de-prueba";
 import { useBarra, type FuncionDeBarra } from "../store/barra.store";
 import { AyudaFlotante } from "./ayuda-flotante";
 
-/** Funciones de la derecha. «Notificaciones» hace algo real (el tono de mensaje nuevo); aquí se sumarán las que se decidan. */
+/** Funciones de la derecha. «Notificaciones» enciende o apaga el sonido y los avisos de la Bandeja (el silencio general). */
 const FUNCIONES: { id: FuncionDeBarra; label: string; icon: LucideIcon }[] = [
   { id: "notificaciones", label: "Notificaciones", icon: Bell },
   { id: "compacto", label: "Compactar", icon: PanelLeftClose },
@@ -82,12 +83,20 @@ export function BarraSuperior() {
     }
   }
 
+  // «Notificaciones» apagado = sin sonido y todo silenciado; encendido = suena el tono y se activan los avisos.
+  const { data: preferencias, change: cambiarPreferencia } = usePushPreferences();
+  const silencio = preferencias?.items.find((i) => i.key === "silencio");
+  const estaActiva = (id: FuncionDeBarra) => (id === "notificaciones" ? activas.notificaciones && silencio?.value !== "ON" : activas[id]);
+
   function alCambiar(id: FuncionDeBarra, valor: boolean) {
     if (id !== "compacto") cambiar(id, valor);
-    // Al encender las notificaciones suena el tono una vez, para saber cómo se oirá (y despierta el audio del navegador).
-    if (id === "notificaciones" && valor) {
-      prepararSonido();
-      sonarMensaje();
+    if (id === "notificaciones") {
+      if (silencio) cambiarPreferencia({ key: "silencio", value: valor ? "OFF" : "ON" });
+      // Al encender suena el tono una vez, para saber cómo se oirá (y despierta el audio del navegador).
+      if (valor) {
+        prepararSonido();
+        sonarMensaje();
+      }
     }
     // Modo compacto: solo contrae o abre el menú lateral principal.
     if (id === "compacto") {
@@ -118,11 +127,11 @@ export function BarraSuperior() {
         <div className="ml-auto flex shrink-0 items-center gap-3 pl-4 text-white xl:gap-5">
           <ContadorDePrueba />
           {FUNCIONES.map(({ id, label, icon: Icono }) => (
-            <label key={id} data-tour={id === "ayuda" ? "ayuda" : undefined} className={cn("flex cursor-pointer items-center gap-2 transition-opacity duration-500", !activas[id] && "opacity-55")}>
+            <label key={id} data-tour={id === "ayuda" ? "ayuda" : undefined} className={cn("flex cursor-pointer items-center gap-2 transition-opacity duration-500", !estaActiva(id) && "opacity-55")}>
               <Icono className="size-4" aria-hidden />
               {/* Por debajo de 1280 px no caben los nombres: quedan el ícono y el interruptor. */}
               <span className="max-xl:sr-only">{label}</span>
-              <Interruptor activo={activas[id]} onChange={(v) => alCambiar(id, v)} label={label} icon={Icono} />
+              <Interruptor activo={estaActiva(id)} onChange={(v) => alCambiar(id, v)} label={label} icon={Icono} />
             </label>
           ))}
           {/* Configuración, al final de la barra (solo para quien tiene permiso). Rojo sólido cuando estás dentro. */}

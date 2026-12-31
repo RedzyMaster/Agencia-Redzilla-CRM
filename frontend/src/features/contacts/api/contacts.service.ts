@@ -71,6 +71,7 @@ export const contactsService = {
   destacar: (conversationId: string, messageId: string, starred: boolean) => api.put<{ id: string; starred: boolean }>(`/contacts/conversations/${conversationId}/messages/${messageId}/star`, { starred }),
   addNote: (id: string, body: string, pinned?: boolean, conversationId?: string, mentionIds?: string[]) => api.post(`/contacts/${id}/notes`, { body, pinned, conversationId, mentionIds }),
   pinNote: (id: string, noteId: string, pinned: boolean) => api.patch(`/contacts/${id}/notes/${noteId}`, { pinned }),
+  editNote: (id: string, noteId: string, body: string) => api.patch(`/contacts/${id}/notes/${noteId}`, { body }),
   removeNote: (id: string, noteId: string, conversationId?: string) => api.delete(`/contacts/${id}/notes/${noteId}`, conversationId ? { query: { conversationId } } : undefined),
   /** Elimina contactos de verdad, con todo lo suyo. Solo quien gestiona el equipo. */
   removeMany: (ids: string[]) => api.post<{ deleted: number }>("/contacts/delete", { ids }),

@@ -76,9 +76,9 @@ interface Props {
 }
 
 const TIPOS: { valor: Tipo; nombre: string; ayuda: string; icono: ReactNode; color: string }[] = [
-  { valor: "TEXT", nombre: "Texto", ayuda: "Lo escribes tú", icono: <Type className="size-5" />, color: "bg-brand-soft text-brand" },
-  { valor: "TEMPLATE", nombre: "Plantilla", ayuda: "Aprobada por Meta", icono: <FileText className="size-5" />, color: "bg-success/15 text-success" },
-  { valor: "FLOW", nombre: "Flujo", ayuda: "Automatización", icono: <Workflow className="size-5" />, color: "bg-info/15 text-info" },
+  { valor: "TEXT", nombre: "Texto", ayuda: "Lo escribes tú", icono: <Type className="size-5" />, color: "text-brand" },
+  { valor: "TEMPLATE", nombre: "Plantilla", ayuda: "Aprobada por Meta", icono: <FileText className="size-5" />, color: "text-success" },
+  { valor: "FLOW", nombre: "Flujo", ayuda: "Automatización", icono: <Workflow className="size-5" />, color: "text-info" },
 ];
 const NOMBRE_DE_TIPO: Record<Tipo, string> = { TEXT: "Texto", TEMPLATE: "Plantilla", FLOW: "Flujo" };
 
@@ -94,9 +94,7 @@ export function ProgramarDialogo({ open, onOpenChange, ...props }: Props) {
       onOpenChange={onOpenChange}
       title={
         <span className="flex items-center gap-3">
-          <span className="grid size-10 place-items-center rounded-xl bg-brand-soft text-brand">
-            <CalendarClock className="size-5" />
-          </span>
+          <CalendarClock className="size-6 text-brand" />
           Programar
         </span>
       }
@@ -183,14 +181,14 @@ function Contenido({ conversationId, channelType, window: ventana, inicial, onLi
                 onClick={() => cambiarTipo(t.valor)}
                 className={cn(
                   "flex flex-col items-center gap-1.5 rounded-xl border p-2.5 text-center transition disabled:cursor-not-allowed disabled:opacity-45",
-                  tipo === t.valor ? "border-brand bg-brand-soft/60 ring-2 ring-brand/25" : "border-border hover:border-brand/40 hover:bg-surface-2/60",
+                  tipo === t.valor ? "border-brand bg-brand text-white" : "border-border hover:border-brand/50",
                 )}
               >
-                <span aria-hidden className={cn("grid size-9 place-items-center rounded-full", t.color)}>
+                <span aria-hidden className={cn("grid size-8 place-items-center", tipo === t.valor ? "text-white" : t.color)}>
                   {t.icono}
                 </span>
                 <span className="text-[13.5px] leading-tight font-semibold">{t.nombre}</span>
-                <span className="text-[11px] leading-tight text-muted">{t.ayuda}</span>
+                <span className={cn("text-[11px] leading-tight", tipo === t.valor ? "text-white/85" : "text-muted")}>{t.ayuda}</span>
               </button>
             );
           })}
@@ -274,7 +272,7 @@ function Contenido({ conversationId, channelType, window: ventana, inicial, onLi
         )}
       </section>
 
-      <section aria-label="Cuándo" className="space-y-2.5 rounded-xl border border-border bg-surface-2/60 p-3.5">
+      <section aria-label="Cuándo" className="space-y-2.5 border-t border-border pt-4">
         <p className="text-xs font-semibold tracking-wide text-muted uppercase">¿Cuándo?</p>
         <div className="flex flex-wrap gap-1.5">
           {atajos.map((a) => {

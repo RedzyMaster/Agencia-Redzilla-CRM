@@ -19,7 +19,7 @@ test.describe("Mensajes al reconectar", () => {
       conexion = ws;
     });
     // Desde la segunda vez que la pantalla pide los mensajes, el servidor «trae» uno más: el que se perdió con la conexión caída.
-    await app.route(/\/api\/conversations\/[a-z0-9]+\/messages(\?.*)?$/, async (route) => {
+    await app.route(/\/api\/conversations\/[^/]+\/messages(\?.*)?$/, async (route) => {
       if (route.request().method() !== "GET") return route.fallback();
       pedidos += 1;
       const res = await route.fetch();
@@ -32,7 +32,7 @@ test.describe("Mensajes al reconectar", () => {
 
     await abrir(app, "/bandeja?vista=todas");
     await app.locator('a[href^="/bandeja/"]').filter({ hasText: /Carlos Andrés Pérez/ }).click();
-    await expect(app).toHaveURL(/\/bandeja\/[a-z0-9]+/);
+    await expect(app).toHaveURL(/\/bandeja\/[^/]+/);
     await expect(app.locator('header a[href^="/contactos/"]')).toBeVisible();
     await expect(app.getByText(TEXTO)).toHaveCount(0);
 

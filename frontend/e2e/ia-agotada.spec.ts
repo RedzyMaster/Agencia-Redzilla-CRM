@@ -4,12 +4,12 @@ import { abrir, expect, test } from "./fixtures";
 test.describe("Aviso de IA agotada", () => {
   async function conChatSinIa(app: import("@playwright/test").Page, conNota: boolean, frase = "Redzy agotó su tope de hoy") {
     await abrir(app, "/bandeja?vista=todas");
-    await app.route(/\/api\/conversations\/[a-z0-9]+$/, async (route) => {
+    await app.route(/\/api\/conversations\/[^/]+$/, async (route) => {
       const res = await route.fetch();
       const json = await res.json();
       await route.fulfill({ response: res, json: { ...json, aiState: "HANDED_OFF" } });
     });
-    await app.route(/\/api\/conversations\/[a-z0-9]+\/messages(\?.*)?$/, async (route) => {
+    await app.route(/\/api\/conversations\/[^/]+\/messages(\?.*)?$/, async (route) => {
       if (route.request().method() !== "GET") return route.fallback();
       const res = await route.fetch();
       const json = (await res.json()) as unknown[];

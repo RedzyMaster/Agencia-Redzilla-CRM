@@ -8,22 +8,6 @@ import { abrir, expect, test } from "./fixtures";
 const filas = (page: Page) => page.locator('a[href^="/bandeja/"]');
 const altoDeLaPrimera = async (page: Page) => Math.round((await filas(page).first().boundingBox())!.height);
 
-/** La tuerca abre una lista de botones (Avisos, Fondo del chat, Densidad de la lista); cada uno lleva a sus opciones. */
-async function abrirPanel(page: Page, seccion: "Avisos" | "Fondo del chat" | "Densidad de la lista") {
-  const panel = page.getByRole("dialog", { name: "Configuración de la bandeja" });
-  if (!(await panel.isVisible())) await page.getByRole("button", { name: "Configuración de la bandeja" }).click();
-  await expect(panel).toBeVisible();
-  const entrar = panel.getByRole("button", { name: new RegExp(`^${seccion}`) });
-  if (await entrar.isVisible()) await entrar.click();
-  await expect(panel.getByRole("heading", { name: seccion })).toBeVisible();
-  return panel;
-}
-
-async function elegirDensidad(page: Page, nombre: "Compacta" | "Normal" | "Amplia") {
-  const panel = await abrirPanel(page, "Densidad de la lista");
-  await panel.getByRole("radio", { name: new RegExp(`^${nombre}`) }).click();
-}
-
 test.describe("Icono del bot en la fila", () => {
   test("cada chat dice si el bot está activado o desactivado", async ({ app }) => {
     await abrir(app, "/bandeja?vista=todas");
@@ -84,7 +68,7 @@ test.describe("Icono del bot en la fila", () => {
       json.items = json.items.map((c: Record<string, unknown>, i: number) => (i === 0 ? { ...c, aiEnabled: true, aiState: "PAUSED" } : i === 1 ? { ...c, aiEnabled: true, aiState: "ATTENDING" } : c));
       await route.fulfill({ response: res, json });
     });
-    await app.route((url) => /[/]api[/]conversations[/][a-z0-9]+[/]ai$/.test(url.pathname), async (route) => {
+    await app.route((url) => /[/]api[/]conversations[/][a-z0-9-]+[/]ai$/.test(url.pathname), async (route) => {
       enviados.push({ url: route.request().url(), body: route.request().postDataJSON() });
       await route.fulfill({ status: 500, json: { message: "simulado" } });
     });
@@ -109,7 +93,7 @@ test.describe("Icono del bot en la fila", () => {
       json.items = json.items.map((c: Record<string, unknown>, i: number) => (i === 0 ? { ...c, aiEnabled: true, aiState: "ATTENDING" } : c));
       await route.fulfill({ response: res, json });
     });
-    await app.route((url) => /[/]api[/]conversations[/][a-z0-9]+[/]ai$/.test(url.pathname), async (route) => {
+    await app.route((url) => /[/]api[/]conversations[/][a-z0-9-]+[/]ai$/.test(url.pathname), async (route) => {
       enviados.push({ body: route.request().postDataJSON() });
       await route.fulfill({ status: 500, json: { message: "simulado" } });
     });
@@ -148,7 +132,7 @@ test.describe("Icono del bot en la fila", () => {
       json.items = json.items.map((c: Record<string, unknown>, i: number) => (i === 0 ? { ...c, aiEnabled: true, aiState: "PAUSED" } : c));
       await route.fulfill({ response: res, json });
     });
-    await app.route(/\/api\/conversations\/[a-z0-9]+$/, async (route) => {
+    await app.route(/\/api\/conversations\/[a-z0-9-]+$/, async (route) => {
       const res = await route.fetch();
       const json = await res.json();
       await route.fulfill({ response: res, json: { ...json, aiEnabled: true, aiState: "PAUSED" } });
@@ -174,38 +158,19 @@ test.describe("Icono del bot en la fila", () => {
     await app.evaluate(() => document.documentElement.classList.add("dark"));
     const icono = filas(app).first().locator('[aria-label^="Redzy "]');
     await expect(icono).toBeVisible();
-    const fondo = await icono.evaluate((el) => getComputedStyle(el).backgroundColor);
-    expect(fondo).not.toBe("rgba(0, 0, 0, 0)");
+    // Sin relleno: el recuadro (el contorno) es lo que lo distingue.
+    const contorno = await icono.evaluate((el) => getComputedStyle(el).boxShadow);
+    expect(contorno).not.toBe("none");
   });
 });
 
-test.describe("Densidad de la lista", () => {
-  test("compacta ocupa menos que normal y amplia ocupa más", async ({ app }) => {
+test.describe("Tamaño de la fila", () => {
+  test("la lista siempre va en modo normal y la tuerca ya no ofrece densidad", async ({ app }) => {
     await abrir(app, "/bandeja?vista=todas");
-    await elegirDensidad(app, "Normal");
     const normal = await altoDeLaPrimera(app);
-    await elegirDensidad(app, "Compacta");
-    const compacta = await altoDeLaPrimera(app);
-    await elegirDensidad(app, "Amplia");
-    const amplia = await altoDeLaPrimera(app);
-    expect(compacta).toBeLessThan(normal);
-    expect(amplia).toBeGreaterThan(normal);
-  });
-
-  test("la densidad elegida sigue al recargar", async ({ app }) => {
-    await abrir(app, "/bandeja?vista=todas");
-    await elegirDensidad(app, "Normal");
-    const normal = await altoDeLaPrimera(app);
-    await elegirDensidad(app, "Compacta");
-    await app.reload();
-    await expect(filas(app).first()).toBeVisible();
-    expect(await altoDeLaPrimera(app)).toBeLessThan(normal);
-  });
-
-  test("el menú marca la densidad activa", async ({ app }) => {
-    await abrir(app, "/bandeja?vista=todas");
-    await elegirDensidad(app, "Amplia");
-    await expect(app.getByRole("radio", { name: /^Amplia/ })).toHaveAttribute("aria-checked", "true");
-    await expect(app.getByRole("radio", { name: /^Normal/ })).toHaveAttribute("aria-checked", "false");
+    expect(normal).toBeGreaterThan(60);
+    expect(normal).toBeLessThan(110);
+    await app.getByRole("button", { name: "Configuración de la bandeja" }).click();
+    await expect(app.getByRole("dialog", { name: "Configuración de la bandeja" }).getByText("Densidad de la lista")).toHaveCount(0);
   });
 });

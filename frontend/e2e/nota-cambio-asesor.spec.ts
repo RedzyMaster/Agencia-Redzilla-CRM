@@ -13,13 +13,13 @@ const botonAsesor = (page: Page) => page.locator("header").getByRole("button", {
 async function abrirChat(page: Page) {
   await abrir(page, "/bandeja?vista=todas");
   await fila(page, maria).first().click();
-  await expect(page).toHaveURL(/\/bandeja\/[a-z0-9]+/);
+  await expect(page).toHaveURL(/\/bandeja\/[^/]+/);
   await expect(botonAsesor(page)).toBeVisible();
 }
 
 test.describe("Nota del sistema al cambiar de asesor", () => {
   test("se dibuja como tarjeta llamativa, sin emoji, con título, icono y hora; la nota normal sigue igual", async ({ app }) => {
-    await app.route(/\/api\/conversations\/[a-z0-9]+\/messages(\?.*)?$/, async (route) => {
+    await app.route(/\/api\/conversations\/[^/]+\/messages(\?.*)?$/, async (route) => {
       if (route.request().method() !== "GET") return route.fallback();
       const res = await route.fetch();
       const mensajes = (await res.json()) as Record<string, unknown>[];

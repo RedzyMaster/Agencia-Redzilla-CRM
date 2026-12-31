@@ -130,7 +130,7 @@ test("el chat no muestra etapas de venta", async ({ app }) => {
   // La ficha del chat entra cerrada: hay que abrirla para que su ausencia signifique algo.
   await app.getByRole("button", { name: "Ver ficha" }).click();
   await expect(app.getByRole("complementary", { name: "Ficha del contacto" })).toBeVisible();
-  await expect(app.getByText("Etapa del pipeline")).toHaveCount(0);
+  await expect(app.getByText("Embudo de Ventas")).toHaveCount(0);
 });
 
 test("el nombre del negocio se cambia en Perfil", async ({ app }) => {

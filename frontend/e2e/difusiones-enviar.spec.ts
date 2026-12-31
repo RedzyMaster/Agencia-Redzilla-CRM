@@ -1305,7 +1305,7 @@ test.describe("Marca en el chat", () => {
       { ...base, id: "m3", direction: "OUTBOUND", senderType: "USER", senderUserId: "u1", senderName: "Laura Martínez", type: "TEXT", body: "Te cuento los detalles", status: "SENT", payload: null, createdAt: new Date(AHORA - 60_000 * 7).toISOString() },
       { ...base, id: "m4", direction: "OUTBOUND", senderType: "USER", senderUserId: "u1", senderName: "Laura Martínez", type: "TEMPLATE", templateName: "aviso_horario", body: "Nuestro horario es de 8 a 5", status: "SENT", payload: { buttons: [] }, createdAt: new Date(AHORA - 60_000 * 6).toISOString() },
     ];
-    await app.route(/\/api\/conversations\/[a-z0-9]+\/messages(\?.*)?$/, (route) => (route.request().method() === "GET" ? route.fulfill({ json: mensajes }) : route.fallback()));
+    await app.route(/\/api\/conversations\/[^/]+\/messages(\?.*)?$/, (route) => (route.request().method() === "GET" ? route.fulfill({ json: mensajes }) : route.fallback()));
     await abrir(app, "/bandeja?vista=todas");
     await app.locator('a[href^="/bandeja/"]').filter({ hasText: /Visitante web/ }).click();
     await expect(app.getByText("Hola, quiero precios")).toBeVisible();
@@ -1323,7 +1323,7 @@ test.describe("Marca en el chat", () => {
   test("un nombre de difusión muy largo no rompe la burbuja", async ({ app }) => {
     const largo = "Promoción de fin de año para todos nuestros clientes antiguos y nuevos de la ciudad de Medellín y alrededores";
     const mensajes = [{ ...base, id: "m2", direction: "OUTBOUND", senderType: "SYSTEM", type: "TEMPLATE", templateName: "reactivacion", body: "Hola", status: "SENT", payload: { broadcast: { id: "b1", name: largo, recipientId: "r1" } }, createdAt: new Date(AHORA).toISOString() }];
-    await app.route(/\/api\/conversations\/[a-z0-9]+\/messages(\?.*)?$/, (route) => (route.request().method() === "GET" ? route.fulfill({ json: mensajes }) : route.fallback()));
+    await app.route(/\/api\/conversations\/[^/]+\/messages(\?.*)?$/, (route) => (route.request().method() === "GET" ? route.fulfill({ json: mensajes }) : route.fallback()));
     await abrir(app, "/bandeja?vista=todas");
     await app.locator('a[href^="/bandeja/"]').filter({ hasText: /Visitante web/ }).click();
     await expect(app.getByText(`Difusión: ${largo}`)).toBeVisible();

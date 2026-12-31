@@ -10,52 +10,24 @@ const abrirAjustes = async (app: Page) => {
 const alto = async (l: Locator) => (await l.boundingBox())!.height;
 const esCelular = (app: Page) => app.viewportSize()!.width < 768;
 
-test.describe("«Ocupado» (asesor)", () => {
-  test.use({ rol: "asesor" });
-
-  test("se pone, se mantiene al volver a entrar y se quita desde el aviso", async ({ app }) => {
-    await abrir(app, "/bandeja");
-    const aviso = app.getByRole("status", { name: "Estás Ocupado" });
-    try {
+test.describe("«Ocupado» (asesor y observador)", () => {
+  test.describe("asesor", () => {
+    test.use({ rol: "asesor" });
+    test("la tuerca ya no trae el interruptor «Ocupado»", async ({ app }) => {
+      await abrir(app, "/bandeja");
       const panel = await abrirAjustes(app);
-      const interruptor = panel.getByRole("switch", { name: "Ocupado" });
-      await expect(interruptor).not.toBeChecked();
-      expect(await alto(interruptor)).toBeGreaterThanOrEqual(44);
-      await interruptor.click();
-      await expect(interruptor).toBeChecked();
-      await app.waitForTimeout(500);
-      await app.screenshot({ path: `test-results/j3-interruptor-${app.viewportSize()!.width}.png` });
-      await app.keyboard.press("Escape");
-      await expect(aviso).toContainText("no recibes chats nuevos");
-
-      // Recargar corta y vuelve a abrir el tiempo real: «Ocupado» no se borra.
-      await app.reload();
-      await expect(aviso).toBeVisible();
-      await app.waitForTimeout(1500);
-      await app.reload();
-      await expect(aviso).toBeVisible();
-
-      const quitar = aviso.getByRole("button", { name: "Volver a recibir" });
-      if (esCelular(app)) expect(await alto(quitar)).toBeGreaterThanOrEqual(44);
-      expect(await app.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(app.viewportSize()!.width);
-      await app.screenshot({ path: `test-results/j3-ocupado-${app.viewportSize()!.width}.png` });
-      await quitar.click();
-      await expect(aviso).toHaveCount(0);
-    } finally {
-      if (await aviso.isVisible()) await aviso.getByRole("button", { name: "Volver a recibir" }).click();
-      await expect(aviso).toHaveCount(0);
-    }
+      await expect(panel.getByRole("heading", { name: "Fondo del chat" })).toBeVisible();
+      await expect(panel.getByRole("switch", { name: "Ocupado" })).toHaveCount(0);
+          });
   });
-});
-
-test.describe("«Ocupado» (observador)", () => {
-  test.use({ rol: "observador" });
-
-  test("quien no recibe chats no ve el interruptor", async ({ app }) => {
-    await abrir(app, "/bandeja");
-    const panel = await abrirAjustes(app);
-    await expect(panel.getByRole("button", { name: /Fondo del chat/ })).toBeVisible();
-    await expect(panel.getByRole("switch", { name: "Ocupado" })).toHaveCount(0);
+  test.describe("observador", () => {
+    test.use({ rol: "observador" });
+    test("quien no recibe chats tampoco lo ve", async ({ app }) => {
+      await abrir(app, "/bandeja");
+      const panel = await abrirAjustes(app);
+      await expect(panel.getByRole("heading", { name: "Fondo del chat" })).toBeVisible();
+      await expect(panel.getByRole("switch", { name: "Ocupado" })).toHaveCount(0);
+    });
   });
 });
 

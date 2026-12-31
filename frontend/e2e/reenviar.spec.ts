@@ -16,7 +16,7 @@ const MENSAJES = [
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
 
 async function abrirChat(page: Page, ventanaAbierta = true) {
-  await page.route(/\/api\/conversations\/[a-z0-9]+$/, async (route) => {
+  await page.route(/\/api\/conversations\/[^/]+$/, async (route) => {
     if (route.request().method() !== "GET") return route.fallback();
     const res = await route.fetch();
     const json = await res.json();
@@ -27,11 +27,11 @@ async function abrirChat(page: Page, ventanaAbierta = true) {
     }
     await route.fulfill({ response: res, json });
   });
-  await page.route(/\/api\/conversations\/[a-z0-9]+\/messages(\?.*)?$/, async (route) => {
+  await page.route(/\/api\/conversations\/[^/]+\/messages(\?.*)?$/, async (route) => {
     if (route.request().method() !== "GET") return route.fallback();
     await route.fulfill({ json: MENSAJES });
   });
-  await page.route(/\/api\/conversations\/[a-z0-9]+\/messages\/q2\/media$/, (route) => route.fulfill({ body: PNG, contentType: "image/png" }));
+  await page.route(/\/api\/conversations\/[^/]+\/messages\/q2\/media$/, (route) => route.fulfill({ body: PNG, contentType: "image/png" }));
   await abrir(page, "/bandeja?vista=todas");
   await page.locator('a[href^="/bandeja/"]').first().click();
   await expect(page.getByText(MENSAJES[0]!.body)).toBeVisible();

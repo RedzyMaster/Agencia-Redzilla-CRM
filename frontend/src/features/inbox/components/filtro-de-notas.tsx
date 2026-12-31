@@ -27,7 +27,6 @@ export function OcultarNotas() {
   const verSistema = useVista((s) => s.verNotasDelSistema);
   const setVerNotas = useVista((s) => s.setVerNotas);
   const setVerSistema = useVista((s) => s.setVerNotasDelSistema);
-  const ocultas = Number(!verNotas) + Number(!verSistema);
   return (
     <Popover
       align="end"
@@ -35,16 +34,15 @@ export function OcultarNotas() {
       label="Notas que se ocultan en el chat"
       className="w-64 p-1.5"
       trigger={
-        <Button size="sm" variant="ghost" aria-label="Ocultar notas">
-          <EyeOff /> <span className="hidden sm:inline">Ocultar notas</span>
-          {ocultas ? <span className="rounded-full bg-brand-soft px-1.5 text-[11px] font-semibold text-brand">{ocultas}</span> : null}
+        <Button size="sm" variant="ghost" aria-label="Ocultar Notas">
+          <EyeOff /> <span className="hidden sm:inline">Ocultar Notas</span>
           <ChevronDown className="hidden size-3.5 text-muted sm:block" />
         </Button>
       }
     >
       <div role="group" aria-label="Notas que se ocultan en el chat" className="space-y-0.5">
-        <Casilla marcada={!verNotas} alCambiar={(oculta) => setVerNotas(!oculta)} texto="Ocultar notas de asesores" />
-        <Casilla marcada={!verSistema} alCambiar={(oculta) => setVerSistema(!oculta)} texto="Ocultar notas del sistema" />
+        <Casilla marcada={!verNotas} alCambiar={(oculta) => setVerNotas(!oculta)} texto="Ocultar Notas de asesores" />
+        <Casilla marcada={!verSistema} alCambiar={(oculta) => setVerSistema(!oculta)} texto="Ocultar Notas del sistema" />
       </div>
     </Popover>
   );

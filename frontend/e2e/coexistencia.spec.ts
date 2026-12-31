@@ -18,7 +18,7 @@ const MENSAJES = [
 ];
 
 async function abrirChat(page: Page) {
-  await page.route(/\/api\/conversations\/[a-z0-9]+\/messages(\?.*)?$/, (route) => (route.request().method() === "GET" ? route.fulfill({ json: MENSAJES }) : route.fallback()));
+  await page.route(/\/api\/conversations\/[^/]+\/messages(\?.*)?$/, (route) => (route.request().method() === "GET" ? route.fulfill({ json: MENSAJES }) : route.fallback()));
   await abrir(page, "/bandeja?vista=todas");
   await page.locator('a[href^="/bandeja/"]').filter({ hasText: /Visitante web/ }).click();
   await expect(page.getByText("Hola, ¿cuánto cuesta el plan?")).toBeVisible();

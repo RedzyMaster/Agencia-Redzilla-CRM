@@ -20,7 +20,7 @@ async function preparar(app: import("@playwright/test").Page, datos = base()) {
   await app.route("**/api/ai/training", (r) => r.fulfill({ json: stats }));
   await app.route("**/api/ai/lessons", (r) => r.fulfill({ json: vacioLecciones }));
   await app.route("**/api/ai/questions", (r) => r.fulfill({ json: datos }));
-  await app.route(/\/api\/ai\/questions\/[a-z0-9]+\/(answer|discard)$/, async (route) => {
+  await app.route(/\/api\/ai\/questions\/[^/]+\/(answer|discard)$/, async (route) => {
     const req = route.request();
     llamadas.push({ url: req.url(), cuerpo: req.postDataJSON() });
     return route.fulfill({ json: { id: "q1", lessonCreated: true } });

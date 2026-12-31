@@ -975,3 +975,10 @@ Opciones   — Alcance: (a) solo cambiar, (b) además «Agregar otro negocio». 
 Decisión   — (a), (c), (e) y (g), de la persona responsable el 2026-12-29. Los avisos se resuelven al enviar: se manda a todos los equipos de la persona si sigue siendo miembro activo de esa cuenta; con varias cuentas el título dice «Cuenta: <nombre>» y el enlace lleva `cuenta=<id>`. Sin migración.
 Why        — La suscripción del navegador ya guardaba a la persona; bastaba buscar por persona y no por cuenta. Así no se toca la base.
 Límite     — Con varias cuentas el aviso no suma al número del ícono (sería una cuenta mezclada con otra). Si la sesión venció al tocar el aviso, el ingreso no recuerda a dónde iba (ya pasaba antes).
+
+## 2026-12-30 — Revisión visual de la plataforma 4: chat y ficha  (feature: revision-visual-plataforma-4)
+
+Contexto   — Pasada visual sobre la bandeja, el chat y la ficha del contacto, pedida por la persona responsable mirando la pantalla.
+Decisión   — Globos sin punta: el equipo y Redzy en el color de la marca, el cliente en blanco; el nombre de quien responde va bajo el globo junto a la hora. La franja de arriba del chat cuenta la ventana de 24 h (amarillo activa, rojo cerrada, verde canal sin ventana, gris oscuro tarea programada) y es el botón para programar. Las notas arrancan siempre ocultas y no se recuerdan. Con la ventana cerrada «Sugerir» se apaga y queda «Plantillas». Avisos abajo a la izquierda en el color pleno de la marca. El bloque «Embudo de Ventas» de la ficha queda oculto (`MOSTRAR_BLOQUE_EMBUDO = false`) y la etapa se cambia desde la tarjeta «Etapa actual».
+Why        — Menos ruido en la pantalla y más fácil de leer de un vistazo.
+Límite     — Las notas se editan y borran también desde el chat (endpoints nuevos). El fondo «Por Defecto» viene de una imagen que no está hecha para repetirse: en las uniones queda algo de espacio; una imagen continua lo resolvería.

@@ -10,6 +10,20 @@ export interface GoogleIdentity {
   /** Correo en minúsculas y sin espacios. */
   email: string;
   name: string;
+  /** Foto del perfil de Google (https), más grande que la miniatura de fábrica; `null` si no la hay. */
+  picture: string | null;
+}
+
+/** Solo se aceptan fotos por https; Google las manda chicas (`=s96-c`) y se piden de 256 px. */
+export function fotoDeGoogle(valor: unknown): string | null {
+  if (typeof valor !== 'string' || valor.length > 500) return null;
+  try {
+    const url = new URL(valor);
+    if (url.protocol !== 'https:') return null;
+    return url.toString().replace(/=s\d+-c$/, '=s256-c');
+  } catch {
+    return null;
+  }
 }
 
 export type GoogleClaimsError = 'invalido' | 'correo-sin-verificar';
@@ -54,5 +68,5 @@ export function readGoogleClaims(payload: Record<string, unknown> | null, expect
   if (!verificado) return { ok: false, error: 'correo-sin-verificar' };
   const email = payload.email.trim().toLowerCase();
   const nombre = typeof payload.name === 'string' ? payload.name.trim() : '';
-  return { ok: true, identity: { subject: payload.sub, email, name: (nombre || email.split('@')[0]!).slice(0, 80) } };
+  return { ok: true, identity: { subject: payload.sub, email, name: (nombre || email.split('@')[0]!).slice(0, 80), picture: fotoDeGoogle(payload.picture) } };
 }

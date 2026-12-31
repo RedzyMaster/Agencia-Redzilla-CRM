@@ -19,7 +19,7 @@ test.describe("Administrar etiquetas", () => {
 
   test("cambiar nombre y color manda el cambio a esa etiqueta", async ({ app }) => {
     let cambio: { url: string; body: Record<string, unknown> } | undefined;
-    await app.route(/\/api\/tags\/[a-z0-9]+$/, (route) => {
+    await app.route(/\/api\/tags\/[^/]+$/, (route) => {
       if (route.request().method() !== "PATCH") return route.fallback();
       cambio = { url: route.request().url(), body: route.request().postDataJSON() };
       return route.fulfill({ status: 200, json: { id: "x", name: "Cliente VIP", color: "#ef4444", category: null } });
@@ -35,7 +35,7 @@ test.describe("Administrar etiquetas", () => {
 
   test("borrar pide confirmar y avisa que se quita de todos los contactos", async ({ app }) => {
     let borrada = false;
-    await app.route(/\/api\/tags\/[a-z0-9]+$/, (route) => {
+    await app.route(/\/api\/tags\/[^/]+$/, (route) => {
       if (route.request().method() !== "DELETE") return route.fallback();
       borrada = true;
       return route.fulfill({ status: 204 });

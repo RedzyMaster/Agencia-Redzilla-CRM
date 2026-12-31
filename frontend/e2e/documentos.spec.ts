@@ -34,11 +34,11 @@ const HISTORIAL = [
 
 async function abrirConDocumentos(page: Page, pedidos: string[]) {
   await abrir(page, "/bandeja?vista=todas");
-  await page.route(/\/api\/conversations\/[a-z0-9]+\/messages(\?.*)?$/, async (route) => {
+  await page.route(/\/api\/conversations\/[^/]+\/messages(\?.*)?$/, async (route) => {
     if (route.request().method() !== "GET") return route.fallback();
     await route.fulfill({ json: HISTORIAL });
   });
-  await page.route(/\/api\/conversations\/[a-z0-9]+\/messages\/d\d+\/media$/, async (route) => {
+  await page.route(/\/api\/conversations\/[^/]+\/messages\/d\d+\/media$/, async (route) => {
     const id = route.request().url().match(/messages\/(d\d+)\/media/)![1];
     pedidos.push(id);
     if (id === "d3") return route.fulfill({ status: 404, json: { message: "El archivo ya no está disponible en WhatsApp" } });

@@ -8,10 +8,13 @@ const leer = (cambios: Record<string, unknown> = {}, esperado: Partial<Parameter
 
 describe('Identidad de Google (A8)', () => {
   it('acepta una identidad buena y deja el correo en minúsculas y sin espacios', () => {
-    expect(leer()).toEqual({ ok: true, identity: { subject: '1234567890', email: 'ana.perez@gmail.com', name: 'Ana Pérez' } });
+    expect(leer()).toEqual({ ok: true, identity: { subject: '1234567890', email: 'ana.perez@gmail.com', name: 'Ana Pérez', picture: null } });
   });
 
   it('sin nombre usa lo de antes de la arroba', () => {
+    expect(leer({ picture: 'https://lh3.googleusercontent.com/a/abc=s96-c' })).toMatchObject({ ok: true, identity: { picture: 'https://lh3.googleusercontent.com/a/abc=s256-c' } });
+    expect(leer({ picture: 'http://ejemplo.com/foto.jpg' })).toMatchObject({ ok: true, identity: { picture: null } });
+    expect(leer({ picture: 'no es una dirección' })).toMatchObject({ ok: true, identity: { picture: null } });
     expect(leer({ name: undefined })).toMatchObject({ ok: true, identity: { name: 'ana.perez' } });
   });
 

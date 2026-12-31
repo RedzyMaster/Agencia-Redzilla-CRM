@@ -115,7 +115,7 @@ test.describe("Tiempos de respuesta (gerente)", () => {
   test("quien no administra la cuenta no ve la opción", async ({ app }) => {
     await abrir(app, "/bandeja");
     const panel = await abrirAjustes(app);
-    await expect(panel.getByRole("button", { name: /Fondo del chat/ })).toBeVisible();
+    await expect(panel.getByRole("heading", { name: "Fondo del chat" })).toBeVisible();
     await expect(panel.getByRole("button", { name: /Tiempos de respuesta/ })).toHaveCount(0);
   });
 });

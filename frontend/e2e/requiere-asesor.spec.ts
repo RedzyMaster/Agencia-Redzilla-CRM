@@ -30,7 +30,7 @@ test.describe("Requiere asesor", () => {
   test("un chat entregado por la IA se devuelve con el interruptor del encabezado y lo pide al servidor", async ({ app }) => {
     const enviados: unknown[] = [];
     await app.route(/\/api\/members\/me\/view$/, (route) => route.fulfill({ json: { ficha: true, menuCompacto: null } }));
-    await app.route(/\/api\/conversations\/[a-z0-9]+$/, async (route) => {
+    await app.route(/\/api\/conversations\/[^/]+$/, async (route) => {
       if (route.request().method() === "GET") {
         // Tras pedir devolver el chat la pantalla vuelve a leerlo y la prueba puede cerrar justo entonces: eso no es un fallo.
         try {
@@ -44,7 +44,7 @@ test.describe("Requiere asesor", () => {
       }
       return route.fallback();
     });
-    await app.route(/\/api\/conversations\/[a-z0-9]+\/ai$/, async (route) => {
+    await app.route(/\/api\/conversations\/[^/]+\/ai$/, async (route) => {
       enviados.push(route.request().postDataJSON());
       await route.fulfill({ json: { id: "x", aiEnabled: true, aiState: "ATTENDING", status: "BOT" } });
     });

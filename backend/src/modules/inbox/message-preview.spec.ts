@@ -11,6 +11,12 @@ describe('vistaPreviaDelTipo', () => {
     expect(vistaPreviaDelTipo('LOCATION')).toBe('Ubicación');
     expect(vistaPreviaDelTipo('UNSUPPORTED')).toBe('Mensaje no compatible');
   });
+  it('el audio dice cuánto dura cuando se sabe', () => {
+    expect(vistaPreviaDelTipo('AUDIO', { seconds: 32 })).toBe('Audio 0:32');
+    expect(vistaPreviaDelTipo('AUDIO', { seconds: 125.4 })).toBe('Audio 2:05');
+    expect(vistaPreviaDelTipo('AUDIO', { seconds: 0 })).toBe('Audio');
+    expect(vistaPreviaDelTipo('VIDEO', { seconds: 32 })).toBe('Video');
+  });
   it('un tipo desconocido no deja la fila vacía', () => {
     expect(vistaPreviaDelTipo('OTRO')).toBe('Mensaje');
   });

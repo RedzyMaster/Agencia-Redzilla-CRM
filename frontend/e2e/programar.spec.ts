@@ -99,7 +99,7 @@ test.describe("Programar", () => {
   test("enviar un flujo: lista los flujos activos y manda el elegido con la fecha en formato universal", async ({ app }) => {
     let enviado: Record<string, unknown> | null = null;
     await app.route(/\/api\/reminders\/flows$/, (route) => route.fulfill({ json: [{ id: "f1", name: "Bienvenida" }, { id: "f2", name: "Reactivación" }] }));
-    await app.route(/\/api\/conversations\/[a-z0-9]+\/reminders$/, async (route) => {
+    await app.route(/\/api\/conversations\/[^/]+\/reminders$/, async (route) => {
       if (route.request().method() !== "POST") return route.fallback();
       enviado = route.request().postDataJSON();
       await route.fulfill({ status: 201, json: { id: "r1" } });
@@ -145,7 +145,7 @@ test.describe("Programar", () => {
       json.items = json.items.map((c: { person: { name: string | null } }) => (c.person.name?.includes("María") ? { ...c, reminders: { pending: 0, failed: 1, nextAt: null } } : c));
       await route.fulfill({ response: res, json });
     });
-    await app.route(/\/api\/conversations\/[a-z0-9]+\/reminders$/, (route) =>
+    await app.route(/\/api\/conversations\/[^/]+\/reminders$/, (route) =>
       route.request().method() === "GET"
         ? route.fulfill({ json: [{ id: "r9", runAt: "2026-12-01T14:00:00Z", kind: "TEMPLATE", label: "seguimiento_general", status: "FAILED", error: "No se pudo entregar: ventana cerrada" }] })
         : route.fallback(),
@@ -159,7 +159,7 @@ test.describe("Programar", () => {
 
   test("la hora se guarda como la escribió quien programa (no se corre por la zona horaria)", async ({ app }) => {
     let enviado: { runAt?: string } | null = null;
-    await app.route(/\/api\/conversations\/[a-z0-9]+\/reminders$/, async (route) => {
+    await app.route(/\/api\/conversations\/[^/]+\/reminders$/, async (route) => {
       if (route.request().method() !== "POST") return route.fallback();
       enviado = route.request().postDataJSON();
       await route.fulfill({ status: 201, json: { id: "r1" } });

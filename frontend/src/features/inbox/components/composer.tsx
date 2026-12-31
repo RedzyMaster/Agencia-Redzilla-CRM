@@ -34,9 +34,9 @@ type Mode = "reply" | "note";
 
 const ICONO_DE_GRUPO: Record<GrupoDeAdjunto, typeof FileText> = { MULTIMEDIA: ImageIcon, AUDIO: Music, DOCUMENTO: FileText };
 const COLOR_DE_GRUPO: Record<GrupoDeAdjunto, string> = {
-  MULTIMEDIA: "bg-sky-500/15 text-sky-600 dark:text-sky-400",
-  AUDIO: "bg-orange-500/15 text-orange-600 dark:text-orange-400",
-  DOCUMENTO: "bg-violet-500/15 text-violet-600 dark:text-violet-400",
+  MULTIMEDIA: "text-sky-600 dark:text-sky-400",
+  AUDIO: "text-orange-600 dark:text-orange-400",
+  DOCUMENTO: "text-violet-600 dark:text-violet-400",
 };
 
 /** Archivo elegido que todavía no se envió, o que se está enviando. */
@@ -415,7 +415,7 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
         return (
           <DropdownItem key={g} onSelect={() => elegirDe(g)} className="gap-3 rounded-xl py-2">
             {/* Un icono de color por tipo, como en WhatsApp. */}
-            <span aria-hidden className={cn("grid size-10 shrink-0 place-items-center rounded-full", COLOR_DE_GRUPO[g])}>
+            <span aria-hidden className={cn("grid size-6 shrink-0 place-items-center", COLOR_DE_GRUPO[g])}>
               <Icono className="!size-5 !text-current" />
             </span>
             <span className="flex flex-col">
@@ -426,7 +426,7 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
         );
       })}
       <DropdownItem onSelect={() => setUbicacion(true)} className="gap-3 rounded-xl py-2">
-        <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+        <span aria-hidden className="grid size-6 shrink-0 place-items-center text-emerald-600 dark:text-emerald-400">
           <MapPin className="!size-5 !text-current" />
         </span>
         <span className="flex flex-col">
@@ -437,7 +437,7 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
       {enCelular ? (
         <>
           <DropdownItem onSelect={() => setBiblioteca(true)} disabled={Boolean(adjunto)} className="gap-3 rounded-xl py-2">
-            <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-full bg-sky-500/15 text-sky-600 dark:text-sky-400">
+            <span aria-hidden className="grid size-6 shrink-0 place-items-center text-sky-600 dark:text-sky-400">
               <FolderOpen className="!size-5 !text-current" />
             </span>
             <span className="flex flex-col">
@@ -477,7 +477,7 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
       <DropdownContent align="start" side="top" className="min-w-64 p-1.5">
         {puedeConPlantilla ? (
           <DropdownItem onSelect={() => setPlantillas(true)} className="gap-3 rounded-xl py-2">
-            <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-full bg-success/15 text-success">
+            <span aria-hidden className="grid size-6 shrink-0 place-items-center text-success">
               <FileText className="!size-5 !text-current" />
             </span>
             <span className="flex flex-col">
@@ -487,7 +487,7 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
           </DropdownItem>
         ) : null}
         <DropdownItem onSelect={suggest} className="gap-3 rounded-xl py-2">
-          <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-full bg-brand/15 text-brand">
+          <span aria-hidden className="grid size-6 shrink-0 place-items-center text-brand">
             <Sparkles className="!size-5 !text-current" />
           </span>
           <span className="flex flex-col">
@@ -496,7 +496,7 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
           </span>
         </DropdownItem>
         <DropdownItem onSelect={() => window.setTimeout(() => setRapidas(true), 60)} className="gap-3 rounded-xl py-2">
-          <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400">
+          <span aria-hidden className="grid size-6 shrink-0 place-items-center text-amber-600 dark:text-amber-400">
             <Zap className="!size-5 !text-current" />
           </span>
           <span className="flex flex-col">
@@ -505,7 +505,7 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
           </span>
         </DropdownItem>
         <DropdownItem onSelect={() => setMode("note")} className="gap-3 rounded-xl py-2">
-          <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-full bg-warning/15 text-warning">
+          <span aria-hidden className="grid size-6 shrink-0 place-items-center text-warning">
             <StickyNote className="!size-5 !text-current" />
           </span>
           <span className="flex flex-col">
@@ -521,7 +521,7 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
     <div ref={librarDeLaAyuda} data-testid="caja-de-escribir" className="border-t border-border bg-surface">
       {/* Pestañas como las del navegador: la elegida se une al cuadro de abajo y las otras quedan hundidas en la barra. */}
       {enCelular ? null : (
-      <div className="flex items-end gap-1 border-b border-border bg-surface-2 px-3 pt-2">
+      <div className="flex items-center gap-1 border-b border-border bg-surface px-3">
         {(["reply", "note"] as Mode[]).map((m) => (
           <button
             key={m}
@@ -529,19 +529,19 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
             aria-pressed={mode === m}
             onClick={() => setMode(m)}
             className={cn(
-              "relative inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-t-xl border border-b-0 px-3 text-[13px] whitespace-nowrap transition sm:px-4",
+              "relative inline-flex h-10 cursor-pointer items-center gap-2 border-b-[3px] px-3 text-[13.5px] whitespace-nowrap transition sm:px-4",
               mode === m
-                ? cn("-mb-px z-10 font-semibold shadow-[0_-2px_6px_-3px_rgba(0,0,0,0.15)]", m === "note" ? "border-warning/50 border-t-2 border-t-warning bg-note text-warning" : "border-border border-t-2 border-t-brand bg-surface text-brand")
-                : "border-transparent font-medium text-muted hover:border-border hover:bg-surface/70 hover:text-foreground",
+                ? cn("-mb-px font-bold", m === "note" ? "border-warning text-warning" : "border-brand text-brand")
+                : "border-transparent font-medium text-muted hover:text-foreground",
             )}
           >
-            {m === "reply" ? <SendHorizontal className="size-3.5" /> : <StickyNote className="size-3.5" />}
-            {m === "reply" ? "Mensaje" : <>Nota<span className="max-sm:sr-only"> interna</span></>}
+            {m === "reply" ? <SendHorizontal className="size-4" /> : <StickyNote className="size-4" />}
+            {m === "reply" ? "Mensaje" : <>Notas<span className="max-sm:sr-only"> Internas</span></>}
           </button>
         ))}
-        <div className="mb-1 ml-auto flex items-center gap-1">
+        <div className="ml-auto flex items-center gap-1">
           <OcultarNotas />
-          {mode === "reply" && conversation.window.applies && !windowClosed && conversation.send.canSend ? (
+          {mode === "reply" && conversation.window.applies && conversation.send.canSend ? (
             <Tip content="Enviar una plantilla de Meta">
               <Button size="sm" variant="ghost" onClick={() => setPlantillas(true)} aria-label="Plantillas">
                 <FileText /> <span className="hidden sm:inline">Plantillas</span>
@@ -549,7 +549,7 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
             </Tip>
           ) : null}
           <Tip content="Pídele a Redzy una respuesta para este chat (no se envía sola)">
-            <Button size="sm" variant="subtle" onClick={suggest} loading={pedirPropuesta.isPending} className="text-brand" aria-label={pedirPropuesta.isPending ? "Pensando…" : "Sugerir"}>
+            <Button size="sm" variant="subtle" onClick={suggest} disabled={windowClosed} loading={pedirPropuesta.isPending} className="text-brand" aria-label={pedirPropuesta.isPending ? "Pensando…" : "Sugerir"}>
               {!pedirPropuesta.isPending ? <Sparkles /> : null} <span className={pedirPropuesta.isPending ? undefined : "hidden sm:inline"}>{pedirPropuesta.isPending ? "Pensando…" : "Sugerir"}</span>
             </Button>
           </Tip>
@@ -619,20 +619,17 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
         </div>
       ) : mode === "reply" && windowClosed ? (
         <div className="p-3">
-          <div role="status" className="mb-2.5 flex items-start gap-3 rounded-xl border border-amber-300/70 bg-amber-50 px-3.5 py-3 max-sm:mb-2 max-sm:gap-2.5 max-sm:py-2.5 text-[13px] leading-snug text-amber-950 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100">
-            <Clock className="mt-0.5 size-5 shrink-0 text-amber-600 dark:text-amber-400" />
-            <p className="min-w-0">
-              <strong className="block text-[14px] font-semibold">La ventana de 24 horas está cerrada.</strong>
-              <span className="sm:hidden">Solo puedes escribirle con una plantilla aprobada.</span>
-              <span className="max-sm:hidden">WhatsApp solo permite texto libre dentro de las 24 horas siguientes al último mensaje del cliente. Para retomar la conversación, espera a que el cliente responda o envía una plantilla aprobada.</span>
+          {/* Compacto: una sola fila (qué pasa + qué hacer + el botón). En el celular el botón baja a su propia línea. */}
+          <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-[13px] leading-snug">
+            <Clock className="size-4 shrink-0 text-warning" aria-hidden />
+            <p className="min-w-0 flex-1 max-sm:basis-[calc(100%-1.75rem)]">
+              <strong className="font-semibold">Ventana de 24 horas cerrada.</strong> <span className="text-foreground/75">Solo puedes escribir con una plantilla aprobada.</span>
             </p>
+            <Button size="sm" variant="primary" className="max-sm:h-11 max-sm:w-full" onClick={() => setPlantillas(true)}>
+              <ChannelIcon type="WHATSAPP" className="size-4" />
+              Elegir plantilla
+            </Button>
           </div>
-          <Button size="sm" variant="primary" className="max-sm:h-11 max-sm:w-full" onClick={() => setPlantillas(true)}>
-            <span aria-hidden className="grid size-5 place-items-center rounded-full bg-white">
-              <ChannelIcon type="WHATSAPP" className="size-3.5" />
-            </span>
-            Elegir plantilla
-          </Button>
           {enCelular ? <div className="mt-2 flex justify-end [&_button]:size-11">{botonNota}</div> : null}
         </div>
       ) : (
@@ -764,7 +761,7 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
                 }
               }}
               placeholder={mode === "note" ? (enCelular ? "Nota visible solo para el equipo" : "Nota visible solo para el equipo…") : enCelular ? "Escribe un mensaje" : "Escribe un mensaje · «/» para respuestas rápidas"}
-              className="block max-h-44 min-h-6 w-full resize-none bg-transparent text-[14px] leading-6 outline-none placeholder:text-muted max-sm:[&::placeholder]:overflow-hidden max-sm:[&::placeholder]:text-ellipsis max-sm:[&::placeholder]:whitespace-nowrap"
+              className="block max-h-44 min-h-6 w-full resize-none bg-transparent text-[14px] sm:min-h-8 sm:py-1 leading-6 outline-none placeholder:text-muted max-sm:[&::placeholder]:overflow-hidden max-sm:[&::placeholder]:text-ellipsis max-sm:[&::placeholder]:whitespace-nowrap"
             />
             </label>
             {/* En el celular, a la derecha del cuadro: el clip (con la biblioteca). Respuestas rápidas y nota interna van en el «+». */}

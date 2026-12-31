@@ -210,6 +210,20 @@ export class InboxController {
     return this.inbox.reactToMessage(id, messageId, body.emoji);
   }
 
+  /** Cambia el texto de una nota interna del chat. */
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
+  @Patch(':id/messages/:messageId')
+  editNote(@Param('id') id: string, @Param('messageId') messageId: string, @Body({ schema: z.object({ body: z.string().min(1).max(4000) }) }) body: { body: string }) {
+    return this.inbox.editNote(id, messageId, body.body);
+  }
+
+  /** Borra una nota interna del chat. */
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
+  @Delete(':id/messages/:messageId')
+  deleteNote(@Param('id') id: string, @Param('messageId') messageId: string) {
+    return this.inbox.deleteNote(id, messageId);
+  }
+
   /** El chat de un contacto para abrirlo (si todavía no tiene ninguno, se deja uno vacío). */
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
   @Post('open')

@@ -2,39 +2,26 @@ import type { Page, WebSocketRoute } from "@playwright/test";
 import { test as sinNavegador } from "@playwright/test";
 import { debeSonar, TOPE_GENERAL_MS, TOPE_POR_CHAT_MS, type DatosDelTono } from "../src/features/inbox/lib/sonido";
 
-/** El silencio general vive en la tuerca de la bandeja, en el botón «Avisos»: se abre el panel, se entra a «Avisos» y se toca el interruptor. */
+/** El silencio general es el interruptor «Notificaciones» de la barra de arriba (solo en pantalla de escritorio): apagado = todo silenciado. */
 const tuerca = (page: import("@playwright/test").Page) => page.getByRole("button", { name: "Configuración de la bandeja" });
-async function abrirPanel(page: import("@playwright/test").Page) {
-  const panel = page.getByRole("dialog", { name: "Configuración de la bandeja" });
-  if (!(await panel.isVisible())) await tuerca(page).click();
-  await expect(panel).toBeVisible();
-  const entrar = panel.getByRole("button", { name: /^Avisos/ });
-  // Las preferencias tardan en cargar tras recargar: se espera a ver el botón o, si ya se entró, el título.
-  await expect(entrar.or(panel.getByRole("heading", { name: "Avisos" }))).toBeVisible();
-  if (await entrar.isVisible()) await entrar.click();
-  await expect(panel.getByRole("heading", { name: "Avisos" })).toBeVisible();
-  return panel;
-}
-/** Cierra con Esc y espera a que se vaya: en celular la hoja tarda en bajar y mientras tanto sigue en pantalla. */
-async function cerrarPanel(page: import("@playwright/test").Page) {
-  await page.keyboard.press("Escape");
-  await expect(page.getByRole("dialog", { name: "Configuración de la bandeja" })).toBeHidden();
-}
+const interruptor = (page: import("@playwright/test").Page) => page.getByRole("switch", { name: "Notificaciones" });
+const esMovil = (page: import("@playwright/test").Page) => (page.viewportSize()?.width ?? 1280) < 768;
+/** Lleva el interruptor a «silenciado» (apagado) o «activado» (encendido) y espera a que se guarde. */
 async function menuSilencio(page: import("@playwright/test").Page, nombre: RegExp) {
-  const panel = await abrirPanel(page);
-  await panel.getByRole("switch", { name: nombre }).click();
-  await cerrarPanel(page);
+  const quiereSilenciar = nombre.test("Silenciar todo");
+  const sw = interruptor(page);
+  await expect(sw).toBeVisible();
+  // Las preferencias tardan en cargar: se espera a que el interruptor quede estable antes de mirar su estado.
+  await page.waitForTimeout(800);
+  if ((await sw.isChecked()) === quiereSilenciar) await sw.click();
+  await expect(sw).toBeChecked({ checked: !quiereSilenciar });
 }
-/** Mira en el panel si todo está silenciado; con `esperado` además lo exige. */
+/** Mira si todo está silenciado; con `esperado` además lo exige. */
 async function estaSilenciado(page: import("@playwright/test").Page, esperado?: boolean) {
-  const panel = await abrirPanel(page);
-  const activo = panel.getByRole("switch", { name: /^Activar todo/ });
-  const silenciado = (await activo.count()) > 0;
-  if (esperado !== undefined) {
-    await expect(esperado ? activo : panel.getByRole("switch", { name: /^Silenciar todo/ })).toBeVisible();
-  }
-  await cerrarPanel(page);
-  return silenciado;
+  const sw = interruptor(page);
+  await expect(sw).toBeVisible();
+  if (esperado !== undefined) await expect(sw).toBeChecked({ checked: !esperado });
+  return !(await sw.isChecked());
 }
 import { abrir, expect, test } from "./fixtures";
 import { abrirFiltros, elegirVista, esperarLista, filaDeFavoritos } from "./ayudas-filtros";
@@ -141,15 +128,15 @@ test.describe("Silenciar un chat", () => {
 });
 
 test.describe("Interruptor general", () => {
-  test("«Silenciar todo» cambia a «Activar todo» y se conserva al recargar", async ({ app }) => {
+  test("apagar «Notificaciones» silencia todo y se conserva al recargar", async ({ app }) => {
+    test.skip(esMovil(app), "La barra de arriba solo existe en escritorio");
     await abrir(app, "/bandeja?vista=todas");
     try {
       await menuSilencio(app, /^Silenciar todo/);
-      await expect(tuerca(app)).toBeVisible();
-      await expect((await abrirPanel(app)).getByRole("switch", { name: /^Activar todo/ })).toHaveAttribute("aria-checked", "true");
-      await cerrarPanel(app);
+      await expect(interruptor(app)).not.toBeChecked();
       await app.reload();
       await expect(tuerca(app)).toBeVisible();
+      await app.waitForTimeout(800);
       await estaSilenciado(app, true);
     } finally {
       if (await estaSilenciado(app)) await menuSilencio(app, /^Activar todo/);
@@ -164,7 +151,7 @@ test.describe("Favoritos", () => {
     try {
       const menu = await menuDeFila(app, maria);
       await menu.getByRole("menuitem", { name: "Agregar a favoritos" }).click();
-      await expect(fila(app, maria).getByRole("img", { name: "Favorita" })).toBeVisible();
+      await expect(fila(app, maria).getByRole("button", { name: "Quitar de favoritos" })).toHaveAttribute("aria-pressed", "true");
 
       await abrirFiltros(app);
       await expect(filaDeFavoritos(app)).toBeVisible();
@@ -196,14 +183,14 @@ test.describe("Favoritos", () => {
     await expect(app.getByRole("img", { name: "Chat favorito" })).toBeVisible();
     try {
       await abrir(app, "/bandeja?vista=todas");
-      await expect(fila(app, maria).getByRole("img", { name: "Favorita" })).toBeVisible();
+      await expect(fila(app, maria).getByRole("button", { name: "Quitar de favoritos" })).toHaveAttribute("aria-pressed", "true");
     } finally {
       const menu = await menuDeFila(app, maria);
       const quitar = menu.getByRole("menuitem", { name: "Quitar de favoritos" });
       if (await quitar.count()) await quitar.click();
       else await app.keyboard.press("Escape");
     }
-    await expect(fila(app, maria).getByRole("img", { name: "Favorita" })).toHaveCount(0);
+    await expect(fila(app, maria).getByRole("button", { name: "Quitar de favoritos" })).toHaveCount(0);
   });
 
   test("si el servidor falla, avisa y no deja la estrella puesta", async ({ app }) => {
@@ -212,7 +199,7 @@ test.describe("Favoritos", () => {
     const menu = await menuDeFila(app, maria);
     await menu.getByRole("menuitem", { name: "Agregar a favoritos" }).click();
     await expect(app.getByText("falló", { exact: true }).first()).toBeVisible();
-    await expect(fila(app, maria).getByRole("img", { name: "Favorita" })).toHaveCount(0);
+    await expect(fila(app, maria).getByRole("button", { name: "Quitar de favoritos" })).toHaveCount(0);
   });
 });
 
@@ -288,6 +275,7 @@ test.describe("El tono al llegar un mensaje", () => {
   });
 
   test("no suena con el silencio general, y vuelve a sonar al quitarlo", async ({ app }) => {
+    test.skip(esMovil(app), "La barra de arriba solo existe en escritorio");
     test.setTimeout(60_000);
     await conAudioFalso(app);
     const entregar = await conSocket(app);

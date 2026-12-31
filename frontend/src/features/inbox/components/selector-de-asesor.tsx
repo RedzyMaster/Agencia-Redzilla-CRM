@@ -65,9 +65,9 @@ export function SelectorDeAsesor({
       <DropdownTrigger asChild>
         <Button
           size="sm"
-          variant="secondary"
-          // Con asesor: pastilla azul con su foto, bien a la vista. Sin asesor: borde discontinuo ámbar que pide que alguien lo tome.
-          className={cn("max-w-48 border-[1.5px] px-2 font-semibold", tieneAsesor ? "border-info/50 bg-info/10 text-info hover:bg-info/15" : "border-dashed border-[#d97706] bg-warning/10 text-[#b45309] hover:bg-warning/15 dark:text-warning")}
+          variant="ghost"
+          // Sin borde ni relleno: con asesor, su foto y su nombre; sin asesor, el icono de añadir en el color de la marca. Solo se marca al pasar el mouse.
+          className={cn("max-w-48 px-2 font-semibold", tieneAsesor ? "text-foreground" : "text-brand hover:bg-brand/10")}
           aria-label={asignadoA ? `Asignada a ${asignadoA.name}` : tieneAsesor ? "Asignada" : "Asignar"}
           title={titulo}
         >

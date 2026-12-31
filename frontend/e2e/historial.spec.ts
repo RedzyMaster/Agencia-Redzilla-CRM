@@ -29,7 +29,7 @@ function mensaje(n: number, entrante = true) {
 
 /** Simula el historial: las 60 últimas, y las 20 anteriores cuando se piden con `before`. */
 async function historialLargo(page: Page, sinLeer = 0) {
-  await page.route(/\/api\/conversations\/[a-z0-9]+\/messages(\?.*)?$/, async (route) => {
+  await page.route(/\/api\/conversations\/[^/]+\/messages(\?.*)?$/, async (route) => {
     if (route.request().method() !== "GET") return route.continue();
     const antes = new URL(route.request().url()).searchParams.get("before");
     const desde = antes ? 1 : TOTAL - PAGINA + 1;
@@ -38,7 +38,7 @@ async function historialLargo(page: Page, sinLeer = 0) {
     return route.fulfill({ json: lista });
   });
   if (sinLeer) {
-    await page.route(/\/api\/conversations\/[a-z0-9]+$/, async (route) => {
+    await page.route(/\/api\/conversations\/[^/]+$/, async (route) => {
       try {
         const res = await route.fetch();
         const json = await res.json();

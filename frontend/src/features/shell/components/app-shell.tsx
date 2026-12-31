@@ -14,6 +14,7 @@ import { MobileNav, estaEnUnChat } from "./mobile-nav";
 import { RealtimeBridge } from "./realtime-bridge";
 import { AvisoDeLlamada } from "@/features/calls";
 import { VistaSync } from "./vista-sync";
+import { TituloConPendientes } from "./titulo-con-pendientes";
 import { CommandPalette } from "./command-palette";
 import { BarraSuperior } from "./barra-superior";
 import { EncabezadoMovil } from "./contador-de-prueba";
@@ -152,6 +153,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <RealtimeBridge />
           <AvisoDeLlamada />
           <VistaSync />
+          <TituloConPendientes />
         </>
       )}
       <Sidebar onOpenPalette={() => setPaletteOpen(true)} />

@@ -1,10 +1,12 @@
 import type { Page, Locator } from "@playwright/test";
-import { abrir, abrirRapidas, expect, modoMensaje, modoNota, simularVentana, test } from "./fixtures";
+import { abrir, abrirRapidas, expect, modoMensaje, modoNota, mostrarNotas, simularVentana, test } from "./fixtures";
 
 /** P1-3 (parte): emojis, botón de respuestas rápidas con crear/editar/borrar y borradores separados por modo. */
 const caja = (page: Page) => page.getByPlaceholder(/Escribe un mensaje|Nota visible/);
 
 async function abrirChat(page: Page) {
+  // Los chats de la demo envejecen: con la ventana de 24 h cerrada no hay caja de texto, así que se simula abierta.
+  await simularVentana(page, true);
   await abrir(page, "/bandeja?vista=todas");
   await page.locator('a[href^="/bandeja/"]').filter({ hasText: /Carlos Andrés Pérez/ }).click();
   await expect(caja(page)).toBeVisible();
@@ -61,11 +63,7 @@ test.describe("Compositor", () => {
     const ia = (await app.getByRole("switch", { name: "Redzy en esta conversación" }).boundingBox())!;
     expect(et.x + et.width).toBeLessThanOrEqual(ia.x);
     expect(et.y).toBeLessThan(80);
-    // La ventana de 24 h va pegada arriba de la barra de mensaje, no bajo el encabezado.
-    const ventana = (await app.getByText(/Ventana ·|Ventana cerrada|Aún no te ha escrito/).first().boundingBox())!;
-    const campo = (await caja(app).boundingBox())!;
-    expect(ventana.y).toBeGreaterThan(campo.y - 120);
-    expect(ventana.y + ventana.height).toBeLessThanOrEqual(campo.y);
+    // En el celular la franja de la ventana no se ve (queda en el menú ⋮); el aviso de ventana cerrada, si lo hay, va dentro de la caja.
   });
 
   test("en el celular la barra queda limpia: el «+» trae plantilla, sugerir, respuestas rápidas y nota interna, y no hay rayo suelto", async ({ app }) => {
@@ -215,6 +213,8 @@ test.describe("Nota interna en el celular", () => {
     const nota = `Nota de prueba ${Date.now()}`;
     await caja(app).fill(nota);
     await app.getByRole("button", { name: "Enviar", exact: true }).click();
+    // Las notas arrancan ocultas: se muestran para comprobar que quedó guardada.
+    await mostrarNotas(app);
     await expect(app.getByText(nota)).toBeVisible();
     await expect(app.getByText("Nota interna · solo la ve el equipo")).toHaveCount(0);
     await expect(caja(app)).toHaveAttribute("placeholder", /Escribe un mensaje/);
@@ -223,20 +223,21 @@ test.describe("Nota interna en el celular", () => {
 });
 
 test.describe("Pestañas del compositor", () => {
-  test("«Mensaje» y «Nota interna» se ven como pestañas: la elegida se une al cuadro y la otra queda hundida", async ({ app }) => {
+  test("«Mensaje» y «Notas Internas» son pestañas planas: la elegida lleva una línea gruesa debajo y va en negrita", async ({ app }) => {
     test.skip((app.viewportSize()?.width ?? 1280) < 640, "En el celular no hay pestañas: la nota es un botón junto al cuadro");
+    await simularVentana(app, true);
     await abrir(app, "/bandeja?vista=todas");
     await app.locator('a[href^="/bandeja/"]').filter({ hasText: /Carlos Andrés/ }).click();
     const responder = app.getByRole("button", { name: "Mensaje", exact: true });
-    const nota = app.getByRole("button", { name: "Nota interna" });
+    const nota = app.getByRole("button", { name: "Notas Internas" });
     await expect(responder).toHaveAttribute("aria-pressed", "true");
     await expect(nota).toHaveAttribute("aria-pressed", "false");
-    const estilo = (l: typeof responder) => l.evaluate((el) => { const s = getComputedStyle(el); return { fondo: s.backgroundColor, arriba: parseFloat(s.borderTopWidth), radio: parseFloat(s.borderTopLeftRadius), peso: Number(s.fontWeight) }; });
+    const estilo = (l: typeof responder) => l.evaluate((el) => { const s = getComputedStyle(el); return { abajo: parseFloat(s.borderBottomWidth), color: s.borderBottomColor, peso: Number(s.fontWeight), radio: parseFloat(s.borderTopLeftRadius) }; });
     const [a, b] = [await estilo(responder), await estilo(nota)];
-    expect(a.radio).toBeGreaterThanOrEqual(8);
-    expect(a.arriba).toBeGreaterThanOrEqual(2);
+    expect(a.abajo).toBeGreaterThanOrEqual(2);
+    expect(a.radio).toBe(0);
     expect(a.peso).toBeGreaterThan(b.peso);
-    expect(a.fondo).not.toBe(b.fondo);
+    expect(a.color).not.toBe(b.color);
     await nota.click();
     await expect(nota).toHaveAttribute("aria-pressed", "true");
     await expect(responder).toHaveAttribute("aria-pressed", "false");

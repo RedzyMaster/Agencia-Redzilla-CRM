@@ -36,6 +36,22 @@ export function plazosDelChat(c: ConPlazos, ahora: Date = new Date()): Plazo[] {
   return plazos;
 }
 
+/** Desde cuándo la cuenta regresiva de la fila se pone roja y desde cuándo late. */
+export const URGENTE_MS = 15 * 60_000;
+export const MUY_URGENTE_MS = 5 * 60_000;
+/** Cuánto tiempo se queda la etiqueta «Vencida hace…» en la fila después de vencer el plazo. */
+export const VENCIDA_VISIBLE_MS = 60 * 60_000;
+
+/** «2 h 5 min», «12 min», «menos de 1 min»: lo que falta para que venza el plazo de respuesta. */
+export function cuentaRegresiva(ms: number): string {
+  const minutos = Math.ceil(ms / 60_000);
+  if (ms < 60_000) return "menos de 1 min";
+  if (minutos < 60) return `${minutos} min`;
+  const horas = Math.floor(minutos / 60);
+  const resto = minutos % 60;
+  return resto ? `${horas} h ${resto} min` : `${horas} h`;
+}
+
 /** Para la lista: un chat abierto con cualquiera de sus plazos pasado. */
 export function estaVencido(c: ConPlazos, ahora: Date = new Date()): boolean {
   return c.status === "OPEN" && plazosDelChat(c, ahora).some((p) => p.vencido);

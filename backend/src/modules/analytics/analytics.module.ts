@@ -4,6 +4,9 @@ import { AccountScoped } from '../../common/decorators/auth.decorators.js';
 import { AnalyticsService } from './analytics.service.js';
 import { ResumenService } from './resumen.service.js';
 import { InformesService, type FiltrosDeInforme } from './informes.service.js';
+import { UsersModule } from '../users/users.module.js';
+import { MemberProfileController } from './member-profile.controller.js';
+import { MemberProfileService } from './member-profile.service.js';
 import { PERIODOS, type InformePeriodo } from './period.js';
 
 const periodQuery = z.object({ period: z.enum(PERIODOS).default('30d') });
@@ -80,8 +83,9 @@ export class AnalyticsController {
 }
 
 @Module({
-  controllers: [AnalyticsController],
-  providers: [AnalyticsService, ResumenService, InformesService],
+  imports: [UsersModule],
+  controllers: [AnalyticsController, MemberProfileController],
+  providers: [AnalyticsService, ResumenService, InformesService, MemberProfileService],
   exports: [AnalyticsService],
 })
 export class AnalyticsModule {}

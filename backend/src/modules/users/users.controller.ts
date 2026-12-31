@@ -40,6 +40,12 @@ export class UsersController {
     return this.users.updateMember(id, body);
   }
 
+  @AccountScoped('OWNER', 'ADMIN')
+  @Patch(':id/name')
+  rename(@Param('id') id: string, @Body({ schema: nombreSchema }) body: z.infer<typeof nombreSchema>) {
+    return this.users.renameMember(id, body.name);
+  }
+
   @AccountScoped()
   @Get('me/view')
   viewPreferences() {

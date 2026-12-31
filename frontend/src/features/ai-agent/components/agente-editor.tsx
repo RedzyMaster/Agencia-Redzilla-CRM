@@ -15,6 +15,7 @@ import { agentesService, type Agente, type CambiosDeAgente } from "../api/agente
 import { useAccionesDeAgente, useAgentes } from "../hooks/use-agentes";
 import { ArchivosDelAgente } from "./archivos-del-agente";
 import { ParaEnviar } from "./para-enviar";
+import { QuePuedeHacer } from "./que-puede-hacer";
 import { Avanzado } from "./avanzado";
 import { ChatDePrueba } from "./chat-de-prueba";
 import { ErrorDeCarga } from "./agentes-lista";
@@ -226,6 +227,8 @@ function Formulario({ agente, agentes, canEdit, volver, abrir }: Props & { agent
               </p>
             ) : null}
           </Paso>
+
+          <QuePuedeHacer activas={v.actions ?? []} onChange={(a) => set("actions", a)} canEdit={canEdit} />
 
           <Avanzado testId="mas-opciones" titulo="Más opciones" ayuda="Nombre, qué averiguar, espera, duplicar y borrar">
             <div className="grid gap-4 sm:grid-cols-2">

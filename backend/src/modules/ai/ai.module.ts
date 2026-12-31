@@ -14,6 +14,8 @@ import { AiGatewayService } from './ai-gateway.service.js';
 import { AiUsageService } from './ai-usage.service.js';
 import { AgentService, AI_QUEUE } from './agent.service.js';
 import { AiSuggestionsService } from './ai-suggestions.service.js';
+import { AiActionsService } from './ai-actions.service.js';
+import { TasksModule } from '../tasks/tasks.module.js';
 import { AiLessonsService } from './ai-lessons.service.js';
 import { AiQuestionsService } from './ai-questions.service.js';
 import { PlatformAiKeysService } from './platform-ai-keys.service.js';
@@ -30,7 +32,7 @@ import { MockProvider } from './providers/mock.provider.js';
 const providers = [AnthropicProvider, OpenAiProvider, GeminiProvider, OpenRouterProvider, GroqProvider, MockProvider];
 
 @Module({
-  imports: [InboxModule, IdentityModule, TagsModule, PipelineModule, RoutingModule, BullModule.registerQueue({ name: AI_QUEUE })],
+  imports: [InboxModule, IdentityModule, TagsModule, PipelineModule, RoutingModule, TasksModule, BullModule.registerQueue({ name: AI_QUEUE })],
   controllers: [AiController, AdminAiController, AdminPlatformAiController],
   providers: [
     AiAgentsService,
@@ -39,6 +41,7 @@ const providers = [AnthropicProvider, OpenAiProvider, GeminiProvider, OpenRouter
     { provide: AI_PROVIDERS, useFactory: (...p: unknown[]) => p, inject: providers },
     AiGatewayService,
     AiUsageService,
+    AiActionsService,
     AiSuggestionsService,
     AiLessonsService,
     AiQuestionsService,

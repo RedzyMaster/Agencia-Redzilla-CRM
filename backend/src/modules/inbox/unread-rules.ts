@@ -6,7 +6,7 @@ import { Prisma } from '../../generated/prisma/client.js';
  * del icono de la app) para que siempre coincidan.
  *
  * En el SQL, `m` es el mensaje del cliente y `c` su conversación. Está contestado cuando existe una respuesta de la IA, saliente,
- * enviada con éxito (no pendiente ni fallida) y posterior al mensaje. Si el chat está entregado a una persona (`HANDED_OFF`),
+ * enviada con éxito (no pendiente ni fallida) y posterior al mensaje. Una nota de la IA no es una respuesta. Si el chat está entregado a una persona (`HANDED_OFF`),
  * nada se da por contestado: el cliente espera a alguien y no debe pasar desapercibido.
  */
 export const mensajeSinRespuestaDeIa = Prisma.sql`(
@@ -14,6 +14,6 @@ export const mensajeSinRespuestaDeIa = Prisma.sql`(
   OR NOT EXISTS (
     SELECT 1 FROM "Message" a
     WHERE a."conversationId" = m."conversationId" AND a."accountId" = m."accountId"
-      AND a."direction" = 'OUTBOUND' AND a."senderType" = 'AI'
+      AND a."direction" = 'OUTBOUND' AND a."senderType" = 'AI' AND a."type" <> 'NOTE'
       AND a."status" IN ('SENT', 'DELIVERED', 'READ')
       AND a."createdAt" > m."createdAt"))`;

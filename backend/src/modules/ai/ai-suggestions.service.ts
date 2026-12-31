@@ -6,6 +6,8 @@ import { InboxService } from '../inbox/inbox.service.js';
 import { onDomain, type DomainEventEnvelope } from '../events/domain-events.js';
 import { HIT_WINDOW, classify, summarize, type SuggestionStatus } from './suggestion-metrics.js';
 import { motivoDeFallo } from './motivo-de-fallo.js';
+import { AiActionsService } from './ai-actions.service.js';
+import type { Accion } from './agent-actions.js';
 
 export interface CreateSuggestionInput {
   text: string;
@@ -16,6 +18,8 @@ export interface CreateSuggestionInput {
   correction?: string;
   /** Archivos del agente que van con el texto. */
   fileIds?: string[];
+  /** Lo que se hace en el CRM si la persona la envía. */
+  actions?: Accion[];
 }
 
 /** Intentos al guardar una propuesta cuando varias llegan a la vez al mismo chat (cada choque deja pasar a otra). */
@@ -33,6 +37,7 @@ export class AiSuggestionsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly inbox: InboxService,
+    private readonly acciones: AiActionsService,
   ) {}
 
   /** Guarda la propuesta; la pendiente anterior, si la había, queda reemplazada. */
@@ -41,7 +46,7 @@ export class AiSuggestionsService {
       this.prisma.$transaction(async (tx) => {
         await tx.aiSuggestion.updateMany({ where: { accountId, conversationId, status: 'PENDING' }, data: { status: 'SUPERSEDED', resolvedAt: new Date() } });
         return tx.aiSuggestion.create({
-          data: { accountId, conversationId, source: input.source, text: input.text, model: input.model, createdById: input.createdById ?? null, correction: input.correction ?? null, fileIds: input.fileIds ?? [] },
+          data: { accountId, conversationId, source: input.source, text: input.text, model: input.model, createdById: input.createdById ?? null, correction: input.correction ?? null, fileIds: input.fileIds ?? [], ...(input.actions?.length ? { actions: input.actions as unknown as object[] } : {}) },
         });
       });
     let suggestion;
@@ -136,6 +141,8 @@ export class AiSuggestionsService {
     // Sus archivos salen solo si la persona mandó la propuesta: idéntica, o usándola y editándola. Parecerse no basta.
     const laUso = outcome.status === 'SENT_AS_IS' || ((outcome.status === 'EDITED' || message.body.includes(pending.text)) && (message.payload as { suggestionId?: string } | null)?.suggestionId === pending.id);
     if (!laUso) return;
+    const plan = pending.actions as unknown as Accion[] | null;
+    if (plan?.length && message.status !== 'FAILED') await this.acciones.ejecutar(e.accountId, e.payload.conversationId, plan);
     const archivos = await this.filesOf(e.accountId, pending.fileIds);
     if (message.status === 'FAILED') {
       if (archivos.length) await this.inbox.addSystemNote(e.accountId, e.payload.conversationId, 'El texto no salió: sus archivos tampoco se enviaron.');

@@ -1,7 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import dns from 'node:dns';
+import http from 'node:http';
+import type { AddressInfo, LookupFunction } from 'node:net';
+import { describe, expect, it, vi } from 'vitest';
 import { isPrivateAddress } from '../contacts/source-url.js';
 import { leerPagina } from './web-page.js';
-import { DescargaDePaginas, direccionWeb, leerSitio, MAX_PAGINAS, MAX_TEXTO_DEL_SITIO, PaginaIlegible } from './web-site.js';
+import { ColaDeLecturas, DescargaDePaginas, direccionWeb, leerSitio, pedir, MAX_PAGINAS, MAX_TEXTO_DEL_SITIO, PaginaIlegible } from './web-site.js';
 
 const web = (paginas: Record<string, string | { a: string }>) => {
   const pedidas: string[] = [];
@@ -27,7 +30,13 @@ describe('leerPagina', () => {
     expect(r.enlaces).toEqual(['/citas?x=1&y=2']);
   });
 
-  it.each(['<p', '<!--', '<script>', '<a href="', '<a  ', '&amp', '<title>', '<div>x', '<<<<', 'a <b '])('una página hostil (%s) no frena el servidor', (pieza) => {
+  it('un «<» suelto es texto y un «>» entre comillas no corta la etiqueta', () => {
+    const r = leerPagina('<div class="[&>*]:p-2" x-data="{f: () => 1}">Niños < 5 años gratis</div><a title="a>b" href="/x">ver</a>');
+    expect(r.lineas).toEqual(['Niños < 5 años gratis', 'ver']);
+    expect(r.enlaces).toEqual(['/x']);
+  });
+
+  it.each(['<p x="', "<p x='>", 'a < ', '<p', '<!--', '<script>', '<a href="', '<a  ', '&amp', '<title>', '<div>x', '<<<<', 'a <b '])('una página hostil (%s) no frena el servidor', (pieza) => {
     const html = pieza.repeat(Math.ceil(2_000_000 / pieza.length));
     const antes = Date.now();
     leerPagina(html);
@@ -54,7 +63,89 @@ describe('direcciones', () => {
   });
 });
 
+describe('la descarga de verdad', () => {
+  it('un nombre público que resuelve a una IP interna no se conecta', async () => {
+    const lookup = vi.spyOn(dns, 'lookup').mockImplementation(((_h: string, _o: unknown, cb: (e: null, a: unknown) => void) => cb(null, [{ address: '127.0.0.1', family: 4 }])) as never);
+    await expect(new DescargaDePaginas().traer(url('tienda-falsa.co'), 3000)).rejects.toThrow(/interna/);
+    lookup.mockRestore();
+  });
+
+  it('una redirección a una dirección interna no se sigue', async () => {
+    let pedidas = 0;
+    class Redirige extends DescargaDePaginas {
+      protected override async pedir() {
+        pedidas++;
+        return { redirige: 'http://169.254.169.254/latest/meta-data' };
+      }
+    }
+    await expect(new Redirige().traer(url('a.co'))).rejects.toThrow(/interna/);
+    expect(pedidas).toBe(1);
+  });
+
+  const local = ((_h: string, o: { all?: boolean }, cb: (...a: unknown[]) => void) => (o.all ? cb(null, [{ address: '127.0.0.1', family: 4 }]) : cb(null, '127.0.0.1', 4))) as unknown as LookupFunction;
+  const conServidor = async (responder: http.RequestListener, prueba: (u: URL) => Promise<void>) => {
+    const servidor = http.createServer(responder);
+    await new Promise<void>((r) => servidor.listen(0, '127.0.0.1', r));
+    try {
+      await prueba(new URL(`http://pagina.test:${(servidor.address() as AddressInfo).port}/`));
+    } finally {
+      servidor.closeAllConnections();
+      servidor.close();
+    }
+  };
+
+  it('un «101 Cambiando de protocolo» termina en error, no se queda colgado', async () => {
+    await conServidor(
+      (req) => req.socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: x\r\nConnection: Upgrade\r\n\r\n'),
+      async (u) => await expect(pedir(u, 2000, local)).rejects.toThrow(PaginaIlegible),
+    );
+  });
+
+  it('el cuerpo de una redirección que no termina se corta', async () => {
+    let cerrada = false;
+    await conServidor(
+      (_req, res) => {
+        res.writeHead(302, { location: '/otra' });
+        const goteo = setInterval(() => res.write('x'.repeat(1000)), 5);
+        res.on('close', () => {
+          cerrada = true;
+          clearInterval(goteo);
+        });
+      },
+      async (u) => {
+        expect(await pedir(u, 2000, local)).toEqual({ redirige: '/otra' });
+        await vi.waitFor(() => expect(cerrada).toBe(true));
+      },
+    );
+  });
+});
+
+describe('turnos de lectura', () => {
+  it('nadie falla por esperar, una empresa lee de una en una y otra no queda detrás', async () => {
+    const cola = new ColaDeLecturas(2);
+    const orden: string[] = [];
+    const soltar: (() => void)[] = [];
+    const tarea = (cuenta: string, n: string) => cola.turno(cuenta, () => new Promise<void>((r) => { orden.push(n); soltar.push(r); }));
+    const todas = [tarea('a', 'a1'), tarea('a', 'a2'), tarea('b', 'b1'), tarea('c', 'c1')];
+    await vi.waitFor(() => expect(orden).toEqual(['a1', 'b1']));
+    soltar[0]();
+    await vi.waitFor(() => expect(orden).toEqual(['a1', 'b1', 'a2']));
+    soltar[1]();
+    await vi.waitFor(() => expect(orden).toEqual(['a1', 'b1', 'a2', 'c1']));
+    soltar[2]();
+    soltar[3]();
+    await Promise.all(todas);
+  });
+});
+
 describe('leerSitio', () => {
+  it('dos servicios con el mismo precio conservan cada uno el suyo', async () => {
+    const paginas = { 'https://a.co/corte': '<nav><p>Menú</p></nav><h2>Corte</h2><div>$25.000</div>', 'https://a.co/barba': '<nav><p>Menú</p></nav><h2>Barba</h2><div>$25.000</div>' };
+    const r = await leerSitio(web(paginas).descarga, [url('a.co/corte'), url('a.co/barba')], false);
+    expect(r.texto).toMatch(/Barba\n\$25\.000/);
+    expect(r.texto.match(/Menú/g)).toHaveLength(1);
+  });
+
   it('«Solo estas páginas» lee esas y ninguna otra', async () => {
     const { descarga, pedidas } = web({ 'https://a.co/uno': '<p>Uno</p><a href="/tres">x</a>', 'https://a.co/dos': '<p>Dos</p>', 'https://a.co/tres': '<p>Tres</p>' });
     const r = await leerSitio(descarga, [url('a.co/uno'), url('a.co/dos')], false);

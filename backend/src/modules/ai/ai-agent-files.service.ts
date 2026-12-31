@@ -5,7 +5,7 @@ import { AuditService } from '../audit/audit.service.js';
 import { validarContenido, validarSubida } from '../inbox/attachment-rules.js';
 import { cabida, MARCA_RECORTADO } from './agent.prompts.js';
 import { EXCEL, OfficeDemasiado, textoDeOffice, WORD } from './office-text.js';
-import { DescargaDePaginas, direccionWeb, esInterna, leerSitio, MAX_PAGINAS, type PaginaLeida } from './web-site.js';
+import { ColaDeLecturas, DescargaDePaginas, direccionWeb, esInterna, leerSitio, MAX_PAGINAS, type PaginaLeida } from './web-site.js';
 import { InboxService } from '../inbox/inbox.service.js';
 import { MediaStorageService } from '../inbox/media-storage.service.js';
 import { UploadGate } from '../inbox/upload-gate.js';
@@ -21,7 +21,7 @@ export const USOS = ['KNOWLEDGE', 'SEND'] as const;
 export type Uso = (typeof USOS)[number];
 export const MAX_CUANDO = 300;
 /** Cuántos sitios se leen a la vez en este servidor. */
-const lecturas = new UploadGate(3);
+const lecturas = new ColaDeLecturas(3);
 export interface Web {
   todo: boolean;
   urls: string[];
@@ -110,6 +110,8 @@ export class AiAgentFilesService {
 
   async list(agentId: string) {
     const accountId = await this.cuentaDelAgente(agentId);
+    // Antes de consultar: uno que termine justo entre medias no se confunde con uno abandonado.
+    const enCurso = new Set(this.leyendo);
     const filas = await this.prisma.aiAgentFile.findMany({ where: { accountId, agentId }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { ...VISIBLE, readText: true } });
     // Mientras un sitio se vuelve a leer, el agente sigue sabiendo lo de antes.
     const queda = cabida(filas.map((f) => ((f.status === 'READY' || f.kind === 'WEB') && f.use !== 'SEND' ? f.readText : null)));
@@ -117,7 +119,7 @@ export class AiAgentFilesService {
     return filas.map(({ readText, ...f }, i) => ({
       ...f,
       // Un sitio «leyendo» que nadie está leyendo es que el servidor se reinició a medias.
-      ...(f.kind === 'WEB' && f.status === 'READING' && !this.leyendo.has(f.id) ? { status: readText ? 'READY' : 'FAILED', readError: 'No se terminó de leer: vuelve a leerlo' } : {}),
+      ...(f.kind === 'WEB' && f.status === 'READING' && !enCurso.has(f.id) && !this.leyendo.has(f.id) ? { status: readText ? 'READY' : 'FAILED', readError: 'No se terminó de leer: vuelve a leerlo' } : {}),
       left: queda[i],
     }));
   }
@@ -225,7 +227,7 @@ export class AiAgentFilesService {
   private leerEnSegundoPlano(accountId: string, id: string, web: Web) {
     this.leyendo.add(id);
     void lecturas
-      .limit(async () => {
+      .turno(accountId, async () => {
         const sitio = await leerSitio(this.paginas, web.urls.map((u) => new URL(u)), web.todo);
         const algo = !!sitio.texto;
         // Si al volver a leerlo la página está caída, se conserva lo que ya sabía.
@@ -255,7 +257,14 @@ export class AiAgentFilesService {
     const fila = await this.fila(accountId, agentId, id);
     if (fila.kind === 'WEB') {
       if (this.leyendo.has(id)) throw new BadRequestException('Ya se está leyendo');
-      await this.prisma.aiAgentFile.updateMany({ where: { id, accountId }, data: { status: 'READING', readError: null } });
+      // Se aparta ya: dos clics seguidos no lo leen dos veces.
+      this.leyendo.add(id);
+      try {
+        await this.prisma.aiAgentFile.updateMany({ where: { id, accountId }, data: { status: 'READING', readError: null } });
+      } catch (e) {
+        this.leyendo.delete(id);
+        throw e;
+      }
       this.leerEnSegundoPlano(accountId, id, fila.web as unknown as Web);
       return this.prisma.aiAgentFile.findFirst({ where: { id, accountId }, select: VISIBLE });
     }

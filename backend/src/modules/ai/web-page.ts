@@ -5,6 +5,8 @@
 export interface Pagina {
   titulo: string;
   lineas: string[];
+  /** Las de esas que están en un menú o en un pie: se repiten en todas las páginas. */
+  marco: Set<string>;
   enlaces: string[];
 }
 
@@ -27,6 +29,23 @@ export const sinEntidadesHtml = (texto: string) =>
     return n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : todo;
   });
 
+/** Dónde termina la etiqueta: un `>` entre comillas (`class="[&>*]"`) no la cierra. */
+function finDeEtiqueta(html: string, desde: number): number {
+  let igual = false;
+  for (let j = desde; j < html.length; j++) {
+    const c = html[j];
+    if (c === '>') return j;
+    if (igual && (c === '"' || c === "'")) {
+      const cierra = html.indexOf(c, j + 1);
+      if (cierra < 0) return html.indexOf('>', j);
+      j = cierra;
+      igual = false;
+    } else if (c === '=') igual = true;
+    else if (c !== ' ' && c !== '\n' && c !== '\r' && c !== '\t') igual = false;
+  }
+  return -1;
+}
+
 export function leerPagina(html: string): Pagina {
   // Solo las letras sin tilde: así las posiciones siguen siendo las mismas que en el original.
   const bajo = html.replace(/[A-Z]+/g, (s) => s.toLowerCase());
@@ -34,10 +53,14 @@ export function leerPagina(html: string): Pagina {
   const enlaces: string[] = [];
   let titulo = '';
   let linea: string[] = [];
+  const marco = new Set<string>();
+  let enMarco = 0;
   const cerrar = () => {
     const limpia = sinEntidadesHtml(linea.join('')).replace(/\s+/g, ' ').trim();
     linea = [];
-    if (limpia && lineas.length < MAX_LINEAS) lineas.push(limpia);
+    if (!limpia || lineas.length >= MAX_LINEAS) return;
+    lineas.push(limpia);
+    if (enMarco) marco.add(limpia);
   };
 
   let i = 0;
@@ -48,19 +71,26 @@ export function leerPagina(html: string): Pagina {
       break;
     }
     linea.push(html.slice(i, abre));
+    // «Niños < 5 años»: un `<` suelto es texto.
+    if (!/[a-zA-Z/!?]/.test(html[abre + 1] ?? '')) {
+      linea.push('<');
+      i = abre + 1;
+      continue;
+    }
     if (html.startsWith('<!--', abre)) {
       const fin = html.indexOf('-->', abre + 4);
       if (fin < 0) break;
       i = fin + 3;
       continue;
     }
-    const fin = html.indexOf('>', abre + 1);
+    const fin = finDeEtiqueta(html, abre + 1);
     if (fin < 0) break;
     i = fin + 1;
     const cabeza = /^<(\/?)([a-z][a-z0-9]{0,15})?/.exec(bajo.slice(abre, abre + 20))!;
     const [, cierre, nombre = ''] = cabeza;
     if (BLOQUE.has(nombre)) cerrar();
     else if (nombre === 'td' || nombre === 'th') linea.push(' ');
+    if (nombre === 'nav' || nombre === 'footer') enMarco = Math.max(0, enMarco + (cierre ? -1 : 1));
     if (cierre) continue;
     if (nombre === 'a' && enlaces.length < MAX_ENLACES) {
       const href = /\shref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/i.exec(html.slice(abre, Math.min(fin, abre + MAX_ETIQUETA)));
@@ -77,5 +107,5 @@ export function leerPagina(html: string): Pagina {
     }
   }
   cerrar();
-  return { titulo: titulo.slice(0, 120), lineas, enlaces };
+  return { titulo: titulo.slice(0, 120), lineas, marco, enlaces };
 }

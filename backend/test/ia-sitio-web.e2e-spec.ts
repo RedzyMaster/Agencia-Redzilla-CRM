@@ -88,6 +88,19 @@ describe('El agente aprende de un sitio web (HTTP)', () => {
     expect(despues).toMatchObject({ status: 'READY', readError: expect.stringContaining('sigue con lo de antes') });
     expect((await prisma.aiAgentFile.findFirstOrThrow({ where: { id: fila.id, accountId: otra.accountId } })).readText).toContain('Lunes a sábado');
 
+    // «Solo estas páginas»: la enlazada no entra, ni al guardar ni al volver a leer.
+    paginas.set('https://mitienda.co/precios', '<p>Barba: 15.000</p><a href="/secreto">s</a>');
+    paginas.set('https://mitienda.co/secreto', '<p>No aprender</p>');
+    const solo = await pedir(otra, 'post', `/ai/agents/${suyo}/files/website`).send({ urls: ['mitienda.co/precios'], todo: false }).expect(201);
+    for (let vuelta = 0; vuelta < 2; vuelta++) {
+      expect((await leido(otra, suyo, solo.body.id as string)).web.paginas).toHaveLength(1);
+      const { readText } = await prisma.aiAgentFile.findFirstOrThrow({ where: { id: solo.body.id as string, accountId: otra.accountId } });
+      expect(readText).toContain('Barba');
+      expect(readText).not.toContain('No aprender');
+      if (!vuelta) await pedir(otra, 'post', `/ai/agents/${suyo}/files/${solo.body.id}/retry`).expect(200);
+    }
+    await pedir(otra, 'delete', `/ai/agents/${suyo}/files/${solo.body.id}`).expect(200);
+
     await sitio(duena, suyo, ['mitienda.co']).expect(404);
     await pedir(duena, 'post', `/ai/agents/${suyo}/files/${fila.id}/retry`).expect(404);
     await pedir(otra, 'delete', `/ai/agents/${suyo}/files/${fila.id}`).expect(200);

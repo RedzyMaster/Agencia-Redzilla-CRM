@@ -437,9 +437,9 @@ export class InboxService {
 
   private baseWhere(scope: TenantScope): Prisma.ConversationWhereInput {
     const where: Prisma.ConversationWhereInput = { accountId: scope.accountId };
-    // El asesor ve solo lo suyo; con «el primero que responde», además lo que nadie ha tomado.
+    // El asesor ve solo lo suyo; con «el primero que responde», además los chats sin responsable que esperan a una persona (no los que lleva Redzy).
     if (isAdvisorScoped(scope)) {
-      if (scope.veSinAsignar) where.OR = [{ assigneeId: scope.userId }, { assigneeId: null, status: { not: 'RESOLVED' } }];
+      if (scope.veSinAsignar) where.OR = [{ assigneeId: scope.userId }, { assigneeId: null, status: { not: 'RESOLVED' }, awaitingSince: { not: null } }];
       else where.assigneeId = scope.userId;
     }
     return where;

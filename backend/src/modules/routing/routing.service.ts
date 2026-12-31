@@ -295,6 +295,9 @@ export class RoutingService implements OnModuleInit {
     const antes = await this.inbox.findForSystem(accountId, conversationId);
     if (!(await this.autoAssign(accountId, conversationId, 'COVERAGE', [deQuien], deQuien))) return;
     if (antes?.status !== 'OPEN' || !antes.slaDueAt) return;
+    // Con los tiempos apagados quedan relojes viejos guardados: tocarlos borraría que el cliente sigue esperando.
+    const cuenta = await this.prisma.account.findUnique({ where: { id: accountId }, select: { slaEnabled: true } });
+    if (cuenta?.slaEnabled === false) return;
     await this.inbox.updateForSystem(accountId, conversationId, { slaDueAt: null, awaitingSince: null });
     await this.startSla(accountId, conversationId, antes.firstResponseAt === null);
   }

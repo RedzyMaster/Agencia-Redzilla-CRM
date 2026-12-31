@@ -149,6 +149,13 @@ describe('Formas de reparto (e2e)', () => {
       await con(yo.accountId, { modo: 'menos' });
       await con_('get', `/conversations/${chat.id}`).expect(404);
       await con(yo.accountId, { modo: 'primero' });
+      // Quitado del reparto no lo ve; y un chat que lleva Redzy (nadie espera) tampoco.
+      await con(yo.accountId, { modo: 'primero', noReciben: [yo.userId] });
+      await con_('get', `/conversations/${chat.id}`).expect(404);
+      await con(yo.accountId, { modo: 'primero' });
+      await prisma.conversation.update({ where: { id: chat.id }, data: { awaitingSince: null } });
+      await con_('get', `/conversations/${chat.id}`).expect(404);
+      await prisma.conversation.update({ where: { id: chat.id }, data: { awaitingSince: new Date() } });
       await con_('get', `/conversations/${chat.id}`).expect(200);
       await con_('post', `/conversations/${chat.id}/messages`).send({ type: 'TEXT', body: 'Hola, te atiendo yo' }).expect((r) => expect(r.status, JSON.stringify(r.body)).toBe(201));
       await new Promise((r) => setTimeout(r, 800));
@@ -232,6 +239,13 @@ describe('Formas de reparto (e2e)', () => {
     expect(await dueno(esperando)).toBe(c.ids.Beto);
     // El reloj empieza de cero para quien lo recibe.
     expect((await prisma.conversation.findUniqueOrThrow({ where: { id: esperando } })).slaDueAt!.getTime()).toBeGreaterThan(Date.now());
+    // Con los tiempos apagados pasa igual, y el cliente sigue contando como «sin responder».
+    await prisma.account.update({ where: { id: c.accountId }, data: { slaEnabled: false } });
+    const otro = await c.chat(c.ids.Ana);
+    await prisma.conversation.update({ where: { id: otro }, data: { awaitingSince: new Date(), slaDueAt: new Date() } });
+    await routing.pasarPorAusencia(c.accountId, c.ids.Ana);
+    expect(await dueno(otro)).toBe(c.ids.Beto);
+    expect((await prisma.conversation.findUniqueOrThrow({ where: { id: otro } })).awaitingSince).not.toBeNull();
   });
 
   it('los chats nuevos sin Redzy solo se reparten si la cuenta lo pide', async () => {

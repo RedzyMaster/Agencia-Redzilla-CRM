@@ -74,14 +74,16 @@ export class AccountGuard implements CanActivate {
 
     const basico = await enVersionBasica(this.prisma, accountId);
     // Solo al asesor le cambia lo que ve: a los demás roles no hace falta preguntarlo.
-    const veSinAsignar = role === 'ADVISOR' && (await this.reparteAlPrimero(accountId));
+    const veSinAsignar = role === 'ADVISOR' && (await this.tomaSinResponsable(accountId, user.id));
     TenantContext.set({ userId: user.id, accountId, role, isPlatformAdmin: user.isPlatformAdmin, bloqueada, basico, ...(veSinAsignar ? { veSinAsignar } : {}), ...(soporte ? { soporte: { escritura } } : {}) });
     return true;
   }
 
-  private async reparteAlPrimero(accountId: string): Promise<boolean> {
+  /** A quien se quitó del reparto no se le muestran los chats por tomar. */
+  private async tomaSinResponsable(accountId: string, userId: string): Promise<boolean> {
     const cuenta = await this.prisma.account.findUnique({ where: { id: accountId }, select: { routingRules: true } });
-    return leerReglas(cuenta?.routingRules).modo === 'primero';
+    const reglas = leerReglas(cuenta?.routingRules);
+    return reglas.modo === 'primero' && !reglas.noReciben.includes(userId);
   }
 
   private async estaBloqueada(accountId: string): Promise<boolean> {

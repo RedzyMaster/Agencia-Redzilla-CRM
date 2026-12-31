@@ -164,6 +164,14 @@ describe('Descartar y volver a esperar', () => {
     expect(queue.add).toHaveBeenCalledWith('reply', { accountId: 'acc-1', conversationId: 'c1', descartes: 1, pendientes: ['m9'] }, expect.objectContaining({ jobId: 'reply_c1' }));
   });
 
+  it('lo pendiente que una persona ya contestó no se vuelve a contestar', async () => {
+    const { agent, inbox, mensajes } = montar();
+    mensajes.push({ id: 'b', type: 'TEXT', direction: 'INBOUND', body: 'B', createdAt: new Date() });
+    asesor(mensajes);
+    await agent.runTurn('acc-1', 'c1', 'reply', 1, ['b']);
+    expect(inbox.sendAsAi).not.toHaveBeenCalled();
+  });
+
   it('descartar en la segunda vuelta no pierde lo que la primera respuesta no vio', async () => {
     const { agent, inbox, queue, mensajes, gateway } = montar({ alPensar: (v, escribe) => void (v === 2 && escribe('C')) });
     inbox.sendAsAi.mockImplementationOnce(async () => {

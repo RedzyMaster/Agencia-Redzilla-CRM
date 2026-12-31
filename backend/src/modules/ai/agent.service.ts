@@ -260,6 +260,9 @@ export class AgentService {
     if (!cfg || cfg.enabled === false || (mode === 'reply' && cfg.autoReply === false && !cfg.trainingMode)) return;
 
     const recientes = await this.inbox.recentMessages(accountId, conversationId, 30);
+    // Lo que se escribió antes de que contestara una persona ya lo atendió ella.
+    const atendidos = new Set(recientes.slice(0, recientes.findLastIndex(respondioUnaPersona) + 1).map((m) => m.id));
+    for (const id of pendientes) if (atendidos.has(id)) pendientes.delete(id);
     // Lo pendiente va detrás de la última respuesta, que salió sin haberlo visto, y antes de lo que llegó después.
     const resto = recientes.filter((m) => !pendientes.has(m.id));
     const trasLaRespuesta = resto.findLastIndex((m) => m.direction === 'OUTBOUND' && m.type !== 'NOTE') + 1;

@@ -78,13 +78,13 @@ function* bloques(xml: string, etiqueta: string): Generator<{ atributos: string;
   const cierra = `</${etiqueta}>`;
   for (let i = xml.indexOf(abre); i >= 0; i = xml.indexOf(abre, i)) {
     const sigue = xml[i + abre.length];
-    const fin = xml.indexOf('>', i);
-    if (fin < 0) return;
-    // `<c` no es `<cols`.
+    // `<c` no es `<cols`. Se mira antes de buscar el final: un nombre parecido no puede costar otra pasada.
     if (sigue !== '>' && sigue !== '/' && !/\s/.test(sigue ?? '')) {
       i += abre.length;
       continue;
     }
+    const fin = xml.indexOf('>', i);
+    if (fin < 0) return;
     const sola = xml[fin - 1] === '/';
     const atributos = xml.slice(i + abre.length, sola ? fin - 1 : fin);
     if (sola) {
@@ -97,6 +97,20 @@ function* bloques(xml: string, etiqueta: string): Generator<{ atributos: string;
     yield { atributos, dentro: xml.slice(fin + 1, hasta) };
     i = hasta + cierra.length;
   }
+}
+
+/** Quita los `<rPh …>…</rPh>` juntando lo que hay entre ellos, en una sola pasada. */
+function sinGuias(xml: string): string {
+  const piezas: string[] = [];
+  let desde = 0;
+  for (let i = xml.indexOf('<rPh'); i >= 0; i = xml.indexOf('<rPh', desde)) {
+    const hasta = xml.indexOf('</rPh>', i);
+    if (hasta < 0) break;
+    piezas.push(xml.slice(desde, i));
+    desde = hasta + '</rPh>'.length;
+  }
+  piezas.push(xml.slice(desde));
+  return piezas.join('');
 }
 
 /** Algunos programas escriben `<x:row>`: se quita el prefijo de las etiquetas. */
@@ -155,7 +169,7 @@ function claseDeFormato(id: number, propio: string | undefined): Formato {
   if (id === 9 || id === 10 || codigo.includes('%')) return 'porciento';
   if (id === 22) return 'fechahora';
   if ((id >= 14 && id <= 17) || /[yd]/i.test(codigo)) return /h/i.test(codigo) ? 'fechahora' : 'fecha';
-  if ((id >= 18 && id <= 21) || (id >= 45 && id <= 47) || /\[h+\]/i.test(bruto) || /[hs]/i.test(codigo)) return 'hora';
+  if ((id >= 18 && id <= 21) || (id >= 45 && id <= 47) || /\[h+\]/i.test(bruto) || /h|ss/i.test(codigo)) return 'hora';
   return /m/i.test(codigo) ? 'fecha' : null;
 }
 
@@ -204,9 +218,7 @@ function deExcel(zip: ReturnType<typeof abrir>): string {
   const compartidos: string[] = [];
   for (const si of bloques(sinPrefijos(zip.leer('xl/sharedStrings.xml')) ?? '', 'si')) {
     // Sin las guías de pronunciación del japonés.
-    let texto = si.dentro;
-    for (const r of bloques(si.dentro, 'rPh')) texto = texto.replace(r.dentro, '');
-    compartidos.push(textos(texto).slice(0, MAX_SALIDA));
+    compartidos.push(textos(sinGuias(si.dentro)).slice(0, MAX_SALIDA));
   }
   const estilo = formatos(sinPrefijos(zip.leer('xl/styles.xml')));
   const rutas = new Map((sinPrefijos(zip.leer('xl/_rels/workbook.xml.rels'))?.match(/<Relationship\s[^<>]*>/g) ?? []).map((r) => [atributo(r, 'Id'), atributo(r, 'Target') ?? '']));

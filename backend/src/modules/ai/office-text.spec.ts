@@ -55,6 +55,16 @@ describe('Excel con huecos, horas y prefijos', () => {
     expect(textoDeOffice(EXCEL, data)).toBe('Hoja «H»:\nTour | Adulto | Niño\nIsla |  | 50000');
   });
 
+  it('una moneda con «s» no se toma por hora', () => {
+    const data = hoja('<x:row><x:c r="A1" s="1"><x:v>50000</x:v></x:c></x:row>', { 'xl/styles.xml': '<styleSheet><numFmts><numFmt numFmtId="164" formatCode="Bs #,##0"/></numFmts><cellXfs><xf numFmtId="0"/><xf numFmtId="164"/></cellXfs></styleSheet>' });
+    expect(textoDeOffice(EXCEL, data)).toBe('Hoja «H»:\n50000');
+  });
+
+  it('las guías de pronunciación no se aprenden', () => {
+    const data = hoja('<x:row><x:c t="s"><x:v>0</x:v></x:c></x:row>', { 'xl/sharedStrings.xml': '<sst><si><t>Tokio</t><rPh sb="0" eb="1"><t>to</t></rPh><rPh sb="1" eb="2"><t>kyo</t></rPh></si></sst>' });
+    expect(textoDeOffice(EXCEL, data)).toBe('Hoja «H»:\nTokio');
+  });
+
   it('las horas se leen como horas', () => {
     const data = hoja('<x:row><x:c r="A1" s="1"><x:v>0.3333333333333333</x:v></x:c><x:c r="B1" s="2"><x:v>1.5</x:v></x:c></x:row>', {
       'xl/styles.xml': '<styleSheet><numFmts><numFmt numFmtId="164" formatCode="[h]:mm"/></numFmts><cellXfs><xf numFmtId="0"/><xf numFmtId="20"/><xf numFmtId="164"/></cellXfs></styleSheet>',
@@ -79,6 +89,10 @@ describe('XML hostil: no frena el servidor', () => {
     ['<rPh> sin cerrar', EXCEL, excel({ 'xl/sharedStrings.xml': `<si>${veces('<rPh>')}</si>` })],
     ['<row> sin cerrar', EXCEL, excel({ 'xl/worksheets/sheet1.xml': veces('<row >') })],
     ['<c> sin cerrar', EXCEL, excel({ 'xl/worksheets/sheet1.xml': `<row>${veces('<c >')}</row>` })],
+    ['nombres parecidos a <si>', EXCEL, excel({ 'xl/sharedStrings.xml': `${veces('<six')}>` })],
+    ['nombres parecidos a <row>', EXCEL, excel({ 'xl/worksheets/sheet1.xml': `${veces('<rowx')}>` })],
+    ['nombres parecidos a <cellXfs>', EXCEL, excel({ 'xl/styles.xml': `${veces('<cellXfsx')}>` })],
+    ['miles de <rPh> cerrados', EXCEL, excel({ 'xl/sharedStrings.xml': `<si><t>${'a'.repeat(MUCHO / 2)}</t>${veces('<rPh>y</rPh>')}</si>` })],
     ['<cellXfs> sin cerrar', EXCEL, excel({ 'xl/styles.xml': veces('<cellXfs>') })],
     ['un formato de número enorme', EXCEL, excel({ 'xl/styles.xml': `<numFmt numFmtId="164" formatCode="${veces('[')}"/><cellXfs>${'<xf numFmtId="164"/>'.repeat(5000)}</cellXfs>` })],
   ])('%s', (_caso, tipo, data) => {

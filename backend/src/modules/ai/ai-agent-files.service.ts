@@ -4,7 +4,7 @@ import { TenantContext } from '../../common/context/tenant-context.js';
 import { AuditService } from '../audit/audit.service.js';
 import { validarContenido, validarSubida } from '../inbox/attachment-rules.js';
 import { cabida, MARCA_RECORTADO } from './agent.prompts.js';
-import { EXCEL, textoDeOffice, WORD } from './office-text.js';
+import { EXCEL, OfficeDemasiado, textoDeOffice, WORD } from './office-text.js';
 import { InboxService } from '../inbox/inbox.service.js';
 import { MediaStorageService } from '../inbox/media-storage.service.js';
 import { UploadGate } from '../inbox/upload-gate.js';
@@ -58,7 +58,8 @@ function leerTexto(data: Uint8Array): Lectura {
 function leerOffice(mimeType: string, data: Uint8Array): Lectura {
   try {
     return aprendido(textoDeOffice(mimeType, data));
-  } catch {
+  } catch (e) {
+    if (e instanceof OfficeDemasiado) return { ok: false, reason: 'Tiene demasiado contenido: súbelo en partes más pequeñas' };
     return { ok: false, reason: 'No se pudo abrir: guárdalo de nuevo como .docx o .xlsx, sin contraseña' };
   }
 }

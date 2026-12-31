@@ -7,8 +7,13 @@ import { inflateRawSync } from 'node:zlib';
 
 const MAX_DESCOMPRIMIDO = 20 * 1024 * 1024;
 const MAX_ENTRADAS = 1000;
+/** Con esto sobra: el agente aprende mucho menos de cada archivo. Unas pocas celdas repetidas no pueden llenar la memoria. */
+const MAX_SALIDA = 20_000;
+/** Hasta dónde se respeta la posición de una columna de Excel. */
+const MAX_COLUMNAS = 100;
 
 export class OfficeIlegible extends Error {}
+export class OfficeDemasiado extends OfficeIlegible {}
 
 type Entrada = { metodo: number; comprimido: number; inicio: number };
 
@@ -42,9 +47,15 @@ function abrir(data: Uint8Array) {
       if (!e) return null;
       const crudo = b.subarray(e.inicio, e.inicio + e.comprimido);
       if (e.metodo !== 0 && e.metodo !== 8) throw new OfficeIlegible('compresión desconocida');
-      const suelto = e.metodo === 0 ? crudo : inflateRawSync(crudo, { maxOutputLength: Math.max(1, libre) });
+      let suelto: Buffer;
+      try {
+        suelto = e.metodo === 0 ? crudo : inflateRawSync(crudo, { maxOutputLength: Math.max(1, libre) });
+      } catch (error) {
+        if ((error as { code?: string }).code === 'ERR_BUFFER_TOO_LARGE') throw new OfficeDemasiado('pesa demasiado abierto');
+        throw error;
+      }
       libre -= suelto.length;
-      if (libre < 0) throw new OfficeIlegible('pesa demasiado abierto');
+      if (libre < 0) throw new OfficeDemasiado('pesa demasiado abierto');
       return suelto.toString('utf8');
     },
   };
@@ -58,6 +69,39 @@ const sinEntidades = (t: string) =>
     return n <= 0x10ffff ? String.fromCodePoint(n) : todo;
   });
 
+/**
+ * Lo de dentro de cada `<etiqueta …>…</etiqueta>`, en una sola pasada: el XML es de cualquiera, y una expresión
+ * que busque el cierre desde cada apertura tarda horas si no lo hay.
+ */
+function* bloques(xml: string, etiqueta: string): Generator<{ atributos: string; dentro: string }> {
+  const abre = `<${etiqueta}`;
+  const cierra = `</${etiqueta}>`;
+  for (let i = xml.indexOf(abre); i >= 0; i = xml.indexOf(abre, i)) {
+    const sigue = xml[i + abre.length];
+    const fin = xml.indexOf('>', i);
+    if (fin < 0) return;
+    // `<c` no es `<cols`.
+    if (sigue !== '>' && sigue !== '/' && !/\s/.test(sigue ?? '')) {
+      i += abre.length;
+      continue;
+    }
+    const sola = xml[fin - 1] === '/';
+    const atributos = xml.slice(i + abre.length, sola ? fin - 1 : fin);
+    if (sola) {
+      yield { atributos, dentro: '' };
+      i = fin + 1;
+      continue;
+    }
+    const hasta = xml.indexOf(cierra, fin + 1);
+    if (hasta < 0) return;
+    yield { atributos, dentro: xml.slice(fin + 1, hasta) };
+    i = hasta + cierra.length;
+  }
+}
+
+/** Algunos programas escriben `<x:row>`: se quita el prefijo de las etiquetas. */
+const sinPrefijos = (xml: string | null) => (xml === null ? null : xml.replace(/<(\/?)[A-Za-z][\w.-]{0,20}:/g, '<$1'));
+
 /** El texto de todas las etiquetas `<t>` de un trozo. */
 const textos = (xml: string) => [...xml.matchAll(/<(?:\w+:)?t(?:\s[^<>]*)?>([^<]*)<\//g)].map((m) => sinEntidades(m[1])).join('');
 const atributo = (etiqueta: string, nombre: string) => new RegExp(`\\s${nombre}="([^"]*)"`).exec(etiqueta)?.[1];
@@ -67,75 +111,146 @@ function deWord(zip: ReturnType<typeof abrir>): string {
   if (xml === null) throw new OfficeIlegible('no es un Word');
   // Se parte por piezas: texto, tabulador, salto, fin de párrafo y fin de celda. En una tabla, las celdas van en la misma línea.
   const piezas = xml.match(/<w:t(?:\s[^<>]*)?>[^<]*<\/w:t>|<w:tab\/>|<w:br\/>|<\/w:p>|<\/w:tc>|<\/w:tr>|<w:tc>/g) ?? [];
-  let salida = '';
+  const lineas: string[] = [];
+  let linea = '';
+  let celdas: string[] = [];
   let enCelda = false;
+  let largo = 0;
+  const cerrar = () => {
+    lineas.push(linea);
+    largo += linea.length + 1;
+    linea = '';
+  };
   for (const p of piezas) {
+    if (largo + linea.length > MAX_SALIDA) break;
     if (p === '<w:tc>') enCelda = true;
     else if (p === '</w:tc>') {
       enCelda = false;
-      salida += ' | ';
-    } else if (p === '</w:p>') salida += enCelda ? ' ' : '\n';
-    else if (p === '</w:tr>' || p === '<w:br/>') salida += '\n';
-    else if (p === '<w:tab/>') salida += '\t';
-    else salida += textos(p);
+      celdas.push(linea.trim());
+      linea = '';
+    } else if (p === '</w:tr>') {
+      linea = celdas.join(' | ');
+      celdas = [];
+      cerrar();
+    } else if (p === '</w:p>') {
+      if (enCelda) linea += ' ';
+      else cerrar();
+    } else if (p === '<w:br/>') {
+      if (enCelda) linea += ' ';
+      else cerrar();
+    } else if (p === '<w:tab/>') linea += '\t';
+    else linea += textos(p).slice(0, MAX_SALIDA);
   }
-  return salida.replace(/ +\| /g, ' | ').replace(/ \| \n/g, '\n');
+  if (celdas.length) linea = [...celdas, linea].join(' | ');
+  lineas.push(linea);
+  return lineas.join('\n');
 }
 
-/** Los formatos de número de Excel que cambian lo que se lee: fechas y porcentajes. */
-function formatos(estilos: string | null): ('fecha' | 'porciento' | null)[] {
+type Formato = 'fecha' | 'fechahora' | 'hora' | 'porciento' | null;
+
+function claseDeFormato(id: number, propio: string | undefined): Formato {
+  // Un formato de verdad es corto: recortado, limpiarlo no puede frenar nada.
+  const bruto = (propio ?? '').slice(0, 100);
+  const codigo = bruto.replace(/"[^"]*"|\[[^\]]*\]|\\./g, '');
+  if (id === 9 || id === 10 || codigo.includes('%')) return 'porciento';
+  if (id === 22) return 'fechahora';
+  if ((id >= 14 && id <= 17) || /[yd]/i.test(codigo)) return /h/i.test(codigo) ? 'fechahora' : 'fecha';
+  if ((id >= 18 && id <= 21) || (id >= 45 && id <= 47) || /\[h+\]/i.test(bruto) || /[hs]/i.test(codigo)) return 'hora';
+  return /m/i.test(codigo) ? 'fecha' : null;
+}
+
+/** Los formatos de número de Excel que cambian lo que se lee: fechas, horas y porcentajes. */
+function formatos(estilos: string | null): Formato[] {
   if (!estilos) return [];
   const propios = new Map((estilos.match(/<numFmt\s[^<>]*>/g) ?? []).map((t) => [atributo(t, 'numFmtId'), sinEntidades(atributo(t, 'formatCode') ?? '')]));
-  const celdas = /<cellXfs[^<>]*>([\s\S]*?)<\/cellXfs>/.exec(estilos)?.[1] ?? '';
+  const celdas = bloques(estilos, 'cellXfs').next().value?.dentro ?? '';
+  const vistos = new Map<number, Formato>();
   return (celdas.match(/<xf\s[^<>]*>/g) ?? []).map((t) => {
     const id = Number(atributo(t, 'numFmtId') ?? 0);
-    const codigo = propios.get(String(id))?.replace(/"[^"]*"|\[[^\]]*\]|\\./g, '') ?? '';
-    if (id === 9 || id === 10 || codigo.includes('%')) return 'porciento';
-    return (id >= 14 && id <= 17) || id === 22 || /[yd]/i.test(codigo) ? 'fecha' : null;
+    if (!vistos.has(id)) vistos.set(id, claseDeFormato(id, propios.get(String(id))));
+    return vistos.get(id)!;
   });
 }
 
-function numero(valor: string, formato: 'fecha' | 'porciento' | null | undefined): string {
+function numero(valor: string, formato: Formato | undefined): string {
   const n = Number(valor);
   if (!Number.isFinite(n)) return valor;
   if (formato === 'porciento') return `${Number((n * 100).toFixed(4))}%`;
-  // Excel cuenta los días desde el 30/12/1899.
-  if (formato === 'fecha' && n > 0 && n < 2_958_466) return new Date(Date.UTC(1899, 11, 30) + Math.floor(n) * 86_400_000).toISOString().slice(0, 10);
+  if (formato && n >= 0 && n < 2_958_466) {
+    const minutos = Math.round(n * 1440);
+    const hora = `${Math.floor(minutos / 60) % 24}:${String(minutos % 60).padStart(2, '0')}`;
+    // Una duración de más de un día («[h]:mm») conserva todas sus horas.
+    if (formato === 'hora') return `${Math.floor(minutos / 60)}:${String(minutos % 60).padStart(2, '0')}`;
+    // Excel cuenta los días desde el 30/12/1899.
+    const dia = new Date(Date.UTC(1899, 11, 30) + Math.floor(minutos / 1440) * 86_400_000).toISOString().slice(0, 10);
+    return formato === 'fechahora' ? `${dia} ${hora}` : dia;
+  }
   // Sin la cola de decimales del cálculo interno (0.1+0.2).
   return String(Number(n.toPrecision(15)));
 }
 
-function deExcel(zip: ReturnType<typeof abrir>): string {
-  const libro = zip.leer('xl/workbook.xml');
-  if (libro === null) throw new OfficeIlegible('no es un Excel');
-  const compartidos = (zip.leer('xl/sharedStrings.xml')?.match(/<si>[\s\S]*?<\/si>/g) ?? []).map((si) => textos(si.replace(/<rPh[\s\S]*?<\/rPh>/g, '')));
-  const estilo = formatos(zip.leer('xl/styles.xml'));
-  const rutas = new Map((zip.leer('xl/_rels/workbook.xml.rels')?.match(/<Relationship\s[^<>]*>/g) ?? []).map((r) => [atributo(r, 'Id'), atributo(r, 'Target') ?? '']));
+/** La columna de «C7», contando desde cero. */
+function columna(ref: string | undefined): number | null {
+  const letras = /^[A-Z]{1,3}/.exec(ref ?? '')?.[0];
+  if (!letras) return null;
+  let n = 0;
+  for (let i = 0; i < letras.length; i++) n = n * 26 + letras.charCodeAt(i) - 64;
+  return n - 1;
+}
 
-  const hojas = (libro.match(/<sheet\s[^<>]*>/g) ?? []).map((s, i) => {
+function deExcel(zip: ReturnType<typeof abrir>): string {
+  const libro = sinPrefijos(zip.leer('xl/workbook.xml'));
+  if (libro === null) throw new OfficeIlegible('no es un Excel');
+  const compartidos: string[] = [];
+  for (const si of bloques(sinPrefijos(zip.leer('xl/sharedStrings.xml')) ?? '', 'si')) {
+    // Sin las guías de pronunciación del japonés.
+    let texto = si.dentro;
+    for (const r of bloques(si.dentro, 'rPh')) texto = texto.replace(r.dentro, '');
+    compartidos.push(textos(texto).slice(0, MAX_SALIDA));
+  }
+  const estilo = formatos(sinPrefijos(zip.leer('xl/styles.xml')));
+  const rutas = new Map((sinPrefijos(zip.leer('xl/_rels/workbook.xml.rels'))?.match(/<Relationship\s[^<>]*>/g) ?? []).map((r) => [atributo(r, 'Id'), atributo(r, 'Target') ?? '']));
+
+  const valor = (atributos: string, dentro: string) => {
+    const tipo = atributo(atributos, 't');
+    if (tipo === 'inlineStr') return textos(dentro);
+    const v = /<v>([^<]*)<\/v>/.exec(dentro)?.[1];
+    if (v === undefined) return '';
+    if (tipo === 's') return compartidos[Number(v)] ?? '';
+    if (tipo === 'b') return v === '1' ? 'sí' : 'no';
+    if (tipo === 'str' || tipo === 'e') return sinEntidades(v);
+    return numero(v, estilo[Number(atributo(atributos, 's') ?? 0)]);
+  };
+
+  let salida = '';
+  let i = 0;
+  for (const s of libro.match(/<sheet\s[^<>]*>/g) ?? []) {
+    i++;
+    if (salida.length > MAX_SALIDA) break;
     // Las hojas ocultas suelen ser borradores o costos: no se aprenden.
-    if (/\sstate="(?:hidden|veryHidden)"/.test(s)) return '';
-    const destino = rutas.get(atributo(s, 'r:id')) ?? `worksheets/sheet${i + 1}.xml`;
-    const xml = zip.leer(destino.startsWith('/') ? destino.slice(1) : `xl/${destino}`) ?? '';
-    const filas = (xml.match(/<row[\s>][\s\S]*?<\/row>/g) ?? []).map((fila) =>
-      [...fila.matchAll(/<c(\s[^<>]*?)?(?:\/>|>([\s\S]*?)<\/c>)/g)]
-        .map(([, atributos = '', dentro = '']) => {
-          const tipo = atributo(atributos, 't');
-          if (tipo === 'inlineStr') return textos(dentro);
-          const v = /<v>([^<]*)<\/v>/.exec(dentro)?.[1];
-          if (v === undefined) return '';
-          if (tipo === 's') return compartidos[Number(v)] ?? '';
-          if (tipo === 'b') return v === '1' ? 'sí' : 'no';
-          if (tipo === 'str' || tipo === 'e') return sinEntidades(v);
-          return numero(v, estilo[Number(atributo(atributos, 's') ?? 0)]);
-        })
-        .filter((c) => c.trim())
-        .join(' | '),
-    );
-    const contenido = filas.filter(Boolean).join('\n');
-    return contenido ? `Hoja «${sinEntidades(atributo(s, 'name') ?? String(i + 1))}»:\n${contenido}` : '';
-  });
-  return hojas.filter(Boolean).join('\n\n');
+    if (/\sstate="(?:hidden|veryHidden)"/.test(s)) continue;
+    const destino = rutas.get(atributo(s, 'r:id')) ?? `worksheets/sheet${i}.xml`;
+    const xml = sinPrefijos(zip.leer(destino.startsWith('/') ? destino.slice(1) : `xl/${destino}`)) ?? '';
+    let contenido = '';
+    for (const fila of bloques(xml, 'row')) {
+      if (salida.length + contenido.length > MAX_SALIDA) break;
+      const celdas: string[] = [];
+      let largo = 0;
+      for (const celda of bloques(fila.dentro, 'c')) {
+        const texto = valor(celda.atributos, celda.dentro).trim();
+        if (!texto) continue;
+        // Las celdas vacías se conservan: sin ellas un precio pasaría a la columna de al lado.
+        const donde = columna(atributo(celda.atributos, 'r'));
+        while (donde !== null && celdas.length < Math.min(donde, MAX_COLUMNAS)) celdas.push('');
+        celdas.push(texto);
+        largo += texto.length;
+        if (largo > MAX_SALIDA) break;
+      }
+      if (celdas.length) contenido += `${celdas.join(' | ')}\n`;
+    }
+    if (contenido) salida += `Hoja «${sinEntidades(atributo(s, 'name') ?? String(i))}»:\n${contenido}\n`;
+  }
+  return salida;
 }
 
 export const WORD = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';

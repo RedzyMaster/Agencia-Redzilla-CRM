@@ -7,7 +7,7 @@ import { MARCA_RECORTADO } from './agent.prompts.js';
 
 export type Lectura = { ok: true; text: string } | { ok: false; reason: string };
 
-/** Gemini admite 20 MB por petición y el archivo viaja en base64, que pesa un tercio más. */
+/** Tope prudente para audios, fotos y PDF: viajan en base64, que pesa un tercio más. */
 const MAX_BYTES = 14 * 1024 * 1024;
 /** Lo más que pesa un video de WhatsApp; la petición admite hasta 100 MB. */
 const MAX_BYTES_VIDEO = 16 * 1024 * 1024;

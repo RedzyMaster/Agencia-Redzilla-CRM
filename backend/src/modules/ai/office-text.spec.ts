@@ -44,3 +44,46 @@ describe('Un archivo que no se deja abrir', () => {
     expect(() => textoDeOffice(WORD, data)).toThrow();
   });
 });
+
+describe('Excel con huecos, horas y prefijos', () => {
+  const hoja = (celdas: string, extra: Record<string, string> = {}) =>
+    zip({ 'xl/workbook.xml': '<x:workbook><x:sheets><x:sheet name="H" sheetId="1"/></x:sheets></x:workbook>', 'xl/worksheets/sheet1.xml': `<x:worksheet><x:sheetData>${celdas}</x:sheetData></x:worksheet>`, ...extra });
+  const t = (ref: string, v: string) => `<x:c r="${ref}" t="inlineStr"><x:is><x:t>${v}</x:t></x:is></x:c>`;
+
+  it('una celda vacía no corre los precios de columna', () => {
+    const data = hoja(`<x:row>${t('A1', 'Tour')}${t('B1', 'Adulto')}${t('C1', 'Niño')}</x:row><x:row>${t('A2', 'Isla')}${t('C2', '50000')}</x:row>`);
+    expect(textoDeOffice(EXCEL, data)).toBe('Hoja «H»:\nTour | Adulto | Niño\nIsla |  | 50000');
+  });
+
+  it('las horas se leen como horas', () => {
+    const data = hoja('<x:row><x:c r="A1" s="1"><x:v>0.3333333333333333</x:v></x:c><x:c r="B1" s="2"><x:v>1.5</x:v></x:c></x:row>', {
+      'xl/styles.xml': '<styleSheet><numFmts><numFmt numFmtId="164" formatCode="[h]:mm"/></numFmts><cellXfs><xf numFmtId="0"/><xf numFmtId="20"/><xf numFmtId="164"/></cellXfs></styleSheet>',
+    });
+    expect(textoDeOffice(EXCEL, data)).toBe('Hoja «H»:\n8:00 | 36:00');
+  });
+
+  it('un texto repetido en miles de celdas no llena la memoria', () => {
+    const data = hoja(`<x:row>${'<x:c t="s"><x:v>0</x:v></x:c>'.repeat(3000)}</x:row>`, { 'xl/sharedStrings.xml': `<sst><si><t>${'a'.repeat(100_000)}</t></si></sst>` });
+    expect(textoDeOffice(EXCEL, data).length).toBeLessThan(100_000);
+  });
+});
+
+describe('XML hostil: no frena el servidor', () => {
+  const excel = (partes: Record<string, string>) => zip({ 'xl/workbook.xml': '<sheets><sheet name="H" sheetId="1"/></sheets>', ...partes });
+  const MUCHO = 2_000_000;
+  const veces = (s: string) => s.repeat(Math.ceil(MUCHO / s.length));
+
+  it.each([
+    ['espacios en un Word', WORD, word(p(' '.repeat(MUCHO)))],
+    ['<si> sin cerrar', EXCEL, excel({ 'xl/sharedStrings.xml': veces('<si>') })],
+    ['<rPh> sin cerrar', EXCEL, excel({ 'xl/sharedStrings.xml': `<si>${veces('<rPh>')}</si>` })],
+    ['<row> sin cerrar', EXCEL, excel({ 'xl/worksheets/sheet1.xml': veces('<row >') })],
+    ['<c> sin cerrar', EXCEL, excel({ 'xl/worksheets/sheet1.xml': `<row>${veces('<c >')}</row>` })],
+    ['<cellXfs> sin cerrar', EXCEL, excel({ 'xl/styles.xml': veces('<cellXfs>') })],
+    ['un formato de número enorme', EXCEL, excel({ 'xl/styles.xml': `<numFmt numFmtId="164" formatCode="${veces('[')}"/><cellXfs>${'<xf numFmtId="164"/>'.repeat(5000)}</cellXfs>` })],
+  ])('%s', (_caso, tipo, data) => {
+    const antes = Date.now();
+    textoDeOffice(tipo, data);
+    expect(Date.now() - antes).toBeLessThan(2000);
+  });
+});

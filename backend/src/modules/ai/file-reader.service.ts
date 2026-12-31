@@ -7,8 +7,11 @@ import { MARCA_RECORTADO } from './agent.prompts.js';
 
 export type Lectura = { ok: true; text: string } | { ok: false; reason: string };
 
-/** Gemini admite 20 MB por petición y el archivo viaja en base64, que pesa un tercio más. */
+/** Tope prudente para audios, fotos y PDF: viajan en base64, que pesa un tercio más. */
 const MAX_BYTES = 14 * 1024 * 1024;
+/** Lo más que pesa un video de WhatsApp; la petición admite hasta 100 MB. */
+const MAX_BYTES_VIDEO = 16 * 1024 * 1024;
+const topeDe = (kind: ArchivoParaLeer['kind']) => (kind === 'video' ? MAX_BYTES_VIDEO : MAX_BYTES);
 const MAX_SEGUNDOS = 5 * 60;
 const MAX_PAGINAS = 20;
 const MAX_TEXTO = 6000;
@@ -17,13 +20,13 @@ const MAX_TEXTO_APRENDIDO = 12_000;
 /** Audios que no dicen cuánto duran (mp3, aac, wav): 5 MB son unos 5 minutos a la calidad habitual. */
 const MAX_BYTES_SIN_DURACION = 5 * 1024 * 1024;
 
-const NO_ES_VIDEO = 'La IA todavía no puede ver un video';
 const FORMATO = 'Es un formato que la IA todavía no lee';
 const PESADO = 'El archivo pesa demasiado para leerlo';
 
 const ADMITIDOS: Record<string, { kind: ArchivoParaLeer['kind']; tipos: Record<string, string> }> = {
   IMAGE: { kind: 'image', tipos: { 'image/jpeg': 'image/jpeg', 'image/png': 'image/png', 'image/webp': 'image/webp' } },
   DOCUMENT: { kind: 'document', tipos: { 'application/pdf': 'application/pdf' } },
+  VIDEO: { kind: 'video', tipos: { 'video/mp4': 'video/mp4', 'video/3gpp': 'video/3gpp' } },
   AUDIO: { kind: 'audio', tipos: { 'audio/ogg': 'audio/ogg', 'audio/mpeg': 'audio/mpeg', 'audio/mp3': 'audio/mp3', 'audio/aac': 'audio/aac', 'audio/wav': 'audio/wav', 'audio/mp4': 'audio/m4a', 'audio/m4a': 'audio/m4a', 'audio/x-m4a': 'audio/m4a', 'audio/x-wav': 'audio/wav' } },
 };
 
@@ -108,14 +111,14 @@ function reglaPara(clase: string, tipo: string): { kind: ArchivoParaLeer['kind']
   const declarado = tipo.split(';')[0].trim().toLowerCase();
   // Una foto enviada «como documento» se lee como foto.
   const regla = ADMITIDOS[clase === 'DOCUMENT' && declarado.startsWith('image/') ? 'IMAGE' : clase];
-  if (!regla) return NO_ES_VIDEO;
-  const mimeType = regla.tipos[declarado];
+  const mimeType = regla?.tipos[declarado];
   return mimeType ? { kind: regla.kind, mimeType } : FORMATO;
 }
 
 /** Por qué un archivo ya descargado no entra, o nada si se puede leer. */
 function motivoContenido({ kind, mimeType, data }: ArchivoParaLeer): string | null {
-  if (data.byteLength > MAX_BYTES) return PESADO;
+  if (data.byteLength > topeDe(kind)) return PESADO;
+  if (kind === 'video') return (segundosMp4(data) ?? 0) > MAX_SEGUNDOS ? 'El video dura más de 5 minutos' : null;
   if (kind === 'audio') return motivoAudio(mimeType, data);
   if (kind !== 'document') return null;
   const paginas = paginasPdf(data);
@@ -147,7 +150,7 @@ export class FileReaderService {
 
     const regla = reglaPara(a.kind, a.mimeType);
     if (typeof regla === 'string') return nunca(regla);
-    if ((a.sizeBytes ?? 0) > MAX_BYTES) return nunca(PESADO);
+    if ((a.sizeBytes ?? 0) > topeDe(regla.kind)) return nunca(PESADO);
 
     let data: Uint8Array;
     try {

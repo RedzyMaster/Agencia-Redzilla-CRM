@@ -846,6 +846,16 @@ export function useCorregirPropuestaIa(conversationId: string) {
   });
 }
 
+export function useQuitarArchivoDePropuesta(conversationId: string) {
+  const acc = useAcc();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (fileId: string) => inboxService.quitarArchivoDePropuesta(conversationId, fileId),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["inbox", acc, "propuesta-ia", conversationId] }),
+    onError: (e) => toast.error(e.message),
+  });
+}
+
 export function useDescartarPropuestaIa(conversationId: string) {
   const acc = useAcc();
   const qc = useQueryClient();

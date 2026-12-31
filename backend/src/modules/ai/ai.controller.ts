@@ -9,7 +9,7 @@ import { TenantContext } from '../../common/context/tenant-context.js';
 import { AgentService } from './agent.service.js';
 import { AiUsageService } from './ai-usage.service.js';
 import { AiAgentsService } from './ai-agents.service.js';
-import { AiAgentFilesService, MAX_BYTES_ARCHIVO, NO_APRENDE } from './ai-agent-files.service.js';
+import { AiAgentFilesService, MAX_BYTES_ARCHIVO, MAX_CUANDO, NO_APRENDE, NO_SE_ENVIA } from './ai-agent-files.service.js';
 import { AiSuggestionsService } from './ai-suggestions.service.js';
 import { AiProvidersService, MAX_PASOS_CADENA } from './ai-providers.service.js';
 import { AiLessonsService } from './ai-lessons.service.js';
@@ -61,6 +61,9 @@ const configSchema = z
   })
   .partial();
 
+const cuando = z.string().trim().max(MAX_CUANDO);
+const ubicacionSchema = z.object({ name: z.string().trim().min(1).max(100), lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180), address: z.string().trim().max(200).optional(), whenToSend: cuando.optional() });
+const edicionSchema = z.object({ name: z.string().trim().min(1).max(100).optional(), whenToSend: cuando.optional() });
 const nombreAgente = z.string().trim().min(1).max(40);
 /** Los mismos límites que la pantalla de siempre, más el estado y los números de prueba. */
 const agentSchema = z
@@ -124,9 +127,10 @@ export class AiController {
   @AccountScoped('OWNER', 'ADMIN')
   @Post('agents/:id/files')
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
-  uploadFile(@Param('id') id: string, @Req() req: Request, @Headers('content-type') tipo = '', @Headers('x-file-name') fileName?: string) {
+  uploadFile(@Param('id') id: string, @Req() req: Request, @Headers('content-type') tipo = '', @Headers('x-file-name') fileName?: string, @Query('use') use?: string) {
+    const paraEnviar = use === 'SEND';
     // JSON y formularios los consume el servidor antes de llegar aquí: nunca son un archivo.
-    if (!tipo || /json|urlencoded/i.test(tipo)) throw new BadRequestException(NO_APRENDE);
+    if (!tipo || /json|urlencoded/i.test(tipo)) throw new BadRequestException(paraEnviar ? NO_SE_ENVIA : NO_APRENDE);
     if (Number(req.headers['content-length'] ?? 0) > MAX_BYTES_ARCHIVO) throw new PayloadTooLargeException('El archivo pesa demasiado: el máximo es 14 MB');
     let nombre: string | undefined;
     try {
@@ -134,7 +138,22 @@ export class AiController {
     } catch {
       throw new BadRequestException('El nombre del archivo no es válido');
     }
-    return aprendizajes.limit(async () => this.agentFiles.upload(id, { data: await readLimitedBody(req, MAX_BYTES_ARCHIVO), mimeType: tipo, fileName: nombre }));
+    return aprendizajes.limit(async () => {
+      const archivo = { data: await readLimitedBody(req, MAX_BYTES_ARCHIVO), mimeType: tipo, fileName: nombre };
+      return paraEnviar ? this.agentFiles.uploadToSend(id, archivo) : this.agentFiles.upload(id, archivo);
+    });
+  }
+
+  @AccountScoped('OWNER', 'ADMIN')
+  @Post('agents/:id/files/location')
+  addLocation(@Param('id') id: string, @Body({ schema: ubicacionSchema }) body: z.infer<typeof ubicacionSchema>) {
+    return this.agentFiles.addLocation(id, body);
+  }
+
+  @AccountScoped('OWNER', 'ADMIN')
+  @Patch('agents/:id/files/:fileId')
+  editFile(@Param('id') id: string, @Param('fileId') fileId: string, @Body({ schema: edicionSchema }) body: z.infer<typeof edicionSchema>) {
+    return this.agentFiles.edit(id, fileId, body);
   }
 
   @AccountScoped('OWNER', 'ADMIN')
@@ -266,7 +285,9 @@ export class AiController {
   @Get('conversations/:id/suggestion')
   async pendingSuggestion(@Param('id') id: string) {
     const s = await this.suggestions.pendingForCurrentUser(id);
-    return s ? { id: s.id, text: s.text, model: s.model, source: s.source, createdAt: s.createdAt } : {};
+    if (!s) return {};
+    const files = (await this.suggestions.filesOf(s.accountId, s.fileIds)).map((f) => ({ id: f.id, name: f.name, kind: f.kind }));
+    return { id: s.id, text: s.text, model: s.model, source: s.source, createdAt: s.createdAt, files };
   }
 
   /** Los chats con una propuesta de la IA esperando (la lista de la bandeja los marca). */
@@ -282,6 +303,13 @@ export class AiController {
   @HttpCode(204)
   async discardSuggestion(@Param('id') id: string) {
     await this.suggestions.discard(id);
+  }
+
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
+  @Delete('conversations/:id/suggestion/files/:fileId')
+  @HttpCode(204)
+  async discardSuggestionFile(@Param('id') id: string, @Param('fileId') fileId: string) {
+    await this.suggestions.removeFile(id, fileId);
   }
 
   /** «Corregir»: la persona dice qué estuvo mal y la IA rehace la propuesta pendiente (no se envía nada al cliente). */

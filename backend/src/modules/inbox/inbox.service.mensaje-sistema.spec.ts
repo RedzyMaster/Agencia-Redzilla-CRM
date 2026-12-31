@@ -16,7 +16,7 @@ describe('Leer un mensaje para otro módulo', () => {
     expect(await service.messageForSystem('acc-1', 'm1')).toEqual(fila);
     const args = findFirst.mock.calls[0][0];
     expect(args.where).toEqual({ id: 'm1', accountId: 'acc-1' });
-    expect(args.select).toEqual({ id: true, conversationId: true, type: true, direction: true, senderType: true, body: true, clientId: true });
+    expect(args.select).toEqual({ id: true, conversationId: true, type: true, direction: true, senderType: true, body: true, clientId: true, status: true, payload: true });
   });
 
   it('si no existe o es de otra cuenta devuelve null', async () => {

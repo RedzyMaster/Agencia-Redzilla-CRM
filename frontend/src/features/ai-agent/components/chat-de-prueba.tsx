@@ -8,22 +8,16 @@ import { Button } from "@/components/ui/button";
 import { Card, CardHeader, Field, Input } from "@/components/ui/primitives";
 import { Dialog } from "@/components/ui/overlays";
 import { cn } from "@/lib/utils";
-import { agentesService, type EntradaDePrueba, type TurnoDePrueba } from "../api/agentes.service";
+import { agentesService, type ArchivoDelAgente, type EntradaDePrueba, type TurnoDePrueba } from "../api/agentes.service";
+import { ICONO } from "./archivos-del-agente";
+import { coordenadas } from "./coordenadas";
 
 /** `ver`: lo que se muestra en lugar del texto (un archivo o un mapa); `entendio`: lo que la IA leyó de él. */
-type Turno = TurnoDePrueba & { ver?: string; entendio?: string; aviso?: string };
+type Turno = TurnoDePrueba & { ver?: string; entendio?: string; aviso?: string; enviaria?: Pick<ArchivoDelAgente, "name" | "kind">[] };
 type Envio = { texto: string } | { file: File } | { location: { lat: number; lng: number } };
 
 /** El mismo tope que en un chat real. */
 const MAX_ARCHIVO = 14 * 1024 * 1024;
-
-/** «1.2136, -77.2811», como lo copia Google Maps. */
-function coordenadas(texto: string) {
-  const m = /^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/.exec(texto);
-  const lat = Number(m?.[1]);
-  const lng = Number(m?.[2]);
-  return m && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? { lat, lng } : null;
-}
 
 /** Conversación de prueba con un agente: nada sale a un cliente ni se guarda. */
 export function ChatDePrueba({ agenteId, sinGuardar }: { agenteId: string; sinGuardar: boolean }) {
@@ -52,7 +46,7 @@ export function ChatDePrueba({ agenteId, sinGuardar }: { agenteId: string; sinGu
       const aviso = r.handoff ? `Pasaría a una persona${r.handoffReason ? `: ${r.handoffReason}` : ""}` : undefined;
       return [
         { role: "user", content: r.sent, ...mostrado },
-        { role: "assistant", content: r.reply || "(sin texto)", aviso },
+        { role: "assistant", content: r.reply || (r.files?.length ? "Te lo envío." : "(sin texto)"), aviso, enviaria: r.files },
       ] satisfies Turno[];
     },
     onSuccess: (nuevos, envio) => {
@@ -82,6 +76,15 @@ export function ChatDePrueba({ agenteId, sinGuardar }: { agenteId: string; sinGu
             {turnos.map((t, i) => (
               <div key={i} className={cn("flex flex-col", t.role === "user" ? "items-end" : "items-start")}>
                 <p className={cn("max-w-[85%] rounded-xl px-3 py-2 text-[13px] break-words whitespace-pre-wrap", t.role === "user" ? "bg-bubble-out" : "bg-surface-2")}>{t.ver ?? t.content}</p>
+                {t.enviaria?.map((f, k) => {
+                  const Icono = ICONO[f.kind];
+                  return (
+                    <p key={k} data-testid="enviaria" className="mt-1 flex max-w-[85%] items-center gap-2 rounded-xl border border-border px-3 py-2 text-[13px] break-words">
+                      <Icono className="size-4 shrink-0 text-brand" aria-hidden />
+                      <span className="min-w-0 break-words">Enviaría: {f.name}</span>
+                    </p>
+                  );
+                })}
                 {t.entendio ? <p className="mt-1 max-w-[85%] text-xs break-words text-muted">Redzy entendió: {t.entendio}</p> : null}
                 {t.aviso ? <p className="mt-1 text-xs text-muted">{t.aviso}</p> : null}
               </div>

@@ -2,7 +2,7 @@ import { BadRequestException, Injectable, NotFoundException, PayloadTooLargeExce
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { TenantContext } from '../../common/context/tenant-context.js';
 import { AuditService } from '../audit/audit.service.js';
-import { validarContenido } from '../inbox/attachment-rules.js';
+import { validarContenido, validarSubida } from '../inbox/attachment-rules.js';
 import { cabida, MARCA_RECORTADO } from './agent.prompts.js';
 import { InboxService } from '../inbox/inbox.service.js';
 import { MediaStorageService } from '../inbox/media-storage.service.js';
@@ -14,6 +14,13 @@ export const MAX_ARCHIVOS = 10;
 export const MAX_BYTES_ARCHIVO = 14 * 1024 * 1024;
 const MAX_TEXTO_PLANO = 12_000;
 export const NO_APRENDE = 'La IA aprende de PDF, fotos (JPG o PNG), audios y texto';
+export const NO_SE_ENVIA = 'La IA puede enviar PDF, fotos (JPG o PNG), videos (MP4 o 3GP) y audios';
+export const USOS = ['KNOWLEDGE', 'SEND'] as const;
+export type Uso = (typeof USOS)[number];
+export const MAX_CUANDO = 300;
+
+const PARA_ENVIAR = new Set(['application/pdf', 'image/jpeg', 'image/png', 'video/mp4', 'video/3gpp', 'audio/ogg', 'audio/mpeg', 'audio/mp4', 'audio/aac', 'audio/amr']);
+const frase = (t?: string) => t?.trim().slice(0, MAX_CUANDO) || null;
 
 const CLASES: Record<string, string> = {
   'application/pdf': 'DOCUMENT',
@@ -32,7 +39,7 @@ export const tipoDeConocimiento = (declarado: string) => {
   return ALIAS[tipo] ?? tipo;
 };
 
-const VISIBLE = { id: true, name: true, kind: true, sizeBytes: true, status: true, readError: true, createdAt: true } as const;
+const VISIBLE = { id: true, use: true, name: true, kind: true, whenToSend: true, lat: true, lng: true, address: true, sizeBytes: true, status: true, readError: true, createdAt: true } as const;
 
 function leerTexto(data: Uint8Array): Lectura {
   let crudo: string;
@@ -48,7 +55,7 @@ function leerTexto(data: Uint8Array): Lectura {
   return { ok: true, text: texto.length > MAX_TEXTO_PLANO ? `${texto.slice(0, MAX_TEXTO_PLANO)}${MARCA_RECORTADO}` : texto };
 }
 
-/** Lo que cada agente sabe por archivos. Todo va filtrado por la cuenta activa y por el agente. */
+/** Lo que cada agente sabe y puede enviar. Todo va filtrado por la cuenta activa y por el agente. */
 @Injectable()
 export class AiAgentFilesService {
   private readonly turnos = new UploadGate();
@@ -78,9 +85,67 @@ export class AiAgentFilesService {
   async list(agentId: string) {
     const accountId = await this.cuentaDelAgente(agentId);
     const filas = await this.prisma.aiAgentFile.findMany({ where: { accountId, agentId }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { ...VISIBLE, readText: true } });
-    const queda = cabida(filas.map((f) => (f.status === 'READY' ? f.readText : null)));
+    const queda = cabida(filas.map((f) => (f.status === 'READY' && f.use !== 'SEND' ? f.readText : null)));
     // `left`: cuánto se queda fuera de lo que la IA recibe, para decirlo en la pantalla.
     return filas.map(({ readText: _texto, ...f }, i) => ({ ...f, left: queda[i] }));
+  }
+
+  /** Guarda el archivo en disco y su fila, sin pasar de 10 por uso ni del espacio de la cuenta. */
+  private guardar(accountId: string, agentId: string, use: Uso, data: Uint8Array, fila: { kind: string; name: string; mimeType: string; status: string; whenToSend?: string | null }) {
+    return this.conCupo(accountId, agentId, use, async () => {
+      const storageRef = await this.inbox.reservarEspacioYGuardar(accountId, data);
+      try {
+        return await this.prisma.aiAgentFile.create({ data: { accountId, agentId, use, ...fila, sizeBytes: data.byteLength, storageRef } });
+      } catch (e) {
+        await this.storage.remove(accountId, storageRef);
+        throw e;
+      } finally {
+        this.inbox.liberarEspacio(accountId, data.byteLength);
+      }
+    });
+  }
+
+  private conCupo<T>(accountId: string, agentId: string, use: Uso, crear: () => Promise<T>): Promise<T> {
+    return this.turnos.exclusive(`archivos:${agentId}`, async () => {
+      if ((await this.prisma.aiAgentFile.count({ where: { accountId, agentId, use } })) >= MAX_ARCHIVOS) {
+        throw new BadRequestException(use === 'SEND' ? `Cada agente puede tener hasta ${MAX_ARCHIVOS} cosas para enviar` : `Cada agente admite hasta ${MAX_ARCHIVOS} archivos`);
+      }
+      return crear();
+    });
+  }
+
+  /** Un archivo que el agente podrá mandar a los clientes: no se lee, se guarda tal cual con los topes de envío. */
+  async uploadToSend(agentId: string, input: { data: Uint8Array; mimeType: string; fileName?: string; whenToSend?: string }) {
+    const accountId = await this.cuentaDelAgente(agentId);
+    const tipo = tipoDeConocimiento(input.mimeType);
+    if (!PARA_ENVIAR.has(tipo)) throw new BadRequestException(NO_SE_ENVIA);
+    const archivo = validarSubida({ mimeType: tipo, fileName: input.fileName, data: input.data });
+    const fila = await this.guardar(accountId, agentId, 'SEND', input.data, { kind: archivo.kind, name: archivo.fileName, mimeType: tipo, status: 'READY', whenToSend: frase(input.whenToSend) });
+    await this.audit.log('ai.agent.file.added', 'AiAgent', agentId, { fileId: fila.id, kind: archivo.kind });
+    return this.prisma.aiAgentFile.findFirst({ where: { id: fila.id, accountId }, select: VISIBLE });
+  }
+
+  async addLocation(agentId: string, input: { name: string; lat: number; lng: number; address?: string; whenToSend?: string }) {
+    const accountId = await this.cuentaDelAgente(agentId);
+    const fila = await this.conCupo(accountId, agentId, 'SEND', () =>
+      this.prisma.aiAgentFile.create({
+        data: { accountId, agentId, use: 'SEND', kind: 'LOCATION', name: input.name.trim(), status: 'READY', lat: input.lat, lng: input.lng, address: input.address?.trim() || null, whenToSend: frase(input.whenToSend) },
+        select: VISIBLE,
+      }),
+    );
+    await this.audit.log('ai.agent.file.added', 'AiAgent', agentId, { fileId: fila.id, kind: 'LOCATION' });
+    return fila;
+  }
+
+  /** Cambia el nombre o la frase «cuándo enviarlo». */
+  async edit(agentId: string, id: string, input: { name?: string; whenToSend?: string }) {
+    const accountId = await this.cuentaDelAgente(agentId);
+    await this.fila(accountId, agentId, id);
+    await this.prisma.aiAgentFile.updateMany({
+      where: { id, accountId },
+      data: { ...(input.name?.trim() ? { name: input.name.trim() } : {}), ...(input.whenToSend === undefined ? {} : { whenToSend: frase(input.whenToSend) }) },
+    });
+    return this.prisma.aiAgentFile.findFirst({ where: { id, accountId }, select: VISIBLE });
   }
 
   async upload(agentId: string, input: { data: Uint8Array; mimeType: string; fileName?: string }) {
@@ -91,24 +156,11 @@ export class AiAgentFilesService {
     if (input.data.byteLength > MAX_BYTES_ARCHIVO) throw new PayloadTooLargeException('El archivo pesa demasiado: el máximo es 14 MB');
     const archivo = validarContenido(tipo, input.data, input.fileName);
 
-    const fila = await this.turnos.exclusive(`archivos:${agentId}`, async () => {
-      if ((await this.prisma.aiAgentFile.count({ where: { accountId, agentId } })) >= MAX_ARCHIVOS) throw new BadRequestException(`Cada agente admite hasta ${MAX_ARCHIVOS} archivos`);
-      const storageRef = await this.inbox.reservarEspacioYGuardar(accountId, input.data);
-      try {
-        return await this.prisma.aiAgentFile.create({
-          data: { accountId, agentId, kind, name: archivo.fileName, mimeType: tipo, sizeBytes: input.data.byteLength, storageRef },
-        });
-      } catch (e) {
-        await this.storage.remove(accountId, storageRef);
-        throw e;
-      } finally {
-        this.inbox.liberarEspacio(accountId, input.data.byteLength);
-      }
-    });
+    const fila = await this.guardar(accountId, agentId, 'KNOWLEDGE', input.data, { kind, name: archivo.fileName, mimeType: tipo, status: 'READING' });
     this.leyendo.add(fila.id);
     try {
       await this.audit.log('ai.agent.file.added', 'AiAgent', agentId, { fileId: fila.id, kind });
-      return await this.leer(accountId, fila, input.data);
+  return await this.leer(accountId, { id: fila.id, kind, mimeType: tipo }, input.data);
     } finally {
       this.leyendo.delete(fila.id);
     }
@@ -118,13 +170,15 @@ export class AiAgentFilesService {
   async retry(agentId: string, id: string) {
     const accountId = await this.cuentaDelAgente(agentId);
     const fila = await this.fila(accountId, agentId, id);
+    const { mimeType, storageRef } = fila;
+    if (!mimeType || !storageRef) throw new BadRequestException('Eso no se lee');
     if (fila.status === 'READY') throw new BadRequestException('Ese archivo ya está leído');
     if (this.leyendo.has(id)) throw new BadRequestException('Ya se está leyendo');
     this.leyendo.add(id);
     try {
-      const data = await this.storage.read(accountId, fila.storageRef);
+      const data = await this.storage.read(accountId, storageRef);
       await this.prisma.aiAgentFile.updateMany({ where: { id, accountId }, data: { status: 'READING', readError: null } });
-      return await this.leer(accountId, fila, data);
+      return await this.leer(accountId, { ...fila, mimeType }, data);
     } finally {
       this.leyendo.delete(id);
     }
@@ -148,7 +202,7 @@ export class AiAgentFilesService {
     const accountId = await this.cuentaDelAgente(agentId);
     const fila = await this.fila(accountId, agentId, id);
     await this.prisma.aiAgentFile.deleteMany({ where: { id, accountId } });
-    await this.cleanup(accountId, [fila.storageRef]);
+    await this.cleanup(accountId, fila.storageRef ? [fila.storageRef] : []);
     await this.audit.log('ai.agent.file.removed', 'AiAgent', agentId, { fileId: id });
     return { deleted: true };
   }
@@ -156,7 +210,7 @@ export class AiAgentFilesService {
   /** Las referencias en disco de un agente, para limpiarlas después de borrarlo. */
   async refs(accountId: string, agentId: string) {
     const filas = await this.prisma.aiAgentFile.findMany({ where: { accountId, agentId }, select: { storageRef: true } });
-    return filas.map((f) => f.storageRef);
+    return filas.flatMap((f) => (f.storageRef ? [f.storageRef] : []));
   }
 
   /** Borra del disco solo lo que ya no use ningún agente ni ningún mensaje. */

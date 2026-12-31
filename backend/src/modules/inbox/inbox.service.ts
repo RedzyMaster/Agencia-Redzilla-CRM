@@ -897,7 +897,7 @@ export class InboxService {
 
   async sendFromUser(
     conversationId: string,
-    input: { type: 'TEXT' | 'NOTE' | 'TEMPLATE' | 'LOCATION'; body?: string; templateId?: string; values?: Record<string, string>; clientId?: string; replyToMessageId?: string; latitude?: number; longitude?: number; name?: string; address?: string },
+    input: { type: 'TEXT' | 'NOTE' | 'TEMPLATE' | 'LOCATION'; body?: string; templateId?: string; values?: Record<string, string>; clientId?: string; replyToMessageId?: string; suggestionId?: string; latitude?: number; longitude?: number; name?: string; address?: string },
     /** Archivo del encabezado elegido para este envío de plantilla. */
     templateFile?: UploadedMedia,
   ) {
@@ -986,6 +986,7 @@ export class InboxService {
         templateButtons: template?.buttons,
         templateMedia: template?.media,
         clientId: input.clientId,
+        suggestionId: input.type === 'TEXT' ? input.suggestionId : undefined,
       });
     } catch (e) {
       // Dos peticiones iguales a la vez: la segunda choca con el índice único y devuelve la que ganó.
@@ -2036,7 +2037,7 @@ export class InboxService {
   async deliver(
     accountId: string,
     conversationId: string,
-    input: { senderType: SenderType; senderUserId?: string; type: 'TEXT' | 'TEMPLATE' | 'INTERACTIVE' | 'LOCATION' | ClaseDeArchivo; body?: string; /** Pregunta con botones de respuesta (tipo `INTERACTIVE`, solo WhatsApp). */ interactiveButtons?: { id: string; title: string }[]; /** Un lugar en el mapa (tipo `LOCATION`): se guarda como las ubicaciones que llegan y sale por el canal con su mapa. */ location?: { latitude: number; longitude: number; name?: string; address?: string }; media?: MediaParaEnviar; /** Nombre del archivo o ubicación de la lista del agente que se está enviando. */ agentFile?: string; /** Un sticker: se guarda como imagen marcada `kind: 'sticker'` y sale por el canal como sticker. */ sticker?: boolean; /** Un mensaje reenviado desde otro chat: se guarda con la marca `forwarded` (solo la ve el equipo). */ forwarded?: boolean; templateName?: string; templateLanguage?: string; templateComponents?: unknown[]; templateButtons?: string[]; templateMedia?: SentMedia; aiModel?: string; clientId?: string; replyTo?: ReplyTo; /** Mensaje de una difusión: lleva la marca `payload.broadcast` y, si su chat está resuelto, no avisa a las pantallas. */ broadcast?: { id: string; name: string; recipientId: string } },
+    input: { senderType: SenderType; senderUserId?: string; type: 'TEXT' | 'TEMPLATE' | 'INTERACTIVE' | 'LOCATION' | ClaseDeArchivo; body?: string; /** Pregunta con botones de respuesta (tipo `INTERACTIVE`, solo WhatsApp). */ interactiveButtons?: { id: string; title: string }[]; /** Un lugar en el mapa (tipo `LOCATION`): se guarda como las ubicaciones que llegan y sale por el canal con su mapa. */ location?: { latitude: number; longitude: number; name?: string; address?: string }; media?: MediaParaEnviar; /** Nombre del archivo o ubicación de la lista del agente que se está enviando. */ agentFile?: string; suggestionId?: string; /** Un sticker: se guarda como imagen marcada `kind: 'sticker'` y sale por el canal como sticker. */ sticker?: boolean; /** Un mensaje reenviado desde otro chat: se guarda con la marca `forwarded` (solo la ve el equipo). */ forwarded?: boolean; templateName?: string; templateLanguage?: string; templateComponents?: unknown[]; templateButtons?: string[]; templateMedia?: SentMedia; aiModel?: string; clientId?: string; replyTo?: ReplyTo; /** Mensaje de una difusión: lleva la marca `payload.broadcast` y, si su chat está resuelto, no avisa a las pantallas. */ broadcast?: { id: string; name: string; recipientId: string } },
   ): Promise<Message> {
     const conversation = await this.prisma.conversation.findFirstOrThrow({
       where: { id: conversationId, accountId },
@@ -2067,7 +2068,9 @@ export class InboxService {
             ? { buttons: input.templateButtons }
             : undefined;
     // La marca de difusión se suma a lo demás (los botones de la plantilla se conservan).
-    const conLoDelAgente: Prisma.InputJsonObject | undefined = input.agentFile ? { ...payloadBase, agentFile: input.agentFile } : payloadBase;
+    const conLoDelAgente: Prisma.InputJsonObject | undefined = input.agentFile || input.suggestionId
+      ? { ...payloadBase, ...(input.agentFile ? { agentFile: input.agentFile } : {}), ...(input.suggestionId ? { suggestionId: input.suggestionId } : {}) }
+      : payloadBase;
     const payloadDelMensaje: Prisma.InputJsonObject | undefined = input.broadcast ? { ...conLoDelAgente, broadcast: { id: input.broadcast.id, name: input.broadcast.name, recipientId: input.broadcast.recipientId } } : conLoDelAgente;
     const crearMensaje = (db: Pick<Prisma.TransactionClient, 'message'>) => db.message.create({
       data: {
@@ -2699,7 +2702,7 @@ export class InboxService {
   messageForSystem(accountId: string, messageId: string) {
     return this.prisma.message.findFirst({
       where: { id: messageId, accountId },
-      select: { id: true, conversationId: true, type: true, direction: true, senderType: true, body: true, clientId: true },
+      select: { id: true, conversationId: true, type: true, direction: true, senderType: true, body: true, clientId: true, status: true, payload: true },
     });
   }
 

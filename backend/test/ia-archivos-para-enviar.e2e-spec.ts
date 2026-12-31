@@ -199,6 +199,22 @@ describe('Archivos que el agente envía (e2e)', () => {
     expect((await conArchivo()).length).toBe(antes);
   });
 
+  it.each([
+    ['escribe algo parecido sin usar la propuesta', false, 'Claro, mira, todavía no te lo puedo pasar', 0],
+    ['usa la propuesta y la edita', true, 'Claro, mira esto', 1],
+  ])('Con revisión: si la persona %s', async (_caso, usa, body, salen) => {
+    const antes = (await conArchivo()).length;
+    await delCliente('el catálogo');
+    pide = ['A1'];
+    await turno();
+    const { id } = (await pedir(duena, 'get', `/ai/conversations/${conversationId}/suggestion`).expect(200)).body as { id: string };
+    await pedir(duena, 'post', `/conversations/${conversationId}/messages`).send({ type: 'TEXT', body, ...(usa ? { suggestionId: id } : {}) }).expect(201);
+    await hasta(async () => (await prisma.aiSuggestion.count({ where: { conversationId, status: 'PENDING' } })) === 0);
+    if (salen) await hasta(async () => (await conArchivo()).length > antes);
+    else await new Promise((r) => setTimeout(r, 500));
+    expect((await conArchivo()).length - antes).toBe(salen);
+  });
+
   it('quitarlo de la lista no borra lo que ya se envió', async () => {
     const enviado = (await conArchivo()).find((m) => m.type === 'IMAGE')!;
     await pedir(duena, 'delete', `/ai/agents/${agente}/files/${foto}`).expect(200);

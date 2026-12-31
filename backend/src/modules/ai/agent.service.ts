@@ -18,6 +18,7 @@ import { claseDeArchivo, FileReaderService } from './file-reader.service.js';
 import { agenteDelCanal, agenteDelChat, agentePrincipal } from '../agents/agent-resolve.js';
 import { AiBudgetExceededError, AiDailyCapExceededError, AiGatewayService, AiUnavailableError } from './ai-gateway.service.js';
 import { agentTurnSchema, MAX_ENVIOS_POR_RESPUESTA, buildAgentSystem, buildPersonContext, toChatHistory, textoParaLaIa, type AgentTurn } from './agent.prompts.js';
+import { motivoDeFallo } from './motivo-de-fallo.js';
 import { SUGGESTED_MODELS } from './providers/ai-provider.js';
 import { AiSuggestionsService } from './ai-suggestions.service.js';
 import { AiLessonsService } from './ai-lessons.service.js';
@@ -135,7 +136,7 @@ export class AgentService {
       if (!ahora || ahora.status !== 'BOT' || !ahora.aiEnabled || ahora.aiState !== 'ATTENDING') return false;
       const r = await this.inbox
         .sendAgentFile(accountId, conversationId, archivo, { senderType: 'AI', aiModel })
-        .catch((err: Error) => ({ sent: false as const, reason: err.message }));
+        .catch((err: Error) => ({ sent: false as const, reason: motivoDeFallo(err) }));
       if (!r.sent) {
         await this.routing.handoff(accountId, conversationId, { reason: `No se pudo enviar «${archivo.name}»: ${r.reason}` });
         return false;
@@ -307,8 +308,13 @@ export class AgentService {
         // Modo entrenamiento: nada llega al cliente hasta que una persona envíe la propuesta (o la corrija).
         if (cfg.trainingMode) await this.suggestions.create(accountId, conversationId, { text: texto, model, source: 'TRAINING', ...(archivos.length ? { fileIds: archivos.map((f) => f.id) } : {}) });
         else {
-          await this.inbox.sendAsAi(accountId, conversationId, texto, model);
+          const salida = await this.inbox.sendAsAi(accountId, conversationId, texto, model);
           enviado = true;
+          // Sin el texto no salen archivos sueltos: lo toma una persona.
+          if (archivos.length && salida?.status === 'FAILED') {
+            await this.routing.handoff(accountId, conversationId, { reason: 'No se pudo enviar la respuesta con sus archivos' });
+            return { enviado, vistos: new Set(history.map((m) => m.id)) };
+          }
           if (!(await this.enviarArchivos(accountId, conversationId, archivos, model))) return { enviado, vistos: new Set(history.map((m) => m.id)) };
         }
       }

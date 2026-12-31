@@ -14,7 +14,7 @@ function formulario(datos: unknown, archivo?: File | null) {
 
 /** `clientId` identifica ESTE envío: si se repite (reintento tras un corte), el servidor no manda otro mensaje. */
 export type SendInput =
-  | { type: "TEXT"; body: string; clientId?: string; replyToMessageId?: string }
+  | { type: "TEXT"; body: string; clientId?: string; replyToMessageId?: string; /** La propuesta de la IA que se está enviando. */ suggestionId?: string }
   | { type: "NOTE"; body: string; clientId?: string }
   /** Un lugar en el mapa: coordenadas y, si se escribieron, el nombre y la dirección que se muestran en el mensaje. */
   | { type: "LOCATION"; latitude: number; longitude: number; name?: string; address?: string; clientId?: string }

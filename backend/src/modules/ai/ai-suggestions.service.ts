@@ -5,6 +5,7 @@ import { TenantContext } from '../../common/context/tenant-context.js';
 import { InboxService } from '../inbox/inbox.service.js';
 import { onDomain, type DomainEventEnvelope } from '../events/domain-events.js';
 import { HIT_WINDOW, classify, summarize, type SuggestionStatus } from './suggestion-metrics.js';
+import { motivoDeFallo } from './motivo-de-fallo.js';
 
 export interface CreateSuggestionInput {
   text: string;
@@ -80,7 +81,8 @@ export class AiSuggestionsService {
     await this.inbox.get(conversationId);
     const pending = await this.pending(accountId, conversationId);
     if (!pending) return;
-    await this.prisma.aiSuggestion.updateMany({ where: { id: pending.id, accountId, status: 'PENDING' }, data: { fileIds: pending.fileIds.filter((id) => id !== fileId) } });
+    // En una sola instrucción: dos quitados a la vez no se pisan.
+    await this.prisma.$executeRaw`UPDATE "AiSuggestion" SET "fileIds" = array_remove("fileIds", ${fileId}) WHERE "id" = ${pending.id} AND "accountId" = ${accountId} AND "status" = 'PENDING'`;
     await this.inbox.emitConversation(accountId, conversationId);
   }
 
@@ -131,12 +133,18 @@ export class AiSuggestionsService {
     });
     if (!res.count) return;
     await this.inbox.emitConversation(e.accountId, e.payload.conversationId);
-    // La persona mandó la propuesta (tal cual o editada): sus archivos salen detrás. Si escribió otra cosa, no.
-    if (outcome.status === 'UNUSED') return;
-    for (const archivo of await this.filesOf(e.accountId, pending.fileIds)) {
+    // Sus archivos salen solo si la persona mandó la propuesta: idéntica, o usándola y editándola. Parecerse no basta.
+    const laUso = outcome.status === 'SENT_AS_IS' || (outcome.status === 'EDITED' && (message.payload as { suggestionId?: string } | null)?.suggestionId === pending.id);
+    if (!laUso) return;
+    const archivos = await this.filesOf(e.accountId, pending.fileIds);
+    if (message.status === 'FAILED') {
+      if (archivos.length) await this.inbox.addSystemNote(e.accountId, e.payload.conversationId, 'El texto no salió: sus archivos tampoco se enviaron.');
+      return;
+    }
+    for (const archivo of archivos) {
       const r = await this.inbox
         .sendAgentFile(e.accountId, e.payload.conversationId, archivo, { senderType: 'USER', senderUserId: e.payload.userId })
-        .catch((err: Error) => ({ sent: false as const, reason: err.message }));
+        .catch((err: Error) => ({ sent: false as const, reason: motivoDeFallo(err) }));
       if (!r.sent) await this.inbox.addSystemNote(e.accountId, e.payload.conversationId, `No se pudo enviar «${archivo.name}»: ${r.reason}`);
     }
   }

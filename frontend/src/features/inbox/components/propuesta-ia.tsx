@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/primitives";
 export function PropuestaIa({
   texto,
   archivos = [],
+  conArchivos = false,
   onQuitarArchivo,
   puedeEscribir,
   motivoSinCaja,
@@ -28,6 +29,8 @@ export function PropuestaIa({
   texto: string;
   /** Lo que sale detrás del texto si la persona envía la propuesta. */
   archivos?: { id: string; name: string }[];
+  /** Lo que hay en el cuadro viene de esta propuesta. */
+  conArchivos?: boolean;
   onQuitarArchivo?: (id: string) => void;
   puedeEscribir: boolean;
   /** Por qué no hay cuadro de texto (solo cuando `puedeEscribir` es falso). */
@@ -68,7 +71,7 @@ export function PropuestaIa({
       </p>
       {archivos.length ? (
         <div className="flex flex-wrap items-center gap-1.5 text-[12px]">
-          <span className="text-muted">Al enviarla también va:</span>
+          <span className="text-muted">{conArchivos ? "Al enviarla también va:" : "Solo van si usas esta respuesta:"}</span>
           {archivos.map((a) => (
             <span key={a.id} data-testid="propuesta-ia-archivo" className="flex max-w-full items-center gap-1 rounded-full border border-border bg-surface pl-2.5">
               <Paperclip className="size-3 shrink-0 text-muted" aria-hidden />

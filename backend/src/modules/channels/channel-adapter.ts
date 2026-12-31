@@ -146,6 +146,8 @@ export interface ChannelAdapter {
   readonly recipientIdentifier: IdentifierType[];
   /** ¿Permite reaccionar con emoji a un mensaje? */
   readonly canReact?: boolean;
+  /** Muestra «escribiendo…» respondiendo a ese mensaje (lo marca además como visto). */
+  typing?(channel: ChannelConnection, externalMessageId: string): Promise<void>;
   /** Pide al canal el archivo de un mensaje recibido (por su id en el canal). Falla si ya no está disponible. */
   fetchMedia?(channel: ChannelConnection, providerMediaId: string): Promise<{ data: Uint8Array; mimeType: string }>;
   send(channel: ChannelConnection, target: OutboundTarget, message: OutboundMessage): Promise<SendResult>;

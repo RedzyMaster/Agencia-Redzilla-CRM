@@ -130,6 +130,21 @@ export class WhatsAppCloudAdapter implements ChannelAdapter {
     return { externalId: data.messages[0].id };
   }
 
+  async typing(channel: ChannelConnection, externalMessageId: string): Promise<void> {
+    if (!channel.credentials) return;
+    const creds = JSON.parse(this.crypto.decrypt(channel.credentials)) as WhatsAppCredentials;
+    const res = await fetch(`https://graph.facebook.com/${env().META_GRAPH_VERSION}/${channel.externalId}/messages`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${creds.accessToken}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ messaging_product: 'whatsapp', status: 'read', message_id: externalMessageId, typing_indicator: { type: 'text' } }),
+      signal: AbortSignal.timeout(5_000),
+    }).catch(() => {
+      // El error original puede repetir la cabecera con el token.
+      throw new Error('No se pudo contactar a WhatsApp');
+    });
+    if (!res.ok) throw new Error(`WhatsApp no mostró «escribiendo…» (HTTP ${res.status})`);
+  }
+
   /**
    * Bloquea o desbloquea a un número en WhatsApp (API «Block Users»). Meta solo deja bloquear a quien escribió al negocio
    * en las últimas 24 h; en otro caso responde con error y se explica con palabras claras.

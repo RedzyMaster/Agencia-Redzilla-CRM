@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { AiAgentConfig, Message } from '../../generated/prisma/client.js';
 import type { AiChatMessage } from './providers/ai-provider.js';
 import { CRM_CONTEXT_CLOSE, CRM_CONTEXT_OPEN } from './agent.quotes.js';
+import { SECCION_NATURAL } from './conversacion-natural.js';
 import { accionPedidaSchema, momentoDeAcciones, seccionDeAcciones, type ContextoDeAcciones } from './agent-actions.js';
 
 /** Salida estructurada de un turno del agente: responde, etiqueta, precalifica y decide si pasa a humano. */
@@ -19,13 +20,21 @@ export const agentTurnSchema = z.object({
   summary: z.string().describe('Quién es, qué necesita, qué datos dio, objeciones y siguiente paso, en pocas líneas'),
   nextAction: z.string().nullable(),
 });
-export type AgentTurn = z.infer<typeof agentTurnSchema> & { actions?: z.infer<typeof accionPedidaSchema> | null };
+export type AgentTurn = z.infer<typeof agentTurnSchema> & { actions?: z.infer<typeof accionPedidaSchema> | null; more?: string[] | null; reaction?: string | null };
 
 /** Sin acciones encendidas, el turno es el de siempre. */
-export const schemaDelTurno = (conAcciones: boolean) => (conAcciones ? agentTurnSchema.extend({
+// Lo de la conversación natural, mal formado, tampoco puede tumbar la respuesta.
+const naturales = {
+  more: z.array(z.string()).nullish().catch(null).describe('Mensajes que siguen a `reply`, como mucho dos, o null'),
+  reaction: z.string().nullish().catch(null).describe('Emoji para reaccionar al último mensaje del cliente, o null'),
+};
+export const schemaDelTurno = (conAcciones: boolean, natural = false) => {
+  const base = natural ? agentTurnSchema.extend(naturales) : agentTurnSchema;
+  return conAcciones ? base.extend({
   // Un `actions` mal formado no puede tumbar la respuesta al cliente.
   actions: accionPedidaSchema.nullish().catch(null),
-}) : agentTurnSchema);
+  }) : base;
+};
 
 export interface PromptContext {
   config: Pick<AiAgentConfig, 'name' | 'instructions' | 'tone' | 'knowledgeBase' | 'qualificationCriteria'>;
@@ -42,6 +51,7 @@ export interface PromptContext {
   sendables?: { code: string; kind: string; name: string; whenToSend: string | null }[];
   /** Lo que puede hacer en el CRM, si tiene alguna acción encendida. */
   actions?: ContextoDeAcciones;
+  natural?: boolean;
 }
 
 export const MAX_ENVIOS_POR_RESPUESTA = 3;
@@ -110,6 +120,7 @@ export function buildAgentSystem(ctx: PromptContext): string {
     ...archivos,
     ...seccionDeEnvios(ctx.sendables),
     ...seccionDeAcciones(ctx.actions),
+    ...(ctx.natural ? SECCION_NATURAL : []),
     '',
     '## Precalificación',
     'Averigua estos criterios dentro de la conversación, en este orden, sin formularios, solo los que falten:',

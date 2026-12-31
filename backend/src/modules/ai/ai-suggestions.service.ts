@@ -122,7 +122,7 @@ export class AiSuggestionsService {
 
   /** Una persona envió un mensaje: si había una propuesta pendiente en ese chat, se mide contra lo que envió. */
   @OnEvent(onDomain('message.sent'))
-  async onSent(e: DomainEventEnvelope<{ conversationId: string; messageId: string; senderType: string; userId?: string }>) {
+  async onSent(e: DomainEventEnvelope<{ conversationId: string; messageId: string; senderType: string; userId?: string; textoCompleto?: string }>) {
     if (e.payload.senderType !== 'USER') return;
     const message = await this.inbox.messageForSystem(e.accountId, e.payload.messageId);
     if (!message || message.type !== 'TEXT' || !message.body || message.conversationId !== e.payload.conversationId) return;
@@ -130,16 +130,17 @@ export class AiSuggestionsService {
     if (message.clientId?.startsWith('sm:') || message.clientId?.startsWith('bc:')) return;
     const pending = await this.pending(e.accountId, e.payload.conversationId);
     if (!pending) return;
-    const outcome = classify(pending.text, message.body);
+    const enviado = e.payload.textoCompleto ?? message.body;
+    const outcome = classify(pending.text, enviado);
     // Solo gana una resolución: si otra llegó antes, la fila ya no está pendiente y no se toca.
     const res = await this.prisma.aiSuggestion.updateMany({
       where: { id: pending.id, status: 'PENDING' },
-      data: { status: outcome.status, similarity: outcome.similarity, finalText: message.body, messageId: message.id, resolvedAt: new Date(), resolvedById: e.payload.userId ?? null },
+      data: { status: outcome.status, similarity: outcome.similarity, finalText: enviado, messageId: message.id, resolvedAt: new Date(), resolvedById: e.payload.userId ?? null },
     });
     if (!res.count) return;
     await this.inbox.emitConversation(e.accountId, e.payload.conversationId);
     // Sus archivos salen solo si la persona mandó la propuesta: idéntica, o usándola y editándola. Parecerse no basta.
-    const laUso = outcome.status === 'SENT_AS_IS' || ((outcome.status === 'EDITED' || message.body.includes(pending.text)) && (message.payload as { suggestionId?: string } | null)?.suggestionId === pending.id);
+    const laUso = outcome.status === 'SENT_AS_IS' || ((outcome.status === 'EDITED' || enviado.includes(pending.text)) && (message.payload as { suggestionId?: string } | null)?.suggestionId === pending.id);
     if (!laUso) return;
     const plan = pending.actions as unknown as Accion[] | null;
     if (plan?.length && message.status !== 'FAILED') await this.acciones.ejecutar(e.accountId, e.payload.conversationId, plan);

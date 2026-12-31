@@ -6,7 +6,7 @@ tags: [sdd, spec, ia]
 timestamp: 2026-12-31T19:00:00Z
 topic: sdd
 slug: ia-ordenes-y-conversacion-natural
-branch: feat/ia-ordenes-y-natural
+branch: feat/ia-conversacion-natural
 status: aprobada
 ---
 

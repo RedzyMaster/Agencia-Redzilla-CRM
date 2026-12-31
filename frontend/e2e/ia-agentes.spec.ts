@@ -325,3 +325,20 @@ test.describe("Estado y borrado (dueño)", () => {
     await expect(fila(app, "Soporte")).toHaveCount(0);
   });
 });
+
+test.describe("Conversación natural (dueño)", () => {
+  test.use({ rol: "propietario" });
+
+  test("viene encendida, avisa del costo y se puede apagar", async ({ app }) => {
+    const estado = await simular(app);
+    await abrir(app, "/agente-ia?agente=a1");
+    const tarjeta = app.getByTestId("conversacion-natural");
+    const interruptor = tarjeta.getByRole("switch", { name: "Conversación natural" });
+    await expect(interruptor).toBeChecked();
+    await expect(tarjeta).toContainText("WhatsApp puede cobrar cada mensaje");
+    await interruptor.click();
+    await expect(tarjeta).toContainText("un solo mensaje");
+    await app.getByRole("button", { name: "Guardar cambios" }).click();
+    await expect.poll(() => estado.enviados[0]?.cuerpo).toEqual({ naturalConversation: false });
+  });
+});

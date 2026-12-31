@@ -19,6 +19,7 @@ export interface CambiosDeAgente {
   replyDelaySeconds?: number;
   actions?: string[];
   pauseOnHumanReply?: boolean;
+  naturalConversation?: boolean;
 }
 
 const CON_CANALES = { channels: { select: { channelId: true } }, _count: { select: { files: { where: { use: 'KNOWLEDGE', status: 'READY' } } } } } as const;
@@ -37,6 +38,7 @@ const publico = (a: Fila) => ({
   replyDelaySeconds: a.replyDelaySeconds,
   actions: a.actions,
   pauseOnHumanReply: a.pauseOnHumanReply,
+  naturalConversation: a.naturalConversation,
   /** Archivos ya leídos: cuentan como «sabe algo» aunque no haya texto escrito. */
   readFiles: a._count?.files ?? 0,
 });
@@ -138,6 +140,7 @@ export class AiAgentsService {
         replyDelaySeconds: origen.replyDelaySeconds,
         actions: origen.actions,
         pauseOnHumanReply: origen.pauseOnHumanReply,
+        naturalConversation: origen.naturalConversation,
       },
       include: CON_CANALES,
     });

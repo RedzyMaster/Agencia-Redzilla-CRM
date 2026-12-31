@@ -17,6 +17,7 @@ export interface Agente {
   actions: AccionDeAgente[];
   /** Con una persona en el chat: true = Redzy se pausa; false = sigue atendiendo. */
   pauseOnHumanReply: boolean;
+  naturalConversation: boolean;
   /** Archivos ya leídos. */
   readFiles: number;
 }

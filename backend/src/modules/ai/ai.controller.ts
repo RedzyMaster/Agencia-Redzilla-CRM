@@ -80,6 +80,7 @@ const agentSchema = z
     replyDelaySeconds: configSchema.shape.replyDelaySeconds.unwrap(),
     actions: z.array(z.enum(ACCIONES)).max(ACCIONES.length),
     pauseOnHumanReply: z.boolean(),
+    naturalConversation: z.boolean(),
   })
   .partial();
 

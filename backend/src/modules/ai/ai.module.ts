@@ -1,4 +1,5 @@
 import { AiAgentsService } from './ai-agents.service.js';
+import { AiAgentFilesService } from './ai-agent-files.service.js';
 import { Module } from '@nestjs/common';
 import { BullModule } from '@nestjs/bullmq';
 import { InboxModule } from '../inbox/inbox.module.js';
@@ -32,6 +33,7 @@ const providers = [AnthropicProvider, OpenAiProvider, GeminiProvider, OpenRouter
   controllers: [AiController, AdminAiController, AdminPlatformAiController],
   providers: [
     AiAgentsService,
+    AiAgentFilesService,
     ...providers,
     { provide: AI_PROVIDERS, useFactory: (...p: unknown[]) => p, inject: providers },
     AiGatewayService,

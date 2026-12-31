@@ -3,6 +3,7 @@ import { inflateSync } from 'node:zlib';
 import { InboxService } from '../inbox/inbox.service.js';
 import { AiBudgetExceededError, AiDailyCapExceededError, AiGatewayService } from './ai-gateway.service.js';
 import type { ArchivoParaLeer } from './providers/gemini-reader.js';
+import { MARCA_RECORTADO } from './agent.prompts.js';
 
 export type Lectura = { ok: true; text: string } | { ok: false; reason: string };
 
@@ -11,6 +12,8 @@ const MAX_BYTES = 14 * 1024 * 1024;
 const MAX_SEGUNDOS = 5 * 60;
 const MAX_PAGINAS = 20;
 const MAX_TEXTO = 6000;
+/** Lo que el agente aprende de un archivo puede ser más largo que lo que manda un cliente. */
+const MAX_TEXTO_APRENDIDO = 12_000;
 /** Audios que no dicen cuánto duran (mp3, aac, wav): 5 MB son unos 5 minutos a la calidad habitual. */
 const MAX_BYTES_SIN_DURACION = 5 * 1024 * 1024;
 
@@ -163,10 +166,10 @@ export class FileReaderService {
   }
 
   /** Un archivo que no es de ningún chat (la prueba de un agente): mismas reglas y mismo tope, sin guardar nada. */
-  async readLoose(accountId: string, tipo: string, data: Uint8Array): Promise<Lectura> {
+  async readLoose(accountId: string, tipo: string, data: Uint8Array, completo = false): Promise<Lectura> {
     const regla = reglaPara(claseDeArchivo(tipo), tipo);
     if (typeof regla === 'string') return { ok: false, reason: regla };
-    const archivo = { ...regla, data };
+    const archivo = { ...regla, data, ...(completo ? { completo } : {}) };
     const motivo = motivoContenido(archivo);
     return motivo ? { ok: false, reason: motivo } : this.pedir({ accountId }, archivo);
   }
@@ -174,7 +177,8 @@ export class FileReaderService {
   private async pedir(ctx: { accountId: string; conversationId?: string }, archivo: ArchivoParaLeer): Promise<Lectura> {
     try {
       const leido = (await this.gateway.readFile(ctx, archivo)).trim();
-      return { ok: true, text: leido.length > MAX_TEXTO ? `${leido.slice(0, MAX_TEXTO)} … (recortado)` : leido };
+      const tope = archivo.completo ? MAX_TEXTO_APRENDIDO : MAX_TEXTO;
+      return { ok: true, text: leido.length > tope ? `${leido.slice(0, tope)}${MARCA_RECORTADO}` : leido };
     } catch (err) {
       if (err instanceof AiDailyCapExceededError) return { ok: false, reason: 'Redzy agotó su tope de hoy' };
       if (err instanceof AiBudgetExceededError) return { ok: false, reason: 'Tope de gasto de IA alcanzado' };

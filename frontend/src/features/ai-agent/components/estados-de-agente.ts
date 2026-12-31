@@ -9,8 +9,8 @@ export const ESTADOS: Record<EstadoAgente, { etiqueta: string; que: string; tono
 };
 
 /** Lo que falta para que el agente sirva, en el orden de los tres pasos. */
-export function pasosQueFaltan(a: Pick<Agente, "instructions" | "knowledgeBase" | "channelIds">) {
-  return [!a.instructions.trim() && "cómo debe atender", !a.knowledgeBase.trim() && "qué debe saber", !a.channelIds.length && "dónde responde"].filter((x): x is string => !!x);
+export function pasosQueFaltan(a: Pick<Agente, "instructions" | "knowledgeBase" | "channelIds" | "readFiles">) {
+  return [!a.instructions.trim() && "cómo debe atender", !a.knowledgeBase.trim() && !a.readFiles && "qué debe saber", !a.channelIds.length && "dónde responde"].filter((x): x is string => !!x);
 }
 
 export const enLista = (cosas: string[]) => (cosas.length > 1 ? `${cosas.slice(0, -1).join(", ")} y ${cosas.at(-1)}` : (cosas[0] ?? ""));

@@ -66,8 +66,31 @@ model AiAgent {
 
   account  Account          @relation(fields: [accountId], references: [id], onDelete: Cascade)
   channels AiAgentChannel[]
+  files    AiAgentFile[]
 
   @@index([accountId])
+}
+
+/// Un archivo que el agente sabe: se lee una vez al subirlo y lo leído va a sus instrucciones.
+model AiAgentFile {
+  id         String   @id @default(cuid())
+  accountId  String
+  agentId    String
+  /// TEXT, DOCUMENT, IMAGE o AUDIO
+  kind       String
+  name       String
+  mimeType   String
+  sizeBytes  Int
+  storageRef String
+  /// READING, READY o FAILED
+  status     String   @default("READING")
+  readText   String?
+  readError  String?
+  createdAt  DateTime @default(now())
+
+  agent AiAgent @relation(fields: [agentId], references: [id], onDelete: Cascade)
+
+  @@index([accountId, agentId])
 }
 
 /// Qué agente atiende cada canal: a lo sumo uno.

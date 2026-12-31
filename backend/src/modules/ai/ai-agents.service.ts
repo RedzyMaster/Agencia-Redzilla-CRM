@@ -3,6 +3,7 @@ import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { TenantContext } from '../../common/context/tenant-context.js';
 import type { Prisma } from '../../generated/prisma/client.js';
+import { AiAgentFilesService } from './ai-agent-files.service.js';
 import { ajustesDeEstado, estadoDe, soloDigitos, type EstadoAgente } from '../agents/agent-resolve.js';
 
 export const MAX_AGENTES = 5;
@@ -18,7 +19,7 @@ export interface CambiosDeAgente {
   replyDelaySeconds?: number;
 }
 
-const CON_CANALES = { channels: { select: { channelId: true } } } as const;
+const CON_CANALES = { channels: { select: { channelId: true } }, _count: { select: { files: { where: { status: 'READY' } } } } } as const;
 type Fila = Prisma.AiAgentGetPayload<{ include: typeof CON_CANALES }>;
 
 const publico = (a: Fila) => ({
@@ -32,6 +33,8 @@ const publico = (a: Fila) => ({
   knowledgeBase: a.knowledgeBase,
   qualificationCriteria: a.qualificationCriteria,
   replyDelaySeconds: a.replyDelaySeconds,
+  /** Archivos ya leídos: cuentan como «sabe algo» aunque no haya texto escrito. */
+  readFiles: a._count?.files ?? 0,
 });
 
 /** Crear, editar y borrar los agentes de la cuenta activa. */
@@ -40,6 +43,7 @@ export class AiAgentsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly files: AiAgentFilesService,
   ) {}
 
   private get accountId() {
@@ -131,8 +135,9 @@ export class AiAgentsService {
       },
       include: CON_CANALES,
     });
+    await this.files.copy(accountId, id, agente.id);
     await this.audit.log('ai.agent.created', 'AiAgent', agente.id, { copyOf: id });
-    return publico(agente);
+    return this.get(agente.id);
   }
 
   async update(id: string, cambios: CambiosDeAgente) {
@@ -171,7 +176,9 @@ export class AiAgentsService {
     await this.fila(id);
     const accountId = this.accountId;
     if ((await this.prisma.aiAgent.count({ where: { accountId } })) === 1) throw new BadRequestException('Es tu único agente: apágalo en vez de borrarlo');
+    const refs = await this.files.refs(accountId, id);
     await this.prisma.aiAgent.delete({ where: { id } });
+    await this.files.cleanup(accountId, refs);
     await this.audit.log('ai.agent.deleted', 'AiAgent', id, {});
     return { deleted: true };
   }

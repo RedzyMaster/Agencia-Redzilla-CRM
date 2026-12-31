@@ -25,6 +25,23 @@ async function turno(mensajes: unknown[], lectura: { ok: boolean; text?: string;
   return { inbox, gateway, routing, reader };
 }
 
+describe('Lo que el agente sabe, en la respuesta real y en la propuesta al asesor', () => {
+  it('solo los archivos leídos de ese agente y esa cuenta llegan al modelo', async () => {
+    const agente = { id: 'ag1', enabled: true, autoReply: true, trainingMode: false, testOnly: false, name: 'Ana', instructions: '', tone: null, knowledgeBase: '', qualificationCriteria: [], replyDelaySeconds: 0 };
+    const findMany = vi.fn(async () => [{ name: 'precios.txt', readText: 'Corte: 30.000' }]);
+    const run = vi.fn(async () => ({ data: { reply: 'ok', handoff: false, handoffReason: null, summary: '', score: 0, qualification: [], tags: [] }, model: 'mock' }));
+    const prisma = { aiAgentChannel: { findFirst: async () => ({ agent: agente }) }, aiAgent: { count: async () => 1 }, aiAgentFile: { findMany }, account: { findUniqueOrThrow: async () => ({ name: 'R' }) } };
+    const inbox = { findForSystem: vi.fn(async () => ({ ...conv, channelId: 'ch1' })), get: vi.fn(async () => ({ ...conv, channelId: 'ch1' })), recentMessages: vi.fn(async () => [{ id: 't', type: 'TEXT', direction: 'INBOUND', body: '¿precio?', payload: null }]), sendAsAi: vi.fn(), marcarSinResponder: vi.fn(async () => {}), updateForSystem: vi.fn() };
+    const agent = new AgentService(prisma as never, {} as never, { bloqueada: vi.fn(async () => false), config: vi.fn(async () => ({})), run } as never, inbox as never, { findById: vi.fn(async () => ({ qualification: [] })), updateFromAi: vi.fn() } as never, { catalog: vi.fn(async () => []), tagPersonByNames: vi.fn() } as never, {} as never, { handoff: vi.fn() } as never, { publish: vi.fn() } as never, {} as never, {} as never, { activeForPrompt: vi.fn(async () => []) } as never, { record: vi.fn() } as never, {} as never);
+    await agent.runTurn('acc-1', 'c1', 'reply');
+    // El mismo orden que la pantalla usa para decir qué no cabe.
+    expect(findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { accountId: 'acc-1', agentId: 'ag1', status: 'READY' }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] }));
+    expect((run.mock.calls[0] as unknown as [unknown, { system: string }])[1].system).toContain('Corte: 30.000');
+    const asesor = await (agent as unknown as { chatForAdvisor(a: string, c: string): Promise<{ ctx?: { files?: unknown[] } }> }).chatForAdvisor('acc-1', 'c1');
+    expect(JSON.stringify(asesor)).toContain('Corte: 30.000');
+  });
+});
+
 describe('Turno con archivos del cliente', () => {
   it('lee el audio antes de responder y el modelo recibe lo que dice', async () => {
     const r = await turno([audio()], { ok: true, text: '¿Hasta qué hora atienden?' });

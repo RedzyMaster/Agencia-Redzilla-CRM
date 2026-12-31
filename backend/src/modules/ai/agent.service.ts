@@ -105,6 +105,13 @@ export class AgentService {
     return (await agentePrincipal(this.prisma, accountId)) ?? this.gateway.config(accountId);
   }
 
+  /** Lo leído de los archivos del agente. Sin agente guardado (ajustes viejos de la cuenta) no hay archivos. */
+  private async archivosDe(accountId: string, cfg: object) {
+    const agentId = (cfg as { id?: string }).id;
+    if (!agentId) return [];
+    return this.prisma.aiAgentFile.findMany({ where: { accountId, agentId, status: 'READY' }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { name: true, readText: true } });
+  }
+
   // ───────────── Disparadores ─────────────
 
   /** Cada mensaje entrante: si la IA atiende, agenda una respuesta (agrupa mensajes seguidos). */
@@ -202,6 +209,7 @@ export class AgentService {
     ]);
     const promptCtx = {
       lessons,
+      files: await this.archivosDe(accountId, cfg),
       config: cfg,
       accountName: account.name,
       personName: conversation.person.name,
@@ -310,7 +318,7 @@ export class AgentService {
       this.tags.catalog(accountId),
       this.lessons.activeForPrompt(accountId),
     ]);
-    const ctx = { config: cfg, accountName: account.name, personName: conversation.person.name, knownQualification: conversation.person.qualification, tagCatalog: catalog.map((t) => t.name), lessons };
+    const ctx = { config: cfg, accountName: account.name, personName: conversation.person.name, knownQualification: conversation.person.qualification, tagCatalog: catalog.map((t) => t.name), lessons, files: await this.archivosDe(accountId, cfg) };
     return { ctx, messages: toChatHistory(history, buildPersonContext(ctx)) };
   }
 
@@ -540,14 +548,14 @@ export class AgentService {
       agentId
         ? this.prisma.aiAgent.findFirst({ where: { id: agentId, accountId } }).then((a) => {
             if (!a) throw new NotFoundException('Agente no encontrado');
-            return ajustes(a);
+            return { ...ajustes(a), id: a.id };
           })
         : this.principal(accountId),
       this.prisma.account.findUniqueOrThrow({ where: { id: accountId }, select: { name: true } }),
       this.tags.catalog(accountId),
       this.lessons.activeForPrompt(accountId),
     ]);
-    const ctx = { config: cfg, accountName: account.name, tagCatalog: catalog.map((t) => t.name), lessons };
+    const ctx = { config: cfg, accountName: account.name, tagCatalog: catalog.map((t) => t.name), lessons, files: await this.archivosDe(accountId, cfg) };
     const result = await this.conMensajeClaro('probar a Redzy', () =>
       this.gateway.run(
         { accountId, task: 'LAB' },

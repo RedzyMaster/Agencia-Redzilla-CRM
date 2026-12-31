@@ -57,6 +57,7 @@ async function simular(app: Page) {
       estado.enviados.push({ metodo, ruta: `${id}/preview/file`, cuerpo: tipo });
       return route.fulfill({ json: tipo.startsWith("video") ? { ok: false, reason: "La IA todavía no puede ver un video" } : { ok: true, content: "[El cliente envió una imagen. Lo que se ve: «Un recibo»]" } });
     }
+    if (accion === "files") return route.fulfill({ json: [] });
     const cuerpo = peticion.postDataJSON() as Record<string, never> | null;
     if (metodo !== "GET") estado.enviados.push({ metodo, ruta: `${id ?? ""}${accion ? `/${accion}` : ""}`, cuerpo });
     const uno = estado.agentes.find((a) => a.id === id);

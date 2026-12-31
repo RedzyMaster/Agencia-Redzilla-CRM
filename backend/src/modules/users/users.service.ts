@@ -207,6 +207,9 @@ export class UsersService {
       where: { accountId_userId: { accountId, userId } },
       data: { presence, lastSeenAt: new Date() },
     });
+    // Informes suma el tiempo conectado con estos cambios.
+    const anterior = await this.prisma.presenceLog.findFirst({ where: { accountId, userId }, orderBy: { createdAt: 'desc' }, select: { presence: true } });
+    if (anterior?.presence !== presence) await this.prisma.presenceLog.create({ data: { accountId, userId, presence } });
     this.realtime.toAccount(accountId, 'presence.updated', { userId, presence });
     return { presence };
   }
@@ -228,6 +231,11 @@ export class UsersService {
   }
 
   /** P4 · Guarda (o quita, con null) el WhatsApp de la persona. Es suyo: solo toca su propia fila. El número ya viene validado. */
+  async guardarNombre(userId: string, name: string) {
+    await this.prisma.user.update({ where: { id: userId }, data: { name } });
+    return { name };
+  }
+
   async guardarWhatsapp(userId: string, whatsapp: string | null) {
     await this.prisma.user.update({ where: { id: userId }, data: { whatsapp } });
     return { whatsapp };

@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { abrir, desplazamientoHorizontal, expect, sesionDe, test, type Rol } from "./fixtures";
+import { abrir, desplazamientoHorizontal, expect, sesionDe, test, type Rol, verTourYGrupo } from "./fixtures";
 
 /**
  * C4 · Tour de bienvenida con Redzy. Corre en todos los anchos del proyecto; el celular (375 px) y el computador
@@ -50,6 +50,7 @@ async function quieto(l: Locator) {
 /** Abre la sección Ayuda y arranca el tour con «Repetir tour». */
 async function repetirTour(page: Page) {
   await abrir(page, "/ayuda");
+  await verTourYGrupo(page);
   await page.getByRole("button", { name: "Repetir tour" }).click();
   await expect(tarjeta(page)).toBeVisible();
 }
@@ -148,6 +149,7 @@ test.describe("Tour de bienvenida (C4)", () => {
     await repetirTour(app);
     for (let i = 0; i < 5; i++) await siguiente(app).click();
     await expect.poll(() => avisos).toBe(1);
+    await verTourYGrupo(app);
     await app.getByRole("button", { name: "Repetir tour" }).click();
     for (let i = 0; i < 5; i++) await siguiente(app).click();
     await expect.poll(() => avisos).toBe(2);
@@ -220,6 +222,7 @@ test.describe("Tour de bienvenida (C4)", () => {
   test("«Repetir tour» recuerda si ya lo hizo", async ({ app }) => {
     await entrar(app, "propietario", { tourVisto: true });
     await abrir(app, "/ayuda");
+    await verTourYGrupo(app);
     await expect(app.getByText(/Ya hiciste el tour/)).toBeVisible();
     expect((await caja(app.getByRole("button", { name: "Repetir tour" }))).height).toBeGreaterThanOrEqual(44);
   });

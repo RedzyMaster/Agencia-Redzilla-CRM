@@ -375,6 +375,28 @@ export class IdentityService {
     return out;
   }
 
+  /** El teléfono vigente de cada persona (E.164 sin «+»), por lotes. Quien no tiene, no vuelve. */
+  async phonesFor(accountId: string, personIds: string[]): Promise<Map<string, string>> {
+    const out = new Map<string, string>();
+    for (const ids of chunk(personIds, 5000)) {
+      const rows = await this.prisma.personIdentifier.findMany({
+        where: { accountId, personId: { in: ids }, type: 'PHONE', retiredAt: null },
+        orderBy: { createdAt: 'asc' },
+        select: { personId: true, value: true },
+      });
+      for (const r of rows) out.set(r.personId, r.value);
+    }
+    return out;
+  }
+
+  /** ¿Ese teléfono es de alguien que se dio de baja o está bloqueado en la cuenta? */
+  async phoneOptedOut(accountId: string, phone: string): Promise<boolean> {
+    return !!(await this.prisma.person.findFirst({
+      where: { accountId, mergedIntoId: null, AND: [{ OR: [{ optedOutAt: { not: null } }, { blockedAt: { not: null } }] }], identifiers: { some: { accountId, type: 'PHONE', value: phone, retiredAt: null } } },
+      select: { id: true },
+    }));
+  }
+
   /** Datos del contacto para los huecos de una plantilla. Solo trae esos dos campos, por lotes. */
   async fieldsFor(accountId: string, personIds: string[]): Promise<{ personId: string; name: string | null; firstName: string | null }[]> {
     const out: { personId: string; name: string | null; firstName: string | null }[] = [];

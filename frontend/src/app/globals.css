@@ -630,9 +630,10 @@ html.tema-cambiando *::after {
   background-size: 18px 18px;
 }
 
-/* Con los botones de ayuda a la vista (de 768 px en adelante), los avisos salen a su izquierda y no los tapan. */
+/* Con los botones de ayuda a la vista (de 768 px en adelante), los avisos salen a su izquierda y no los tapan, y las
+   páginas dejan abajo su alto para que ningún control quede debajo al llegar al final. */
 @media (min-width: 48rem) {
-  :root:has([data-testid="ayuda-flotante"]) { --ancho-de-la-ayuda: 74px; }
+  :root:has([data-testid="ayuda-flotante"]) { --ancho-de-la-ayuda: 74px; --alto-de-la-ayuda: 15rem; }
 }
 
 /* Embudo: en la tarjeta elegida (de color) el menú ⋮ y los íconos quedan en blanco. */
@@ -813,4 +814,18 @@ html.tema-cambiando *::after {
 @media (prefers-reduced-motion: reduce) {
   .redzy-despliega, .redzy-pliega, .redzy-nota-entra, .redzy-nota-sale, .redzy-cae, .redzy-rebote, .redzy-campo-abre, .redzy-confeti { animation: none !important; }
   .redzy-dibuja path { animation: none !important; stroke-dasharray: none; }
+}
+
+/* Suscripción · Al imprimir con el comprobante abierto, sale solo el comprobante. */
+@media print {
+  body:has([data-imprimible]) * {
+    visibility: hidden;
+  }
+  body:has([data-imprimible]) [data-imprimible],
+  body:has([data-imprimible]) [data-imprimible] * {
+    visibility: visible;
+  }
+  [data-imprimible] button {
+    display: none;
+  }
 }

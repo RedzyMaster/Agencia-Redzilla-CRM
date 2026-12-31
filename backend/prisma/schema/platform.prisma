@@ -9,6 +9,10 @@ enum AiTask {
   LAB
   /// Proponer lecciones a partir de las correcciones (papel INTERNO)
   LESSONS
+  /// Informes: leer de noche los chats que cambiaron (papel INTERNO)
+  ANALYZE
+  /// Leer un archivo del cliente: audio, imagen o PDF
+  READ
 }
 
 model AiAgentConfig {
@@ -37,6 +41,44 @@ model AiAgentConfig {
   updatedAt             DateTime @updatedAt
 
   account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+}
+
+/// Un agente de IA de la cuenta. Sin ninguno, valen los ajustes de AiAgentConfig para todos los canales.
+model AiAgent {
+  id                    String   @id @default(cuid())
+  accountId             String
+  name                  String   @default("Redzy")
+  enabled               Boolean  @default(true)
+  autoReply             Boolean  @default(true)
+  trainingMode          Boolean  @default(false)
+  /// true: solo contesta a los números de prueba
+  /// Entrenamiento que tenía antes de encender el de toda la cuenta; vacío si no está encendido.
+  trainingBefore        Boolean?
+  testOnly              Boolean  @default(false)
+  testPhones            String[] @default([])
+  instructions          String   @default("")
+  tone                  String?
+  knowledgeBase         String   @default("")
+  qualificationCriteria Json     @default("[]")
+  replyDelaySeconds     Int      @default(8)
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  account  Account          @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  channels AiAgentChannel[]
+
+  @@index([accountId])
+}
+
+/// Qué agente atiende cada canal: a lo sumo uno.
+model AiAgentChannel {
+  channelId String @id
+  agentId   String
+  accountId String
+
+  agent AiAgent @relation(fields: [agentId], references: [id], onDelete: Cascade)
+
+  @@index([agentId])
 }
 
 enum AiSuggestionSource {

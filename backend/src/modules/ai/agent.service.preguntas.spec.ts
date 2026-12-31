@@ -24,7 +24,7 @@ function setup(f: { turn?: Record<string, unknown>; conversation?: Record<string
     config: vi.fn(async () => ({ enabled: true, autoReply: true, trainingMode: false, replyDelaySeconds: 8, qualificationCriteria: [] })),
     run: vi.fn(async () => ({ data: { ...TURNO, ...f.turn }, model: 'mock-small', text: 'x', isFallback: false })),
   };
-  const prisma = { account: { findUniqueOrThrow: vi.fn(async () => ({ name: 'Redzilla' })) } };
+  const prisma = { aiAgentChannel: { findFirst: async () => null, createMany: async () => ({ count: 0 }) }, aiAgent: { count: async () => 0, findFirst: async () => null, findMany: async () => [] }, account: { findUniqueOrThrow: vi.fn(async () => ({ name: 'Redzilla' })) } };
   const record = vi.fn(async () => {
     if (f.recordError) throw f.recordError;
     return true;

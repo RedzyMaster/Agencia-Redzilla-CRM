@@ -215,7 +215,7 @@ test.describe("Permiso de difusiones en Equipo", () => {
       await expect(app.locator(ENLACE)).toHaveCount(1);
       if ((app.viewportSize()?.width ?? 0) >= 768) await expect(app.locator(ENLACE)).toBeVisible();
       await abrir(app, "/difusiones");
-      await expect(app.getByRole("heading", { name: "Difusiones" })).toBeVisible();
+      await expect(app.getByRole("heading", { name: /muchos clientes/ })).toBeVisible();
       await expect(app.getByText("No tienes permiso para usar difusiones")).toHaveCount(0);
       await expect(app.getByRole("link", { name: "Nueva difusión" }).first()).toBeVisible(); // con la lista vacía hay dos: arriba y en el aviso
     } finally {
@@ -238,22 +238,16 @@ test.describe("Permiso de difusiones en Equipo", () => {
 test.describe("Lista de difusiones", () => {
   test.use({ rol: "propietario" });
 
-  test("M34: una difusión a 10 muestra 10, 9, 8, 5, 2 y 3, cada uno con su porcentaje; de fallidos solo cantidad y porcentaje, sin enlace", async ({ app }) => {
+  test("M34: una difusión a 10 muestra enviados y, de ellos, cuántos llegaron, leyeron y respondieron; el detalle está en «Ver»", async ({ app }) => {
     await listaFingida(app, [difusion("b1", "Promo de diciembre", "FINISHED", { startedAt: "2026-12-02T15:00:00.000Z", finishedAt: "2026-12-02T15:10:00.000Z", numeros: { recipients: 10, sent: 9, delivered: 8, read: 5, failed: 2, replied: 3 } })]);
     await abrir(app, "/difusiones");
     const f = fila(app, "Promo de diciembre");
     await expect(f).toBeVisible();
-    await expect(dato(f, "recipients")).toContainText("Destinatarios");
-    await expect(dato(f, "recipients")).toContainText("10");
-    await expect(dato(f, "sent")).toContainText(/Enviados[\s\S]*9[\s\S]*90 %/);
-    await expect(dato(f, "delivered")).toContainText(/Entregados[\s\S]*8[\s\S]*80 %/);
-    await expect(dato(f, "read")).toContainText(/Vistos[\s\S]*5[\s\S]*50 %/);
-    await expect(dato(f, "failed")).toContainText(/Fallidos[\s\S]*2[\s\S]*20 %/);
-    await expect(dato(f, "replied")).toContainText(/Respondieron[\s\S]*3[\s\S]*30 %/);
-    // M35: de los fallidos, cantidad y porcentaje; no hay a dónde ir a ver motivos ni personas.
-    await expect(dato(f, "failed").getByRole("link")).toHaveCount(0);
-    await expect(dato(f, "failed").getByRole("button")).toHaveCount(0);
-    await expect(f.getByRole("link")).toHaveCount(0);
+    await expect(dato(f, "sent")).toContainText(/Enviados[\s\S]*9/);
+    await expect(dato(f, "delivered")).toContainText(/Llegaron[\s\S]*80 %/);
+    await expect(dato(f, "read")).toContainText(/Leyeron[\s\S]*50 %/);
+    await expect(dato(f, "replied")).toContainText(/Respondieron[\s\S]*3/);
+    await expect(f.getByRole("link", { name: "Ver" })).toHaveAttribute("href", "/difusiones/b1");
     await expect(f.getByRole("button", { name: /Cancelar/ })).toHaveCount(0);
     expect(await desplazamientoHorizontal(app)).toBe(0);
   });
@@ -282,8 +276,7 @@ test.describe("Lista de difusiones", () => {
 
     const enviando = fila(app, "Saliendo ahora mismo");
     await expect(enviando).toContainText("Enviando");
-    await expect(dato(enviando, "recipients")).toContainText("5.000");
-    await expect(dato(enviando, "sent")).toContainText(/1\.234[\s\S]*24,7 %/);
+    await expect(enviando).toContainText("1.255 de 5.000 personas"); // enviados más fallidos
     await expect(enviando.getByRole("button", { name: /Cancelar/ })).toBeVisible();
 
     const terminada = fila(app, "Ya terminada");
@@ -318,7 +311,7 @@ test.describe("Lista de difusiones", () => {
     await app.getByRole("link", { name: /Nueva difusión/ }).first().click();
     await expect(app).toHaveURL(/\/difusiones\/nueva$/);
     await expect(app.getByRole("heading", { name: "Nueva difusión" })).toBeVisible();
-    await expect(app.getByRole("heading", { name: "Plantilla", level: 2 })).toBeVisible();
+    await expect(app.getByRole("heading", { name: "Nombre y número" })).toBeVisible();
     await expect(app.getByLabel("Nombre de la difusión")).toBeVisible();
   });
 
@@ -346,7 +339,7 @@ test.describe("Lista de difusiones", () => {
     await listaFingida(app, filas);
     const socket = await socketSimulado(app);
     await abrir(app, "/difusiones");
-    await expect(dato(fila(app, "Saliendo ahora"), "sent")).toContainText(/3[\s\S]*30 %/);
+    await expect(fila(app, "Saliendo ahora")).toContainText("3 de 10 personas");
     await socket.conectado;
 
     let navegaciones = 0;
@@ -354,13 +347,9 @@ test.describe("Lista de difusiones", () => {
     // Lo que emite `BroadcastCountersService.emit`: id, estado, contadores y porcentajes (sin nombre ni fechas).
     socket.avisar({ id: "e1", status: "SENDING", ...resumen({ recipients: 10, sent: 9, delivered: 8, read: 5, failed: 2, replied: 3 }) });
     const f = fila(app, "Saliendo ahora");
-    await expect(dato(f, "sent")).toContainText(/9[\s\S]*90 %/);
-    await expect(dato(f, "delivered")).toContainText(/8[\s\S]*80 %/);
-    await expect(dato(f, "read")).toContainText(/5[\s\S]*50 %/);
-    await expect(dato(f, "failed")).toContainText(/2[\s\S]*20 %/);
-    await expect(dato(f, "replied")).toContainText(/3[\s\S]*30 %/);
+    await expect(f).toContainText("10 de 10 personas");
     // La otra fila no se toca, y el nombre y los datos que el aviso no trae se conservan.
-    await expect(dato(fila(app, "Otra en curso"), "sent")).toContainText(/1[\s\S]*25 %/);
+    await expect(fila(app, "Otra en curso")).toContainText("1 de 4 personas");
     await expect(f).toContainText("Enviando");
     expect(navegaciones).toBe(0);
     // Al terminar el envío, el aviso cambia el estado a «Terminada» y desaparece «Cancelar».
@@ -369,6 +358,8 @@ test.describe("Lista de difusiones", () => {
     filas[0] = difusion("e1", "Saliendo ahora", "FINISHED", { finishedAt: "2026-12-05T15:00:00.000Z", numeros: final });
     socket.avisar({ id: "e1", status: "FINISHED", ...resumen(final) });
     await expect(f).toContainText("Terminada");
+    await expect(dato(f, "delivered")).toContainText(/90 %/);
+    await expect(dato(f, "replied")).toContainText("3");
     await expect(f.getByRole("button", { name: /Cancelar/ })).toHaveCount(0);
     expect(navegaciones).toBe(0);
   });
@@ -537,7 +528,7 @@ test.describe("Lista: arreglos de la revisión", () => {
     await expect(nunca.locator("[data-stat]")).toHaveCount(0);
     const amedias = fila(app, "Cancelada a medias");
     await expect(amedias).not.toContainText("No llegó a enviarse.");
-    await expect(dato(amedias, "sent")).toContainText(/4[\s\S]*40 %/);
+    await expect(dato(amedias, "sent")).toContainText("4");
   });
 
   test("el motivo «a mano» no dice quién la canceló: un propietario ve las de otros", async ({ app }) => {
@@ -635,7 +626,7 @@ test.describe("Lista: arreglos de la revisión", () => {
     await abrir(app, "/difusiones");
     await socket.conectado;
     await app.waitForLoadState("networkidle");
-    await expect(dato(fila(app, "Saliendo ahora"), "sent")).toContainText(/3[\s\S]*30 %/);
+    await expect(fila(app, "Saliendo ahora")).toContainText("3 de 10 personas");
 
     // Una petición de la lista sale y queda esperando (con los números viejos)…
     lista.retener = true;
@@ -643,14 +634,14 @@ test.describe("Lista: arreglos de la revisión", () => {
     await expect.poll(() => lista.retenidas.length).toBe(1);
     // …llega un aviso con números más nuevos…
     socket.avisar({ id: "e1", status: "SENDING", ...resumen({ recipients: 10, sent: 9, delivered: 8, read: 5, failed: 0, replied: 0 }) });
-    await expect(dato(fila(app, "Saliendo ahora"), "sent")).toContainText(/9[\s\S]*90 %/);
+    await expect(fila(app, "Saliendo ahora")).toContainText("9 de 10 personas");
     // …y recién entonces llega la respuesta vieja: no debe pisar lo nuevo.
     const llego = app.waitForResponse((r) => /\/api\/broadcasts$/.test(r.url()) && r.request().method() === "GET");
     await lista.retenidas[0]();
     await llego;
     // Un cuadro de pantalla después de la respuesta: lo que se iba a pintar con ella ya se pintó.
     await app.evaluate(() => new Promise<void>((listo) => requestAnimationFrame(() => setTimeout(listo, 0))));
-    await expect(dato(fila(app, "Saliendo ahora"), "sent")).toContainText(/9[\s\S]*90 %/);
+    await expect(fila(app, "Saliendo ahora")).toContainText("9 de 10 personas");
   });
 });
 

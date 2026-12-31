@@ -21,6 +21,22 @@ export class MockProvider implements AiProvider {
       const text = JSON.stringify(propuesta);
       return { text, data: input.schema ? (input.schema.parse(propuesta) as T) : undefined, inputTokens: Math.ceil((input.system.length + frase.length) / 4), outputTokens: Math.ceil(text.length / 4), cachedTokens: 0 };
     }
+    // Informes: el análisis nocturno de un chat.
+    if (input.task === 'ANALYZE') {
+      const chat = (input.messages.at(-1)?.content ?? '').toLowerCase();
+      const molesto = /(molest|demora|no llega|p[eé]simo|reclamo)/.test(chat);
+      const promete = /asesor: .*(te env[ií]o|ma[ñn]ana te|te confirmo)/.test(chat);
+      const lectura = {
+        animo: molesto ? 'MOLESTO' : /gracias/.test(chat) ? 'CONTENTO' : 'NEUTRO',
+        problema: /(demora|no llega|env[ií]o)/.test(chat) ? 'ENVIO' : /precio|cu[aá]nto|caro/.test(chat) ? 'PRECIO' : null,
+        seguimiento: molesto ? 'Está molesto y espera solución' : /precio|cu[aá]nto/.test(chat) ? 'Pidió precio y no ha cerrado' : null,
+        sugerencia: molesto ? 'Pide disculpas y da una solución' : /precio|cu[aá]nto/.test(chat) ? 'Envíale el precio y pregunta si lo quiere' : null,
+        promesa: promete ? 'Quedó en enviarle algo' : null,
+        promesaPara: null,
+        promesaCumplida: false,
+      };
+      return { text: JSON.stringify(lectura), data: input.schema?.parse(lectura) as T, inputTokens: Math.ceil(chat.length / 4), outputTokens: 40, cachedTokens: 0 };
+    }
     // El contexto del CRM va pegado al primer mensaje: no es algo que haya dicho el cliente.
     const said = input.messages.filter((m) => m.role === 'user').map((m) => withoutCrmContext(m.content));
     const lastUser = said.at(-1) ?? '';

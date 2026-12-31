@@ -42,9 +42,18 @@ export const audienceSchema = z
     filters: filtersSchema.optional(),
     importId: z.string().min(1).max(64).optional(),
     all: z.literal(true).optional(),
+    /** Quienes tienen un seguimiento pendiente según la IA. */
+    followUp: z.literal(true).optional(),
+    /** Un grupo de otra difusión: quienes no la han leído, o la leyeron y no respondieron. */
+    fromBroadcast: z.object({ id: z.string().min(1).max(64), group: z.enum(['UNREAD', 'UNANSWERED']) }).strict().optional(),
+    /** Deja fuera a quien recibió una difusión en los últimos 3 días. Apagado si no viene. */
+    skipRecent: z.literal(true).optional(),
   })
   .strict()
-  .refine((a) => (a.all ? !a.filters && !a.importId : !!a.filters || !!a.importId), 'La audiencia necesita filtros, un archivo, o all: true para todos los contactos');
+  .refine((a) => {
+    const picked = !!a.filters || !!a.importId || !!a.followUp || !!a.fromBroadcast;
+    return a.all ? !picked : picked;
+  }, 'La audiencia necesita filtros, un archivo, o all: true para todos los contactos');
 
 const fallback = z.string().transform(cleanSlotText).pipe(z.string().min(1).max(200));
 
@@ -75,6 +84,8 @@ export const definitionSchema = z.object({
   /** Archivo de la biblioteca para la cabecera. El identificador de Meta no se guarda con la difusión (R34). */
   mediaFileId: z.string().min(1).max(64).nullish(),
   audience: audienceSchema,
+  /** Cuándo sale, con zona. En la vista previa fija la tarifa del costo; al crear, programa. */
+  at: z.iso.datetime({ offset: true }).optional(),
 });
 export type Definition = z.infer<typeof definitionSchema>;
 
@@ -86,6 +97,9 @@ export type Definition = z.infer<typeof definitionSchema>;
 export const createSchema = definitionSchema.extend({
   consent: z.boolean().optional(),
   requestKey: z.string().trim().min(1).max(128),
-  at: z.iso.datetime({ offset: true }).optional(),
 });
 export type CreateInput = z.infer<typeof createSchema>;
+
+/** Enviarse una prueba: lo que se necesita del mensaje y el número que la recibe. */
+export const testSchema = definitionSchema.pick({ channelId: true, template: true, variables: true, mediaFileId: true }).extend({ phone: z.string().trim().min(7).max(30) });
+export type TestInput = z.infer<typeof testSchema>;

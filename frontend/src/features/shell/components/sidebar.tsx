@@ -20,7 +20,7 @@ import { useMenu } from "../hooks/use-menu";
 import type { NavItem } from "../navigation";
 import { useVista } from "../store/vista.store";
 import { PerfilMenu } from "./perfil-menu";
-import { PlanPastilla } from "./plan-pastilla";
+import { PlanTarjeta } from "./plan-pastilla";
 import { useCuentas } from "./lista-de-cuentas";
 
 /** Globo blanco que sale a la derecha de un ícono cuando el menú está contraído (reemplaza el aviso gris del navegador). */
@@ -268,16 +268,11 @@ export function Sidebar({ onOpenPalette }: { onOpenPalette: () => void }) {
               </Fragment>
             ))
           : null}
-        {/* El tema va al final de los bloques. */}
-        <div aria-hidden className="mx-3 border-t border-white/15" />
-        <div className="pt-3 pb-2">
-          <TemaSwitch compacto={compacto} />
-        </div>
       </nav>
 
       <div className="space-y-0.5 border-t border-white/10 p-3">
         {/* Semáforo del plan, justo encima del perfil. */}
-        <PlanPastilla compacto={compacto} className="mb-1" />
+        <PlanTarjeta compacto={compacto} className="mb-1" />
 
         {/* Perfil: nombre y nivel de acceso; todo el recuadro abre el menú (Perfil, Suscripción, Soporte, Cerrar sesión). */}
         <PerfilMenu
@@ -296,6 +291,8 @@ export function Sidebar({ onOpenPalette }: { onOpenPalette: () => void }) {
             </>
           )}
         </PerfilMenu>
+        {/* Claro u oscuro, abajo del todo. */}
+        <TemaSwitch compacto={compacto} />
       </div>
       {dialogoEntrar}
     </aside>

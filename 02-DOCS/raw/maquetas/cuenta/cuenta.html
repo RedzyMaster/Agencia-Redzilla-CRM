@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Maqueta · Perfil, Suscripción y Ayuda</title>
+<style>
+:root{--r:#e5232a;--r2:#a50f14;--n:#17171a;--f:#f6f6f3;--b:#e6e5e0;--m:#6f6e68;--s:#fff}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--f);color:var(--n);font:14px/1.45 system-ui,"Segoe UI",sans-serif}
+.top{position:sticky;top:0;z-index:5;background:var(--n);color:#fff;display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px 16px}
+.top small{margin-right:auto;color:#aaa;letter-spacing:.08em;font-size:11px}
+.top button{background:#2a2a2e;color:#fff;border:0;border-radius:99px;padding:8px 14px;cursor:pointer;font:inherit}
+.top button.on{background:var(--r)}
+main{max-width:980px;margin:0 auto;padding:20px 16px 60px;display:none}
+main.on{display:block}
+.kick{font-size:11px;letter-spacing:.1em;color:var(--m);font-weight:700;text-transform:uppercase}
+h1{font-size:28px;font-weight:900;letter-spacing:-.02em;margin-bottom:14px}
+h1 span{color:var(--r)}
+h2{font-size:15px;margin-bottom:12px}
+.card{background:var(--s);border:1px solid var(--b);border-radius:22px;padding:18px;margin-bottom:14px}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:14px}.g3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.g2>.card,.g3>.card{margin:0}
+.hero{display:flex;align-items:center;gap:16px;border-radius:24px;padding:16px 20px;color:#fff;background:linear-gradient(100deg,#201417 45%,#8d1217);margin-bottom:14px}
+.hero img{width:112px;height:112px;object-fit:contain}
+.hero .t{flex:1;min-width:0}.hero b{font-size:20px;display:block}.hero p{color:#f0cccc;font-size:13px}
+.btn{border:1px solid var(--b);background:#fff;border-radius:12px;padding:9px 14px;font:600 13px inherit;font-family:inherit;cursor:pointer}
+.btn.r{background:var(--r);border-color:var(--r);color:#fff}
+.btn.big{padding:13px 20px;font-size:15px}
+.row{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--b)}
+.row:first-of-type{border-top:0}.row .t{flex:1;min-width:0}.row small{display:block;color:var(--m)}
+.ic{width:42px;height:42px;border-radius:14px;background:#f1f0ec;display:grid;place-items:center;font-size:19px;flex:none}
+.tag{font-size:11px;font-weight:800;border-radius:99px;padding:3px 10px;background:#e3f6ea;color:#11703a}
+.tag.a{background:#fff2d6;color:#8a5a00}.tag.x{background:#fde4e4;color:var(--r2)}
+input,select{width:100%;border:1px solid var(--b);border-radius:12px;padding:10px 12px;font:inherit;background:#fff}
+label{font-size:12px;color:var(--m);display:block;margin:8px 0 4px}
+.bar{height:8px;border-radius:9px;background:#eeede8;overflow:hidden;margin-top:6px}.bar i{display:block;height:100%;background:var(--r);border-radius:9px}
+.kpi{border:1px solid var(--b);border-radius:18px;padding:14px;background:#fff}.kpi small{color:var(--m)}.kpi b{display:block;font-size:24px;font-weight:900}
+.kpi.red{background:linear-gradient(135deg,#ee3a3f,var(--r2));color:#fff;border:0}.kpi.red small{color:#ffd9da}
+table{width:100%;border-collapse:collapse}th{text-align:left;font-size:11px;color:var(--m);text-transform:uppercase;padding:8px}td{padding:12px 8px;border-top:1px solid var(--b)}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}.chips button{border:1px solid var(--b);background:#fff;border-radius:99px;padding:7px 14px;cursor:pointer;font:inherit}.chips button.on{background:var(--n);color:#fff}
+.tile{background:#fff;border:1px solid var(--b);border-radius:20px;padding:14px;cursor:pointer}.tile:hover{border-color:var(--r)}.tile b{display:block;margin-top:8px}.tile small{color:var(--m)}
+details{border-top:1px solid var(--b);padding:12px 0}summary{cursor:pointer;font-weight:600}details p{color:var(--m);padding-top:6px}
+.video{aspect-ratio:16/9;border-radius:16px;background:linear-gradient(135deg,#2a1a1d,#8d1217);display:grid;place-items:center;color:#fff;font-size:30px}
+.modal{display:none;position:fixed;inset:0;background:#0009;z-index:9;place-items:center;padding:16px}.modal.on{display:grid}.modal .card{width:min(420px,100%);margin:0}
+@media(max-width:720px){.g2,.g3{grid-template-columns:1fr}.hero{flex-wrap:wrap}.hero img{width:80px;height:80px}.ocultar{display:none}}
+</style>
+</head>
+<body>
+<div class="top"><small>MAQUETA · datos inventados</small>
+<button class="on" onclick="ver('perfil',this)">1. Perfil</button><button onclick="ver('plan',this)">2. Suscripción y pagos</button><button onclick="ver('ayuda',this)">3. Centro de ayuda</button></div>
+
+<main id="perfil" class="on">
+  <p class="kick">Tu cuenta · Perfil</p><h1>Hola, <span>Daniel</span></h1>
+  <div class="hero"><img src="saluda.webp" alt=""><div class="t"><b>Daniel Gómez · Propietario</b><p>Tienda Demo · daniel@ejemplo.co</p><p style="margin-top:8px">Tu perfil está al 75 %. Falta tu WhatsApp para avisos.</p><div class="bar" style="background:#ffffff30"><i style="width:75%;background:#fff"></i></div></div><button class="btn">Completar</button></div>
+  <div class="g2">
+    <div class="card"><h2>Tus datos</h2><label>Tu nombre</label><input value="Daniel Gómez"><label>Nombre del negocio</label><input value="Tienda Demo"><label>Correo (con el que entras)</label><input value="daniel@ejemplo.co" disabled><p style="margin-top:12px"><button class="btn r">Guardar cambios</button></p></div>
+    <div class="card"><h2>WhatsApp para avisos</h2><p style="color:var(--m);margin-bottom:8px">Aquí te avisamos del cobro de tu plan.</p><label>Número</label><input placeholder="+57 300 123 4567"><p style="margin-top:12px"><button class="btn r">Guardar WhatsApp</button></p>
+      <div class="row" style="margin-top:14px;border-top:1px solid var(--b)"><span class="ic">🌗</span><div class="t"><b>Tema</b><small>Claro u oscuro</small></div><button class="btn">Claro</button></div>
+      <div class="row"><span class="ic">🔔</span><div class="t"><b>Sonido de mensajes</b><small>Cuando llega un chat</small></div><button class="btn">Activado</button></div></div>
+  </div>
+  <div class="card" style="margin-top:14px"><h2>Seguridad</h2>
+    <div class="row"><span class="ic">🇬</span><div class="t"><b>Google</b><small>Entras con tu cuenta de Google</small></div><span class="tag">Conectado</span></div>
+    <div class="row"><span class="ic">🔑</span><div class="t"><b>Contraseña</b><small>Te enviamos un enlace a tu correo para crearla o cambiarla</small></div><button class="btn">Crear contraseña</button></div>
+    <div class="row"><span class="ic">💻</span><div class="t"><b>Otros dispositivos</b><small>¿Entraste en un computador ajeno? Ciérralo desde aquí</small></div><button class="btn">Cerrar las demás sesiones</button></div>
+  </div>
+</main>
+
+<main id="plan">
+  <p class="kick">Tienda Demo · Suscripción</p><h1>Tu plan, <span>al día</span></h1>
+  <div class="hero"><img src="trofeo.webp" alt=""><div class="t"><b>Plan Básico <span class="tag">Activo</span></b><p style="font-size:26px;color:#fff;font-weight:900">$ 80.000 <span style="font-size:13px;font-weight:400">al mes</span></p><p>Próximo pago: del 1 al 5 de enero · quedan 6 días</p></div><button class="btn r big">💳 Pagar $ 80.000</button></div>
+  <div class="g3" style="margin-bottom:14px"><div class="kpi red"><small>Pagado este año</small><b>$ 240.000</b><small>3 pagos</small></div><div class="kpi"><small>Cliente desde</small><b>oct 2026</b><small>3 meses con nosotros</small></div><div class="kpi"><small>Activo hasta</small><b>5 ene</b><small>Se paga con Bold, sin débito automático</small></div></div>
+  <div class="g2">
+    <div class="card"><h2>Cuánto usas de tu plan</h2><p>Números de WhatsApp · <b>1 de 1</b></p><div class="bar"><i style="width:100%"></i></div><p style="margin-top:14px">Personas del equipo · <b>2 de 3</b></p><div class="bar"><i style="width:66%"></i></div><p style="margin-top:14px">Contactos activos · <b>240 de 5.000</b></p><div class="bar"><i style="width:5%"></i></div></div>
+    <div class="card"><h2>Lo que incluye tu plan</h2><div class="row"><span>✅</span><div class="t">Bandeja de WhatsApp y contactos</div></div><div class="row"><span>✅</span><div class="t">Redzy, tu asistente con IA</div></div><div class="row"><span>✅</span><div class="t">Difusiones e informes</div></div><div class="row"><span>⭐</span><div class="t">¿Necesitas más? <small>Te contamos el plan Profesional</small></div><button class="btn">Preguntar</button></div></div>
+  </div>
+  <div class="card" style="margin-top:14px"><h2>Historial de pagos</h2>
+    <div class="chips"><button class="on">2026</button><button>Todos</button><button>Pagados</button><button>Con problema</button></div>
+    <table><tr><th>Fecha</th><th>Concepto</th><th>Valor</th><th>Estado</th><th></th></tr>
+    <tr><td>3 dic 2026</td><td class="ocultar">Diciembre completo</td><td><b>$ 80.000</b></td><td><span class="tag">Pagado</span></td><td><button class="btn" onclick="recibo()">Comprobante</button></td></tr>
+    <tr><td>2 nov 2026</td><td class="ocultar">Noviembre completo</td><td><b>$ 80.000</b></td><td><span class="tag">Pagado</span></td><td><button class="btn" onclick="recibo()">Comprobante</button></td></tr>
+    <tr><td>1 nov 2026</td><td class="ocultar">Noviembre completo</td><td><b>$ 80.000</b></td><td><span class="tag x">No se cobró</span></td><td></td></tr>
+    <tr><td>12 oct 2026</td><td class="ocultar">20 días de octubre + noviembre</td><td><b>$ 80.000</b></td><td><span class="tag">Pagado</span></td><td><button class="btn" onclick="recibo()">Comprobante</button></td></tr></table>
+  </div>
+</main>
+
+<main id="ayuda">
+  <p class="kick">Centro de ayuda</p><h1>¿En qué te <span>ayudamos?</span></h1>
+  <div class="hero"><img src="inventor.webp" alt=""><div class="t"><b>Pregúntale a Redzy</b><p>Busca en preguntas y videos.</p><input placeholder="🔎 Por ejemplo: cómo enviar una difusión" style="margin-top:10px"></div></div>
+  <div class="g3">
+    <div class="tile"><span class="ic">🚀</span><b>Primeros pasos</b><small>Conecta tu WhatsApp</small></div>
+    <div class="tile"><span class="ic">💬</span><b>Bandeja y chats</b><small>Responder, asignar, etiquetar</small></div>
+    <div class="tile"><span class="ic">📣</span><b>Difusiones</b><small>Plantillas, listas, costos</small></div>
+    <div class="tile"><span class="ic">🤖</span><b>Redzy (IA)</b><small>Enseñarle tu negocio</small></div>
+    <div class="tile"><span class="ic">💳</span><b>Plan y pagos</b><small>Cobros y comprobantes</small></div>
+    <div class="tile"><span class="ic">🔐</span><b>Cuenta y equipo</b><small>Acceso y permisos</small></div>
+  </div>
+  <div class="g2" style="margin-top:14px">
+    <div class="card"><h2>Preguntas frecuentes</h2><details open><summary>¿Por qué no puedo escribirle a un cliente?</summary><p>Pasaron más de 24 horas desde su último mensaje. WhatsApp solo deja enviar una plantilla aprobada.</p></details><details><summary>¿Cuánto cuesta una difusión?</summary><p>La cobra Meta, no Redzilla. Antes de enviar ves el valor aproximado.</p></details><details><summary>¿Cuándo debo pagar?</summary><p>Del 1 al 5 de cada mes, desde Suscripción.</p></details></div>
+    <div class="card"><h2>Reportar un problema</h2><div class="chips"><button class="on">Algo no funciona</button><button>No sé cómo seguir</button><button>Mi pago</button><button>WhatsApp o plantillas</button><button>Falta algo</button></div><textarea rows="4" style="width:100%;border:1px solid var(--b);border-radius:12px;padding:10px;font:inherit" placeholder="¿Qué estabas haciendo y qué pasó?"></textarea><p style="color:var(--m);font-size:12px;margin:6px 0 10px">Se envía por WhatsApp con el nombre de tu cuenta y la pantalla donde estabas.</p><button class="btn r">Enviar a soporte</button></div>
+  </div>
+  <div class="card"><h2>Aprende con videos cortos</h2><div class="g3"><div><div class="video">▶</div><b>Conecta tu número</b></div><div><div class="video">▶</div><b>Tu primera difusión</b></div><div><div class="video">▶</div><b>Entrena a Redzy</b></div></div></div>
+  <div class="g2">
+    <div class="card"><h2>Habla con nosotros</h2><div class="row"><span class="ic">📱</span><div class="t"><b>WhatsApp de soporte</b><small>Te responde una persona</small></div><button class="btn r">Escribir</button></div><div class="row"><span class="ic">👥</span><div class="t"><b>Tu grupo de soporte</b><small>Dedicado a tu negocio</small></div><button class="btn">Abrir</button></div><div class="row"><span class="ic">🧭</span><div class="t"><b>Repetir el recorrido</b><small>Bienvenida y tour</small></div><button class="btn">Ver</button></div></div>
+    <div class="card"><h2>Novedades</h2><div class="row"><span class="ic">📣</span><div class="t"><b>Difusiones con filtros y gasto</b><small>30 de diciembre</small></div></div><div class="row"><span class="ic">📊</span><div class="t"><b>Informes con PDF</b><small>30 de diciembre</small></div></div><div class="row"><span class="ic">🏠</span><div class="t"><b>Resumen con pestañas</b><small>29 de diciembre</small></div></div></div>
+  </div>
+</main>
+
+<div class="modal" id="m" onclick="if(event.target===this)this.classList.remove('on')"><div class="card" style="text-align:center"><img src="celebra.webp" alt="" style="width:90px"><h2>Comprobante de pago</h2><p style="font-size:28px;font-weight:900">$ 80.000</p><p><span class="tag">Pagado</span></p><div style="text-align:left;margin-top:12px"><div class="row"><div class="t">Negocio</div><b>Tienda Demo</b></div><div class="row"><div class="t">Concepto</div><b>Plan Básico · diciembre</b></div><div class="row"><div class="t">Fecha</div><b>3 dic 2026</b></div><div class="row"><div class="t">Referencia Bold</div><b>RZ-4F7A-22</b></div></div><p style="margin-top:12px"><button class="btn r" onclick="window.print()">Descargar o imprimir</button> <button class="btn" onclick="m.classList.remove('on')">Cerrar</button></p></div></div>
+<script>
+function ver(id,b){document.querySelectorAll('main').forEach(x=>x.classList.toggle('on',x.id===id));document.querySelectorAll('.top button').forEach(x=>x.classList.toggle('on',x===b));scrollTo(0,0)}
+function recibo(){document.getElementById('m').classList.add('on')}
+</script>
+</body>
+</html>

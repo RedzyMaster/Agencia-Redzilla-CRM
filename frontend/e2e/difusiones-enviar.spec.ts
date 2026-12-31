@@ -2,6 +2,7 @@ import { mkdirSync } from "node:fs";
 import type { APIRequestContext, Browser, Locator, Page } from "@playwright/test";
 import { abrir, desplazamientoHorizontal, expect, sesionDe, test, type Rol } from "./fixtures";
 import { DIA, PREFIJO_REAL, URL_CREAR, protegerEnvios, type Salida } from "./red-de-envios";
+import { elegirPlantilla, elegirProgramar } from "./asistente";
 
 /**
  * Difusiones, asistente de cuatro pasos (T14): plantilla, datos, audiencia, revisar y enviar o programar; y la marca
@@ -192,22 +193,22 @@ interface Paso1 {
 }
 
 async function hacerPaso1(page: Page, o: Paso1) {
-  await expect(page.getByRole("heading", { name: "Plantilla", level: 2 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Nombre y número", level: 2 })).toBeVisible();
   await page.getByLabel("Nombre de la difusión").fill(o.nombre ?? "Promo de prueba");
   await page.getByLabel("Número de WhatsApp").selectOption({ label: o.canal ?? "WhatsApp Ventas" });
-  await page.getByRole("button", { name: new RegExp(o.plantilla, "i") }).first().click();
+  await elegirPlantilla(page, o.plantilla);
   await siguiente(page).click();
-  await expect(page.getByRole("heading", { name: "Datos de la plantilla", level: 2 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Variables", level: 2 })).toBeVisible();
 }
 
 /** Dato 1 = nombre de pila del contacto, con «cliente» de reserva. */
 async function datoNombre(page: Page, reserva = "cliente") {
-  await page.getByLabel("Dato 1: de dónde sale").selectOption({ label: "Dato del contacto: nombre de pila" });
+  await page.getByLabel("Dato 1: de dónde sale").getByRole("radio", { name: "Nombre del contacto" }).check();
   await page.getByLabel("Dato 1: texto de reserva").fill(reserva);
 }
 
 async function hacerPaso3Etiqueta(page: Page, nombre: string) {
-  await expect(page.getByRole("heading", { name: "Audiencia", level: 2 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "A quién", level: 2 })).toBeVisible();
   await page.getByRole("group", { name: "Etiquetas" }).getByRole("button", { name: nombre }).click();
 }
 
@@ -219,17 +220,17 @@ async function hastaRevisar(page: Page, o: { nombre?: string; plantilla?: string
   if (conDato) await datoNombre(page);
   await siguiente(page).click();
   if (o.todos) {
-    await page.getByRole("button", { name: "Todos los contactos", exact: true }).click();
+    await page.getByRole("group", { name: "Quién recibe" }).getByRole("button", { name: /^Todos/ }).click();
   } else {
     await hacerPaso3Etiqueta(page, o.etiqueta ?? "Interesado");
   }
-  await expect(page.getByTestId("conteo")).toContainText(/\d+ contacto/);
+  await expect(page.getByTestId("conteo")).toContainText(/\d+ la recibir/);
   await siguiente(page).click();
-  await expect(page.getByRole("heading", { name: "Revisar y enviar", level: 2 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Cuándo sale", level: 2 })).toBeVisible();
 }
 
 const casilla = (page: Page) => page.getByRole("checkbox", { name: CASILLA });
-const enviarAhora = (page: Page) => page.getByRole("button", { name: "Enviar ahora", exact: true });
+const enviarAhora = (page: Page) => page.getByRole("button", { name: /^Enviar( a .*)?$/ });
 const programar = (page: Page) => page.getByRole("button", { name: "Programar", exact: true });
 
 async function foto(page: Page, nombre: string) {
@@ -320,7 +321,11 @@ test.describe("El asistente", () => {
     // Sin número elegido no se ofrece ninguna plantilla.
     await expect(app.getByRole("button", { name: /Reactivacion/ })).toHaveCount(0);
     await app.getByLabel("Número de WhatsApp").selectOption({ label: "WhatsApp Ventas" });
-    for (const ofrecida of [/Aviso horario/, /Reactivacion/, /Seguimiento general/, /Aprobada extra/]) await expect(app.getByRole("button", { name: ofrecida })).toBeVisible();
+    const categoria = (nombre: RegExp) => app.getByRole("group", { name: "Categoría" }).getByRole("button", { name: nombre }).click();
+    await categoria(/^Utilidad/);
+    for (const ofrecida of [/Aviso horario/, /Seguimiento general/]) await expect(app.getByRole("button", { name: ofrecida })).toBeVisible();
+    await categoria(/^Marketing/);
+    for (const ofrecida of [/Reactivacion/, /Aprobada extra/]) await expect(app.getByRole("button", { name: ofrecida })).toBeVisible();
     for (const no of [/En revision meta/, /Rechazada meta/, /Codigo de acceso/, /De otra cuenta/]) await expect(app.getByRole("button", { name: no })).toHaveCount(0);
     // Solo números de WhatsApp conectados: el chat web no sale en la lista.
     const opciones = await app.getByLabel("Número de WhatsApp").locator("option").allTextContents();
@@ -356,7 +361,7 @@ test.describe("El asistente", () => {
     await conPlantillas(app, [plantilla("x-waba", "solo_de_otro_numero", "APPROVED", { wabaId: "WABA-OTRA" })]);
     await irANueva(app);
     await app.getByLabel("Número de WhatsApp").selectOption({ label: "WhatsApp Ventas" });
-    await app.getByRole("button", { name: /Seguimiento general/ }).click();
+    await elegirPlantilla(app, "seguimiento_general");
     await app.getByLabel("Nombre de la difusión").fill("Algo");
     await expect(siguiente(app)).toBeEnabled();
     // Quitar el número deja otra vez sin plantilla.
@@ -371,18 +376,18 @@ test.describe("El asistente", () => {
     await irANueva(app);
     await hacerPaso1(app, { plantilla: "reactivacion" });
     const origen = app.getByLabel("Dato 1: de dónde sale");
-    await expect(origen).toHaveValue("");
+    await expect(origen.locator("input:checked")).toHaveCount(0);
     await expect(siguiente(app)).toBeDisabled();
     await expect(app.getByText(/Falta:.*Dato 1/)).toBeVisible();
     // No se ofrece «columna del archivo»: la carga de archivo es otra entrega.
-    const opciones = (await origen.locator("option").allTextContents()).join("|");
+    const opciones = (await origen.locator("label").allTextContents()).join("|");
     expect(opciones).not.toMatch(/columna|archivo/i);
-    expect(opciones).toMatch(/nombre de pila/);
-    expect(opciones).toMatch(/nombre completo/);
+    expect(opciones).toMatch(/Nombre del contacto/);
+    expect(opciones).toMatch(/Nombre completo/);
     expect(opciones).toMatch(/Texto fijo/);
 
     // Dato del contacto: sin reserva no avanza.
-    await origen.selectOption({ label: "Dato del contacto: nombre de pila" });
+    await origen.getByRole("radio", { name: "Nombre del contacto" }).check();
     await expect(app.getByLabel("Dato 1: texto de reserva")).toBeVisible();
     await expect(siguiente(app)).toBeDisabled();
     await app.getByLabel("Dato 1: texto de reserva").fill("   ");
@@ -394,7 +399,7 @@ test.describe("El asistente", () => {
     await expect(vista).toContainText("«cliente»");
 
     // Texto fijo: la vista previa lo muestra tal cual y cambia al editarlo.
-    await origen.selectOption({ label: "Texto fijo" });
+    await origen.getByRole("radio", { name: "Texto fijo" }).check();
     await expect(siguiente(app)).toBeDisabled();
     await app.getByLabel("Dato 1: texto fijo").fill("Ana");
     await expect(vista).toContainText("Ana");
@@ -438,8 +443,8 @@ test.describe("El asistente", () => {
     await foto(app, "paso2-con-imagen");
     await siguiente(app).click();
 
-    await app.getByRole("button", { name: "Todos los contactos", exact: true }).click();
-    await expect(app.getByTestId("conteo")).toContainText("5 contactos");
+    await app.getByRole("group", { name: "Quién recibe" }).getByRole("button", { name: /^Todos/ }).click();
+    await expect(app.getByTestId("conteo")).toContainText(/(^|[^\d.])5 la recibir/);
     // La misma imagen para todos: va en la definición como `mediaFileId`.
     expect(previas.at(-1)).toMatchObject({ mediaFileId: "f-img", audience: { all: true } });
     // Quitarla vuelve a bloquear el paso 2.
@@ -486,7 +491,7 @@ test.describe("El asistente", () => {
     await irANueva(app);
     await hacerPaso1(app, { plantilla: "aviso_horario" });
     await siguiente(app).click();
-    await expect(app.getByRole("heading", { name: "Audiencia", level: 2 })).toBeVisible();
+    await expect(app.getByRole("heading", { name: "A quién", level: 2 })).toBeVisible();
 
     // Sin ningún filtro y sin «todos»: no hay conteo, no se avanza y no se le pregunta nada al servidor.
     await expect(siguiente(app)).toBeDisabled();
@@ -494,23 +499,23 @@ test.describe("El asistente", () => {
     expect(previas).toEqual([]);
 
     await app.getByRole("group", { name: "Etiquetas" }).getByRole("button", { name: "Interesado" }).click();
-    await expect(app.getByTestId("conteo")).toContainText(`${porEtiqueta.recipients} contacto`);
+    await expect(app.getByTestId("conteo")).toContainText(`${porEtiqueta.recipients} la recibir`);
     await expect(siguiente(app)).toBeEnabled();
     expect(previas.at(-1)).toMatchObject({ audience: { filters: { tagIds: [tag.id] } } });
 
     await app.getByRole("group", { name: "Etapa del embudo" }).getByRole("button", { name: "Calificado" }).click();
-    await expect(app.getByTestId("conteo")).toContainText(`${cruzado.recipients} contacto`);
+    await expect(app.getByTestId("conteo")).toContainText(`${cruzado.recipients} la recibir`);
     expect(previas.at(-1)).toMatchObject({ audience: { filters: { tagIds: [tag.id], stageIds: [fase.id] } } });
     await foto(app, "paso3-filtros");
     expect(await desplazamientoHorizontal(app)).toBe(0);
 
     // «Todos los contactos» es una opción aparte: va sola, sin filtros.
-    await app.getByRole("button", { name: "Todos los contactos", exact: true }).click();
-    await expect(app.getByTestId("conteo")).toContainText(`${todos.recipients} contacto`);
+    await app.getByRole("group", { name: "Quién recibe" }).getByRole("button", { name: /^Todos/ }).click();
+    await expect(app.getByTestId("conteo")).toContainText(`${todos.recipients} la recibir`);
     expect(previas.at(-1)!.audience).toEqual({ all: true });
     await foto(app, "paso3-todos");
     // Volver a filtrar no pierde lo que ya estaba puesto.
-    await app.getByRole("button", { name: "Con filtros", exact: true }).click();
+    await app.getByRole("group", { name: "Quién recibe" }).getByRole("button", { name: /^Por filtros/ }).click();
     await expect(app.getByRole("group", { name: "Etiquetas" }).getByRole("button", { name: "Interesado" })).toHaveAttribute("aria-pressed", "true");
     // Quitar los filtros deja otra vez sin audiencia.
     await app.getByRole("group", { name: "Etiquetas" }).getByRole("button", { name: "Interesado" }).click();
@@ -528,7 +533,7 @@ test.describe("El asistente", () => {
     await app.getByRole("group", { name: "Número de WhatsApp por el que habló" }).getByRole("button", { name: "WhatsApp Ventas" }).click();
     await app.getByLabel("Último mensaje antes de").fill("2026-12-01");
     await app.getByLabel("Último mensaje después de").fill("2026-06-30");
-    await expect(app.getByTestId("conteo")).toContainText("3 contactos");
+    await expect(app.getByTestId("conteo")).toContainText(/(^|[^\d.])3 la recibir/);
     const f = (previas.at(-1)!.audience as { filters: Record<string, unknown> }).filters;
     expect(f.channelIds).toEqual([canal.id]);
     expect((f.ownerIds as string[]).length).toBe(1);
@@ -544,7 +549,7 @@ test.describe("El asistente", () => {
     await siguiente(app).click();
     const etiquetas = app.getByRole("group", { name: "Etiquetas" });
     for (const t of ["Interesado", "Listo para comprar", "Pregunta precio"]) await etiquetas.getByRole("button", { name: t }).click();
-    await expect(app.getByTestId("conteo")).toContainText(/\d+ contacto/);
+    await expect(app.getByTestId("conteo")).toContainText(/\d+ la recibir/);
     expect(previas.length).toBe(1);
   });
 
@@ -553,11 +558,11 @@ test.describe("El asistente", () => {
   test("M19: el resumen dice cuántos reciben, cuántos quedan fuera y por qué; no hay desplazamiento horizontal", async ({ app }) => {
     await vistaPreviaFingida(app, { recipients: 90, excluded: { NO_IDENTIFIER: 5, OPTED_OUT: 3, BLOCKED: 2 } });
     await hastaRevisar(app, { nombre: "Promo de diciembre" });
-    const resumen = app.getByRole("region", { name: "Resumen" });
+    const resumen = app.getByLabel("Resumen", { exact: true });
     await expect(resumen).toContainText("Promo de diciembre");
     await expect(resumen).toContainText("WhatsApp Ventas");
     await expect(resumen).toContainText("Reactivacion");
-    await expect(resumen.getByRole("group", { name: "Vista previa" })).toBeVisible();
+    await expect(app.getByRole("group", { name: "Vista previa" })).toBeVisible();
     await expect(resumen.getByTestId("destinatarios")).toContainText("90 personas");
     await expect(resumen.getByTestId("fuera")).toContainText("10 personas");
     await expect(resumen.getByTestId("fuera")).toContainText("5 sin número de WhatsApp");
@@ -580,6 +585,7 @@ test.describe("El asistente", () => {
     await hastaRevisar(app);
     await expect(app.getByRole("alert").filter({ hasText: "Esta difusión admite hasta 250 destinatarios; sobran 50. Ajusta los filtros." })).toBeVisible();
     await expect(enviarAhora(app)).toBeDisabled();
+    await elegirProgramar(app);
     await expect(programar(app)).toBeDisabled();
     await foto(app, "paso4-tope");
     expect(salida.envios).toEqual([]);
@@ -590,6 +596,7 @@ test.describe("El asistente", () => {
     await hastaRevisar(app);
     await expect(app.getByRole("alert").filter({ hasText: "La audiencia no tiene a nadie a quien enviar" })).toBeVisible();
     await expect(enviarAhora(app)).toBeDisabled();
+    await elegirProgramar(app);
     await expect(programar(app)).toBeDisabled();
     expect(salida.envios).toEqual([]);
   });
@@ -599,6 +606,7 @@ test.describe("El asistente", () => {
     await hastaRevisar(app);
     await expect(app.getByRole("alert").filter({ hasText: "La plantilla ya no está aprobada por Meta" })).toBeVisible();
     await expect(enviarAhora(app)).toBeDisabled();
+    await elegirProgramar(app);
     await expect(programar(app)).toBeDisabled();
   });
 
@@ -607,11 +615,12 @@ test.describe("El asistente", () => {
     await hastaRevisar(app);
     await expect(app.getByText(CASILLA, { exact: true })).toBeVisible();
     await expect(casilla(app)).not.toBeChecked();
-    await app.getByLabel("Fecha").fill(FECHA_FUTURA);
-    await app.getByLabel("Hora (hora de Colombia)").fill("15:30");
     await enviarAhora(app).click();
     await expect(app.getByRole("alert").filter({ hasText: "Marca la casilla" })).toBeVisible();
     await expect(app.getByRole("dialog")).toHaveCount(0);
+    await elegirProgramar(app);
+    await app.getByLabel("Fecha").fill(FECHA_FUTURA);
+    await app.getByLabel("Hora (hora de Colombia)").fill("15:30");
     await programar(app).click();
     await expect(app.getByRole("alert").filter({ hasText: "Marca la casilla" })).toBeVisible();
     expect(salida.envios).toEqual([]);
@@ -625,6 +634,7 @@ test.describe("El asistente", () => {
     await vistaPreviaFingida(app, { recipients: 5 });
     await hastaRevisar(app);
     await casilla(app).check();
+    await elegirProgramar(app);
     await programar(app).click();
     await expect(app.getByRole("alert").filter({ hasText: "Elige la fecha y la hora" })).toBeVisible();
     await app.getByLabel("Fecha").fill(FECHA_PASADA);
@@ -643,10 +653,12 @@ test.describe("El asistente", () => {
     await crearFingido(app, (_c, n) => respuestas[n - 1]);
     await hastaRevisar(app);
     await casilla(app).check();
+    await elegirProgramar(app);
     await app.getByLabel("Fecha").fill(FECHA_FUTURA);
     await app.getByLabel("Hora (hora de Colombia)").fill("15:30");
     await programar(app).click();
     await expect(app.getByRole("alert").filter({ hasText: "Esa fecha y hora ya pasó" })).toBeVisible();
+    await elegirProgramar(app);
     await app.getByLabel("Fecha").fill(FECHA_LEJANA);
     await programar(app).click();
     await expect(app.getByRole("alert").filter({ hasText: "hasta un año" })).toBeVisible();
@@ -661,6 +673,7 @@ test.describe("El asistente", () => {
       await crearFingido(tokio, () => ({ status: 201, json: filaDeLista("n1", "x", { status: "SCHEDULED", scheduledAt: `${FECHA_FUTURA}T20:30:00.000Z` }) }));
       await hastaRevisar(tokio);
       await casilla(tokio).check();
+      await elegirProgramar(tokio);
       await tokio.getByLabel("Fecha").fill(FECHA_FUTURA);
       await tokio.getByLabel("Hora (hora de Colombia)").fill("15:30");
       await programar(tokio).click();
@@ -680,7 +693,7 @@ test.describe("El asistente", () => {
       await tokio.getByRole("group", { name: "Etiquetas" }).getByRole("button", { name: "Interesado" }).click();
       await tokio.getByLabel("Último mensaje antes de").fill("2026-12-01");
       await tokio.getByLabel("Último mensaje después de").fill("2026-06-30");
-      await expect(tokio.getByTestId("conteo")).toContainText("3 contactos");
+      await expect(tokio.getByTestId("conteo")).toContainText(/(^|[^\d.])3 la recibir/);
       const f = (previas.at(-1)!.audience as { filters: Record<string, unknown> }).filters;
       expect(f.lastMessage).toEqual({ before: "2026-12-01T00:00:00-05:00", after: "2026-07-01T00:00:00-05:00" });
     });
@@ -724,7 +737,7 @@ test.describe("El asistente", () => {
     expect(Object.keys(cuerpo)).not.toContain("mediaFileId");
     expect((cuerpo.requestKey as string).length).toBeGreaterThan(8);
     // Vuelve a la lista con la nueva arriba y un aviso corto.
-    await expect(app.getByRole("heading", { name: "Difusiones", level: 1 })).toBeVisible();
+    await expect(app.getByRole("heading", { name: /Un mensaje/, level: 1 })).toBeVisible();
     await expect(app.getByRole("listitem").first()).toContainText("Promo de diciembre");
     await expect(app.getByText("Difusión enviada")).toBeVisible();
   });
@@ -734,13 +747,14 @@ test.describe("El asistente", () => {
     await crearFingido(app, (cuerpo) => ({ status: 201, json: filaDeLista("n1", String(cuerpo.name), { status: "SCHEDULED", scheduledAt: cuerpo.at }) }));
     await irANueva(app);
     await hacerPaso1(app, { nombre: "Con texto fijo", plantilla: "seguimiento_general" });
-    await app.getByLabel("Dato 1: de dónde sale").selectOption({ label: "Texto fijo" });
+    await app.getByLabel("Dato 1: de dónde sale").getByRole("radio", { name: "Texto fijo" }).check();
     await app.getByLabel("Dato 1: texto fijo").fill("  Hola   a todos \n ");
     await siguiente(app).click();
-    await app.getByRole("button", { name: "Todos los contactos", exact: true }).click();
-    await expect(app.getByTestId("conteo")).toContainText("5 contactos");
+    await app.getByRole("group", { name: "Quién recibe" }).getByRole("button", { name: /^Todos/ }).click();
+    await expect(app.getByTestId("conteo")).toContainText(/(^|[^\d.])5 la recibir/);
     await siguiente(app).click();
     await casilla(app).check();
+    await elegirProgramar(app);
     await app.getByLabel("Fecha").fill(FECHA_FUTURA);
     await app.getByLabel("Hora (hora de Colombia)").fill("08:05");
     await programar(app).click();
@@ -780,7 +794,7 @@ test.describe("El asistente", () => {
     await app.getByLabel("Nombre de la difusión").fill("Segunda versión");
     await siguiente(app).click();
     await siguiente(app).click();
-    await expect(app.getByTestId("conteo")).toContainText(/contacto/);
+    await expect(app.getByTestId("conteo")).toContainText(/la recibir/);
     await siguiente(app).click();
     // Cambió la difusión: la casilla de responsabilidad hay que volver a marcarla.
     await expect(casilla(app)).not.toBeChecked();
@@ -801,6 +815,7 @@ test.describe("El asistente", () => {
     await enviarAhora(app).click();
     await app.getByRole("dialog").getByRole("button", { name: "Sí, enviar ahora" }).click();
     await expect(app.getByRole("alert").filter({ hasText: "No se pudo enviar" })).toBeVisible();
+    await elegirProgramar(app);
     await app.getByLabel("Fecha").fill(FECHA_FUTURA);
     await app.getByLabel("Hora (hora de Colombia)").fill("15:30");
     await programar(app).click();
@@ -877,6 +892,7 @@ test.describe("El asistente", () => {
       await casilla(app).check();
       let boton;
       if (via === "Programar") {
+        await elegirProgramar(app);
         await app.getByLabel("Fecha").fill(FECHA_FUTURA);
         await app.getByLabel("Hora (hora de Colombia)").fill("15:30");
         boton = programar(app);
@@ -909,11 +925,11 @@ test.describe("El asistente", () => {
     });
     await hastaRevisar(app);
     await casilla(app).check();
+    await elegirProgramar(app);
     await app.getByLabel("Fecha").fill(FECHA_FUTURA);
     await app.getByLabel("Hora (hora de Colombia)").fill("15:30");
     await programar(app).click();
     await expect(programar(app)).toBeDisabled();
-    await expect(enviarAhora(app)).toBeDisabled();
     await expect(atras(app)).toBeDisabled();
     liberar();
     await expect(app).toHaveURL(/\/difusiones$/);
@@ -931,7 +947,7 @@ test.describe("El asistente", () => {
       nombre: "la plantilla",
       vuelta: 3,
       cambiar: async (app) => {
-        await app.getByRole("button", { name: /Aviso horario/ }).click();
+        await elegirPlantilla(app, "aviso_horario");
         await siguiente(app).click();
         await siguiente(app).click();
       },
@@ -963,18 +979,18 @@ test.describe("El asistente", () => {
       await expect(app.getByRole("alert").filter({ hasText: "parece que no hay conexión" })).toBeVisible();
       for (let i = 0; i < c.vuelta; i++) await atras(app).click();
       await c.cambiar(app);
-      if (c.nombre === "la audiencia") await expect(app.getByTestId("conteo")).toContainText(/contacto/);
+      if (c.nombre === "la audiencia") await expect(app.getByTestId("conteo")).toContainText(/la recibir/);
       for (let i = 0; i < c.vuelta - 1 && c.nombre === "la audiencia"; i++) await siguiente(app).click();
       if (c.nombre === "la audiencia") await siguiente(app).click();
       if (c.nombre === "un dato") {
-        await expect(app.getByTestId("conteo")).toContainText(/contacto/);
+        await expect(app.getByTestId("conteo")).toContainText(/la recibir/);
         await siguiente(app).click();
       }
       if (c.nombre === "la plantilla") {
-        await expect(app.getByTestId("conteo")).toContainText(/contacto/);
+        await expect(app.getByTestId("conteo")).toContainText(/la recibir/);
         await siguiente(app).click();
       }
-      await expect(app.getByRole("heading", { name: "Revisar y enviar", level: 2 })).toBeVisible();
+      await expect(app.getByRole("heading", { name: "Cuándo sale", level: 2 })).toBeVisible();
       // Cambió lo que se manda: la casilla ya no vale.
       await expect(casilla(app)).not.toBeChecked();
       await casilla(app).check();
@@ -1000,19 +1016,19 @@ test.describe("El asistente", () => {
   });
 
   for (const c of [
-    { opcion: "Dato del contacto: nombre completo", campo: "name" },
-    { opcion: "Dato del contacto: nombre de pila", campo: "firstName" },
+    { opcion: "Nombre completo", campo: "name" },
+    { opcion: "Nombre del contacto", campo: "firstName" },
   ]) {
     test("el dato «" + c.opcion + "» se manda como field «" + c.campo + "»", async ({ app }) => {
       await vistaPreviaFingida(app, { recipients: 5 });
       await crearFingido(app, () => ({ status: 201, json: filaDeLista("n1", "ok") }));
       await irANueva(app);
       await hacerPaso1(app, { plantilla: "reactivacion" });
-      await app.getByLabel("Dato 1: de dónde sale").selectOption({ label: c.opcion });
+      await app.getByLabel("Dato 1: de dónde sale").getByRole("radio", { name: c.opcion, exact: true }).check();
       await app.getByLabel("Dato 1: texto de reserva").fill("cliente");
       await siguiente(app).click();
-      await app.getByRole("button", { name: "Todos los contactos", exact: true }).click();
-      await expect(app.getByTestId("conteo")).toContainText(/contacto/);
+      await app.getByRole("group", { name: "Quién recibe" }).getByRole("button", { name: /^Todos/ }).click();
+      await expect(app.getByTestId("conteo")).toContainText(/la recibir/);
       await siguiente(app).click();
       await casilla(app).check();
       await confirmarEnvio(app);
@@ -1026,13 +1042,13 @@ test.describe("El asistente", () => {
     await conPlantillas(app, [plantilla("x-cab", "con_cabecera_variable", "APPROVED", { headerSlot: true, slots: 1 })]);
     await irANueva(app);
     await hacerPaso1(app, { plantilla: "reactivacion" });
-    await app.getByLabel("Dato 1: de dónde sale").selectOption({ label: "Dato del contacto: nombre de pila" });
+    await app.getByLabel("Dato 1: de dónde sale").getByRole("radio", { name: "Nombre del contacto" }).check();
     const reserva = app.getByLabel("Dato 1: texto de reserva");
     await ponerSinLimite(reserva, "r".repeat(200));
     await expect(siguiente(app)).toBeEnabled();
     await ponerSinLimite(reserva, "r".repeat(201));
     await expect(siguiente(app)).toBeDisabled();
-    await app.getByLabel("Dato 1: de dónde sale").selectOption({ label: "Texto fijo" });
+    await app.getByLabel("Dato 1: de dónde sale").getByRole("radio", { name: "Texto fijo" }).check();
     const texto = app.getByLabel("Dato 1: texto fijo");
     await ponerSinLimite(texto, "t".repeat(1000));
     await expect(siguiente(app)).toBeEnabled();
@@ -1043,8 +1059,8 @@ test.describe("El asistente", () => {
     await atras(app).click();
     await app.getByRole("button", { name: /Con cabecera variable/ }).click();
     await siguiente(app).click();
-    await app.getByLabel("Encabezado · dato 1: de dónde sale").selectOption({ label: "Texto fijo" });
-    await app.getByLabel("Dato 1: de dónde sale", { exact: true }).selectOption({ label: "Texto fijo" });
+    await app.getByLabel("Encabezado · dato 1: de dónde sale").getByRole("radio", { name: "Texto fijo" }).check();
+    await app.getByLabel("Dato 1: de dónde sale", { exact: true }).getByRole("radio", { name: "Texto fijo" }).check();
     await app.getByLabel("Dato 1: texto fijo", { exact: true }).fill("ok");
     const cabecera = app.getByLabel("Encabezado · dato 1: texto fijo");
     await ponerSinLimite(cabecera, "h".repeat(60));
@@ -1063,8 +1079,8 @@ test.describe("El asistente", () => {
     await expect(app.getByRole("group", { name: "Archivos de la biblioteca" })).toHaveCount(0);
     await expect(siguiente(app)).toBeEnabled();
     await siguiente(app).click();
-    await app.getByRole("button", { name: "Todos los contactos", exact: true }).click();
-    await expect(app.getByTestId("conteo")).toContainText(/contacto/);
+    await app.getByRole("group", { name: "Quién recibe" }).getByRole("button", { name: /^Todos/ }).click();
+    await expect(app.getByTestId("conteo")).toContainText(/la recibir/);
     await siguiente(app).click();
     await casilla(app).check();
     await confirmarEnvio(app);
@@ -1086,7 +1102,7 @@ test.describe("El asistente", () => {
     await expect(siguiente(app)).toBeDisabled();
     await app.getByRole("button", { name: /Reactivacion/ }).click();
     await siguiente(app).click();
-    await expect(app.getByLabel("Dato 1: de dónde sale")).toHaveValue("");
+    await expect(app.getByLabel("Dato 1: de dónde sale").locator("input:checked")).toHaveCount(0);
     await expect(app.getByLabel("Dato 1: texto de reserva")).toHaveCount(0);
   });
 
@@ -1099,7 +1115,7 @@ test.describe("El asistente", () => {
       await hacerPaso1(app, { plantilla: "aviso_horario" });
       await siguiente(app).click();
       await app.getByRole("group", { name: "Etiquetas" }).getByRole("button", { name: "Interesado" }).click();
-      await expect(app.getByTestId("conteo")).toContainText("3 contactos");
+      await expect(app.getByTestId("conteo")).toContainText(/(^|[^\d.])3 la recibir/);
       await expect(siguiente(app)).toBeEnabled();
       const antes = app.getByLabel("Último mensaje antes de");
       // El campo está acotado (años 2000 a 2100).
@@ -1129,16 +1145,16 @@ test.describe("El asistente", () => {
     await hastaRevisar(app, { todos: true });
     const audiencia = app.getByTestId("audiencia");
     await expect(audiencia).toHaveText("Todos los contactos");
-    await expect(app.getByRole("region", { name: "Resumen" })).toContainText("Todos los contactos");
+    await expect(app.getByLabel("Resumen", { exact: true })).toContainText("Todos los contactos");
     await atras(app).click();
-    await app.getByRole("button", { name: "Con filtros", exact: true }).click();
+    await app.getByRole("group", { name: "Quién recibe" }).getByRole("button", { name: /^Por filtros/ }).click();
     await app.getByRole("group", { name: "Etiquetas" }).getByRole("button", { name: "Interesado" }).click();
     await app.getByRole("group", { name: "Etapa del embudo" }).getByRole("button", { name: "Calificado" }).click();
     await app.getByRole("group", { name: "Responsable" }).getByRole("button", { name: /Valentina Ruiz/ }).click();
     await app.getByRole("group", { name: "Número de WhatsApp por el que habló" }).getByRole("button", { name: "WhatsApp Ventas" }).click();
     await app.getByLabel("Último mensaje antes de").fill("2026-12-01");
     await app.getByLabel("Último mensaje después de").fill("2026-06-30");
-    await expect(app.getByTestId("conteo")).toContainText(/contacto/);
+    await expect(app.getByTestId("conteo")).toContainText(/la recibir/);
     await siguiente(app).click();
     const texto = (await audiencia.textContent()) ?? "";
     for (const parte of ["etiquetas Interesado", "etapa Calificado", "responsable Valentina Ruiz", "número WhatsApp Ventas", "último mensaje antes del 1 de diciembre de 2026", "último mensaje después del 30 de junio de 2026"]) expect(texto).toContain(parte);
@@ -1161,7 +1177,7 @@ test.describe("El asistente", () => {
     await siguiente(app).click();
     await app.getByRole("group", { name: "Etiquetas" }).getByRole("button", { name: "Interesado" }).click();
     await app.getByRole("group", { name: "Etiquetas" }).getByRole("button", { name: "Objeción: precio" }).click();
-    await expect(app.getByTestId("conteo")).toContainText("4 contactos");
+    await expect(app.getByTestId("conteo")).toContainText(/(^|[^\d.])4 la recibir/);
     // Alguien borra la etiqueta «Interesado» mientras tanto; al pasar el tiempo y volver a este paso, la lista se vuelve a pedir.
     sinInteresado = true;
     await atras(app).click();
@@ -1187,6 +1203,7 @@ test.describe("El asistente", () => {
     await hastaRevisar(app);
     await casilla(app).check();
     // Mañana a las 00:00 de Colombia: futuro hoy, pasado tras adelantar el reloj tres días.
+    await elegirProgramar(app);
     await app.getByLabel("Fecha").fill(enDias(1));
     await app.getByLabel("Hora (hora de Colombia)").fill("00:00");
     await programar(app).click();
@@ -1207,14 +1224,14 @@ test.describe("El asistente", () => {
     await datoNombre(app);
     await siguiente(app).click();
     await hacerPaso3Etiqueta(app, "Interesado");
-    await expect(app.getByTestId("conteo")).toContainText(/contacto/);
+    await expect(app.getByTestId("conteo")).toContainText(/la recibir/);
 
     // «Cancelar» con datos puestos pregunta antes de salir.
     await app.getByRole("button", { name: "Cancelar", exact: true }).click();
     const dialogo = app.getByRole("dialog");
     await expect(dialogo).toContainText("no se guarda");
     await dialogo.getByRole("button", { name: "Seguir editando" }).click();
-    await expect(app.getByRole("heading", { name: "Audiencia", level: 2 })).toBeVisible();
+    await expect(app.getByRole("heading", { name: "A quién", level: 2 })).toBeVisible();
     await app.getByRole("button", { name: "Cancelar", exact: true }).click();
     await app.getByRole("dialog").getByRole("button", { name: "Salir sin guardar" }).click();
     await expect(app).toHaveURL(/\/difusiones$/);
@@ -1271,6 +1288,7 @@ test.describe("El asistente", () => {
     try {
       await hastaRevisar(app, { nombre, plantilla: "aviso_horario", etiqueta: "Interesado" });
       await casilla(app).check();
+      await elegirProgramar(app);
       await app.getByLabel("Fecha").fill(fecha);
       await app.getByLabel("Hora (hora de Colombia)").fill("10:00");
       await programar(app).click();

@@ -2,6 +2,7 @@ import { mkdirSync } from "node:fs";
 import type { APIRequestContext, Page } from "@playwright/test";
 import { abrir, desplazamientoHorizontal, expect, sesionDe, test, type Rol } from "./fixtures";
 import { DIA, DIAS_LEJOS, PREFIJO_REAL, URL_CREAR, protegerEnvios, type Salida } from "./red-de-envios";
+import { elegirPlantilla, elegirProgramar } from "./asistente";
 
 /**
  * Difusiones, audiencia desde un archivo (T18): subir .xlsx o .csv, elegir la columna de teléfono y la de nombre,
@@ -186,9 +187,9 @@ async function irANueva(page: Page) {
 async function paso1(page: Page, plantilla: string, nombre = "Difusión con archivo") {
   await page.getByLabel("Nombre de la difusión").fill(nombre);
   await page.getByLabel("Número de WhatsApp").selectOption({ label: "WhatsApp Ventas" });
-  await page.getByRole("button", { name: new RegExp(plantilla, "i") }).first().click();
+  await elegirPlantilla(page, plantilla);
   await siguiente(page).click();
-  await expect(page.getByRole("heading", { name: "Datos de la plantilla", level: 2 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Variables", level: 2 })).toBeVisible();
 }
 
 /** Hasta el paso de audiencia con la plantilla sin datos (o con «Dato 1» como nombre de pila). */
@@ -197,17 +198,19 @@ async function hastaAudiencia(page: Page, o: { plantilla?: string; nombre?: stri
   const plantilla = o.plantilla ?? "aviso_horario";
   await paso1(page, plantilla, o.nombre);
   if (plantilla === "reactivacion") {
-    await page.getByLabel("Dato 1: de dónde sale").selectOption({ label: "Dato del contacto: nombre de pila" });
+    await page.getByLabel("Dato 1: de dónde sale").getByRole("radio", { name: "Nombre del contacto" }).check();
     await page.getByLabel("Dato 1: texto de reserva").fill("cliente");
   }
   await siguiente(page).click();
-  await expect(page.getByRole("heading", { name: "Audiencia", level: 2 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "A quién", level: 2 })).toBeVisible();
+  await page.getByRole("group", { name: "Quién recibe" }).getByRole("button", { name: /^Subir lista/ }).click();
 }
 
 const csv = (texto: string, nombre = "contactos.csv") => ({ name: nombre, mimeType: "text/csv", buffer: Buffer.from(texto, "utf8") });
 
 /** Sube el archivo de ejemplo y confirma con lo sugerido. */
 async function subirYConfirmar(page: Page, nombre = "clientes.csv") {
+  await listaPropia(page).click();
   await entradaDeArchivo(page).setInputFiles(csv("Nombre,Celular,Ciudad\nAna,3001112233,Cali\n", nombre));
   await expect(page.getByRole("button", { name: "Confirmar columnas" })).toBeVisible();
   await page.getByRole("button", { name: "Confirmar columnas" }).click();
@@ -246,11 +249,12 @@ test.describe("Con el servidor real", () => {
       await irANueva(app);
       await paso1(app, "reactivacion", nombre);
       // Sin archivo, «columna del archivo» no se ofrece.
-      await expect(app.getByLabel("Dato 1: de dónde sale").locator("option", { hasText: "Columna del archivo" })).toHaveCount(0);
-      await app.getByLabel("Dato 1: de dónde sale").selectOption({ label: "Texto fijo" });
+      await expect(app.getByLabel("Dato 1: de dónde sale").getByRole("radio", { name: "Columna del archivo" })).toHaveCount(0);
+      await app.getByLabel("Dato 1: de dónde sale").getByRole("radio", { name: "Texto fijo" }).check();
       await app.getByLabel("Dato 1: texto fijo").fill("hola");
       await siguiente(app).click();
 
+      await listaPropia(app).click();
       await expect(regionArchivo(app)).toBeVisible();
       await entradaDeArchivo(app).setInputFiles(csv(texto, archivo));
       // Títulos, muestra y columnas sugeridas.
@@ -281,28 +285,29 @@ test.describe("Con el servidor real", () => {
       await foto(app, "02-aceptadas-y-rechazadas-real");
 
       // El conteo sale del servidor: los dos contactos del archivo.
-      await expect(app.getByTestId("conteo")).toContainText(/\d+ contactos?/);
+      await expect(app.getByTestId("conteo")).toContainText(/\d+ la recibir/);
       await expect(siguiente(app)).toBeEnabled();
 
       // Con archivo, el hueco ya puede salir de una columna.
       await atras(app).click();
       const origen = app.getByLabel("Dato 1: de dónde sale");
-      await origen.selectOption({ label: "Columna del archivo" });
+      await origen.getByRole("radio", { name: "Columna del archivo" }).check();
       await expect(siguiente(app)).toBeDisabled();
       await app.getByLabel("Dato 1: columna del archivo").selectOption({ label: "Nombre" });
       await expect(siguiente(app)).toBeDisabled(); // falta el texto de respaldo
       await app.getByLabel("Dato 1: texto de respaldo").fill("cliente");
       await foto(app, "03-dato-desde-columna-real");
       await siguiente(app).click();
-      await expect(app.getByTestId("conteo")).toContainText(/\d+ contactos?/);
+      await expect(app.getByTestId("conteo")).toContainText(/\d+ la recibir/);
       await siguiente(app).click();
 
-      await expect(app.getByRole("heading", { name: "Revisar y enviar", level: 2 })).toBeVisible();
+      await expect(app.getByRole("heading", { name: "Cuándo sale", level: 2 })).toBeVisible();
       await expect(app.getByTestId("audiencia")).toContainText(`archivo «${archivo}»`);
       await expect(app.getByTestId("audiencia")).toContainText("2 contactos");
       await foto(app, "04-revisar-real");
 
       await casilla(app).check();
+      await elegirProgramar(app);
       await app.getByLabel("Fecha").fill(enDias(200));
       await app.getByLabel("Hora (hora de Colombia)").fill("10:00");
       await programar(app).click();
@@ -375,10 +380,12 @@ test.describe("Errores al leer el archivo", () => {
   test("sin conexión o error del servidor: mensajes propios", async ({ app }) => {
     await hastaAudiencia(app);
     await app.route(/\/api\/broadcasts\/imports\/read$/, (route) => route.abort("connectionreset"));
+    await listaPropia(app).click();
     await entradaDeArchivo(app).setInputFiles(csv("a,b\n1,2\n"));
     await expect(regionArchivo(app).getByRole("alert")).toContainText(/conexión/);
     await app.unroute(/\/api\/broadcasts\/imports\/read$/);
     await app.route(/\/api\/broadcasts\/imports\/read$/, (route) => route.fulfill({ status: 500, json: { message: "Internal server error stack…" } }));
+    await listaPropia(app).click();
     await entradaDeArchivo(app).setInputFiles(csv("a,b\n1,2\n"));
     await expect(regionArchivo(app).getByRole("alert")).toContainText("problema nuestro");
     await expect(regionArchivo(app).getByRole("alert")).not.toContainText("stack");
@@ -528,10 +535,10 @@ test.describe("Lo que pasó con cada fila", () => {
     await expect(app.getByTestId("destinatarios")).toContainText("0 personas");
     await expect(app.getByRole("alert").filter({ hasText: "no tiene a nadie a quien enviar" })).toBeVisible();
     await casilla(app).check();
+    await elegirProgramar(app);
     await app.getByLabel("Fecha").fill(enDias(30));
     await app.getByLabel("Hora (hora de Colombia)").fill("10:00");
     await expect(programar(app)).toBeDisabled();
-    await expect(app.getByRole("button", { name: "Enviar ahora", exact: true })).toBeDisabled();
     expect(salida.envios).toEqual([]);
   });
 });
@@ -584,6 +591,7 @@ test.describe("Quitar y cambiar el archivo", () => {
       await route.fulfill({ json: LECTURA });
     });
     await hastaAudiencia(app);
+    await listaPropia(app).click();
     await entradaDeArchivo(app).setInputFiles(csv("a,b\n1,2\n"));
     await expect(regionArchivo(app).getByRole("status")).toContainText("Leyendo el archivo");
     await expect(app.getByRole("button", { name: "Elegir archivo", exact: true })).toBeDisabled();
@@ -600,11 +608,12 @@ test.describe("Combinar el archivo con los filtros", () => {
     const cuerpos = await vistaPreviaFingida(app, { recipients: 12 });
     await archivoFingido(app);
     await hastaAudiencia(app);
+    await conFiltros(app).click();
     await app.getByRole("group", { name: "Etiquetas" }).getByRole("button", { name: "Interesado" }).click();
-    await expect(app.getByTestId("conteo")).toContainText("12 contactos");
+    await expect(app.getByTestId("conteo")).toContainText(/(^|[^\d.])12 la recibir/);
     await subirYConfirmar(app);
     await expect.poll(() => cuerpos.at(-1)?.audience).toEqual({ filters: { tagIds: [tag.id] }, importId: "imp-1" });
-    await expect(app.getByTestId("conteo")).toContainText("12 contactos");
+    await expect(app.getByTestId("conteo")).toContainText(/(^|[^\d.])12 la recibir/);
     await siguiente(app).click();
     const audiencia = app.getByTestId("audiencia");
     await expect(audiencia).toContainText("archivo «clientes.csv»");
@@ -633,15 +642,15 @@ test.describe("Combinar el archivo con los filtros", () => {
     await archivoFingido(app);
     await hastaAudiencia(app);
     await subirYConfirmar(app);
-    await app.getByRole("button", { name: "Todos los contactos", exact: true }).click();
+    await app.getByRole("group", { name: "Quién recibe" }).getByRole("button", { name: /^Todos/ }).click();
     await expect(regionArchivo(app)).toHaveCount(0);
-    await expect(app.getByTestId("conteo")).toContainText("40 contactos");
+    await expect(app.getByTestId("conteo")).toContainText(/(^|[^\d.])40 la recibir/);
     await expect.poll(() => cuerpos.at(-1)?.audience).toEqual({ all: true });
     await siguiente(app).click();
     await expect(app.getByTestId("audiencia")).toHaveText("Todos los contactos");
-    // Volver a «Con filtros» recupera el archivo ya confirmado.
+    // Volver a «Subir lista» recupera el archivo ya confirmado.
     await atras(app).click();
-    await app.getByRole("button", { name: "Con filtros", exact: true }).click();
+    await listaPropia(app).click();
     await expect(app.getByTestId("aceptados")).toBeVisible();
   });
 
@@ -660,6 +669,7 @@ test.describe("Combinar el archivo con los filtros", () => {
     await subirYConfirmar(app);
     await siguiente(app).click();
     await casilla(app).check();
+    await elegirProgramar(app);
     await app.getByLabel("Fecha").fill(enDias(30));
     await app.getByLabel("Hora (hora de Colombia)").fill("10:00");
     // El anunciador de rutas de Next también es un «alert», pero vacío.
@@ -692,15 +702,15 @@ test.describe("La columna del archivo como dato del mensaje", () => {
     await archivoFingido(app);
     await abrirDatos(app);
     const origen = app.getByLabel("Dato 1: de dónde sale");
-    await expect(origen.locator("option", { hasText: "Columna del archivo" })).toHaveCount(0);
-    await origen.selectOption({ label: "Texto fijo" });
+    await expect(origen.getByRole("radio", { name: "Columna del archivo" })).toHaveCount(0);
+    await origen.getByRole("radio", { name: "Texto fijo" }).check();
     await app.getByLabel("Dato 1: texto fijo").fill("hola");
     await siguiente(app).click();
     await subirYConfirmar(app);
     // Subido pero sin confirmar tampoco cuenta: se comprueba en la prueba siguiente.
     await atras(app).click();
-    await expect(origen.locator("option", { hasText: "Columna del archivo" })).toHaveCount(1);
-    await origen.selectOption({ label: "Columna del archivo" });
+    await expect(origen.getByRole("radio", { name: "Columna del archivo" })).toHaveCount(1);
+    await origen.getByRole("radio", { name: "Columna del archivo" }).check();
     const columna = app.getByLabel("Dato 1: columna del archivo");
     await expect(columna.locator("option")).toHaveText(["Elige la columna", "Nombre", "Celular", "Ciudad"]);
     await expect(siguiente(app)).toBeDisabled();
@@ -722,25 +732,26 @@ test.describe("La columna del archivo como dato del mensaje", () => {
   test("un archivo leído pero sin confirmar no ofrece la columna", async ({ app }) => {
     await archivoFingido(app);
     await abrirDatos(app);
-    await app.getByLabel("Dato 1: de dónde sale").selectOption({ label: "Texto fijo" });
+    await app.getByLabel("Dato 1: de dónde sale").getByRole("radio", { name: "Texto fijo" }).check();
     await app.getByLabel("Dato 1: texto fijo").fill("hola");
     await siguiente(app).click();
+    await listaPropia(app).click();
     await entradaDeArchivo(app).setInputFiles(csv("a,b\n1,2\n"));
     await expect(app.getByRole("button", { name: "Confirmar columnas" })).toBeVisible();
     await atras(app).click();
-    await expect(app.getByLabel("Dato 1: de dónde sale").locator("option", { hasText: "Columna del archivo" })).toHaveCount(0);
+    await expect(app.getByLabel("Dato 1: de dónde sale").getByRole("radio", { name: "Columna del archivo" })).toHaveCount(0);
   });
 
   test("el respaldo pasa con 200 caracteres y no con 201; el cuerpo lleva kind COLUMN con el título exacto", async ({ app }) => {
     const cuerpos = await vistaPreviaFingida(app, { recipients: 3 });
     await archivoFingido(app, { lectura: { ...LECTURA, columns: ["Nombre completo", "Celular"], suggested: { phoneColumn: "Celular" } } });
     await abrirDatos(app);
-    await app.getByLabel("Dato 1: de dónde sale").selectOption({ label: "Texto fijo" });
+    await app.getByLabel("Dato 1: de dónde sale").getByRole("radio", { name: "Texto fijo" }).check();
     await app.getByLabel("Dato 1: texto fijo").fill("hola");
     await siguiente(app).click();
     await subirYConfirmar(app);
     await atras(app).click();
-    await app.getByLabel("Dato 1: de dónde sale").selectOption({ label: "Columna del archivo" });
+    await app.getByLabel("Dato 1: de dónde sale").getByRole("radio", { name: "Columna del archivo" }).check();
     await app.getByLabel("Dato 1: columna del archivo").selectOption({ label: "Nombre completo" });
     const respaldo = app.getByLabel("Dato 1: texto de respaldo");
     await respaldo.evaluate((el, v) => {
@@ -758,26 +769,27 @@ test.describe("La columna del archivo como dato del mensaje", () => {
     await vistaPreviaFingida(app, { recipients: 3 });
     await archivoFingido(app);
     await abrirDatos(app);
-    await app.getByLabel("Dato 1: de dónde sale").selectOption({ label: "Texto fijo" });
+    await app.getByLabel("Dato 1: de dónde sale").getByRole("radio", { name: "Texto fijo" }).check();
     await app.getByLabel("Dato 1: texto fijo").fill("hola");
     await siguiente(app).click();
     await subirYConfirmar(app);
     await atras(app).click();
-    await app.getByLabel("Dato 1: de dónde sale").selectOption({ label: "Columna del archivo" });
+    await app.getByLabel("Dato 1: de dónde sale").getByRole("radio", { name: "Columna del archivo" }).check();
     await app.getByLabel("Dato 1: columna del archivo").selectOption({ label: "Nombre" });
     await app.getByLabel("Dato 1: texto de respaldo").fill("cliente");
     await expect(siguiente(app)).toBeEnabled();
     await siguiente(app).click();
     await app.getByRole("button", { name: "Quitar archivo" }).click();
+    await conFiltros(app).click();
     await app.getByRole("group", { name: "Etiquetas" }).getByRole("button", { name: "Interesado" }).click();
     await atras(app).click();
     // El hueco vuelve a pedirse: sin origen, sin la opción de columna.
-    await expect(app.getByLabel("Dato 1: de dónde sale")).toHaveValue("");
-    await expect(app.getByLabel("Dato 1: de dónde sale").locator("option", { hasText: "Columna del archivo" })).toHaveCount(0);
+    await expect(app.getByLabel("Dato 1: de dónde sale").locator("input:checked")).toHaveCount(0);
+    await expect(app.getByLabel("Dato 1: de dónde sale").getByRole("radio", { name: "Columna del archivo" })).toHaveCount(0);
     await expect(siguiente(app)).toBeDisabled();
     await expect(app.getByText(/Falta:.*Dato 1/)).toBeVisible();
     // Un hueco de texto fijo no se toca.
-    await app.getByLabel("Dato 1: de dónde sale").selectOption({ label: "Texto fijo" });
+    await app.getByLabel("Dato 1: de dónde sale").getByRole("radio", { name: "Texto fijo" }).check();
     await app.getByLabel("Dato 1: texto fijo").fill("hola");
     await expect(siguiente(app)).toBeEnabled();
   });
@@ -788,12 +800,12 @@ test.describe("La columna del archivo como dato del mensaje", () => {
     const segundo: Lectura = { importId: "imp-2", fileName: "otro.csv", columns: ["Teléfono", "Empresa"], sample: [["3009990000", "ACME"]], rows: 1, suggested: { phoneColumn: "Teléfono" } };
     await archivoFingido(app, { lectura: () => (++n === 1 ? LECTURA : segundo) });
     await abrirDatos(app);
-    await app.getByLabel("Dato 1: de dónde sale").selectOption({ label: "Texto fijo" });
+    await app.getByLabel("Dato 1: de dónde sale").getByRole("radio", { name: "Texto fijo" }).check();
     await app.getByLabel("Dato 1: texto fijo").fill("hola");
     await siguiente(app).click();
     await subirYConfirmar(app);
     await atras(app).click();
-    await app.getByLabel("Dato 1: de dónde sale").selectOption({ label: "Columna del archivo" });
+    await app.getByLabel("Dato 1: de dónde sale").getByRole("radio", { name: "Columna del archivo" }).check();
     await app.getByLabel("Dato 1: columna del archivo").selectOption({ label: "Ciudad" });
     await app.getByLabel("Dato 1: texto de respaldo").fill("cliente");
     await siguiente(app).click();
@@ -803,8 +815,8 @@ test.describe("La columna del archivo como dato del mensaje", () => {
     await expect(app.getByTestId("aceptados")).toBeVisible();
     await atras(app).click();
     // No se arrastra nada del archivo anterior: el hueco se pide de nuevo y las columnas son las del archivo nuevo.
-    await expect(app.getByLabel("Dato 1: de dónde sale")).toHaveValue("");
-    await app.getByLabel("Dato 1: de dónde sale").selectOption({ label: "Columna del archivo" });
+    await expect(app.getByLabel("Dato 1: de dónde sale").locator("input:checked")).toHaveCount(0);
+    await app.getByLabel("Dato 1: de dónde sale").getByRole("radio", { name: "Columna del archivo" }).check();
     await expect(app.getByLabel("Dato 1: columna del archivo")).toHaveValue("");
     await expect(app.getByLabel("Dato 1: columna del archivo").locator("option")).toHaveText(["Elige la columna", "Teléfono", "Empresa"]);
     await expect(app.getByLabel("Dato 1: texto de respaldo")).toHaveValue("");
@@ -871,7 +883,7 @@ test.describe("Accesible y usable en todos los anchos", () => {
     expect(await desplazamientoHorizontal(app)).toBe(0);
     await foto(app, "09-resultado-nombre-largo");
     await siguiente(app).click();
-    await expect(app.getByRole("heading", { name: "Revisar y enviar", level: 2 })).toBeVisible();
+    await expect(app.getByRole("heading", { name: "Cuándo sale", level: 2 })).toBeVisible();
     expect(await desplazamientoHorizontal(app)).toBe(0);
     await foto(app, "10-revisar-nombre-largo");
   });
@@ -909,24 +921,27 @@ async function conPlantillas(page: Page, extras: ReturnType<typeof plantillaCon>
 async function hastaAudienciaConHueco(page: Page) {
   await irANueva(page);
   await paso1(page, "reactivacion");
-  await page.getByLabel("Dato 1: de dónde sale").selectOption({ label: "Texto fijo" });
+  await page.getByLabel("Dato 1: de dónde sale").getByRole("radio", { name: "Texto fijo" }).check();
   await page.getByLabel("Dato 1: texto fijo").fill("hola");
   await siguiente(page).click();
-  await expect(page.getByRole("heading", { name: "Audiencia", level: 2 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "A quién", level: 2 })).toBeVisible();
+  await page.getByRole("group", { name: "Quién recibe" }).getByRole("button", { name: /^Subir lista/ }).click();
 }
 
 /** Con el archivo ya confirmado, vuelve al paso de datos y deja «Dato 1» saliendo de una columna. */
 async function datoDesdeColumna(page: Page, columna = "Nombre") {
   await atras(page).click();
-  await page.getByLabel("Dato 1: de dónde sale").selectOption({ label: "Columna del archivo" });
+  await page.getByLabel("Dato 1: de dónde sale").getByRole("radio", { name: "Columna del archivo" }).check();
   await page.getByLabel("Dato 1: columna del archivo").selectOption({ label: columna });
   await page.getByLabel("Dato 1: texto de respaldo").fill("cliente");
   await siguiente(page).click();
-  await expect(page.getByRole("heading", { name: "Audiencia", level: 2 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "A quién", level: 2 })).toBeVisible();
+  await page.getByRole("group", { name: "Quién recibe" }).getByRole("button", { name: /^Subir lista/ }).click();
 }
 
-const todos = (page: Page) => page.getByRole("button", { name: "Todos los contactos", exact: true });
-const conFiltros = (page: Page) => page.getByRole("button", { name: "Con filtros", exact: true });
+const todos = (page: Page) => page.getByRole("group", { name: "Quién recibe" }).getByRole("button", { name: /^Todos/ });
+const listaPropia = (page: Page) => page.getByRole("group", { name: "Quién recibe" }).getByRole("button", { name: /^Subir lista/ });
+const conFiltros = (page: Page) => page.getByRole("group", { name: "Quién recibe" }).getByRole("button", { name: /^Por filtros/ });
 
 test.describe("Un dato de columna con «Todos los contactos»", () => {
   test("no deja la pantalla atascada sin explicación: avisa qué dato, lo dice en la barra, y todo vuelve al regresar a «Con filtros»", async ({ app }) => {
@@ -939,9 +954,9 @@ test.describe("Un dato de columna con «Todos los contactos»", () => {
 
     await todos(app).click();
     const aviso = app.getByRole("alert").filter({ hasText: "sale de una columna del archivo" });
-    await expect(aviso).toContainText("El dato «Dato 1» del mensaje sale de una columna del archivo. Con «Todos los contactos» el archivo no se usa: vuelve a «Con filtros» o cambia ese dato en el paso Datos.");
+    await expect(aviso).toContainText("El dato «Dato 1» del mensaje sale de una columna del archivo. Así el archivo no se usa: vuelve a «Subir lista» o cambia ese dato en el paso Contenido.");
     await expect(siguiente(app)).toBeDisabled();
-    await expect(app.getByText(/Falta: cambiar el dato «Dato 1» \(sale de una columna del archivo\) o volver a «Con filtros»/)).toBeVisible();
+    await expect(app.getByText(/Falta: cambiar el dato «Dato 1» \(sale de una columna del archivo\) o volver a «Subir lista»/)).toBeVisible();
     // El conteo no manda a «elegir un filtro» cuando se eligió «todos».
     await expect(app.getByText("Elige al menos un filtro")).toHaveCount(0);
     await expect(app.getByText("Resuelve el aviso de arriba")).toBeVisible();
@@ -952,8 +967,8 @@ test.describe("Un dato de columna con «Todos los contactos»", () => {
     await app.waitForTimeout(700);
     expect(cuerpos.length).toBe(antes);
 
-    // Salida 1: volver a «Con filtros».
-    await conFiltros(app).click();
+    // Salida 1: volver a «Subir lista».
+    await listaPropia(app).click();
     await expect(aviso).toHaveCount(0);
     await expect(app.getByTestId("aceptados")).toBeVisible();
     await expect(siguiente(app)).toBeEnabled();
@@ -961,12 +976,12 @@ test.describe("Un dato de columna con «Todos los contactos»", () => {
     await todos(app).click();
     await expect(siguiente(app)).toBeDisabled();
     await atras(app).click();
-    await expect(app.getByLabel("Dato 1: de dónde sale")).toHaveValue("");
-    await app.getByLabel("Dato 1: de dónde sale").selectOption({ label: "Texto fijo" });
+    await expect(app.getByLabel("Dato 1: de dónde sale").locator("input:checked")).toHaveCount(0);
+    await app.getByLabel("Dato 1: de dónde sale").getByRole("radio", { name: "Texto fijo" }).check();
     await app.getByLabel("Dato 1: texto fijo").fill("hola");
     await siguiente(app).click();
     await expect(aviso).toHaveCount(0);
-    await expect(app.getByTestId("conteo")).toContainText("3 contactos");
+    await expect(app.getByTestId("conteo")).toContainText(/(^|[^\d.])3 la recibir/);
     await expect(siguiente(app)).toBeEnabled();
   });
 });
@@ -981,9 +996,11 @@ test.describe("Mientras se sube o se confirma el archivo", () => {
       await route.fulfill({ json: LECTURA });
     });
     await hastaAudiencia(app);
+    await conFiltros(app).click();
     await app.getByRole("group", { name: "Etiquetas" }).getByRole("button", { name: "Interesado" }).click();
-    await expect(app.getByTestId("conteo")).toContainText("3 contactos");
+    await expect(app.getByTestId("conteo")).toContainText(/(^|[^\d.])3 la recibir/);
     await expect(siguiente(app)).toBeEnabled();
+    await listaPropia(app).click();
     await entradaDeArchivo(app).setInputFiles(csv("a,b\n1,2\n"));
     await expect(regionArchivo(app).getByRole("status")).toContainText("Leyendo el archivo");
     await expect(siguiente(app)).toBeDisabled();
@@ -992,7 +1009,7 @@ test.describe("Mientras se sube o se confirma el archivo", () => {
     await expect(app.getByText("Falta: esperar a que termine de subir o confirmar el archivo")).toBeVisible();
     // Un clic forzado tampoco avanza.
     await siguiente(app).click({ force: true, noWaitAfter: true, timeout: 1000 }).catch(() => undefined);
-    await expect(app.getByRole("heading", { name: "Audiencia", level: 2 })).toBeVisible();
+    await expect(app.getByRole("heading", { name: "A quién", level: 2 })).toBeVisible();
     soltarLectura();
     // La respuesta llega a una pantalla que sigue ahí.
     await expect(app.getByRole("heading", { name: "Elige las columnas" })).toBeVisible();
@@ -1092,13 +1109,14 @@ test.describe("Quitar y descartar", () => {
     await expect(siguiente(app)).toBeDisabled();
     await expect(app.getByText(/Falta:.*Dato 1/)).toBeVisible();
     await atras(app).click();
-    await expect(app.getByLabel("Dato 1: de dónde sale")).toHaveValue("");
+    await expect(app.getByLabel("Dato 1: de dónde sale").locator("input:checked")).toHaveCount(0);
   });
 
   test("los nombres de archivo y de columnas van aislados para que un nombre raro no desordene el texto", async ({ app }) => {
     await vistaPreviaFingida(app, { recipients: 3 });
     await archivoFingido(app, { lectura: { ...LECTURA, fileName: "مرحبا-clientes.csv" } });
     await hastaAudiencia(app);
+    await listaPropia(app).click();
     await entradaDeArchivo(app).setInputFiles(csv("a,b\n1,2\n"));
     await expect(regionArchivo(app).locator("bdi", { hasText: "مرحبا-clientes.csv" })).toHaveCount(1);
     await expect(app.getByRole("table", { name: "Muestra del archivo" }).locator("th bdi")).toHaveText(["Nombre", "Celular", "Ciudad"]);
@@ -1115,9 +1133,10 @@ test.describe("Carga vencida detectada al contar o al enviar", () => {
     await archivoFingido(app);
     await hastaAudiencia(app);
     await subirYConfirmar(app);
-    await expect(app.getByTestId("conteo")).toContainText("3 contactos");
+    await expect(app.getByTestId("conteo")).toContainText(/(^|[^\d.])3 la recibir/);
     vencida = true;
     // Un filtro nuevo obliga a contar otra vez.
+    await conFiltros(app).click();
     await app.getByRole("group", { name: "Etiquetas" }).getByRole("button", { name: "Interesado" }).click();
     const aviso = app.getByRole("alert").filter({ hasText: "Esta carga venció o ya no existe. Quita el archivo y súbelo otra vez." });
     await expect(aviso).toBeVisible();
@@ -1134,10 +1153,11 @@ test.describe("Carga vencida detectada al contar o al enviar", () => {
     await archivoFingido(app);
     await hastaAudiencia(app);
     await subirYConfirmar(app);
-    await expect(app.getByTestId("conteo")).toContainText("3 contactos");
+    await expect(app.getByTestId("conteo")).toContainText(/(^|[^\d.])3 la recibir/);
     await siguiente(app).click();
-    await expect(app.getByRole("heading", { name: "Revisar y enviar", level: 2 })).toBeVisible();
+    await expect(app.getByRole("heading", { name: "Cuándo sale", level: 2 })).toBeVisible();
     await casilla(app).check();
+    await elegirProgramar(app);
     await app.getByLabel("Fecha").fill(enDias(30));
     await app.getByLabel("Hora (hora de Colombia)").fill("10:00");
     await programar(app).click();
@@ -1145,7 +1165,7 @@ test.describe("Carga vencida detectada al contar o al enviar", () => {
     await expect(aviso).toBeVisible();
     await expect(app.getByRole("button", { name: "Reintentar" })).toHaveCount(0);
     await aviso.getByRole("button", { name: "Quitar archivo" }).click();
-    await expect(app.getByRole("heading", { name: "Audiencia", level: 2 })).toBeVisible();
+    await expect(app.getByRole("heading", { name: "A quién", level: 2 })).toBeVisible();
     await expect(app.getByRole("button", { name: "Elegir archivo", exact: true })).toBeVisible();
   });
 });
@@ -1200,6 +1220,7 @@ test.describe("Errores generales de la subida", () => {
     await app.route(/\/api\/broadcasts\/imports\/read$/, (route) => route.fulfill({ status: respuestas[i][0], json: respuestas[i][1] }));
     await hastaAudiencia(app);
     for (; i < respuestas.length; i++) {
+      await listaPropia(app).click();
       await entradaDeArchivo(app).setInputFiles(csv("a,b\n1,2\n"));
       await expect(regionArchivo(app).getByRole("alert")).toContainText(respuestas[i][2]);
       await expect(regionArchivo(app).getByRole("alert")).not.toContainText(/IMPORT_/);
@@ -1234,12 +1255,12 @@ test.describe("Detalles que se vigilan", () => {
     await irANueva(app);
     await paso1(app, "con_cabecera_variable");
     const origen = app.getByLabel("Encabezado · dato 1: de dónde sale");
-    await origen.selectOption({ label: "Texto fijo" });
+    await origen.getByRole("radio", { name: "Texto fijo" }).check();
     await app.getByLabel("Encabezado · dato 1: texto fijo").fill("hola");
     await siguiente(app).click();
     await subirYConfirmar(app);
     await atras(app).click();
-    await origen.selectOption({ label: "Columna del archivo" });
+    await origen.getByRole("radio", { name: "Columna del archivo" }).check();
     await app.getByLabel("Encabezado · dato 1: columna del archivo").selectOption({ label: "Nombre" });
     const respaldo = app.getByLabel("Encabezado · dato 1: texto de respaldo");
     await respaldo.fill("r".repeat(60));
@@ -1260,13 +1281,15 @@ test.describe("Detalles que se vigilan", () => {
     await archivoFingido(app);
     await crearFingido(app, (cuerpo) => ({ status: 201, json: { id: "nuevo", name: cuerpo.name, status: "SCHEDULED", cancelReason: null, scheduledAt: cuerpo.at, startedAt: null, finishedAt: null, createdAt: "2026-12-05T15:00:00.000Z", counters: { recipients: 5, sent: 0, delivered: 0, read: 0, failed: 0, replied: 0, pending: 5 }, percentages: { sent: 0, delivered: 0, read: 0, failed: 0, replied: 0 } } }));
     await hastaAudienciaConHueco(app);
+    await conFiltros(app).click();
     await app.getByRole("group", { name: "Etiquetas" }).getByRole("button", { name: "Interesado" }).click();
     await subirYConfirmar(app);
     await datoDesdeColumna(app, "Nombre");
     await siguiente(app).click();
-    await expect(app.getByRole("heading", { name: "Revisar y enviar", level: 2 })).toBeVisible();
+    await expect(app.getByRole("heading", { name: "Cuándo sale", level: 2 })).toBeVisible();
     await casilla(app).check();
     const fecha = enDias(30);
+    await elegirProgramar(app);
     await app.getByLabel("Fecha").fill(fecha);
     await app.getByLabel("Hora (hora de Colombia)").fill("10:00");
     await programar(app).click();

@@ -15,6 +15,7 @@ const guiada = { code: 'CODIGO-LARGO-DE-META', wabaId: '555' };
 function montar(existente: Record<string, unknown> | null = null) {
   const filas = new Map<string, Record<string, unknown>>();
   const prisma: Record<string, unknown> = {
+    aiAgentChannel: { findFirst: async () => null, createMany: async () => ({ count: 0 }) }, aiAgent: { count: async () => 0, findFirst: async () => null, findMany: async () => [] }, 
     channelConnection: {
       findFirst: vi.fn(async ({ where }: { where: Record<string, unknown> }) => (where.id ? ((f) => (f && (!where.accountId || f.accountId === where.accountId) ? f : null))(filas.get(where.id as string)) : existente)),
       create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => {

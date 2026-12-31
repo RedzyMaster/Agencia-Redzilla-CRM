@@ -1,4 +1,4 @@
-import { ForbiddenException, Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { FLOW_BUTTON_PREFIX } from '../inbox/inbox.types.js';
 import { OnEvent } from '@nestjs/event-emitter';
 import { InjectQueue } from '@nestjs/bullmq';
@@ -14,8 +14,10 @@ import { EventsService } from '../events/events.service.js';
 import { TenantContext } from '../../common/context/tenant-context.js';
 import { onDomain, type DomainEventEnvelope } from '../events/domain-events.js';
 import type { Prisma } from '../../generated/prisma/client.js';
+import { claseDeArchivo, FileReaderService } from './file-reader.service.js';
+import { agenteDelCanal, agenteDelChat, agentePrincipal } from '../agents/agent-resolve.js';
 import { AiBudgetExceededError, AiDailyCapExceededError, AiGatewayService, AiUnavailableError } from './ai-gateway.service.js';
-import { agentTurnSchema, buildAgentSystem, buildPersonContext, toChatHistory, type AgentTurn } from './agent.prompts.js';
+import { agentTurnSchema, buildAgentSystem, buildPersonContext, toChatHistory, textoParaLaIa, type AgentTurn } from './agent.prompts.js';
 import { SUGGESTED_MODELS } from './providers/ai-provider.js';
 import { AiSuggestionsService } from './ai-suggestions.service.js';
 import { AiLessonsService } from './ai-lessons.service.js';
@@ -44,9 +46,30 @@ const VUELTAS_PENDIENTES = 3;
 
 /** Un turno en el que la IA contestó: si salió hacia el cliente y qué mensajes tenía delante. */
 type Contestado = { enviado: boolean; vistos: Set<string> };
+type MensajeDelHistorial = Awaited<ReturnType<InboxService['recentMessages']>>[number];
+
+/** Cada archivo es una llamada contra el tope diario de la cuenta: una ráfaga no puede gastarlo entero. */
+const MAX_ARCHIVOS_POR_TURNO = 5;
+
+/** Un archivo que mandó el cliente. Los stickers no dicen nada que haya que leer. */
+const esArchivoDelCliente = (m: MensajeDelHistorial) =>
+  m.direction === 'INBOUND' && !m.imported && !!m.attachment && (m.payload as { kind?: string } | null)?.kind !== 'sticker';
 
 /** El toque de un botón de un flujo lo atiende ese flujo: la IA no lo contesta. */
 const esToqueDeFlujo = (chosenId: string | undefined) => !!chosenId?.startsWith(FLOW_BUTTON_PREFIX);
+
+/** De un agente, lo que la pantalla de configuración muestra y cambia. */
+const ajustes = (a: { enabled: boolean; autoReply: boolean; trainingMode: boolean; name: string; instructions: string; tone: string | null; knowledgeBase: string; qualificationCriteria: unknown; replyDelaySeconds: number }) => ({
+  enabled: a.enabled,
+  autoReply: a.autoReply,
+  trainingMode: a.trainingMode,
+  name: a.name,
+  instructions: a.instructions,
+  tone: a.tone,
+  knowledgeBase: a.knowledgeBase,
+  qualificationCriteria: a.qualificationCriteria as Prisma.JsonValue,
+  replyDelaySeconds: a.replyDelaySeconds,
+});
 
 /** Agente de IA por cuenta: responde, etiqueta, precalifica, califica y pasa a un asesor. */
 @Injectable()
@@ -67,7 +90,20 @@ export class AgentService {
     private readonly suggestions: AiSuggestionsService,
     private readonly lessons: AiLessonsService,
     private readonly questions: AiQuestionsService,
+    private readonly files: FileReaderService,
   ) {}
+
+  // ───────────── Qué agente ─────────────
+
+  /** El agente que atiende ese chat, o `null` si nadie de la IA lo hace. */
+  private agenteDe(accountId: string, chat: { channelId: string; personId: string }) {
+    return agenteDelChat(this.prisma, accountId, chat, () => this.gateway.config(accountId));
+  }
+
+  /** El de las acciones sin canal (probar, o un chat cuyo canal no tiene agente y el asesor pide ayuda). */
+  private async principal(accountId: string) {
+    return (await agentePrincipal(this.prisma, accountId)) ?? this.gateway.config(accountId);
+  }
 
   // ───────────── Disparadores ─────────────
 
@@ -77,10 +113,10 @@ export class AgentService {
     // El toque de un botón de una pregunta de un flujo lo atiende ese flujo (E2): la IA no contesta encima.
     if (esToqueDeFlujo(e.payload.chosenId)) return;
     if (await this.gateway.bloqueada(e.accountId)) return; // A4 · cuenta sin pagar: la IA no responde ni analiza
-    const cfg = await this.gateway.config(e.accountId);
-    if (!cfg.enabled) return;
     const conversation = await this.inbox.findForSystem(e.accountId, e.payload.conversationId);
     if (!conversation) return;
+    const cfg = await this.agenteDe(e.accountId, conversation);
+    if (!cfg?.enabled) return;
     const botTurn = conversation.status === 'BOT' && conversation.aiEnabled && conversation.aiState === 'ATTENDING';
     // En entrenamiento la IA también «responde», pero solo para proponer la respuesta (no se envía).
     const kind = botTurn && (cfg.autoReply || cfg.trainingMode) ? 'reply' : 'analyze';
@@ -123,8 +159,8 @@ export class AgentService {
       if (!sinVer.length) return;
       // Queda contado desde ya: si la vuelta siguiente no logra contestar, no se pierde.
       await this.inbox.marcarSinResponder(accountId, conversationId, sinVer[0].createdAt);
-      // Un audio o una foto sin texto la IA no los puede leer: quedan contados para una persona, sin contestar a ciegas.
-      if (vuelta === VUELTAS_PENDIENTES || !sinVer.some((m) => m.body)) return;
+      // Lo que no trae texto ni se puede leer (un sticker) queda contado para una persona, sin contestar a ciegas.
+      if (vuelta === VUELTAS_PENDIENTES || !sinVer.some((m) => textoParaLaIa(m) || esArchivoDelCliente(m))) return;
       pendientes = new Set(sinVer.map((m) => m.id));
     }
   }
@@ -135,6 +171,10 @@ export class AgentService {
     const conversation = await this.inbox.findForSystem(accountId, conversationId);
     if (!conversation) return;
     if (mode === 'reply' && (conversation.status !== 'BOT' || !conversation.aiEnabled || conversation.aiState !== 'ATTENDING')) return;
+    // Un turno agendado antes de que el canal cambiara de agente, o se quedara sin él, usa lo que vale ahora.
+    const cfg = await this.agenteDe(accountId, conversation);
+    // Apagado (o pasado a «solo resumir») mientras el turno esperaba en la cola: no se le escribe al cliente.
+    if (!cfg || cfg.enabled === false || (mode === 'reply' && cfg.autoReply === false && !cfg.trainingMode)) return;
 
     const recientes = await this.inbox.recentMessages(accountId, conversationId, 30);
     // Lo pendiente va al final: la respuesta que salió después de esos mensajes no los contestaba.
@@ -142,8 +182,20 @@ export class AgentService {
     const last = history.filter((m) => m.type !== 'NOTE').at(-1);
     if (!last || last.direction !== 'INBOUND') return; // nada nuevo que responder
 
-    const [cfg, account, catalog, lessons] = await Promise.all([
-      this.gateway.config(accountId),
+    // Antes de responder se lee lo que el cliente mandó y aún no tiene respuesta.
+    if (mode === 'reply') {
+      const fallo = await this.leerArchivos(accountId, conversationId, history);
+      if (fallo) {
+        const ahora = await this.inbox.findForSystem(accountId, conversationId);
+        if (ahora?.status === 'BOT' && ahora.aiEnabled && ahora.aiState === 'ATTENDING') {
+          const reason = fallo === 'demasiados' ? 'El cliente envió demasiados archivos juntos' : `No se pudo leer un archivo del cliente: ${fallo}`;
+          await this.routing.handoff(accountId, conversationId, { reason });
+        }
+        return;
+      }
+    }
+
+    const [account, catalog, lessons] = await Promise.all([
       this.prisma.account.findUniqueOrThrow({ where: { id: accountId }, select: { name: true } }),
       this.tags.catalog(accountId),
       this.lessons.activeForPrompt(accountId),
@@ -199,7 +251,7 @@ export class AgentService {
       throw err;
     }
 
-    await this.applyInsights(accountId, conversation.personId, conversationId, turn, clientTurns(history));
+    await this.applyInsights(accountId, conversation.personId, conversationId, turn, clientTurns(history), cfg.qualificationCriteria);
 
     if (mode === 'reply') {
       // La IA tardó en pensar: si mientras tanto una persona tomó el chat o respondió, lo que iba a decir se descarta.
@@ -230,6 +282,20 @@ export class AgentService {
     }
   }
 
+  /** Lee los archivos del cliente posteriores a la última respuesta y los deja en el historial. Devuelve el motivo del primero que no se pueda leer. */
+  private async leerArchivos(accountId: string, conversationId: string, history: MensajeDelHistorial[]): Promise<string | null> {
+    // Solo contesta una persona o la IA: un mensaje automático o de un flujo no responde a lo que dice el archivo.
+    const desde = history.findLastIndex((m) => m.direction === 'OUTBOUND' && m.type !== 'NOTE' && m.status !== 'FAILED' && (m.senderType === 'USER' || m.senderType === 'AI')) + 1;
+    const pendientes = history.slice(desde).filter((m) => esArchivoDelCliente(m) && !m.attachment!.readText);
+    if (pendientes.length > MAX_ARCHIVOS_POR_TURNO) return 'demasiados';
+    for (const m of pendientes) {
+      const lectura = await this.files.read(accountId, conversationId, m.id);
+      if (!lectura.ok) return lectura.reason;
+      m.attachment!.readText = lectura.text;
+    }
+    return null;
+  }
+
   /** Lo que la IA necesita para escribirle al asesor: el contexto de la cuenta (con sus lecciones) y el chat. Quien pide debe poder ver el chat. */
   private async chatForAdvisor(accountId: string, conversationId: string) {
     // Un asesor solo ve lo suyo: esto también escribe una propuesta, así que se comprueba antes de leer nada.
@@ -238,7 +304,8 @@ export class AgentService {
     if (!conversation) throw new NotFoundException('Conversación no encontrada');
     const history = await this.inbox.recentMessages(accountId, conversationId, 30);
     const [cfg, account, catalog, lessons] = await Promise.all([
-      this.gateway.config(accountId),
+      // Si el canal está en pruebas y el número no está registrado, el borrador que pide el asesor usa igual el agente del canal.
+      this.agenteDe(accountId, conversation).then(async (a) => a ?? (await agenteDelCanal(this.prisma, accountId, conversation.channelId)) ?? this.principal(accountId)),
       this.prisma.account.findUniqueOrThrow({ where: { id: accountId }, select: { name: true } }),
       this.tags.catalog(accountId),
       this.lessons.activeForPrompt(accountId),
@@ -280,7 +347,7 @@ export class AgentService {
   }
 
   /** Resumen, etiquetas (solo del catálogo), precalificación y puntaje en la ficha. */
-  private async applyInsights(accountId: string, personId: string, conversationId: string, turn: AgentTurn, said: string[]) {
+  private async applyInsights(accountId: string, personId: string, conversationId: string, turn: AgentTurn, said: string[], criterios: unknown) {
     const person = await this.identity.findById(accountId, personId);
     const previous = (person && Array.isArray(person.qualification) ? person.qualification : []) as unknown as QualificationEntry[];
     const merged = mergeQualification(previous, turn.qualification, said);
@@ -288,8 +355,7 @@ export class AgentService {
     await this.inbox.updateForSystem(accountId, conversationId, { summary: turn.summary });
     await this.tags.tagPersonByNames(accountId, personId, turn.tags, 0.8, { kind: 'AI' });
 
-    const cfg = await this.gateway.config(accountId);
-    const criteria = (cfg.qualificationCriteria as { key: string }[]) ?? [];
+    const criteria = (criterios as { key: string }[]) ?? [];
     const allAnswered = criteria.length > 0 && criteria.every((c) => merged.some((m) => m.key === c.key));
     if (turn.score >= QUALIFIED_SCORE && (allAnswered || turn.handoff)) {
       await this.pipeline.moveToQualified(accountId, personId, turn.score);
@@ -341,12 +407,13 @@ export class AgentService {
 
   async summarize(conversationId: string) {
     const { accountId } = TenantContext.current();
+    await this.inbox.get(conversationId); // un asesor solo resume lo que puede ver
     const conversation = await this.inbox.findForSystem(accountId, conversationId);
     if (!conversation) throw new NotFoundException('Conversación no encontrada');
     const history = await this.inbox.recentMessages(accountId, conversationId, 60);
     const transcript = history
-      .filter((m) => m.body)
-      .map((m) => `${m.type === 'NOTE' ? 'NOTA' : m.direction === 'INBOUND' ? 'Cliente' : m.senderType === 'AI' ? 'Redzy' : 'Asesor'}: ${m.body}`)
+      .filter((m) => textoParaLaIa(m))
+      .map((m) => `${m.type === 'NOTE' ? 'NOTA' : m.direction === 'INBOUND' ? 'Cliente' : m.senderType === 'AI' ? 'Redzy' : 'Asesor'}: ${textoParaLaIa(m)}`)
       .join('\n');
     const result = await this.conMensajeClaro('resumir la conversación', () =>
       this.gateway.run(
@@ -366,7 +433,9 @@ export class AgentService {
 
   async getConfig() {
     const { accountId } = TenantContext.current();
-    const cfg = await this.gateway.config(accountId);
+    const guardada = await this.gateway.config(accountId);
+    const agente = await agentePrincipal(this.prisma, accountId);
+    const cfg = agente ? { ...guardada, ...ajustes(agente) } : guardada;
     const spend = await this.gateway.monthSpendUsd(accountId);
     // Las columnas viejas de principal/respaldo (y sus llaves cifradas) ya no se usan: no salen en la configuración.
     const { primaryApiKey, fallbackApiKey, primaryProvider, primaryModel, fallbackProvider, fallbackModel, ...visible } = cfg;
@@ -391,7 +460,13 @@ export class AgentService {
       qualificationCriteria: input.qualificationCriteria as Prisma.InputJsonValue | undefined,
     };
     await this.prisma.aiAgentConfig.upsert({ where: { accountId }, create: { accountId }, update: {} });
-    await this.prisma.aiAgentConfig.update({ where: { accountId }, data });
+    const agente = await agentePrincipal(this.prisma, accountId);
+    if (agente) {
+      // El tope mensual es de la cuenta; lo demás, del agente.
+      const { monthlyBudgetUsd, ...delAgente } = data;
+      await this.prisma.aiAgent.update({ where: { id: agente.id }, data: { ...(delAgente as Prisma.AiAgentUpdateInput), ...(input.trainingMode === undefined ? {} : { trainingBefore: null }) } });
+      if (monthlyBudgetUsd !== undefined) await this.prisma.aiAgentConfig.update({ where: { accountId }, data: { monthlyBudgetUsd } });
+    } else await this.prisma.aiAgentConfig.update({ where: { accountId }, data });
     return this.getConfig();
   }
 
@@ -407,28 +482,67 @@ export class AgentService {
     const { accountId, role } = TenantContext.current();
     const decideElDueno = role === 'OWNER' || role === 'ADMIN';
     await this.prisma.aiAgentConfig.upsert({ where: { accountId }, create: { accountId }, update: {} });
+    const agentes = await this.prisma.aiAgent.findMany({ where: { accountId }, select: { enabled: true, autoReply: true, trainingMode: true, testOnly: true } });
     if (!enabled && !decideElDueno) {
-      const actual = await this.gateway.config(accountId);
-      if (actual.trainingMode && actual.enabled && actual.autoReply) {
+      const actuales = agentes.length ? agentes : [{ ...(await this.gateway.config(accountId)), testOnly: false }];
+      if (actuales.some((a) => a.trainingMode && a.enabled && a.autoReply && !a.testOnly)) {
         throw new ForbiddenException('Apagar el entrenamiento haría que Redzy responda solo a los clientes. Eso solo lo puede decidir un dueño o administrador.');
       }
     }
-    await this.prisma.aiAgentConfig.update({ where: { accountId }, data: enabled ? (decideElDueno ? { trainingMode: true, enabled: true } : { trainingMode: true }) : { trainingMode: false } });
+    // Encender solo despierta a los agentes si todos estaban apagados: el que el dueño apagó aparte se queda así.
+    const despertar = enabled && decideElDueno && !agentes.some((a) => a.enabled);
+    if (!agentes.length) {
+      await this.prisma.aiAgentConfig.update({ where: { accountId }, data: enabled ? (decideElDueno ? { trainingMode: true, enabled: true } : { trainingMode: true }) : { trainingMode: false } });
+      return this.trainingState();
+    }
+    // Los agentes en pruebas no entran: ya atienden solo a los números registrados.
+    const donde = { accountId, testOnly: false };
+    if (enabled) {
+      if (agentes.every((a) => a.testOnly)) throw new BadRequestException('Tu agente está en pruebas: cambia su estado para entrenarlo con tus clientes.');
+      // Se anota lo que tenía cada uno, solo la primera vez.
+      for (const antes of [true, false]) await this.prisma.aiAgent.updateMany({ where: { ...donde, trainingBefore: null, trainingMode: antes }, data: { trainingBefore: antes } });
+      await this.prisma.aiAgent.updateMany({ where: donde, data: { trainingMode: true, ...(despertar ? { enabled: true } : {}) } });
+    } else if (await this.prisma.aiAgent.count({ where: { ...donde, trainingBefore: { not: null } } })) {
+      for (const antes of [true, false]) await this.prisma.aiAgent.updateMany({ where: { ...donde, trainingBefore: antes }, data: { trainingMode: antes, trainingBefore: null } });
+    } else await this.prisma.aiAgent.updateMany({ where: donde, data: { trainingMode: false } });
     return this.trainingState();
   }
 
-  /** Tres sí/no: lo único de la configuración que ven todos los cargos (nada de llaves ni instrucciones). */
+  /**
+   * Tres sí/no: lo único de la configuración que ven todos los cargos (nada de llaves ni instrucciones). El entrenamiento
+   * está encendido solo si todos los agentes que atienden clientes pasan por revisión.
+   */
   async trainingState() {
     const { accountId } = TenantContext.current();
-    const cfg = await this.gateway.config(accountId);
-    return { trainingMode: !!cfg.trainingMode, enabled: !!cfg.enabled, autoReply: !!cfg.autoReply };
+    const agentes = await this.prisma.aiAgent.findMany({ where: { accountId }, select: { enabled: true, autoReply: true, trainingMode: true, testOnly: true } });
+    const lista = agentes.length ? agentes.filter((a) => !a.testOnly) : [await this.gateway.config(accountId)];
+    const atienden = lista.filter((a) => a.enabled);
+    const base = atienden.length ? atienden : lista;
+    return { trainingMode: !!base.length && base.every((a) => !!a.trainingMode), enabled: atienden.length > 0, autoReply: base.some((a) => !!a.autoReply) };
   }
 
   /** Prueba rápida del agente (sin enviar mensajes reales). */
-  async preview(message: string) {
+  /** El archivo de una prueba: devuelve la línea que la IA vería en un chat real, o por qué pasaría a una persona. */
+  async previewFile(agentId: string, tipo: string, data: Uint8Array) {
+    const { accountId } = TenantContext.current();
+    if (!(await this.prisma.aiAgent.count({ where: { id: agentId, accountId } }))) throw new NotFoundException('Agente no encontrado');
+    const leido = await this.files.readLoose(accountId, tipo, data);
+    if (!leido.ok) return { ok: false as const, reason: leido.reason };
+    const content = textoParaLaIa({ type: 'DOCUMENT', direction: 'INBOUND', body: null, payload: null, attachment: { kind: claseDeArchivo(tipo), readText: leido.text } })!;
+    return { ok: true as const, content };
+  }
+
+  async preview(entrada: string | { lat: number; lng: number }, agentId?: string, history: { role: 'user' | 'assistant'; content: string }[] = []) {
+    // Una ubicación de prueba se le cuenta a la IA igual que la de un cliente.
+    const message = typeof entrada === 'string' ? entrada : textoParaLaIa({ type: 'LOCATION', direction: 'INBOUND', body: null, payload: entrada })!;
     const { accountId } = TenantContext.current();
     const [cfg, account, catalog, lessons] = await Promise.all([
-      this.gateway.config(accountId),
+      agentId
+        ? this.prisma.aiAgent.findFirst({ where: { id: agentId, accountId } }).then((a) => {
+            if (!a) throw new NotFoundException('Agente no encontrado');
+            return ajustes(a);
+          })
+        : this.principal(accountId),
       this.prisma.account.findUniqueOrThrow({ where: { id: accountId }, select: { name: true } }),
       this.tags.catalog(accountId),
       this.lessons.activeForPrompt(accountId),
@@ -437,10 +551,10 @@ export class AgentService {
     const result = await this.conMensajeClaro('probar a Redzy', () =>
       this.gateway.run(
         { accountId, task: 'LAB' },
-        { system: buildAgentSystem(ctx), messages: [{ role: 'user', content: message }], schema: agentTurnSchema, maxTokens: 2000 },
+        { system: buildAgentSystem(ctx), messages: [...history, { role: 'user' as const, content: message }], schema: agentTurnSchema, maxTokens: 2000 },
       ),
     );
-    return { ...result.data, model: result.model, isFallback: result.isFallback, costUsd: result.costUsd };
+    return { ...result.data, sent: message, model: result.model, isFallback: result.isFallback, costUsd: result.costUsd };
   }
 }
 

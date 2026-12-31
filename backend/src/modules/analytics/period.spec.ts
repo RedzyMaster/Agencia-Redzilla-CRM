@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { rangoDelPeriodo, rangoFlexible, type Periodo } from './period.js';
+import { rangoDeDias, rangoDelPeriodo, rangoFlexible, type Periodo } from './period.js';
 
 const DAY = 86_400_000;
 // 13 dic 2026, 10:30 en Bogotá (UTC-5) = 15:30 UTC
@@ -207,5 +207,40 @@ describe('rangoFlexible donde el cambio de hora cruza las 12 horas de desfase', 
   it('un día que la zona se saltó queda vacío, sin tomar el anterior', () => {
     expect(rango(entre('2011-12-30', '2011-12-30'), 'Pacific/Apia')).toEqual(['2011-12-30T10:00:00.000Z', '2011-12-30T10:00:00.000Z']);
     expect(rango(entre('2011-12-31', '2011-12-31'), 'Pacific/Apia')).toEqual(['2011-12-30T10:00:00.000Z', '2011-12-31T10:00:00.000Z']);
+  });
+});
+
+describe('rangoDeDias (A1)', () => {
+  const ahora = new Date('2026-12-29T20:00:00Z'); // 15:00 en Bogotá
+  const ok = (f: { desde?: string; hasta?: string }) => {
+    const r = rangoDeDias('America/Bogota', f, ahora);
+    if ('outOfRange' in r) throw new Error('fuera de rango');
+    return r;
+  };
+
+  it('sin fechas son los últimos 7 días del calendario, contando hoy', () => {
+    const r = ok({});
+    expect([r.desde, r.hasta, r.unidad]).toEqual(['2026-12-23', '2026-12-29', 'day']);
+    expect(r.cubos).toHaveLength(7);
+    expect(r.from.toISOString()).toBe('2026-12-23T05:00:00.000Z');
+    expect(r.to).toEqual(ahora);
+  });
+
+  it('«hoy» se compara con ayer hasta la misma hora', () => {
+    const r = ok({ desde: '2026-12-29', hasta: '2026-12-29' });
+    expect([r.prevFrom.toISOString(), r.prevTo.toISOString()]).toEqual(['2026-12-28T05:00:00.000Z', '2026-12-28T20:00:00.000Z']);
+  });
+
+  it('un rango pasado se compara con los mismos días de antes', () => {
+    const r = ok({ desde: '2026-12-10', hasta: '2026-12-12' });
+    expect(r.to.toISOString()).toBe('2026-12-13T05:00:00.000Z');
+    expect([r.prevFrom.toISOString(), r.prevTo.toISOString()]).toEqual(['2026-12-07T05:00:00.000Z', '2026-12-10T05:00:00.000Z']);
+  });
+
+  it('ordena las fechas al revés, corta el futuro y agrupa por semanas desde el lunes', () => {
+    expect(ok({ desde: '2027-01-05', hasta: '2026-12-28' })).toMatchObject({ desde: '2026-12-28', hasta: '2026-12-29' });
+    const r = ok({ desde: '2026-11-01' });
+    expect(r.unidad).toBe('week');
+    expect(r.cubos[0]).toBe('2026-10-26');
   });
 });

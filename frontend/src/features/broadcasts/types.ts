@@ -20,6 +20,12 @@ export type Percentages = Record<"sent" | "delivered" | "read" | "failed" | "rep
 export interface Broadcast {
   id: string;
   name: string;
+  channelId: string;
+  templateName: string;
+  templateLanguage: string;
+  /** El texto y la cabecera de la plantilla (vacíos si ya no existe). */
+  body: string;
+  headerMedia: "IMAGE" | "VIDEO" | "DOCUMENT" | null;
   status: BroadcastStatus;
   cancelReason: CancelReason | null;
   scheduledAt: string | null;
@@ -75,7 +81,9 @@ export interface FiltrosDeAudiencia {
 }
 
 /** «Todos» va solo; los filtros y el archivo confirmado (`importId`) se suman sin repetir personas. */
-export type AudienciaDeDifusion = { filters?: FiltrosDeAudiencia; importId?: string } | { all: true };
+export type GrupoDeDifusion = "UNREAD" | "UNANSWERED";
+
+export type AudienciaDeDifusion = ({ filters?: FiltrosDeAudiencia; importId?: string } | { all: true } | { followUp: true } | { fromBroadcast: { id: string; group: GrupoDeDifusion } }) & { skipRecent?: true };
 
 /** Lo que mandan `POST /api/broadcasts/preview` y `POST /api/broadcasts` (este, además, con `consent`, `requestKey` y `at`). */
 export interface DefinicionDeDifusion {
@@ -93,22 +101,87 @@ export interface EnvioDeDifusion extends DefinicionDeDifusion {
   at?: string;
 }
 
-export type MotivoDeExclusion = "NO_IDENTIFIER" | "OPTED_OUT" | "BLOCKED";
+export type MotivoDeExclusion = "NO_IDENTIFIER" | "OPTED_OUT" | "BLOCKED" | "RECENT";
 export type FaltaDeDifusion = "TEMPLATE" | "VARIABLES" | "MEDIA" | "AUDIENCE" | "AUDIENCE_TOO_LARGE";
 
 /** `POST /api/broadcasts/preview`: cuántos reciben, cuántos quedan fuera y por qué, y el tope. */
 export interface VistaPreviaDeDifusion {
   missing: FaltaDeDifusion[];
   recipients: number;
-  excluded: Record<MotivoDeExclusion, number>;
+  /** `RECENT` solo viene si se pidió no repetir. */
+  excluded: Record<Exclude<MotivoDeExclusion, "RECENT">, number> & { RECENT?: number };
   cap: number;
   over: number;
+  /** Estimado: lo cobra Meta, no Redzilla. */
+  cost?: Costo;
+}
+
+export interface Costo {
+  usd: number;
+  unit: number;
+  priced: number;
+  unpriced: number;
+}
+
+// ───────────── Informes ─────────────
+
+export interface PeriodoDeDifusiones {
+  broadcasts: number;
+  sent: number;
+  readPct: number;
+  replied: number;
+  costUsd: number;
+  unpriced: number;
+}
+
+/** Qué cifras se piden: días de Colombia (`AAAA-MM-DD`) y número. Sin nada, los últimos 30 días. */
+export interface FiltroDelResumen {
+  from?: string;
+  to?: string;
+  channelId?: string;
+}
+
+/** `GET /api/broadcasts/overview`: el periodo pedido y el anterior del mismo largo. */
+export interface ResumenDeDifusiones {
+  current: PeriodoDeDifusiones;
+  previous: PeriodoDeDifusiones | null;
+  /** Lo gastado (aprox., USD) por cada difusión que entra en las cifras. */
+  costs: Record<string, number>;
+  followUp: number;
+}
+
+/** `GET /api/broadcasts/:id`: la fila más lo que se definió (para repetirla). */
+export interface DifusionDefinida extends Broadcast {
+  definition: Omit<DefinicionDeDifusion, "audience"> & { audience: AudienciaDeDifusion };
+}
+
+export interface InformeDeDifusion extends DifusionDefinida {
+  message: { category: string; body: string; footer: string | null; buttons: string[]; headerMedia: string | null } | null;
+  cost: Costo;
+  failures: { reason: string; count: number }[];
+  replies: { firstHour: number; firstDay: number; later: number };
+  groups: { unread: number; unanswered: number; replied: number; failed: number };
+  total: number;
+}
+
+export type EstadoDeDestinatario = "PENDING" | "SENT" | "DELIVERED" | "READ" | "REPLIED" | "FAILED" | "CANCELED";
+export type FiltroDeDestinatarios = "ALL" | "REPLIED" | "UNREAD" | "FAILED";
+
+export interface Destinatario {
+  id: string;
+  personId: string;
+  conversationId: string | null;
+  name: string;
+  state: EstadoDeDestinatario;
+  at: string | null;
+  failure: string | null;
 }
 
 export const MOTIVO_DE_EXCLUSION: Record<MotivoDeExclusion, (n: number) => string> = {
   NO_IDENTIFIER: (n) => `${n} sin número de WhatsApp`,
   OPTED_OUT: (n) => `${n} ${n === 1 ? "dado" : "dados"} de baja`,
   BLOCKED: (n) => `${n} ${n === 1 ? "bloqueado" : "bloqueados"}`,
+  RECENT: (n) => `${n} ${n === 1 ? "recibió" : "recibieron"} una difusión hace poco`,
 };
 
 // ───────────── Contactos desde un archivo (.xlsx o .csv) ─────────────

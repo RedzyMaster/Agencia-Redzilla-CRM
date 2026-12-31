@@ -432,6 +432,19 @@ function nombreDeDifusion(m: Message): string | null {
 /** ¿El mensaje es un sticker con su archivo ya guardado (se puede guardar en «mis stickers»)? */
 export const esStickerGuardable = (m: Message) => m.type === "IMAGE" && (m.payload as { kind?: string } | null | undefined)?.kind === "sticker" && m.attachment?.kind === "IMAGE" && !m.optimistic && m.status !== "FAILED";
 
+/** Debajo de un archivo del cliente, lo que la IA entendió. El audio se ve abierto; lo demás se despliega al tocar. */
+function LeidoPorLaIa({ m }: { m: Message }) {
+  const { readText, readError } = m.attachment ?? {};
+  if (m.direction !== "INBOUND" || (!readText && !readError)) return null;
+  if (!readText) return <p className="mt-1 text-[12px] text-muted">La IA no lo pudo leer: {readError}</p>;
+  return (
+    <details data-testid="leido-por-la-ia" open={m.attachment?.kind === "AUDIO"} className="mt-1 max-w-xs text-[12px] text-muted">
+      <summary className="flex min-h-11 cursor-pointer items-center">Lo que entendió la IA</summary>
+      <p className="whitespace-pre-wrap">{readText}</p>
+    </details>
+  );
+}
+
 /** Los botones con los que le llegó la plantilla al cliente. Aquí solo se leen: quien los pulsa es él. */
 function BotonesDePlantilla({ payload }: { payload: Message["payload"] }) {
   const botones = (payload as { buttons?: unknown } | null | undefined)?.buttons;
@@ -816,6 +829,7 @@ export function MessageBubble({ m, authorName, acciones, seleccion, notaEditable
         ) : null}
         <Cita payload={m.payload} />
         <Contenido m={m} />
+        <LeidoPorLaIa m={m} />
         {m.type === "TEMPLATE" ? <BotonesDePlantilla payload={m.payload} /> : null}
         {m.status === "FAILED" && m.error ? <p className="mt-1 text-[11px] text-danger">{m.error}</p> : null}
         {acciones && !seleccion && m.type !== "TEMPLATE" ? <AtajosAlLado m={m} acciones={acciones} inbound={inbound} /> : null}

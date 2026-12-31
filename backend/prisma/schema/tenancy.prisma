@@ -72,7 +72,10 @@ model Account {
   pipelines               Pipeline[]
   tags                    Tag[]
   aiConfig                AiAgentConfig?
+  aiAgents                AiAgent[]
   aiUsage                 AiUsage[]
+  conversationInsights    ConversationInsight[]
+  presenceLogs            PresenceLog[]
   planLimitAlerts         PlanLimitAlert[]
   aiProviderSteps         AiProviderStep[]
   aiSuggestions           AiSuggestion[]

@@ -6,6 +6,7 @@ import type { AiAgentConfig, AiProviderRole, AiTask } from '../../generated/pris
 import { AI_PROVIDERS, AiProviderError, type AiCallInput, type AiCallResult, type AiProvider } from './providers/ai-provider.js';
 import { computeCostUsd } from './cost.js';
 import { env } from '../../config/env.js';
+import { GeminiReader, type ArchivoParaLeer } from './providers/gemini-reader.js';
 import { platformKeyStore } from './providers/platform-key-store.js';
 import { startOfDayInZone } from '../../common/time/dia-en-zona.js';
 
@@ -87,6 +88,7 @@ export class AiGatewayService {
     private readonly prisma: PrismaService,
     private readonly crypto: CryptoService,
     @Inject(AI_PROVIDERS) providers: AiProvider[],
+    private readonly reader: GeminiReader = new GeminiReader(),
   ) {
     this.providers = new Map(providers.map((p) => [p.name, p]));
   }
@@ -167,6 +169,46 @@ export class AiGatewayService {
       }
     }
     // Si todo lo que se intentó se saltó por el tope diario, no es una caída: la persona debe poder ofrecer «Conectar mi IA».
+    if (skippedByCap > 0 && skippedByCap === errors.length) throw new AiDailyCapExceededError(errors);
+    throw new AiUnavailableError(errors);
+  }
+
+  /**
+   * Lee un archivo del cliente con Gemini (el único de la cadena que admite audio, imagen y PDF).
+   * Usa la llave de la cuenta si la tiene y, si no, la incluida; cuenta para los mismos topes que una respuesta.
+   */
+  async readFile(ctx: { accountId: string; conversationId?: string }, file: ArchivoParaLeer): Promise<string> {
+    if (await this.bloqueada(ctx.accountId)) throw new AiCuentaBloqueadaError();
+    const cfg = await this.config(ctx.accountId);
+    if (cfg.monthlyBudgetUsd && (await this.monthSpendUsd(ctx.accountId)) >= Number(cfg.monthlyBudgetUsd)) throw new AiBudgetExceededError();
+    const acct = await this.accountAiContext(ctx.accountId);
+    const provider = this.providers.get('gemini');
+    const steps = (await this.resolveChain(ctx.accountId, 'ATENCION', acct.internal)).filter((s) => s.provider === 'gemini');
+    if (!provider || !steps.length) throw new AiUnavailableError(['no hay una llave de Gemini para leer archivos']);
+    const usedToday = steps.some((s) => this.usesPlatformKey(s)) ? await this.platformCallsToday(ctx.accountId, acct.timezone) : 0;
+    const task = { ...ctx, task: 'READ' as const };
+    const errors: string[] = [];
+    let skippedByCap = 0;
+    for (const step of steps) {
+      if (this.usesPlatformKey(step) && usedToday >= acct.dailyCap) {
+        errors.push(`${step.model}: tope diario`);
+        skippedByCap++;
+        continue;
+      }
+      for (const cand of this.keyCandidates(step, provider)) {
+        const started = Date.now();
+        try {
+          const result = await this.reader.read({ ...file, model: step.model, apiKey: cand.key() });
+          await this.record(task, step, result, Date.now() - started);
+          return result.text;
+        } catch (err) {
+          const message = (err as Error).message;
+          errors.push(`${step.model}${cand.label}: ${message}`);
+          await this.record(task, step, null, Date.now() - started, message);
+          this.logger.warn(`IA gemini/${step.model}${cand.label} falló (READ): ${message}`);
+        }
+      }
+    }
     if (skippedByCap > 0 && skippedByCap === errors.length) throw new AiDailyCapExceededError(errors);
     throw new AiUnavailableError(errors);
   }

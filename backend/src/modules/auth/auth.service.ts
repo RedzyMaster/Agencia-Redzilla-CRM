@@ -142,6 +142,28 @@ export class AuthService {
     });
   }
 
+  /**
+   * Perfil · «Cerrar las demás sesiones»: la persona conserva la de este navegador y pierde el resto (solo las de la app de clientes).
+   * Las llaves se BORRAN, no se revocan: una llave revocada que vuelve a llegar se toma como robo y cerraría también la sesión que se quedó.
+   */
+  async cerrarOtrasSesiones(userId: string, rawToken: string | undefined, avisosDeEsteEquipo?: string) {
+    const actual = rawToken ? await this.prisma.refreshToken.findUnique({ where: { tokenHash: this.crypto.sha256(rawToken) } }) : null;
+    // Sin saber cuál es la de este navegador no se borra nada: se cerrarían todas, incluida la suya.
+    const viva = actual && actual.userId === userId && actual.audience === 'cliente' && actual.expiresAt > new Date() && (!actual.revokedAt || Date.now() - actual.revokedAt.getTime() < REFRESH_GRACE_MS);
+    if (!actual || !viva) throw new UnauthorizedException('Inicia sesión de nuevo');
+    // Los demás aparatos dejan de recibir avisos: llevan el nombre y el mensaje del cliente, y no vencen solos.
+    await this.prisma.pushSubscription.deleteMany({ where: { userId, ...(avisosDeEsteEquipo ? { endpoint: { not: avisosDeEsteEquipo } } : {}) } });
+    const borradas = await this.prisma.refreshToken.deleteMany({
+      where: {
+        userId,
+        audience: 'cliente',
+        id: { not: actual.id },
+        OR: [{ revokedAt: null }, { revokedAt: { gt: new Date(Date.now() - REFRESH_GRACE_MS) } }],
+      },
+    });
+    return { cerradas: borradas.count };
+  }
+
   private async invitacionVigente(token: string) {
     const invitation = await this.prisma.invitation.findUnique({
       where: { tokenHash: this.crypto.sha256(token) },

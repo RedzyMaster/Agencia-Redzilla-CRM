@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { sesionDe, type Rol } from "./fixtures";
-import { abrir, desplazamientoHorizontal, expect, irAAyuda, test } from "./fixtures";
+import { verTourYGrupo, abrir, desplazamientoHorizontal, expect, irAAyuda, test } from "./fixtures";
 
 /** C6 · WhatsApp de asistencia: en celular, el botón «Ayuda» de la barra de abajo; en computador y tableta, los botones flotantes que enciende «Ayuda» arriba (Soporte, Redzy y Tour). */
 /** Número falso con el que se levanta la web de pruebas (`playwright.config.ts`): sin un número exigido, un enlace sin destinatario pasaría. */
@@ -71,6 +71,7 @@ test.describe("Ayuda por WhatsApp", () => {
       await estaEnSuBarra(app);
       expect(await desplazamientoHorizontal(app)).toBeLessThanOrEqual(0);
       await irAAyuda(app);
+    await verTourYGrupo(app);
       await esElEnlaceDeAyuda(escribir(app), nombreDeCuenta());
     });
   }
@@ -101,6 +102,7 @@ test.describe("Ayuda por WhatsApp", () => {
     await expect(app.getByTestId("pantalla-bloqueada")).toBeVisible();
     await estaEnSuBarra(app);
     await irAAyuda(app);
+    await verTourYGrupo(app);
     await esElEnlaceDeAyuda(escribir(app), cuenta);
     await expect(panel(app)).toContainText("Al pagar tendrás un grupo de soporte dedicado");
   });
@@ -109,6 +111,7 @@ test.describe("Ayuda por WhatsApp", () => {
     await conCuenta(app, { plan: "DEMO", planVenceEl: null, grupoSoporteUrl: "https://chat.whatsapp.com/abc123" });
     await abrir(app, "/contactos");
     await irAAyuda(app);
+    await verTourYGrupo(app);
     await expect(panel(app)).toContainText("Al pagar tendrás un grupo de soporte dedicado");
     await expect(panel(app).getByRole("link", { name: "Abrir mi grupo de soporte" })).toHaveCount(0);
   });
@@ -117,6 +120,7 @@ test.describe("Ayuda por WhatsApp", () => {
     await conCuenta(app, { plan: "Pro", planVenceEl: null });
     await abrir(app, "/contactos");
     await irAAyuda(app);
+    await verTourYGrupo(app);
     await expect(panel(app)).toContainText("Tu grupo estará listo pronto");
     await expect(panel(app).getByRole("link", { name: "Abrir mi grupo de soporte" })).toHaveCount(0);
   });
@@ -125,6 +129,7 @@ test.describe("Ayuda por WhatsApp", () => {
     await conCuenta(app, { plan: "Básico", planVenceEl: null, grupoSoporteUrl: "https://chat.whatsapp.com/abc123" });
     await abrir(app, "/contactos");
     await irAAyuda(app);
+    await verTourYGrupo(app);
     await expect(panel(app).getByRole("link", { name: "Abrir mi grupo de soporte" })).toHaveAttribute("href", "https://chat.whatsapp.com/abc123");
     await expect(panel(app)).not.toContainText("Al pagar tendrás");
   });
@@ -133,6 +138,7 @@ test.describe("Ayuda por WhatsApp", () => {
     await conCuenta(app, { plan: "Básico", planVenceEl: null, grupoSoporteUrl: "https://chat.whatsapp.com.malo.example/abc" });
     await abrir(app, "/contactos");
     await irAAyuda(app);
+    await verTourYGrupo(app);
     await expect(panel(app)).toContainText("Tu grupo estará listo pronto");
     await expect(panel(app).getByRole("link", { name: "Abrir mi grupo de soporte" })).toHaveCount(0);
   });
@@ -179,6 +185,7 @@ test.describe("Ayuda en el celular a 375 px", () => {
     await abrir(app, "/bandeja");
     await estaEnSuBarra(app);
     await irAAyuda(app);
+    await verTourYGrupo(app);
     await expect(app).toHaveURL(/\/ayuda$/);
     for (const tocable of [escribir(app), panel(app).getByRole("link", { name: "Abrir mi grupo de soporte" }), panel(app).getByRole("button", { name: "Ver la bienvenida otra vez" })]) {
       expect(Math.round((await tocable.boundingBox())!.height)).toBeGreaterThanOrEqual(44);

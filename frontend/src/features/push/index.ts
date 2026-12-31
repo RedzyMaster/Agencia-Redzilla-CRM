@@ -3,4 +3,4 @@ export { useCloseConversationNotices } from "./hooks/use-close-conversation-noti
 export { usePushMembers } from "./hooks/use-push-members";
 export { PushBootstrap } from "./components/pwa-onboarding";
 export { PushSettingsDialog } from "./components/push-settings-dialog";
-export { detachDeviceFromServer } from "./lib/device-push";
+export { currentSubscription, detachDeviceFromServer } from "./lib/device-push";

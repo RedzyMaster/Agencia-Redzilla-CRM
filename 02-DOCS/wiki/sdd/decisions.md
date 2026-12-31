@@ -982,3 +982,95 @@ Contexto   — Pasada visual sobre la bandeja, el chat y la ficha del contacto, 
 Decisión   — Globos sin punta: el equipo y Redzy en el color de la marca, el cliente en blanco; el nombre de quien responde va bajo el globo junto a la hora. La franja de arriba del chat cuenta la ventana de 24 h (amarillo activa, rojo cerrada, verde canal sin ventana, gris oscuro tarea programada) y es el botón para programar. Las notas arrancan siempre ocultas y no se recuerdan. Con la ventana cerrada «Sugerir» se apaga y queda «Plantillas». Avisos abajo a la izquierda en el color pleno de la marca. El bloque «Embudo de Ventas» de la ficha queda oculto (`MOSTRAR_BLOQUE_EMBUDO = false`) y la etapa se cambia desde la tarjeta «Etapa actual».
 Why        — Menos ruido en la pantalla y más fácil de leer de un vistazo.
 Límite     — Las notas se editan y borran también desde el chat (endpoints nuevos). El fondo «Por Defecto» viene de una imagen que no está hecha para repetirse: en las uniones queda algo de espacio; una imagen continua lo resolvería.
+
+## 2026-12-29 — A1: el Resumen del Básico es una pantalla aparte  (feature: a1-resumen)
+
+Contexto   — El Resumen del Básico debe servir para actuar hoy, sin quitar nada a los planes superiores.
+Opciones   — (a) una pantalla propia para el Básico; (b) seguir con condiciones dentro de la actual. Para «Tardas en contestar»: (c) la 1.ª respuesta de Informes, (d) la mediana de cada turno.
+Decisión   — (a) y (d). Poses nuevas de Redzy generadas con Cloudinary y aprobadas por la persona responsable el 2026-12-29.
+Why        — Los demás planes no cambian. Quien vuelve a escribir también cuenta; por eso la cifra lleva otro nombre que la de Informes.
+Límite     — La gráfica diaria de Informes agrupa con la zona horaria al revés: se vio y no se tocó.
+
+## 2026-12-29 — A1: el Resumen del Básico va por pestañas y con fechas  (feature: resumen-pestanas)
+
+Contexto   — Con el Resumen ya en producción, la persona responsable pidió más estadísticas y mejor orden.
+Opciones   — (a) una sola página larga, (b) pestañas Hoy, Clientes, Atención y Mensajes con filtro de fechas.
+Decisión   — (b), sobre la maqueta aprobada el 2026-12-29. El asesor ve solo «Hoy». Las poses de Redzy no se tocan.
+Why        — Lo urgente queda a la vista y las estadísticas no lo empujan hacia abajo.
+Límite     — «7 días» son 7 días de calendario; Informes usa 7×24 h corridas, así que una cifra puede variar un poco entre las dos pantallas.
+
+## 2026-12-29 — Informes del Básico: la IA lee los chats cada noche, con tope  (feature: informes-por-pestanas)
+
+Contexto   — Seguimiento de clientes, problemas frecuentes y promesas no salen de contar mensajes: hay que leerlos.
+Opciones   — (a) analizar al abrir la pantalla; (b) una pasada cada noche; (c) no usar IA.
+Decisión   — (b), aprobada con la maqueta: solo chats con mensajes nuevos, máximo 100 por cuenta y día, y se detiene al 75 % del cupo diario (salvo llave propia).
+Why        — El Básico tiene 400 usos de IA al día; el informe no puede dejar sin IA a quien atiende.
+Límite     — «Seguimiento» aparece desde la primera noche. El horario es fijo, lunes a sábado de 8 a 18. «Tiempo conectado» cuenta desde que se publica.
+Alcance    — Las cuentas de prueba (Demo) ven la misma pantalla, así que sus chats también se analizan. Con la IA apagada no se lee nada.
+Regla      — En Equipo, una respuesta de persona posterior a la de la IA solo se le cuenta si llega dentro de las 24 h del mensaje del cliente. Un relevo más lento que eso no se le carga a nadie.
+
+## 2026-12-30 · IA conversacional: tres entregas y un agente por canal
+
+Contexto   — La persona comparó la IA de Redzy con whatchimp y lucidbot: quiere más funciones, fáciles de entender y sin carga visual.
+Opciones   — (a) un solo agente y solo leer archivos; (b) varios agentes por canal, en tres entregas.
+Decisión   — (b). 1) varios agentes, pantalla sencilla y leer ubicación, imágenes, PDF y audios; 2) enviar material, crear conversando, versiones e informe; 3) video, Word, Excel, sitio web, acciones y agentes de tarea.
+Why        — La persona aprobó ese orden. La spec `ia-varios-agentes` está en borrador, sin aprobar.
+
+## 2026-12-30 · ia-varios-agentes: cómo lee archivos la IA
+
+Contexto   — El primer modelo de la cadena gratuita solo lee texto.
+Opciones   — (a) enviar el archivo al modelo que contesta; (b) convertirlo en texto una vez con Gemini y dejar el turno igual.
+Decisión   — (b). La entrega 1 sale en cuatro PR; primero la lectura de archivos.
+Why        — Sirve con cualquier proveedor, se paga una lectura por archivo y el asesor ve qué se entendió.
+
+## 2026-12-30 — Los archivos de clientes se leen con Gemini de plan de pago  (feature: ia-varios-agentes, PR1)
+Context   — la lectura usa la llave de la plataforma aunque la cuenta use otro proveedor.
+Options   — llave de la plataforma (plan gratuito o de pago); solo cuentas con Gemini propio.
+Decision  — la persona responsable aceptó la llave de la plataforma, con plan de pago.
+Why       — en el plan de pago Google no usa el contenido para mejorar sus productos (condiciones vigentes desde 2026-03-23, https://ai.google.dev/gemini-api/terms).
+Pendiente — activar la facturación en el proyecto de Google de la llave ANTES de desplegar; el aviso de privacidad ya lo afirma.
+
+## 2026-12-30 — Difusiones: se ve qué pasó con cada persona y cuánto puede costar  (feature: difusiones-rediseno)
+
+Contexto   — La lista solo daba cifras; no se sabía quién respondió ni por qué falló un envío, y armar una difusión mezclaba todo en una pantalla.
+Opciones   — (a) solo cambiar la apariencia; (b) informe, prueba a un número propio, audiencias nuevas y asistente en bloques.
+Decisión   — (b), aprobada con la maqueta `raw/maquetas/difusiones/difusiones.html`.
+Why        — El dueño necesita saber a quién volver a escribir y revisar el mensaje antes de pagar el envío.
+Límite     — El costo es aproximado, en US$, con tarifa de Colombia (marketing 0,0125; utilidad 0,0008 y 0,002 desde 2027-01-01). Son fuentes secundarias: la tabla oficial de Meta se descarga de su página de precios. «No repetir» viene apagado. No hay borradores.
+Regla      — El mensaje de prueba no cuenta en ninguna cifra; máximo 10 por hora. Solo se envían plantillas aprobadas por Meta.
+
+## 2026-12-30 — Cómo se guardan los varios agentes  (feature: ia-varios-agentes, PR2)
+Context   — la pantalla actual y el interruptor de entrenamiento deben seguir igual.
+Options   — estado + estado anterior (plan); los mismos tres interruptores de hoy más «solo pruebas».
+Decision  — interruptores (enabled, autoReply, trainingMode, testOnly); el estado se calcula. Mientras una cuenta no tenga agentes guardados valen sus ajustes de siempre. El único agente no se borra.
+Why       — la migración es una copia sin traducir estados y apagar el entrenamiento devuelve lo de antes sin guardar un «anterior».
+
+## 2026-12-30 — Entrenamiento de la cuenta y análisis nocturno con varios agentes  (feature: ia-varios-agentes, PR2, revisión)
+Context   — la revisión mostró que apagar el entrenamiento soltaba agentes que estaban «con revisión».
+Decision  — columna `trainingBefore` (migración aparte) para devolver a cada agente lo que tenía; el interruptor sale encendido solo si todos los que atienden clientes pasan por revisión; el análisis nocturno solo lee chats que atiende un agente encendido (en pruebas, solo números registrados).
+Queda     — para PR3: pedir el número de prueba con indicativo de país (sin él no coincide). Volver a una versión anterior y adelantar de nuevo no recopia ajustes ni enlaza canales creados entretanto.
+
+## 2026-12-30 — Apagar el entrenamiento puede no soltar a un agente  (feature: ia-varios-agentes, PR2, revisión ronda 2)
+Context   — si tras encender el entrenamiento se borra o apaga un agente, al apagar el interruptor puede quedar solo uno que ya estaba «con revisión», y el interruptor sigue encendido hasta un segundo clic.
+Decision  — se deja así: el fallo cae del lado seguro (nada sale sin revisar).
+Menores   — sin cambiar: un agente apagado que estaba en pruebas recibe el aviso de «está en pruebas»; encender y apagar con todos apagados los deja activos (igual que antes de esta entrega).
+
+## 2026-12-30 — La pantalla de Redzy dice «agente» para cada uno de los varios  (feature: ia-varios-agentes, task: T9)
+Context   — La regla «un solo nombre» (U7) prohibía la palabra «agente»; con varios agentes la pantalla necesita nombrarlos.
+Options    — Decir «asistentes» · decir «agentes», como el boceto aprobado.
+Decision   — «Agentes» dentro de la pantalla de Redzy; el menú y la bandeja siguen diciendo «Redzy».
+Why        — La persona responsable aprobó el boceto con «Agentes» y «Crear agente» (2026-12-30). La prueba se acota a esa pantalla.
+
+## 2026-12-30 — Chat de prueba por agente, solo texto  (feature: ia-varios-agentes, task: T9)
+Context   — La prueba anterior usaba siempre el primer agente y un solo mensaje.
+Decision   — `POST /ai/agents/:id/preview` con hasta 20 turnos anteriores; no guarda nada ni escribe a nadie. Archivos en la parte 4.
+
+
+## 2026-12-30 — Cuenta: comprobante, preguntas y cierre de otras sesiones  (feature: cuenta-y-ayuda)
+
+Contexto   — Perfil, Suscripción y Ayuda eran listas planas: sin comprobante ni forma de cerrar una sesión olvidada.
+Opciones   — (a) solo cambiar la apariencia; (b) historial con comprobante, preguntas frecuentes, reporte por WhatsApp y cierre de sesiones.
+Decisión   — (b), aprobada con la maqueta `raw/maquetas/cuenta/cuenta.html`.
+Why        — Que las dudas de pago y uso no dependan de escribir a soporte.
+Límite     — El comprobante no es factura electrónica. El reporte no se guarda en el CRM. Las preguntas y novedades son texto fijo en `features/ayuda/preguntas.ts`.
+Regla      — Cerrar otras sesiones también quita sus avisos y corta su tiempo real; el acceso ya emitido vence solo.

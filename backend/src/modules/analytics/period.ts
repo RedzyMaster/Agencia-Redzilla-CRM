@@ -111,3 +111,44 @@ export function rangoFlexible(p: Periodo, timezone: string, now = new Date()): {
     }
   }
 }
+
+export interface RangoDeDias {
+  from: Date;
+  to: Date;
+  prevFrom: Date;
+  prevTo: Date;
+  /** Primer y último día del calendario de la cuenta, «AAAA-MM-DD». */
+  desde: string;
+  hasta: string;
+  /** Con más de 31 días las gráficas van por semanas. */
+  unidad: 'day' | 'week';
+  /** La fecha de inicio de cada barra de las gráficas, incluidas las que quedan en cero. */
+  cubos: string[];
+}
+
+const iso = (dia: number) => new Date(dia * DAY).toISOString().slice(0, 10);
+
+/**
+ * A1 · Los días del calendario que elige la persona en el Resumen (sin fechas: los últimos 7, contando hoy).
+ * Se compara con los mismos días justo antes y, si el último es hoy, hasta la misma hora.
+ */
+export function rangoDeDias(timezone: string, fechas: { desde?: string; hasta?: string }, now = new Date()): RangoDeDias | { outOfRange: true } {
+  const hoy = diaLocal(timezone, now);
+  const numero = (f: string) => Date.parse(`${f}T00:00:00Z`) / DAY;
+  const a = fechas.desde ? numero(fechas.desde) : hoy - 6;
+  const b = fechas.hasta ? numero(fechas.hasta) : hoy;
+  const primero = Math.min(a, b, hoy);
+  const ultimo = Math.min(Math.max(a, b), hoy);
+  const dias = ultimo - primero + 1;
+  if (dias > MAX_DIAS) return { outOfRange: true };
+  const from = inicioDelDia(timezone, primero);
+  const to = ultimo === hoy ? now : inicioDelDia(timezone, ultimo + 1);
+  const prevFrom = inicioDelDia(timezone, primero - dias);
+  const prevTo = new Date(Math.min(from.getTime(), to.getTime() - dias * DAY));
+  const unidad = dias > 31 ? 'week' : 'day';
+  const paso = unidad === 'week' ? 7 : 1;
+  const inicio = unidad === 'week' ? primero - ((new Date(primero * DAY).getUTCDay() + 6) % 7) : primero;
+  const cubos: string[] = [];
+  for (let d = inicio; d <= ultimo; d += paso) cubos.push(iso(d));
+  return { from, to, prevFrom, prevTo, desde: iso(primero), hasta: iso(ultimo), unidad, cubos };
+}

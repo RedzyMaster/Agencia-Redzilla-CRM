@@ -20,7 +20,7 @@ async function guardar(turno: Record<string, unknown>, mensajes: unknown[], prev
   const inbox = { findForSystem: vi.fn(async () => conv), recentMessages: vi.fn(async () => mensajes), sendAsAi: vi.fn(), marcarSinResponder: vi.fn(async () => {}), updateForSystem: vi.fn() };
   const identity = { findById: vi.fn(async () => ({ qualification: previa })), updateFromAi: vi.fn() };
   const gateway = { bloqueada: vi.fn(async () => false), config: vi.fn(async () => ({ autoReply: true })), run: vi.fn(async () => ({ data: turn, model: 'mock' })) };
-  const prisma = { account: { findUniqueOrThrow: vi.fn(async () => ({ name: 'Redzilla' })) } };
+  const prisma = { aiAgentChannel: { findFirst: async () => null, createMany: async () => ({ count: 0 }) }, aiAgent: { count: async () => 0, findFirst: async () => null, findMany: async () => [] }, account: { findUniqueOrThrow: vi.fn(async () => ({ name: 'Redzilla' })) } };
   const agent = new AgentService(prisma as never, {} as never, gateway as never, inbox as never, identity as never, { catalog: vi.fn(async () => []), tagPersonByNames: vi.fn() } as never, {} as never, { handoff: vi.fn() } as never, { publish: vi.fn() } as never, {} as never, {} as never, { activeForPrompt: async () => [] } as never, { record: vi.fn() } as never);
   await agent.runTurn('acc-1', 'c1', 'reply');
   const guardado = identity.updateFromAi.mock.calls[0][1] as { summary: string; qualification: Dato[] };
@@ -97,7 +97,7 @@ describe('Lo que la IA le entrega al equipo tampoco trae el texto interno', () =
     const gateway = { bloqueada: vi.fn(async () => false), config: vi.fn(async () => ({ autoReply: true })), run: vi.fn(async () => ({ data, model: 'mock', text: `${sucio}Claro que sí`, isFallback: false })) };
     const suggestions = { create: vi.fn(async () => ({ id: 's1' })), pending: vi.fn(async () => ({ id: 's0', text: 'x', source: 'BUTTON' })) };
     const routing = { handoff: vi.fn() };
-    const prisma = { account: { findUniqueOrThrow: vi.fn(async () => ({ name: 'Redzilla' })) }, aiSuggestion: { update: vi.fn() } };
+    const prisma = { aiAgentChannel: { findFirst: async () => null, createMany: async () => ({ count: 0 }) }, aiAgent: { count: async () => 0, findFirst: async () => null, findMany: async () => [] }, account: { findUniqueOrThrow: vi.fn(async () => ({ name: 'Redzilla' })) }, aiSuggestion: { update: vi.fn() } };
     const agent = new AgentService(prisma as never, {} as never, gateway as never, inbox as never, { findById: vi.fn(async () => null), updateFromAi: vi.fn() } as never, { catalog: vi.fn(async () => []), tagPersonByNames: vi.fn() } as never, {} as never, routing as never, { publish: vi.fn() } as never, {} as never, suggestions as never, { activeForPrompt: async () => [] } as never, { record: vi.fn() } as never);
     const as = <T,>(fn: () => Promise<T>) => TenantContext.run({ userId: 'u1', accountId: 'acc-1', role: 'ADVISOR', isPlatformAdmin: false }, fn);
     return { agent, as, suggestions, routing };

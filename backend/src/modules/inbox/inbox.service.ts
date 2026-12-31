@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, HttpExcepti
 import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { estaBloqueada } from '../tenancy/cuenta-bloqueada.js';
+import { agenteDelChat } from '../agents/agent-resolve.js';
 import { RealtimeService } from '../../infrastructure/realtime/realtime.service.js';
 import { EventsService } from '../events/events.service.js';
 import { ChannelsService } from '../channels/channels.service.js';
@@ -63,6 +64,8 @@ export function isMuted(state: { mutedUntil?: Date | null; mutedForever?: boolea
 
 /** Del archivo de un mensaje, al cliente solo le llega esto (nunca el id interno de Meta). */
 const ADJUNTO_VISIBLE = { select: { id: true, kind: true, mimeType: true, fileName: true } } as const;
+/** En el hilo del chat el equipo ve además lo que la IA entendió del archivo, o por qué no pudo. */
+const ADJUNTO_DEL_HILO = { select: { ...ADJUNTO_VISIBLE.select, readText: true, readError: true } } as const;
 /**
  * Tipos de archivo que se sirven tal cual, por clase. SVG queda fuera a propósito (puede llevar código); de los documentos entran solo los formatos de oficina. Lo que llega tiene que corresponder a la clase anunciada: un «audio» que llega como imagen no pasa.
  */
@@ -850,7 +853,7 @@ export class InboxService {
       where: { conversationId, ...(before ? { createdAt: { lt: new Date(before) } } : {}) },
       orderBy: { createdAt: 'desc' },
       take: 60,
-      include: { reactions: { select: { emoji: true, actor: true } }, attachment: ADJUNTO_VISIBLE },
+      include: { reactions: { select: { emoji: true, actor: true } }, attachment: ADJUNTO_DEL_HILO },
     });
     return this.conNombreDeAutor(items.reverse());
   }
@@ -1401,7 +1404,7 @@ export class InboxService {
     const now = new Date();
     const wasAwaiting = conversation.awaitingSince;
     // En modo entrenamiento la IA solo propone (no responde sola): que una persona envíe no la pausa.
-    const entrenando = conversation.aiState === 'ATTENDING' && !!(await this.prisma.aiAgentConfig.findUnique({ where: { accountId: scope.accountId }, select: { trainingMode: true } }))?.trainingMode;
+    const entrenando = conversation.aiState === 'ATTENDING' && (await this.enEntrenamiento(scope.accountId, conversation));
     const pausaLaIa = conversation.aiState === 'ATTENDING' && !entrenando;
     const updated = await this.prisma.conversation.update({
       where: { id: conversationId },
@@ -1590,6 +1593,8 @@ export class InboxService {
     const { accountId } = scope;
     await this.prisma.$transaction([
       this.prisma.message.deleteMany({ where: { accountId, conversationId } }),
+      // Lo que la IA anotó de este chat sale de los mensajes borrados: se va con ellos.
+      this.prisma.conversationInsight.deleteMany({ where: { accountId, conversationId } }),
       this.prisma.scheduledReminder.deleteMany({ where: { accountId, conversationId } }),
       this.prisma.conversationUserState.updateMany({ where: { accountId, conversationId }, data: { draft: null, markedUnread: false } }),
       this.prisma.personTag.deleteMany({ where: { personId: current.personId, person: { accountId } } }),
@@ -2003,13 +2008,24 @@ export class InboxService {
     return (await this.prisma.conversation.aggregate({ where: { accountId, personId }, _max: { lastInboundAt: true } }))._max.lastInboundAt;
   }
 
+  /** Los ajustes de IA que valen para este chat: `null` si no lo atiende ningún agente. */
+  private ajustesDeIa(accountId: string, chat: { channelId: string; personId: string }) {
+    return agenteDelChat(this.prisma, accountId, chat, async () =>
+      // Sin ajustes guardados valen los de fábrica: encendida y respondiendo sola.
+      (await this.prisma.aiAgentConfig.findUnique({ where: { accountId }, select: { enabled: true, autoReply: true, trainingMode: true } })) ?? { enabled: true, autoReply: true, trainingMode: false },
+    );
+  }
+
+  private async enEntrenamiento(accountId: string, chat: { channelId: string; personId: string }) {
+    return !!(await this.ajustesDeIa(accountId, chat))?.trainingMode;
+  }
+
   /** ¿La IA responde sola este chat? No, si está pausada en él, apagada en la cuenta, solo propone o la cuenta está vencida. */
-  private async laIaContesta(accountId: string, chat: { status: string; aiEnabled: boolean; aiState: string }): Promise<boolean> {
+  private async laIaContesta(accountId: string, chat: { status: string; aiEnabled: boolean; aiState: string; channelId: string; personId: string }): Promise<boolean> {
     if (chat.status !== 'BOT' || !chat.aiEnabled || chat.aiState !== 'ATTENDING') return false;
     if (await estaBloqueada(this.prisma, accountId)) return false;
-    const cfg = await this.prisma.aiAgentConfig.findUnique({ where: { accountId }, select: { enabled: true, autoReply: true, trainingMode: true } });
-    // Sin ajustes guardados valen los de fábrica: encendida y respondiendo sola.
-    return !cfg || (cfg.enabled && cfg.autoReply && !cfg.trainingMode);
+    const cfg = await this.ajustesDeIa(accountId, chat);
+    return !!cfg && cfg.enabled && cfg.autoReply && !cfg.trainingMode;
   }
 
   /**
@@ -2261,6 +2277,44 @@ export class InboxService {
   async failUnconfirmedBroadcastMessage(accountId: string, messageId: string, error: string): Promise<boolean> {
     const moved = await this.prisma.message.updateMany({ where: { id: messageId, accountId, status: 'PENDING', externalId: null }, data: { status: 'FAILED', error } });
     return moved.count > 0;
+  }
+
+  /**
+   * Prueba de una difusión: manda la plantilla a un número, sin crear contacto, chat ni mensaje. `values` por llave de hueco.
+   */
+  async sendTemplateTest(
+    accountId: string,
+    input: { channelId: string; phone: string; template: { name: string; language: string }; values: Record<string, string>; media?: BroadcastMedia },
+  ): Promise<{ ok: true } | { ok: false; reason: string; errorCode?: number }> {
+    const channel = await this.channels.findById(accountId, input.channelId);
+    if (!channel) return { ok: false, reason: 'El número de WhatsApp no existe' };
+    const archivo: SentMedia | undefined = input.media && { kind: input.media.kind, mimeType: input.media.mimeType, fileName: input.media.fileName, providerMediaId: input.media.handle };
+    const prepared = await this.templates.prepare(accountId, input.channelId, input.template, () => input.values, undefined, archivo);
+    if (!prepared.ok) return { ok: false, reason: prepared.reason };
+    try {
+      await this.channels.send(channel, { recipient: input.phone, recipientType: 'PHONE' }, {
+        type: 'TEMPLATE',
+        body: prepared.body,
+        templateName: prepared.name,
+        templateLanguage: prepared.language,
+        templateComponents: prepared.components,
+      });
+    } catch (e) {
+      const code = codigoDeError((e as { code?: unknown }).code);
+      return { ok: false, reason: 'WhatsApp no aceptó la prueba', ...(code !== undefined ? { errorCode: code } : {}) };
+    }
+    return { ok: true };
+  }
+
+  /** Personas con un seguimiento pendiente según la IA (Informes), sin repetidos. */
+  async personIdsWithFollowUp(accountId: string): Promise<string[]> {
+    const rows = await this.prisma.conversation.findMany({ where: { accountId, insight: { followUp: { not: null } } }, select: { personId: true }, distinct: ['personId'] });
+    return rows.map((r) => r.personId);
+  }
+
+  /** Cuerpo, pie, botones y archivo de una plantilla, para mostrarla en el informe. `null`: ya no existe. */
+  async templatePreview(accountId: string, channelId: string, name: string, language: string) {
+    return this.templates.preview(accountId, channelId, name, language);
   }
 
   /** Estado y estructura de una plantilla en un canal de la cuenta (huecos, archivo que pide). `null`: no existe. */
@@ -2596,7 +2650,7 @@ export class InboxService {
     }
 
     // El entrenamiento solo importa para el eco en vivo: se mira antes de abrir la transacción.
-    const entrenando = !msg.imported && conversation.aiState === 'ATTENDING' && !!(await this.prisma.aiAgentConfig.findUnique({ where: { accountId: msg.accountId }, select: { trainingMode: true } }))?.trainingMode;
+    const entrenando = !msg.imported && conversation.aiState === 'ATTENDING' && (await this.enEntrenamiento(msg.accountId, conversation));
     const pausaLaIa = !msg.imported && conversation.aiState === 'ATTENDING' && !entrenando;
     const chatId = conversation.id;
     const firstResponseAt = conversation.firstResponseAt;
@@ -2732,8 +2786,38 @@ export class InboxService {
 
   recentMessages(accountId: string, conversationId: string, take = 20) {
     return this.prisma.message
-      .findMany({ where: { accountId, conversationId }, orderBy: { createdAt: 'desc' }, take })
+      .findMany({ where: { accountId, conversationId }, orderBy: { createdAt: 'desc' }, take, include: { attachment: { select: { kind: true, readText: true } } } })
       .then((m) => m.reverse());
+  }
+
+  /** El archivo de un mensaje del cliente, para que la IA lo lea (sin sesión de usuario: siempre por cuenta y conversación). */
+  async attachmentForSystem(accountId: string, conversationId: string, messageId: string) {
+    const message = await this.prisma.message.findFirst({ where: { id: messageId, accountId, conversationId, direction: 'INBOUND' }, include: { attachment: true } });
+    return message?.attachment ?? null;
+  }
+
+  /** El contenido del archivo: el guardado en disco o, si no, pedido al canal. */
+  async attachmentData(accountId: string, conversationId: string, attachment: { storageRef: string | null; providerMediaId: string | null }): Promise<Uint8Array> {
+    if (attachment.storageRef) return this.storage.read(accountId, attachment.storageRef);
+    if (!attachment.providerMediaId) throw new NotFoundException('Este mensaje no tiene un archivo disponible');
+    const conversation = await this.prisma.conversation.findFirstOrThrow({ where: { id: conversationId, accountId }, include: { channel: true } });
+    const adapter = this.channels.adapter(conversation.channel.type);
+    if (!adapter.fetchMedia) throw new UnprocessableEntityException('Este canal todavía no entrega archivos');
+    return (await adapter.fetchMedia(conversation.channel, attachment.providerMediaId)).data;
+  }
+
+  /** Lo que la IA entendió del archivo, o por qué no se puede leer. */
+  async saveReading(accountId: string, attachmentId: string, reading: { text: string } | { error: string }): Promise<void> {
+    await this.prisma.messageAttachment.updateMany({
+      where: { id: attachmentId, accountId },
+      data: { readText: 'text' in reading ? reading.text : null, readError: 'error' in reading ? reading.error : null, readAt: new Date() },
+    });
+    // El chat abierto lo muestra sin recargar.
+    const message = await this.prisma.message.findFirst({
+      where: { accountId, attachment: { id: attachmentId } },
+      include: { reactions: { select: { emoji: true, actor: true } }, attachment: ADJUNTO_DEL_HILO },
+    });
+    if (message) this.realtime.toAccount(accountId, 'message.updated', (await this.conNombreDeAutor([message]))[0]);
   }
 
   async updateForSystem(

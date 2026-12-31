@@ -94,6 +94,7 @@ model Conversation {
   reminders     ScheduledReminder[]
   whatsappCalls Call[]
   aiSuggestions AiSuggestion[]
+  insight       ConversationInsight?
 
   @@index([accountId, lastMessageAt])
   @@index([accountId, assigneeId])
@@ -244,6 +245,10 @@ model MessageAttachment {
   status          AttachmentStatus @default(PENDING)
   attempts        Int              @default(0)
   error           String?
+  /// Lo que la IA leyó del archivo (transcripción o descripción), o por qué no se pudo leer
+  readText        String?
+  readError       String?
+  readAt          DateTime?
   createdAt       DateTime         @default(now())
   updatedAt       DateTime         @updatedAt
 

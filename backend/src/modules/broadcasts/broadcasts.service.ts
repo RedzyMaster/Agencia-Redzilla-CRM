@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { TenantContext, isAdvisorScoped, type TenantScope } from '../../common/context/tenant-context.js';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
+import { InboxService } from '../inbox/inbox.service.js';
 import type { Broadcast } from '../../generated/prisma/client.js';
 import { counterSelect, countersOf, percentagesOf } from './counters.view.js';
 import type { Definition } from './definition.schema.js';
@@ -8,7 +9,10 @@ import type { Definition } from './definition.schema.js';
 /** Dueño de las difusiones de una cuenta y de sus estados. */
 @Injectable()
 export class BroadcastsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly inbox: InboxService,
+  ) {}
 
   /** R1: un asesor solo alcanza las difusiones que creó él; el resto de roles con permiso, todas las de la cuenta. */
   visibleWhere(scope: TenantScope) {
@@ -27,10 +31,24 @@ export class BroadcastsService {
     const broadcasts = await this.prisma.broadcast.findMany({
       where: this.visibleWhere(scope),
       orderBy: { createdAt: 'desc' },
-      select: { id: true, name: true, status: true, cancelReason: true, scheduledAt: true, startedAt: true, finishedAt: true, createdAt: true, excluded: true, ...counterSelect },
+      select: { id: true, name: true, channelId: true, templateName: true, templateLanguage: true, status: true, cancelReason: true, scheduledAt: true, startedAt: true, finishedAt: true, createdAt: true, excluded: true, ...counterSelect },
     });
     // Los números ya vienen sumados en la difusión: la lista nunca consulta filas de destinatarios (M37).
-    return { broadcasts: broadcasts.map((b) => ({ ...this.summary(b) })) };
+    // El mensaje de cada una (para reconocerla y buscarla): una lectura por plantilla distinta, no por difusión.
+    const messages = new Map<string, Promise<{ body: string; headerMedia: string | null } | null>>();
+    const messageOf = (b: (typeof broadcasts)[number]) => {
+      const key = JSON.stringify([b.channelId, b.templateName, b.templateLanguage]);
+      if (!messages.has(key)) messages.set(key, this.inbox.templatePreview(scope.accountId, b.channelId, b.templateName, b.templateLanguage));
+      return messages.get(key)!;
+    };
+    return {
+      broadcasts: await Promise.all(
+        broadcasts.map(async (b) => {
+          const message = await messageOf(b);
+          return { ...this.summary(b), body: message?.body ?? '', headerMedia: message?.headerMedia ?? null };
+        }),
+      ),
+    };
   }
 
   async get(id: string) {

@@ -26,6 +26,7 @@ const sellar = (s: string) => `enc:${s}`;
 
 function montar(existente: Record<string, unknown> | null = null, hayCupo = true) {
   const prisma = {
+    aiAgentChannel: { findFirst: async () => null, createMany: async () => ({ count: 0 }) }, aiAgent: { count: async () => 0, findFirst: async () => null, findMany: async () => [] }, 
     channelConnection: {
       findFirst: vi.fn(async () => existente),
       create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => ({ id: 'nuevo', status: 'CONNECTED', ...data })),
@@ -60,6 +61,16 @@ describe('ChannelsService.conectarWhatsappGuiado', () => {
     expect(JSON.stringify(canal)).not.toContain('TOKEN-DEL-CLIENTE');
     expect(JSON.stringify(canal)).not.toContain('123456"');
     expect(canal).toMatchObject({ name: 'Mi Negocio', displayIdentifier: '573001234567', status: 'CONNECTED' });
+  });
+
+  it('con un solo agente de IA, el canal nuevo queda con él', async () => {
+    meta.conectar.mockResolvedValue(conexion());
+    const { service, prisma } = montar();
+    const enlazar = vi.fn(async () => ({ count: 1 }));
+    prisma.aiAgent.findMany = (async () => [{ id: 'ag1' }]) as never;
+    prisma.aiAgentChannel.createMany = enlazar;
+    await TenantContext.run(ctx('a1'), () => service.conectarWhatsappGuiado(guiada));
+    expect(enlazar).toHaveBeenCalledWith({ data: [{ channelId: 'nuevo', agentId: 'ag1', accountId: 'a1' }], skipDuplicates: true });
   });
 
   it('marca la coexistencia para que B2, B3 y E4 la encuentren', async () => {

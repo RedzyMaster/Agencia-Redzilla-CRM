@@ -29,7 +29,7 @@ function setup(f: { lessons?: string[]; pending?: Record<string, unknown> | null
       return { data: TURNO, model: 'mock-small', text: 'Hola, te cuento con gusto.', isFallback: false, costUsd: 0 };
     }),
   };
-  const prisma = { account: { findUniqueOrThrow: vi.fn(async () => ({ name: 'Redzilla' })) }, aiSuggestion: { update: vi.fn(async () => ({})) } };
+  const prisma = { aiAgentChannel: { findFirst: async () => null, createMany: async () => ({ count: 0 }) }, aiAgent: { count: async () => 0, findFirst: async () => null, findMany: async () => [] }, account: { findUniqueOrThrow: vi.fn(async () => ({ name: 'Redzilla' })) }, aiSuggestion: { update: vi.fn(async () => ({})) } };
   const tags = { catalog: vi.fn(async () => []), tagPersonByNames: vi.fn() };
   const suggestions = {
     create: vi.fn(async (_a: string, _c: string, i: Record<string, unknown>) => ({ id: 's2', ...i })),

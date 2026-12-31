@@ -20,7 +20,7 @@ export function insigniaDePlan(plan?: string): "PRO" | "API" | null {
 
 const fila = "gap-3 rounded-xl px-3 py-2.5 text-[14px] font-medium [&_svg]:size-[18px] [&_svg]:text-foreground";
 
-/** Menú de la persona en la barra lateral del escritorio: Perfil, Suscripción (con la insignia del plan), Soporte y Cerrar sesión. */
+/** Menú de la persona en la barra lateral del escritorio: Perfil, Suscripción (con la insignia del plan), Centro de ayuda, Soporte y Cerrar sesión. */
 export function PerfilMenu({
   children,
   triggerClassName,
@@ -59,13 +59,13 @@ export function PerfilMenu({
             </span>
           ) : null}
         </DropdownItem>
-        <DropdownItem onSelect={() => window.open(enlaceDeSoporte(undefined, numeroSoporte), "_blank", "noopener,noreferrer")} className={fila}>
-          <LifeBuoy />
-          Soporte
-        </DropdownItem>
         <DropdownItem onSelect={() => router.push("/ayuda")} className={fila}>
           <CircleHelp />
           Centro de ayuda
+        </DropdownItem>
+        <DropdownItem onSelect={() => window.open(enlaceDeSoporte(undefined, numeroSoporte), "_blank", "noopener,noreferrer")} className={fila}>
+          <LifeBuoy />
+          Soporte
         </DropdownItem>
         <DropdownSeparator />
         {/* X4 · El operador que entró a la cuenta de un cliente vuelve a su entorno. Un cliente nunca lo ve. */}

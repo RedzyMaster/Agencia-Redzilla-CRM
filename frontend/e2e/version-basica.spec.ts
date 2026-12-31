@@ -60,13 +60,11 @@ test("Canales habla solo de WhatsApp", async ({ app }) => {
   await expect(app.getByText(/chat web|chat de tu página/i)).toHaveCount(0);
 });
 
-test("el Resumen no habla de seguimientos, ventas ni embudo, y sí de chats, contactos y la IA", async ({ app }) => {
+test("el Resumen no habla de seguimientos, ventas ni embudo, y sí de chats y contactos", async ({ app }) => {
   await abrir(app, "/inicio");
-  await expect(app.getByText("Conversaciones nuevas")).toBeVisible();
+  await expect(app.getByTestId("por-responder")).toBeVisible();
   await expect(app.getByText("Contactos nuevos")).toBeVisible();
-  await expect(app.getByText("Resueltas sin humano").first()).toBeVisible();
-  await expect(app.getByTestId("senales-ia").getByText("Quiere comprar")).toBeVisible();
-  for (const texto of ["Ventas (30 días)", "Conversión", "Meta del mes"]) await expect(app.getByText(texto, { exact: true })).toHaveCount(0);
+  for (const texto of ["Ventas (30 días)", "Conversión", "Meta del mes", "Resueltas sin humano"]) await expect(app.getByText(texto, { exact: true })).toHaveCount(0);
   await expect(app.getByRole("heading", { name: "Embudo" })).toHaveCount(0);
   await expect(app.getByRole("link", { name: /Programar seguimiento|Nueva oportunidad/ })).toHaveCount(0);
   expect(await desplazamientoHorizontal(app)).toBeLessThanOrEqual(0);
@@ -74,12 +72,10 @@ test("el Resumen no habla de seguimientos, ventas ni embudo, y sí de chats, con
 
 test("Informes sigue ahí, sin ventas ni embudo", async ({ app }) => {
   await abrir(app, "/informes");
-  await expect(app.getByText("Chats atendidos")).toBeVisible();
-  await expect(app.getByTestId("bloque-ia-redzy")).toBeVisible();
-  await expect(app.getByTestId("senales-ia").getByRole("listitem").filter({ hasText: "Pide precio" })).toHaveText(/Pide precio\s*\d+/);
-  await expect(app.getByTestId("tarjeta-asesor").first()).toBeVisible();
+  await expect(app.getByRole("heading", { level: 1, name: /Tus resultados/ })).toBeVisible();
+  await expect(app.getByTestId("cifras")).toBeVisible();
   await expect(app.getByText("¿Dónde se pierde la venta?")).toHaveCount(0);
-  for (const texto of ["Ventas", "Valor vendido"]) await expect(app.getByText(texto, { exact: true })).toHaveCount(0);
+  for (const texto of ["Ventas", "Valor vendido", "Embudo"]) await expect(app.getByText(texto, { exact: true })).toHaveCount(0);
   expect(await desplazamientoHorizontal(app)).toBeLessThanOrEqual(0);
 });
 
@@ -112,7 +108,7 @@ test("una difusión no ofrece elegir por etapa del embudo", async ({ app }) => {
   await app.getByLabel("Número de WhatsApp").selectOption({ label: "WhatsApp Ventas" });
   await app.getByRole("button", { name: /reactivacion/i }).first().click();
   await app.getByRole("button", { name: "Siguiente", exact: true }).click();
-  await app.getByLabel("Dato 1: de dónde sale").selectOption({ label: "Dato del contacto: nombre de pila" });
+  await app.getByLabel("Dato 1: de dónde sale").getByRole("radio", { name: "Nombre del contacto" }).check();
   await app.getByLabel("Dato 1: texto de reserva").fill("cliente");
   await app.getByRole("button", { name: "Siguiente", exact: true }).click();
   await expect(app.getByRole("group", { name: "Etiquetas" })).toBeVisible();
@@ -258,7 +254,7 @@ test("el menú va por módulos sin rayas, con Difusiones junto a Bandeja y Conta
   const trabajo = menu.locator('[data-modulo="trabajo"]');
   for (const nombre of ["Bandeja", "Contactos", "Difusiones"]) await expect(trabajo.getByRole("link", { name: nombre })).toBeVisible();
   await expect(menu.getByRole("separator")).toHaveCount(0);
-  await expect(menu.getByRole("link", { name: /Suscripción/ })).toContainText("Plan Básico Activo");
+  for (const texto of ["Plan Básico", "Activo"]) await expect(menu.getByRole("link", { name: /Suscripción/ })).toContainText(texto);
 });
 
 test("en el celular el menú «Más» también dice el plan", async ({ app }, info) => {

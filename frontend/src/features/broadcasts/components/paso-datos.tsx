@@ -10,13 +10,13 @@ import { ARCHIVOS, revisarArchivo } from "@/features/inbox/lib/plantilla-borrado
 import { slotLabel } from "@/features/inbox/lib/plantillas";
 import type { MessageTemplate } from "@/features/inbox/types";
 import { cn } from "@/lib/utils";
-import { columnasDelArchivo, NOMBRE_ARCHIVO, notasDeVista, valoresDeVista, type Borrador, type OrigenEditable, type TipoDeOrigen } from "../lib/borrador";
-import { VistaMensaje } from "./vista-mensaje";
+import { columnasDelArchivo, NOMBRE_ARCHIVO, type Borrador, type OrigenEditable, type TipoDeOrigen } from "../lib/borrador";
+import { Bloque } from "./piezas";
 
 // «Columna del archivo» no está aquí: solo se ofrece cuando hay un archivo confirmado (ver `COLUMNA`).
 const OPCIONES: { valor: TipoDeOrigen; texto: string }[] = [
-  { valor: "FIELD:firstName", texto: "Dato del contacto: nombre de pila" },
-  { valor: "FIELD:name", texto: "Dato del contacto: nombre completo" },
+  { valor: "FIELD:firstName", texto: "Nombre del contacto" },
+  { valor: "FIELD:name", texto: "Nombre completo" },
   { valor: "TEXT", texto: "Texto fijo" },
 ];
 
@@ -51,9 +51,9 @@ function ElegirArchivo({ tipo, elegidoId, onElegir }: { tipo: "IMAGE" | "VIDEO" 
   return (
     <div className="space-y-2">
       <p className="text-[13px] font-medium">
-        Esta plantilla lleva {tipo === "IMAGE" ? "una" : "un"} {nombre}
+        Esta plantilla lleva {tipo === "IMAGE" ? "una" : "un"} {nombre}. {tipo === "IMAGE" ? "Es la misma" : "Es el mismo"} para todos.
       </p>
-      <p className="text-[12px] text-muted">Elige uno de tu biblioteca o sube uno nuevo. Es el mismo para todos. {ARCHIVOS[tipo].ayuda}.</p>
+      <p className="text-[12px] text-muted">Elige uno de tu biblioteca o sube uno nuevo. {ARCHIVOS[tipo].ayuda}.</p>
       {biblioteca.isPending ? (
         <div role="status" aria-label="Cargando la biblioteca"><Skeleton className="h-14 rounded-xl" /></div>
       ) : biblioteca.error ? (
@@ -114,80 +114,178 @@ function ElegirArchivo({ tipo, elegidoId, onElegir }: { tipo: "IMAGE" | "VIDEO" 
   );
 }
 
-/** Paso 2: de dónde sale cada dato variable y, si la plantilla lo pide, el archivo de la cabecera. */
+/** La plantilla ya trae su archivo: se envía ese, salvo que se elija otro solo para esta difusión. */
+function ArchivoDeLaPlantilla({ tipo, original, elegidoId, onElegir }: { tipo: "IMAGE" | "VIDEO" | "DOCUMENT"; original: string | null; elegidoId: string | null; onElegir: (id: string | null) => void }) {
+  const [abierto, setAbierto] = useState(!!elegidoId);
+  const nombre = NOMBRE_ARCHIVO[tipo];
+  const femenino = tipo === "IMAGE";
+  const Icono = ICONO[tipo];
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-surface-2 p-3">
+        <span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-xl bg-surface text-muted">
+          <Icono className="size-5" />
+        </span>
+        <p className="min-w-0 flex-1 text-[13px] break-words">
+          {elegidoId ? `Vas a enviar ${femenino ? "otra" : "otro"} ${nombre} en lugar ${femenino ? "de la" : "del"} de la plantilla.` : `Se envía ${femenino ? "la" : "el"} ${nombre} de la plantilla${original ? `: ${original}` : ""}.`}
+        </p>
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          onClick={() => {
+            if (abierto) onElegir(null);
+            setAbierto(!abierto);
+          }}
+        >
+          {abierto ? (femenino ? "Usar la original" : "Usar el original") : `Cambiar ${nombre}`}
+        </Button>
+      </div>
+      {abierto ? <ElegirArchivo tipo={tipo} elegidoId={elegidoId} onElegir={onElegir} /> : null}
+    </div>
+  );
+}
+
+interface BotonDeMeta {
+  type?: string;
+  text?: string;
+  url?: string;
+  phone_number?: string;
+}
+
+/** Los botones tal como vienen en la plantilla, con lo que hace cada uno. Sin el detalle de Meta, solo su texto. */
+function botonesDe(t: MessageTemplate): { icono: string; texto: string; hace: string }[] {
+  const partes = (t.components ?? []) as { type?: string; buttons?: BotonDeMeta[] }[];
+  const detalle = partes.find((p) => p.type?.toUpperCase() === "BUTTONS")?.buttons ?? [];
+  return t.structure.buttons.map((texto, i) => {
+    const d = detalle.find((x) => x.text === texto) ?? detalle[i];
+    if (d?.type === "QUICK_REPLY") return { icono: "↩", texto, hace: "Respuesta rápida · llega a tu bandeja" };
+    if (d?.type === "URL") return { icono: "↗", texto, hace: `Abre un enlace${d.url ? ` · ${d.url}` : ""}` };
+    if (d?.type === "PHONE_NUMBER") return { icono: "✆", texto, hace: `Llama${d.phone_number ? ` a ${d.phone_number}` : ""}` };
+    return { icono: "▢", texto, hace: "Botón de la plantilla" };
+  });
+}
+
+/** El texto aprobado, con cada dato variable marcado. */
+function TextoConVariables({ texto }: { texto: string }) {
+  return (
+    <>
+      {texto.split(/(\{\{[^{}]*\}\})/).map((p, i) =>
+        p.startsWith("{{") ? (
+          <mark key={i} className="rounded-md bg-brand-soft px-1.5 font-bold text-brand">
+            {p}
+          </mark>
+        ) : (
+          p
+        ),
+      )}
+    </>
+  );
+}
+
+const TITULO_DE_ARCHIVO = { IMAGE: "Imagen", VIDEO: "Video", DOCUMENT: "Documento" } as const;
+
+/** Paso 2: A el archivo de la cabecera, B el texto aprobado, C de dónde sale cada variable y D los botones. */
 export function PasoDatos({ plantilla, borrador, onCambio }: { plantilla: MessageTemplate; borrador: Borrador; onCambio: (cambios: Partial<Borrador>) => void }) {
   const { structure } = plantilla;
-  const biblioteca = useBiblioteca(!!structure.headerMedia);
-  const elegido = biblioteca.data?.find((a) => a.id === borrador.archivoId) ?? null;
   const columnas = columnasDelArchivo(borrador);
+  const botones = botonesDe(plantilla);
   const cambiar = (clave: string, cambios: Partial<OrigenEditable>) => onCambio({ origenes: { ...borrador.origenes, [clave]: { ...(borrador.origenes[clave] ?? SIN_ORIGEN), ...cambios } } });
+  const media = structure.headerMedia;
 
   return (
-    <div className="grid gap-6 md:grid-cols-2 md:items-start">
-      <div className="min-w-0 space-y-5">
+    <div className="grid gap-3.5">
+      <Bloque letra="A" titulo={media ? TITULO_DE_ARCHIVO[media] : "Encabezado"} aparte={media ? (structure.needsMedia ? "Obligatorio" : "Puedes cambiarlo") : "No lleva"}>
+        {media && structure.needsMedia ? <ElegirArchivo tipo={media} elegidoId={borrador.archivoId} onElegir={(id) => onCambio({ archivoId: id })} /> : null}
+        {media && !structure.needsMedia ? <ArchivoDeLaPlantilla key={plantilla.name} tipo={media} original={plantilla.media?.fileName ?? null} elegidoId={borrador.archivoId} onElegir={(id) => onCambio({ archivoId: id })} /> : null}
+        {!media ? <p className="text-[13px] text-muted">Esta plantilla es solo texto: no tienes que subir nada.</p> : null}
+      </Bloque>
+
+      <Bloque letra="B" titulo="Texto" aparte="Aprobado por Meta, no se edita">
+        <div data-testid="texto-aprobado" className="rounded-2xl bg-surface-2 p-3.5 text-[13.5px] leading-7 break-words whitespace-pre-wrap">
+          {structure.header ? (
+            <p className="font-semibold">
+              <TextoConVariables texto={structure.header} />
+            </p>
+          ) : null}
+          <p>
+            <TextoConVariables texto={structure.body} />
+          </p>
+          {structure.footer ? <p className="text-[12px] text-muted">{structure.footer}</p> : null}
+        </div>
+      </Bloque>
+
+      <Bloque letra="C" titulo="Variables" aparte={structure.slots.length ? `${structure.slots.length} por llenar` : "No pide datos"}>
+        {!structure.slots.length ? <p className="text-[13px] text-muted">Esta plantilla no pide datos: sigue al siguiente paso.</p> : null}
         {structure.slots.map((slot) => {
           const guardado = borrador.origenes[slot.key] ?? SIN_ORIGEN;
           // Sin archivo confirmado una columna ya no existe: el hueco se ve como «sin elegir».
           const e = guardado.tipo === "COLUMN" && !columnas ? SIN_ORIGEN : guardado;
           const etiqueta = slotLabel(slot);
           return (
-            <fieldset key={slot.key} className="min-w-0 space-y-3 rounded-xl border border-border p-3">
-              <legend className="px-1 text-[13px] font-semibold">{etiqueta}</legend>
-              <Field label="¿De dónde sale?">
-                <Select aria-label={`${etiqueta}: de dónde sale`} value={e.tipo} onChange={(ev) => cambiar(slot.key, { tipo: ev.target.value as TipoDeOrigen })}>
-                  <option value="">Elige de dónde sale</option>
-                  {(columnas ? [...OPCIONES, COLUMNA] : OPCIONES).map((o) => (
-                    <option key={o.valor} value={o.valor}>
-                      {o.texto}
+            <fieldset key={slot.key} className="mb-3 grid min-w-0 gap-2.5 rounded-2xl border border-border p-3 last:mb-0">
+              <legend className="sr-only">{etiqueta}</legend>
+              <p aria-hidden className="flex flex-wrap items-center gap-2 text-[13.5px] font-bold">
+                <span className="rounded-md bg-brand-soft px-2.5 py-1 break-all text-brand">{`{{${slot.name}}}`}</span>
+                {etiqueta}: ¿qué va aquí?
+              </p>
+              <div role="radiogroup" aria-label={`${etiqueta}: de dónde sale`} className="flex flex-wrap gap-2">
+                {(columnas ? [...OPCIONES, COLUMNA] : OPCIONES).map((o) => (
+                  <label key={o.valor} className={cn("flex min-h-10 cursor-pointer items-center gap-2 rounded-xl border-[1.5px] px-3 text-[13px] font-medium", e.tipo === o.valor ? "border-brand bg-brand-soft/50 ring-2 ring-brand/20" : "border-border hover:border-brand/40")}>
+                    <input type="radio" className="size-4 accent-[var(--brand)]" name={`origen-${slot.key}`} checked={e.tipo === o.valor} onChange={() => cambiar(slot.key, { tipo: o.valor })} />
+                    {o.texto}
+                  </label>
+                ))}
+              </div>
+              {e.tipo === "COLUMN" && columnas ? (
+                <Select aria-label={`${etiqueta}: columna del archivo`} value={columnas.includes(e.columna) ? e.columna : ""} onChange={(ev) => cambiar(slot.key, { columna: ev.target.value })}>
+                  <option value="">Elige la columna</option>
+                  {columnas.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
                     </option>
                   ))}
                 </Select>
-              </Field>
+              ) : null}
               {e.tipo === "COLUMN" && columnas ? (
-                <>
-                  <Field label="Columna del archivo" hint="Cada contacto recibe lo que dice su fila en esa columna.">
-                    <Select aria-label={`${etiqueta}: columna del archivo`} value={columnas.includes(e.columna) ? e.columna : ""} onChange={(ev) => cambiar(slot.key, { columna: ev.target.value })}>
-                      <option value="">Elige la columna</option>
-                      {columnas.map((c) => (
-                        <option key={c} value={c}>
-                          {c}
-                        </option>
-                      ))}
-                    </Select>
-                  </Field>
-                  <Field label="Texto de respaldo (obligatorio)" hint="Se usa en las filas donde esa celda esté vacía. Por ejemplo: «cliente».">
-                    <Input aria-label={`${etiqueta}: texto de respaldo`} value={e.reserva} maxLength={200} onChange={(ev) => cambiar(slot.key, { reserva: ev.target.value })} />
-                  </Field>
-                </>
+                <Field label="Si la celda está vacía, usar" hint="Obligatorio. Por ejemplo: «cliente».">
+                  <Input aria-label={`${etiqueta}: texto de respaldo`} value={e.reserva} maxLength={200} onChange={(ev) => cambiar(slot.key, { reserva: ev.target.value })} />
+                </Field>
               ) : null}
               {e.tipo.startsWith("FIELD") ? (
-                <Field label="Texto de reserva (obligatorio)" hint="Se usa con quien no tenga ese dato. Por ejemplo: «cliente».">
+                <Field label="Si está vacío, usar" hint="Obligatorio. Por ejemplo: «cliente».">
                   <Input aria-label={`${etiqueta}: texto de reserva`} value={e.reserva} maxLength={200} onChange={(ev) => cambiar(slot.key, { reserva: ev.target.value })} />
                 </Field>
               ) : null}
               {e.tipo === "TEXT" ? (
-                <Field label="Texto fijo" hint="Es el mismo para todos.">
+                <Field label="Texto" hint="Es el mismo para todos.">
                   <Input aria-label={`${etiqueta}: texto fijo`} value={e.texto} maxLength={1000} onChange={(ev) => cambiar(slot.key, { texto: ev.target.value })} />
                 </Field>
               ) : null}
             </fieldset>
           );
         })}
+      </Bloque>
 
-        {structure.headerMedia && structure.needsMedia ? (
-          <ElegirArchivo tipo={structure.headerMedia} elegidoId={borrador.archivoId} onElegir={(id) => onCambio({ archivoId: id })} />
-        ) : null}
-        {structure.headerMedia && !structure.needsMedia ? (
-          <p className="rounded-xl bg-surface-2 px-3 py-2 text-[13px] break-words">
-            Esta plantilla ya trae su {NOMBRE_ARCHIVO[structure.headerMedia]} fijo{plantilla.media?.fileName ? `: ${plantilla.media.fileName}` : ""}. Se envía el mismo a todos.
-          </p>
-        ) : null}
-        {!structure.slots.length && !structure.headerMedia ? <p className="text-[13px] text-muted">Esta plantilla no pide datos: sigue al siguiente paso.</p> : null}
-      </div>
-      <div className="min-w-0 space-y-2">
-        <p className="text-[13px] font-medium">Así llegará el mensaje</p>
-        <VistaMensaje template={plantilla} valores={valoresDeVista(plantilla, borrador)} notas={notasDeVista(plantilla, borrador)} archivo={elegido} />
-      </div>
+      <Bloque letra="D" titulo="Botones" aparte={botones.length ? `${botones.length} · vienen en la plantilla` : "No lleva"}>
+        {botones.length ? (
+          <ul aria-label="Botones de la plantilla" className="grid gap-2">
+            {botones.map((b, i) => (
+              <li key={i} className="flex items-center gap-3 rounded-2xl border border-border p-3">
+                <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-[10px] bg-blue-50 text-blue-600 dark:bg-blue-500/15 dark:text-blue-300">
+                  {b.icono}
+                </span>
+                <span className="min-w-0">
+                  <b className="block text-[13.5px] break-words">{b.texto}</b>
+                  <span className="block text-[12px] break-all text-muted">{b.hace}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-[13px] text-muted">Esta plantilla no tiene botones.</p>
+        )}
+      </Bloque>
     </div>
   );
 }

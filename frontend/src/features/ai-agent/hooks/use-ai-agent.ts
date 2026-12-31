@@ -79,6 +79,8 @@ export function useSetTrainingMode() {
     onSuccess: (data) => {
       void qc.invalidateQueries({ queryKey: ["ai", acc, "training"] });
       void qc.invalidateQueries({ queryKey: ["ai", acc, "config"] });
+      // El entrenamiento cambia el estado de los agentes.
+      void qc.invalidateQueries({ queryKey: ["ai", acc, "agentes"] });
       if (data.trainingMode && !data.enabled) toast.warning("Entrenamiento encendido, pero Redzy está apagado", { description: "Un administrador debe encender a Redzy para que empiece a proponer respuestas." });
       else
         toast.success(data.trainingMode ? "Entrenamiento encendido" : "Entrenamiento apagado", {
@@ -111,7 +113,6 @@ export function useAgentMutations() {
       },
       onError: (e) => toast.error(e.message),
     }),
-    preview: useMutation({ mutationFn: aiAgentService.preview, onError: (e) => toast.error(e.message) }),
   };
 }
 

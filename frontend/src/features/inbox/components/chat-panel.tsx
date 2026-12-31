@@ -510,7 +510,7 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
           </p>
         ) : null}
         {!alFinal ? (
-          <Button size="sm" variant="secondary" onClick={irAlUltimo} className="absolute right-4 bottom-3 z-10 rounded-full shadow-card" aria-label={sinVer > 0 ? etiquetaDeNuevos(sinVer) : "Ir al último mensaje"}>
+          <Button size="sm" variant="secondary" onClick={irAlUltimo} className="absolute right-[calc(var(--ancho-de-la-ayuda,0px)+1rem)] bottom-3 z-10 rounded-full shadow-card" aria-label={sinVer > 0 ? etiquetaDeNuevos(sinVer) : "Ir al último mensaje"}>
             <ArrowDown /> {sinVer > 0 ? etiquetaDeNuevos(sinVer) : "Ir al último"}
           </Button>
         ) : null}

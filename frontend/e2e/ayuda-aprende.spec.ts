@@ -20,6 +20,7 @@ const abrirAyuda = async (page: Page) => {
   await expect(page).toHaveURL(/\/ayuda$/);
   const pagina = page.getByRole("main");
   await expect(pagina.getByRole("heading", { name: "Ayuda", level: 1 })).toBeVisible();
+  await pagina.getByRole("tab", { name: "Aprende" }).click();
   return pagina;
 };
 

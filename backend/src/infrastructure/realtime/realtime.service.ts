@@ -3,6 +3,9 @@ import { OnEvent } from '@nestjs/event-emitter';
 import { SOPORTE_TERMINADO } from '../../modules/audit/entrada-de-operador.js';
 import type { Server } from 'socket.io';
 
+/** La persona cerró sus otras sesiones: `salvo` es la conexión de la pestaña que lo pidió. */
+export const SESIONES_CERRADAS = 'auth.sesiones-cerradas';
+
 /** Eventos que la UI escucha en tiempo real. */
 export type RealtimeEvent =
   | 'message.created'
@@ -55,6 +58,12 @@ export class RealtimeService {
     for (const s of await this.socketsEnCuenta(userId, accountId)) {
       if ((s.data as { soporte?: boolean } | undefined)?.soporte) s.disconnect(true);
     }
+  }
+
+  @OnEvent(SESIONES_CERRADAS)
+  cortarOtrasConexiones({ userId, salvo }: { userId: string; salvo?: string }): void {
+    const suyas = this.server?.in(`user:${userId}`);
+    (salvo ? suyas?.except(salvo) : suyas)?.disconnectSockets(true);
   }
 
   toUser(userId: string, event: RealtimeEvent, data: unknown) {

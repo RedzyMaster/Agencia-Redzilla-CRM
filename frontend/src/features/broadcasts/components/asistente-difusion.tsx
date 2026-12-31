@@ -2,34 +2,30 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { Check, ChevronLeft, ChevronRight } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/overlays";
 import { Aviso, Card, Skeleton } from "@/components/ui/primitives";
-import { useBiblioteca, useTemplates } from "@/features/inbox/hooks/use-inbox";
+import { useTemplates } from "@/features/inbox/hooks/use-inbox";
 import { enLista } from "@/features/inbox/lib/plantillas";
 import { cn } from "@/lib/utils";
 import { useActiveAccount } from "@/features/auth/store/session.store";
 import { useBarra } from "@/features/shell/store/barra.store";
 import { useChannels } from "@/features/settings/hooks/use-settings";
-import { useAlRechazarPermiso } from "../hooks/use-broadcasts";
+import { useAlRechazarPermiso, useDifusion } from "../hooks/use-broadcasts";
 import { useOpcionesDeAudiencia } from "../hooks/use-opciones-audiencia";
 import { useCrearDifusion, useVistaPrevia } from "../hooks/use-nueva-difusion";
-import { audienciaDe, BORRADOR_VACIO, canalesDeEnvio, claveDePlantilla, definicionDe, faltasDeDatos, hayDatos, hayFechaInvalida, huecosConColumna, instanteEnColombia, plantillasDelCanal, reconciliarOrigenes, type Borrador } from "../lib/borrador";
+import { audienciaDe, BORRADOR_VACIO, borradorDeDefinicion, canalesDeEnvio, conArchivo, claveDePlantilla, definicionDe, faltasDeDatos, hayDatos, hayFechaInvalida, huecosConColumna, instanteEnColombia, plantillasDelCanal, reconciliarOrigenes, type Borrador } from "../lib/borrador";
 import { errorDeEnvio } from "../lib/errores";
+import { AntesDeEnviar } from "./antes-de-enviar";
 import { PasoAudiencia } from "./paso-audiencia";
 import { PasoDatos } from "./paso-datos";
 import { PasoPlantilla } from "./paso-plantilla";
-import { PasoRevisar } from "./paso-revisar";
+import { impedimento, PasoRevisar, type Cuando } from "./paso-revisar";
+import { entero, personas, tarjeta, Titulo } from "./piezas";
 
-const PASOS = [
-  { nombre: "Plantilla", titulo: "Plantilla" },
-  { nombre: "Datos", titulo: "Datos de la plantilla" },
-  { nombre: "Audiencia", titulo: "Audiencia" },
-  { nombre: "Revisar y enviar", titulo: "Revisar y enviar" },
-] as const;
-
-const entero = (n: number) => new Intl.NumberFormat("es-CO").format(n);
+const PASOS = ["Plantilla", "Contenido", "Personas", "Enviar"] as const;
 
 /**
  * Asistente de cuatro pasos. No hay borradores: todo vive en esta pantalla y no se guarda nada (ni en el servidor ni en
@@ -38,19 +34,44 @@ const entero = (n: number) => new Intl.NumberFormat("es-CO").format(n);
 export function AsistenteDifusion() {
   // Al cambiar de cuenta empieza todo de cero: ni los filtros ni la plantilla de la otra cuenta sirven en esta.
   const cuenta = useActiveAccount()?.id;
-  return <Asistente key={cuenta ?? "sin-cuenta"} />;
+  return <Arranque key={cuenta ?? "sin-cuenta"} />;
 }
 
-function Asistente() {
+/** Con qué empieza: en blanco, con lo que traiga la dirección (D1), repitiendo otra o escribiendo a un grupo suyo. */
+function Arranque() {
+  const enlace = useSearchParams();
+  const repetir = enlace.get("repetir");
+  const de = enlace.get("de");
+  const origen = useDifusion(repetir ?? de);
+  if ((repetir || de) && origen.isPending) return <div role="status" aria-label="Cargando"><Skeleton className="h-64 rounded-2xl" /></div>;
+
+  let inicial: Borrador = BORRADOR_VACIO;
+  let aviso: string | null = null;
+  if (repetir && origen.data) {
+    inicial = borradorDeDefinicion(origen.data.definition);
+    const conLista = "importId" in origen.data.definition.audience;
+    const conColumna = Object.values(origen.data.definition.variables).some((v) => v.kind === "COLUMN");
+    if (conLista || conColumna) aviso = "La lista que subiste esa vez no se copia: súbela otra vez y revisa los datos del mensaje.";
+  } else if (de && origen.data) {
+    const grupo = enlace.get("grupo") === "UNANSWERED" ? "UNANSWERED" : "UNREAD";
+    inicial = { ...BORRADOR_VACIO, name: `${origen.data.name} · seguimiento`.slice(0, 80), channelId: origen.data.definition.channelId, modo: "DIFUSION", otraId: de, grupo };
+  } else {
+    const etiqueta = enlace.get("etiqueta");
+    inicial = { ...BORRADOR_VACIO, name: enlace.get("nombre")?.slice(0, 80) ?? "", tagIds: etiqueta ? [etiqueta] : [], modo: enlace.get("seguimiento") ? "SEGUIMIENTO" : "FILTROS" };
+  }
+  if ((repetir || de) && origen.error) aviso = "No pudimos traer la difusión anterior. Puedes armar esta desde cero.";
+
+  return (
+    <Asistente inicial={inicial} aviso={aviso} />
+  );
+}
+
+function Asistente({ inicial, aviso }: { inicial: Borrador; aviso: string | null }) {
   const router = useRouter();
   const ayuda = useBarra((st) => st.activas.ayuda);
   const [paso, setPaso] = useState(0);
-  // Redzy deja la difusión con el nombre y la audiencia ya puestos (D1): se leen de la dirección una sola vez, al abrir.
-  const enlace = useSearchParams();
-  const [b, setB] = useState<Borrador>(() => {
-    const etiqueta = enlace.get("etiqueta");
-    return { ...BORRADOR_VACIO, name: enlace.get("nombre")?.slice(0, 80) ?? "", tagIds: etiqueta ? [etiqueta] : [] };
-  });
+  const [b, setB] = useState<Borrador>(inicial);
+  const [cuando, setCuando] = useState<Cuando>("AHORA");
   // La casilla vale solo para la difusión que se tenía a la vista al marcarla: si cambia algo, hay que volver a marcarla.
   const [marcada, setMarcada] = useState<string | null>(null);
   const [filtroQuitado, setFiltroQuitado] = useState(false);
@@ -72,13 +93,15 @@ function Asistente() {
   const canal = canalesDeEnvio(canales.data).find((c) => c.id === b.channelId);
   const plantilla = plantillasDelCanal(plantillas.data, canal).find((t) => claveDePlantilla(t) === b.plantilla);
   const definicion = useMemo(() => definicionDe(b, plantilla), [b, plantilla]);
-  const biblioteca = useBiblioteca(!!plantilla?.structure.headerMedia && !!b.archivoId);
-  const archivo = biblioteca.data?.find((a) => a.id === b.archivoId) ?? null;
   const firmaDeDefinicion = useMemo(() => JSON.stringify(definicion), [definicion]);
   const consentimiento = marcada !== null && marcada === firmaDeDefinicion;
   const setConsentimiento = (v: boolean) => setMarcada(v ? firmaDeDefinicion : null);
+  const programada = cuando === "PROGRAMAR" ? instanteEnColombia(fecha, hora) : null;
+  // La fecha solo cambia la tarifa del costo estimado: se consulta aparte, sin apagar los botones ni desmarcar la casilla.
+  const conFecha = useMemo(() => (definicion && programada ? { ...definicion, at: programada } : null), [definicion, programada]);
   const opciones = useOpcionesDeAudiencia();
   const vistaPrevia = useVistaPrevia(definicion, paso >= 2);
+  const conTarifa = useVistaPrevia(conFecha, paso === 3 && !!conFecha);
   const crear = useCrearDifusion();
   const alRechazar = useAlRechazarPermiso();
 
@@ -115,14 +138,14 @@ function Asistente() {
   const faltas1 = [...(b.name.trim() ? [] : ["el nombre de la difusión"]), ...(b.channelId ? [] : ["el número de WhatsApp"]), ...(plantilla ? [] : ["la plantilla"])];
   const faltas2 = plantilla ? faltasDeDatos(plantilla, b) : [];
   const tieneAudiencia = !!audienciaDe(b);
-  const conColumna = plantilla && b.modo === "TODOS" ? huecosConColumna(plantilla, b) : [];
-  const faltas3 = hayFechaInvalida(b) ? ["revisar la fecha del filtro"] : cargaOcupada ? ["esperar a que termine de subir o confirmar el archivo"] : conColumna.length ? [`cambiar ${conColumna.length === 1 ? `el dato «${conColumna[0]}»` : `los datos ${conColumna.map((h) => `«${h}»`).join(", ")}`} (sale${conColumna.length === 1 ? "" : "n"} de una columna del archivo) o volver a «Con filtros»`] : faltas2.length ? faltas2 : b.modo === "FILTROS" && b.lectura ? ["confirmar el archivo (o quitarlo)"] : !tieneAudiencia ? ["elegir al menos un filtro, subir un archivo o elegir «Todos los contactos»"] : !vistaPrevia.listo || !vistaPrevia.data ? ["contar los contactos"] : [];
+  const conColumna = plantilla && !conArchivo(b) ? huecosConColumna(plantilla, b) : [];
+  const faltas3 = hayFechaInvalida(b) ? ["revisar la fecha del filtro"] : cargaOcupada ? ["esperar a que termine de subir o confirmar el archivo"] : conColumna.length ? [`cambiar ${conColumna.length === 1 ? `el dato «${conColumna[0]}»` : `los datos ${conColumna.map((h) => `«${h}»`).join(", ")}`} (sale${conColumna.length === 1 ? "" : "n"} de una columna del archivo) o volver a «Subir lista»`] : faltas2.length ? faltas2 : conArchivo(b) && b.lectura ? ["confirmar el archivo (o quitarlo)"] : !tieneAudiencia ? [b.modo === "DIFUSION" ? "elegir la difusión" : "elegir al menos un filtro, subir un archivo o elegir «Todos»"] : !vistaPrevia.listo || !vistaPrevia.data ? ["contar los contactos"] : [];
   const faltas = [faltas1, faltas2, faltas3][paso] ?? [];
   const puedeSeguir = faltas.length === 0 && (paso !== 0 || !!plantilla);
 
   /** La carga del archivo ya no existe: se quita (sin llamar al servidor, ya no hay nada que descartar) y se vuelve a la audiencia para subirlo otra vez. */
   const quitarArchivoPerdido = () => {
-    setB((antes) => ({ ...antes, lectura: null, archivo: null, origenes: reconciliarOrigenes(antes.origenes, null) }));
+    setB((antes) => ({ ...antes, modo: "ARCHIVO", lectura: null, archivo: null, origenes: reconciliarOrigenes(antes.origenes, null) }));
     setErrorDeEnvio(null);
     setEnvioConCargaPerdida(false);
     setPaso(2);
@@ -178,87 +201,106 @@ function Asistente() {
     enviar(at);
   };
 
-  const vista = vistaPrevia.listo ? vistaPrevia.data : undefined;
+  const contada = vistaPrevia.listo ? vistaPrevia.data : undefined;
+  const vista = contada && { ...contada, cost: (conFecha ? conTarifa.data?.cost : undefined) ?? contada.cost };
   const destinatarios = vista?.recipients ?? 0;
+  const sePuede = !!vista && !impedimento(vista) && !vistaPrevia.calculando && !crear.isPending;
 
   return (
-    <div className="space-y-5">
-      <ol aria-label="Pasos" className="flex flex-wrap items-center gap-x-2 gap-y-2">
-        {PASOS.map((p, i) => (
-          <li key={p.nombre} aria-current={i === paso ? "step" : undefined} className={`flex items-center gap-2 text-[13px] ${i === paso ? "font-semibold text-foreground" : "text-muted"}`}>
-            <span aria-hidden className={`grid size-6 place-items-center rounded-full text-[12px] font-semibold ${i === paso ? "bg-brand text-brand-foreground" : i < paso ? "bg-brand-soft text-brand" : "bg-surface-2"}`}>
-              {i + 1}
+    <div className="space-y-4">
+      <Titulo
+        inicio="Nueva"
+        rojo="difusión"
+        volver="/difusiones"
+        acciones={
+          <Button type="button" variant="secondary" onClick={salir} disabled={crear.isPending}>
+            Cancelar
+          </Button>
+        }
+      />
+      <ol aria-label="Pasos" className="grid grid-cols-4 gap-2">
+        {PASOS.map((nombre, i) => (
+          <li key={nombre} aria-current={i === paso ? "step" : undefined} className={cn("flex min-w-0 flex-col items-center gap-1 rounded-2xl border bg-surface px-1 py-2 text-center text-[11px] font-bold md:flex-row md:gap-2.5 md:px-3 md:py-2.5 md:text-left md:text-sm", i === paso ? "border-brand bg-brand-soft/50" : "border-border")}>
+            <span aria-hidden className={cn("grid size-7 shrink-0 place-items-center rounded-full text-[12px]", i === paso ? "bg-brand text-brand-foreground" : i < paso ? "bg-success text-white" : "bg-surface-2")}>
+              {i < paso ? <Check className="size-4" /> : i + 1}
             </span>
-            <span className={i === paso ? "" : "hidden sm:inline"}>{p.nombre}</span>
-            {i < PASOS.length - 1 ? <span aria-hidden className="mx-1 hidden h-px w-6 bg-border sm:block" /> : null}
+            <span className="min-w-0 break-words">{nombre}</span>
           </li>
         ))}
       </ol>
 
+      {aviso ? <Aviso tone="warning">{aviso}</Aviso> : null}
       {filtroQuitado ? <Aviso>Quitamos un filtro que ya no existe. Revisa la audiencia antes de enviar.</Aviso> : null}
 
-      <Card className="space-y-5 p-4 md:p-6">
-        <h2 className="font-display text-lg font-bold">{PASOS[paso].titulo}</h2>
-        {paso === 0 ? <PasoPlantilla borrador={b} onCambio={cambiar} /> : null}
-        {paso === 1 && plantilla ? <PasoDatos plantilla={plantilla} borrador={b} onCambio={cambiar} /> : null}
-        {paso === 2 ? <PasoAudiencia borrador={b} onCambio={cambiar} vista={vista} calculando={vistaPrevia.calculando} error={vistaPrevia.error} onReintentar={vistaPrevia.reintentar} hayFiltros={tieneAudiencia} ocupado={cargaOcupada} onOcupado={setCargaOcupada} huecosConColumna={conColumna} onQuitarArchivo={quitarArchivoPerdido} /> : null}
-        {paso === 3 && plantilla && canal ? (
-          <PasoRevisar
-            borrador={b}
-            plantilla={plantilla}
-            nombreDelCanal={canal.name}
-            archivo={archivo}
-            vista={vista}
-            calculando={vistaPrevia.calculando}
-            error={vistaPrevia.error}
-            onReintentar={vistaPrevia.reintentar}
-            consentimiento={consentimiento}
-            onConsentimiento={(v) => {
-              setConsentimiento(v);
-              if (v) setAvisoDeCasilla(false);
-            }}
-            avisoDeCasilla={avisoDeCasilla}
-            fecha={fecha}
-            hora={hora}
-            onFecha={(v) => {
-              setFecha(v);
-              setErrorDeHora(null);
-            }}
-            onHora={(v) => {
-              setHora(v);
-              setErrorDeHora(null);
-            }}
-            errorDeEnvio={errorDeEnvio_}
-            cargaPerdida={envioConCargaPerdida}
-            onQuitarArchivo={quitarArchivoPerdido}
-            errorDeHora={errorDeHora}
-            enviando={crear.isPending}
-            onEnviarAhora={alEnviarAhora}
-            onProgramar={alProgramar}
-          />
-        ) : null}
-      </Card>
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="grid min-w-0 gap-3.5">
+          {paso === 0 ? <PasoPlantilla borrador={b} onCambio={cambiar} /> : null}
+          {paso === 1 && plantilla ? <PasoDatos plantilla={plantilla} borrador={b} onCambio={cambiar} /> : null}
+          {paso === 2 ? <PasoAudiencia borrador={b} onCambio={cambiar} vista={vista} calculando={vistaPrevia.calculando} error={vistaPrevia.error} onReintentar={vistaPrevia.reintentar} hayAudiencia={tieneAudiencia} ocupado={cargaOcupada} onOcupado={setCargaOcupada} huecosConColumna={conColumna} onQuitarArchivo={quitarArchivoPerdido} /> : null}
+          {paso === 3 && plantilla && canal ? (
+            <PasoRevisar
+              borrador={b}
+              plantilla={plantilla}
+              nombreDelCanal={canal.name}
+              vista={vista}
+              error={vistaPrevia.error}
+              onReintentar={vistaPrevia.reintentar}
+              consentimiento={consentimiento}
+              onConsentimiento={(v) => {
+                setConsentimiento(v);
+                if (v) setAvisoDeCasilla(false);
+              }}
+              avisoDeCasilla={avisoDeCasilla}
+              cuando={cuando}
+              onCuando={(v) => {
+                setCuando(v);
+                setErrorDeHora(null);
+              }}
+              fecha={fecha}
+              hora={hora}
+              onFecha={(v) => {
+                setFecha(v);
+                setErrorDeHora(null);
+              }}
+              onHora={(v) => {
+                setHora(v);
+                setErrorDeHora(null);
+              }}
+              errorDeEnvio={errorDeEnvio_}
+              cargaPerdida={envioConCargaPerdida}
+              onQuitarArchivo={quitarArchivoPerdido}
+              errorDeHora={errorDeHora}
+            />
+          ) : null}
 
-      {/* Con «Ayuda» encendida, los botones flotantes ocupan la esquina de abajo a la derecha: la barra les deja ese ancho para que no tapen «Siguiente». */}
-      <div data-testid="barra-del-asistente" className={cn("flex flex-wrap items-center justify-between gap-3", ayuda && "md:pr-20")}>
-        <Button type="button" variant="ghost" onClick={salir} disabled={crear.isPending}>
-          Cancelar
-        </Button>
-        <div className="flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-2">
-          {paso < 3 && faltas.length ? (
-            <p id="falta-para-seguir" className="min-w-0 text-[12.5px] break-words text-muted">
-              Falta: {enLista(faltas)}
-            </p>
-          ) : null}
-          <Button type="button" variant="secondary" disabled={paso === 0 || crear.isPending || cargaOcupada} onClick={() => setPaso(paso - 1)}>
-            Atrás
-          </Button>
-          {paso < 3 ? (
-            <Button type="button" variant="primary" disabled={!puedeSeguir} aria-describedby={faltas.length ? "falta-para-seguir" : undefined} onClick={() => setPaso(paso + 1)}>
-              Siguiente
+          {/* Con «Ayuda» encendida, los botones flotantes ocupan la esquina de abajo a la derecha: la barra les deja ese ancho para que no tapen «Siguiente». */}
+          <Card data-testid="barra-del-asistente" className={cn(tarjeta, "flex flex-wrap items-center justify-between gap-3 p-3", ayuda && "md:pr-20")}>
+            <Button type="button" variant="secondary" disabled={paso === 0 || crear.isPending || cargaOcupada} onClick={() => setPaso(paso - 1)}>
+              <ChevronLeft aria-hidden /> Atrás
             </Button>
-          ) : null}
+            <div className="flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-2">
+              {paso < 3 && faltas.length ? (
+                <p id="falta-para-seguir" className="min-w-0 text-[12.5px] break-words text-muted">
+                  Falta: {enLista(faltas)}
+                </p>
+              ) : null}
+              {paso < 3 ? (
+                <Button type="button" variant="primary" disabled={!puedeSeguir} aria-describedby={faltas.length ? "falta-para-seguir" : undefined} onClick={() => setPaso(paso + 1)}>
+                  Siguiente <ChevronRight aria-hidden />
+                </Button>
+              ) : cuando === "PROGRAMAR" ? (
+                <Button type="button" variant="primary" disabled={!sePuede} loading={crear.isPending} onClick={alProgramar}>
+                  Programar
+                </Button>
+              ) : (
+                <Button type="button" variant="primary" disabled={!sePuede} onClick={alEnviarAhora}>
+                  {vista ? `Enviar a ${personas(destinatarios)}` : "Enviar"}
+                </Button>
+              )}
+            </div>
+          </Card>
         </div>
+        <AntesDeEnviar borrador={b} plantilla={plantilla} vista={vista} />
       </div>
 
       <Dialog

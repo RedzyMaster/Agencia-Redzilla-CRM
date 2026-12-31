@@ -72,15 +72,18 @@ const nueva = (nombre: string, proyecto: string, extra: Partial<Cuenta> = {}): C
   ...extra,
 });
 
-/** El código de 6 números del correo más reciente para esa dirección. */
-async function codigoDelCorreo(destino: string): Promise<string> {
+/**
+ * El código de 6 números del correo más reciente para esa dirección. `desde` descarta los correos anteriores: la carpeta
+ * conserva los de otras corridas y, para una dirección fija, se leería un código viejo antes de que llegue el nuevo.
+ */
+async function codigoDelCorreo(destino: string, desde = 0): Promise<string> {
   let hallado = "";
   await expect
     .poll(
       () => {
         let archivos: string[] = [];
         try {
-          archivos = readdirSync(CARPETA).map((n) => join(CARPETA, n));
+          archivos = readdirSync(CARPETA).map((n) => join(CARPETA, n)).filter((a) => statSync(a).mtimeMs >= desde);
         } catch {
           return "";
         }
@@ -240,8 +243,9 @@ test("quien ya tiene cuenta con ese correo entra a esa cuenta (con el código) y
   await botonFacebook(page).click();
   await page.waitForURL(/\/(registro\/facebook#|bandeja)/);
   if (/registro\/facebook/.test(page.url())) {
+    const antes = Date.now() - 1_000;
     await page.getByRole("button", { name: "Enviarme el código" }).click();
-    await page.getByLabel("Código de 6 números").fill(await codigoDelCorreo("gerente@redzilla.co"));
+    await page.getByLabel("Código de 6 números").fill(await codigoDelCorreo("gerente@redzilla.co", antes));
     await page.getByRole("checkbox", { name: /Acepto los términos/ }).check();
     await page.getByRole("button", { name: "Entrar" }).click();
   }

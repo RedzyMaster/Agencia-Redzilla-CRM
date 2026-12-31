@@ -147,7 +147,6 @@ test.describe("Ficha lateral: orden y bloques", () => {
   test("un bloque plegado sigue plegado al volver a abrir la ficha", async ({ app }) => {
     await abrir(app, "/bandeja?vista=todas");
     await abrirFicha(app);
-    // «Origen» ya no es un bloque: está arriba, con el ID y la fecha de ingreso. Se prueba el pliegue con las notas.
     const notas = () => fichaDe(app).locator("section").filter({ hasText: /^Notas Internas/i });
     const botonNotas = () => notas().getByRole("button", { name: /^Notas Internas/i });
     const campo = () => notas().getByPlaceholder("Escribe una nota interna…");
@@ -191,7 +190,7 @@ test.describe("Ficha lateral: orden y bloques", () => {
     for (const titulo of ["Medios y archivos", "Notas Internas", "Historial de cambios", "Registro de errores"]) {
       await expect(fichaDe(app).getByRole("button", { name: titulo, exact: true })).toHaveAttribute("aria-expanded", "false");
     }
-    await expect(fichaDe(app).getByRole("button", { name: "Etiquetas", exact: true })).toHaveAttribute("aria-expanded", "true");
+    await expect(fichaDe(app).getByRole("button", { name: "Origen", exact: true })).toHaveAttribute("aria-expanded", "true");
   });
 
   test("Identidad siempre está a la vista: tiene avatar, nombre y canal, y no se pliega", async ({ app }) => {

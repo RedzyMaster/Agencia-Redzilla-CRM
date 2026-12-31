@@ -15,6 +15,8 @@ export interface Agente {
   replyDelaySeconds: number;
   /** Lo que puede hacer en el CRM. Vacío: solo conversa. */
   actions: AccionDeAgente[];
+  /** Con una persona en el chat: true = Redzy se pausa; false = sigue atendiendo. */
+  pauseOnHumanReply: boolean;
   /** Archivos ya leídos. */
   readFiles: number;
 }
@@ -62,7 +64,7 @@ export const agentesService = {
   uploadFile: (id: string, file: File, use: "KNOWLEDGE" | "SEND" = "KNOWLEDGE") => api.upload<ArchivoDelAgente>(`/ai/agents/${id}/files${use === "SEND" ? "?use=SEND" : ""}`, file, { headers: { "x-file-name": encodeURIComponent(file.name) } }),
   addSite: (id: string, sitio: { urls: string[]; todo: boolean }) => api.post<ArchivoDelAgente>(`/ai/agents/${id}/files/website`, sitio),
   addLocation: (id: string, lugar: { name: string; lat: number; lng: number; address?: string; whenToSend: string }) => api.post<ArchivoDelAgente>(`/ai/agents/${id}/files/location`, lugar),
-  editFile: (id: string, fileId: string, cambios: { whenToSend: string }) => api.patch<ArchivoDelAgente>(`/ai/agents/${id}/files/${fileId}`, cambios),
+  editFile: (id: string, fileId: string, cambios: { whenToSend?: string; name?: string }) => api.patch<ArchivoDelAgente>(`/ai/agents/${id}/files/${fileId}`, cambios),
   retryFile: (id: string, fileId: string) => api.post<ArchivoDelAgente>(`/ai/agents/${id}/files/${fileId}/retry`, {}),
   removeFile: (id: string, fileId: string) => api.delete<{ deleted: boolean }>(`/ai/agents/${id}/files/${fileId}`),
   /** `sent` es lo que leyó la IA: así se recuerda en el siguiente turno. */

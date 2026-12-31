@@ -42,13 +42,13 @@ test.describe("Ficha del contacto", () => {
     await vistaDelServidor(app);
   });
 
-  test("se abre y se cierra con su botón y muestra el resumen y sus etiquetas", async ({ app }) => {
+  test("se abre y se cierra con su botón y muestra el resumen y el origen", async ({ app }) => {
     await abrirChat(app);
     await expect(ficha(app)).toHaveCount(0);
     await botonFicha(app).click();
     await expect(ficha(app)).toBeVisible();
     await expect(ficha(app).getByText("Resumen de Redzy")).toBeVisible();
-    await expect(ficha(app).getByText("Etiquetas", { exact: true })).toBeVisible();
+    await expect(ficha(app).getByRole("button", { name: "Origen", exact: true })).toBeVisible();
     await cerrarFicha(app);
     await expect(ficha(app)).toHaveCount(0);
   });

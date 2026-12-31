@@ -154,8 +154,9 @@ export function ConversationItem({
         className={cn(
           "relative mx-1.5 my-0 flex rounded-xl transition select-none hover:bg-surface-2/70 lg:select-auto [-webkit-touch-callout:none]",
           medidas.fila,
-          // Colores: elegida (verde) > fijada (ámbar). Lo sin leer no pinta la fila: solo lleva el número; el hover es gris.
+          // Colores: elegida (verde) > sin leer (rojo suave de la marca, además del número); el hover del resto es gris.
           // Un chat archivado no se pinta de amarillo aunque esté fijado.
+          sinLeer && "bg-brand/[0.07] hover:bg-brand/[0.11]",
           active && "bg-success/15 hover:bg-success/15",
           seleccion?.marcada && "bg-success/15 hover:bg-success/15",
         )}

@@ -52,6 +52,8 @@
   --note-border: #fcd34d;
   --bubble-in: #ffffff;
   --bubble-out: #fdecec;
+  /* Lo que envía el equipo: verde suave de fábrica (se puede pasar al color de la marca). */
+  --burbuja-enviada: #d9fdd3;
   --chat-bg: #f3f1ee;
   --patron-url: url("/fondos/patron-claro.webp?v=7");
   /* Quién escribió cada burbuja: la IA en azul, el asesor en verde y el cliente en blanco; el nombre de cada uno en su color. */
@@ -79,6 +81,7 @@
   --note-border: #78591a;
   --bubble-in: #1f1f23;
   --bubble-out: #3b1416;
+  --burbuja-enviada: #14493a;
   --chat-bg: #101012;
   --patron-url: url("/fondos/patron-oscuro.webp?v=7");
   --bubble-ai: #14283f;
@@ -295,9 +298,52 @@
     background-size: 22px 22px;
   }
   /* Por Defecto: el patrón de dibujos de Redzy, en gris muy tenue (la imagen ya trae su transparencia; hay una para claro y otra para oscuro). */
+  /* El fondo es más cálido y el dibujo lleva un velo del mismo color: las burbujas blancas se despegan y el texto se lee. */
   :root[data-fondo="defecto"] .chat-pattern {
-    background-image: var(--patron-url);
-    background-size: 406px auto;
+    --fondo-calido: #ebe4da;
+    background-color: var(--fondo-calido);
+    background-image: linear-gradient(color-mix(in srgb, var(--fondo-calido) 55%, transparent) 0 0), var(--patron-url);
+    background-size: auto, 406px auto;
+  }
+  :root.dark[data-fondo="defecto"] .chat-pattern {
+    --fondo-calido: #101012;
+  }
+
+  /* Burbujas. La punta sale de la esquina de arriba, hacia quien escribió, y toma el color de su burbuja. */
+  .burbuja-enviada {
+    background-color: var(--burbuja-enviada);
+    color: var(--foreground);
+  }
+  :root[data-mensajes="marca"] .burbuja-enviada {
+    background-color: var(--brand);
+  }
+  /* Sobre el color de la marca los tonos grises, azules y rojos del contenido pasan a claros. Solo el contenido: los botones de al lado
+     (reaccionar, destacar, reenviar) tienen fondo propio y conservan sus colores. */
+  :root[data-mensajes="marca"] .burbuja-enviada > .burbuja-contenido {
+    color: var(--brand-foreground);
+    --muted: color-mix(in srgb, var(--brand-foreground) 80%, transparent);
+    --info: var(--brand-foreground);
+    --danger: var(--brand-foreground);
+    --brand: var(--brand-foreground);
+  }
+  .burbuja-enviada > .burbuja-contenido a {
+    text-decoration: underline;
+  }
+  .burbuja-punta::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    width: 9px;
+    height: 13px;
+    background-color: inherit;
+  }
+  .burbuja-punta[data-lado="cliente"]::before {
+    left: -8px;
+    clip-path: polygon(0 0, 100% 0, 100% 100%);
+  }
+  .burbuja-punta[data-lado="equipo"]::before {
+    right: -8px;
+    clip-path: polygon(0 0, 100% 0, 0 100%);
   }
   :root[data-fondo="marca"] .chat-pattern {
     background-color: color-mix(in oklab, var(--brand) 7%, var(--chat-bg));

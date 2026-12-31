@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Loader2, MapPin, Trash2, Upload } from "lucide-react";
+import { Loader2, MapPin, Pencil, Trash2, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/primitives";
 import { Dialog } from "@/components/ui/overlays";
@@ -16,6 +16,12 @@ import { coordenadas } from "./coordenadas";
 const MAXIMO = 10;
 const ACEPTA = ".pdf,.jpg,.jpeg,.png,.mp4,.3gp,.ogg,.mp3,.m4a,.aac,.amr,application/pdf,image/jpeg,image/png,video/mp4,video/3gpp,audio/ogg,audio/mpeg,audio/mp4,audio/aac,audio/amr";
 const VACIO = { name: "", punto: "", address: "", whenToSend: "" };
+const REPETIDO = "Ya hay algo con ese nombre";
+const SIGNOS = /[<>:"|?*\\/]/;
+
+/** Recorta un nombre largo sin quitarle la extensión. */
+const recortar = (nombre: string) => (nombre.length <= 100 ? nombre : nombre.slice(0, 100 - (nombre.length - nombre.lastIndexOf("."))) + nombre.slice(nombre.lastIndexOf("."))).slice(0, 100);
+const igual = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /** Archivos y ubicaciones que el agente puede mandar a los clientes. Se guardan solos, sin «Guardar cambios». */
 export function ParaEnviar({ agenteId, canEdit }: { agenteId: string; canEdit: boolean }) {
@@ -27,6 +33,8 @@ export function ParaEnviar({ agenteId, canEdit }: { agenteId: string; canEdit: b
   const [quitar, setQuitar] = useState<ArchivoDelAgente | null>(null);
   const [lugar, setLugar] = useState<typeof VACIO | null>(null);
   const [encima, setEncima] = useState(false);
+  const [porSubir, setPorSubir] = useState<{ file: File; name: string }[]>([]);
+  const [renombrar, setRenombrar] = useState<{ id: string; name: string } | null>(null);
   const releer = () => qc.invalidateQueries({ queryKey: ["ai", acc, "archivos", agenteId] });
   const onError = (e: Error) => toast.error(e.message);
   const guardarCuando = useMutation({
@@ -35,6 +43,16 @@ export function ParaEnviar({ agenteId, canEdit }: { agenteId: string; canEdit: b
     onError,
     onSettled: releer,
   });
+  const cambiarNombre = useMutation({
+    mutationFn: (v: { id: string; name: string }) => agentesService.editFile(agenteId, v.id, { name: v.name.trim() }),
+    onSuccess: () => setRenombrar(null),
+    onError,
+    onSettled: releer,
+  });
+  const errorDe = (nombre: string, otros: string[], esArchivo = true) =>
+    !nombre.trim() ? "Ponle un nombre" : esArchivo && SIGNOS.test(nombre) ? 'Sin estos signos: / \\ : ? * " < > |' : otros.some((o) => igual(o, nombre)) ? REPETIDO : null;
+  const errores = porSubir.map((p, i) => errorDe(p.name, [...lista.map((a) => a.name), ...porSubir.slice(0, i).map((x) => x.name)]));
+  const errorNuevo = renombrar ? errorDe(renombrar.name, lista.filter((a) => a.id !== renombrar.id).map((a) => a.name), lista.find((a) => a.id === renombrar.id)?.kind !== "LOCATION") : null;
   const borrar = useMutation({ mutationFn: (id: string) => agentesService.removeFile(agenteId, id), onSuccess: () => setQuitar(null), onError, onSettled: releer });
   const punto = coordenadas(lugar?.punto ?? "");
   const agregarLugar = useMutation({
@@ -44,9 +62,14 @@ export function ParaEnviar({ agenteId, canEdit }: { agenteId: string; canEdit: b
     onSettled: releer,
   });
 
-  const subir = async (archivos: FileList | null) => {
-    const elegidos = [...(archivos ?? [])];
-    if (!elegidos.length || subiendo.length) return;
+  /** Antes de subir se pide el nombre de cada uno: es con el que se le menciona en las instrucciones. */
+  const elegir = (archivos: FileList | null) => {
+    if (!subiendo.length) setPorSubir([...(archivos ?? [])].map((file) => ({ file, name: recortar(file.name) })));
+  };
+
+  const subir = async () => {
+    const elegidos = porSubir.map((p) => new File([p.file], p.name.trim(), { type: p.file.type }));
+    setPorSubir([]);
     setSubiendo(elegidos.map((f) => f.name));
     for (const f of elegidos) {
       try {
@@ -75,7 +98,7 @@ export function ParaEnviar({ agenteId, canEdit }: { agenteId: string; canEdit: b
             onDrop={(e) => {
               e.preventDefault();
               setEncima(false);
-              void subir(e.dataTransfer.files);
+              elegir(e.dataTransfer.files);
             }}
             className={cn(
               "flex min-h-24 cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border border-2 border-dashed border-border-input p-4 text-center focus-within:ring-2 focus-within:ring-brand hover:bg-surface-2",
@@ -93,7 +116,7 @@ export function ParaEnviar({ agenteId, canEdit }: { agenteId: string; canEdit: b
               className="sr-only"
               disabled={!!subiendo.length || lleno}
               onChange={(e) => {
-                void subir(e.target.files);
+                elegir(e.target.files);
                 e.target.value = "";
               }}
             />
@@ -112,6 +135,11 @@ export function ParaEnviar({ agenteId, canEdit }: { agenteId: string; canEdit: b
               <div className="flex items-center gap-3">
                 <Icono className="size-5 shrink-0 text-muted" aria-hidden />
                 <span className="min-w-0 flex-1 text-sm break-words">{a.name}</span>
+                {canEdit ? (
+                  <Button size="icon" variant="ghost" className="size-11" aria-label={`Cambiar el nombre de ${a.name}`} onClick={() => setRenombrar({ id: a.id, name: a.name })}>
+                    <Pencil />
+                  </Button>
+                ) : null}
                 {canEdit ? (
                   <Button size="icon" variant="ghost" className="size-11" aria-label={`Quitar ${a.name}`} onClick={() => setQuitar(a)}>
                     <Trash2 />
@@ -145,6 +173,44 @@ export function ParaEnviar({ agenteId, canEdit }: { agenteId: string; canEdit: b
       </ul>
       <p className="text-xs text-muted">{lista.length} de {MAXIMO}</p>
 
+      <Dialog
+        open={!!porSubir.length}
+        onOpenChange={(x) => !x && setPorSubir([])}
+        title="Ponle nombre"
+        description="Con este nombre lo puedes mencionar en las instrucciones."
+        footer={
+          <Button variant="primary" disabled={errores.some(Boolean)} onClick={() => void subir()}>
+            Subir
+          </Button>
+        }
+      >
+        <div className="space-y-3">
+          {porSubir.map((p, i) => (
+            <Field key={i} label={porSubir.length > 1 ? `Nombre del archivo ${i + 1}` : "Nombre del archivo"} hint={p.file.name}>
+              <Input aria-label={`Nombre para ${p.file.name}`} value={p.name} maxLength={100} onChange={(e) => setPorSubir((l) => l.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} />
+              {errores[i] ? <span className="text-xs text-danger">{errores[i]}</span> : null}
+            </Field>
+          ))}
+        </div>
+      </Dialog>
+      <Dialog
+        open={!!renombrar}
+        onOpenChange={(x) => !x && setRenombrar(null)}
+        title="Cambiar el nombre"
+        description="Si lo mencionas en las instrucciones, cámbialo también ahí."
+        footer={
+          <Button variant="primary" loading={cambiarNombre.isPending} disabled={!!errorNuevo} onClick={() => renombrar && cambiarNombre.mutate(renombrar)}>
+            Guardar nombre
+          </Button>
+        }
+      >
+        {renombrar ? (
+          <Field label="Nombre">
+            <Input aria-label="Nombre nuevo" value={renombrar.name} maxLength={100} onChange={(e) => setRenombrar({ ...renombrar, name: e.target.value })} autoFocus />
+            {errorNuevo ? <span className="text-xs text-danger">{errorNuevo}</span> : null}
+          </Field>
+        ) : null}
+      </Dialog>
       <Dialog
         open={!!lugar}
         onOpenChange={(x) => !x && setLugar(null)}

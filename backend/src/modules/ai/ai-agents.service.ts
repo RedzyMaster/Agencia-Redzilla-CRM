@@ -18,6 +18,7 @@ export interface CambiosDeAgente {
   qualificationCriteria?: { key: string; question: string }[];
   replyDelaySeconds?: number;
   actions?: string[];
+  pauseOnHumanReply?: boolean;
 }
 
 const CON_CANALES = { channels: { select: { channelId: true } }, _count: { select: { files: { where: { use: 'KNOWLEDGE', status: 'READY' } } } } } as const;
@@ -35,6 +36,7 @@ const publico = (a: Fila) => ({
   qualificationCriteria: a.qualificationCriteria,
   replyDelaySeconds: a.replyDelaySeconds,
   actions: a.actions,
+  pauseOnHumanReply: a.pauseOnHumanReply,
   /** Archivos ya leídos: cuentan como «sabe algo» aunque no haya texto escrito. */
   readFiles: a._count?.files ?? 0,
 });
@@ -135,6 +137,7 @@ export class AiAgentsService {
         qualificationCriteria: origen.qualificationCriteria as Prisma.InputJsonValue,
         replyDelaySeconds: origen.replyDelaySeconds,
         actions: origen.actions,
+        pauseOnHumanReply: origen.pauseOnHumanReply,
       },
       include: CON_CANALES,
     });

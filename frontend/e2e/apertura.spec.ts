@@ -7,7 +7,7 @@ import { abrir, expect, test } from "./fixtures";
  */
 async function simular(page: Page, detalle: { unreadCount: number; markedUnread: boolean }) {
   const lecturas: string[] = [];
-  await page.route(/\/api\/conversations\/[a-z0-9]+$/, async (route) => {
+  await page.route(/\/api\/conversations\/[a-z0-9-]+$/, async (route) => {
     if (route.request().method() !== "GET") return route.continue();
     try {
       const res = await route.fetch();
@@ -17,7 +17,7 @@ async function simular(page: Page, detalle: { unreadCount: number; markedUnread:
       /* la prueba ya terminó y cerró la página */
     }
   });
-  await page.route(/\/api\/conversations\/[a-z0-9]+\/read$/, async (route) => {
+  await page.route(/\/api\/conversations\/[a-z0-9-]+\/read$/, async (route) => {
     lecturas.push(route.request().url());
     await route.fulfill({ status: 204 });
   });
@@ -27,7 +27,7 @@ async function simular(page: Page, detalle: { unreadCount: number; markedUnread:
 async function abrirPrimerChat(page: Page) {
   await abrir(page, "/bandeja?vista=todas");
   await page.locator('a[href^="/bandeja/"]').first().click();
-  await expect(page.getByRole("button", { name: /^(Nota interna|Más para responder)$/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^(Nota interna|Notas Internas|Más para responder)$/ })).toBeVisible();
   await page.waitForTimeout(1200);
 }
 

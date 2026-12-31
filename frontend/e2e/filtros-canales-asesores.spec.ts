@@ -1,10 +1,10 @@
 import type { Page, Request } from "@playwright/test";
 import { abrir, expect, test } from "./fixtures";
-import { abrirFiltros, elegirVista, filasDeSeccion, opcionDeFiltro, seccionDeFiltros } from "./ayudas-filtros";
+import { abrirCanales, abrirFiltros, elegirVista, filasDeSeccion, opcionDeFiltro, seccionDeFiltros } from "./ayudas-filtros";
 
 /**
- * Filtros de canales y números, y de asesores, en la columna de filtros (o en el desplegable «Filtrando por»), con varios
- * marcados a la vez. Dentro de cada sección pasa el chat que cumpla cualquiera de los marcados; las secciones se cruzan.
+ * Filtros de canales (un selector desplegable arriba de todo, solo con más de un canal) y de asesores (círculos con su
+ * foto, sin nombre), en la columna de filtros (o en el desplegable «Filtrando por»), con varios marcados a la vez. Dentro de cada sección pasa el chat que cumpla cualquiera de los marcados; las secciones se cruzan.
  * «Todas» suelta todo. Los canales se simulan para tener varios; lo que se comprueba es la dirección y lo que se pide al servidor.
  */
 const canal = (id: string, type: string, name: string, displayIdentifier: string) => ({
@@ -24,8 +24,8 @@ const CANALES = [canal("c-ventas", "WHATSAPP", "WhatsApp Ventas", "+57 300 111 2
 async function conCanales(page: Page) {
   await page.route(/\/api\/channels$/, (route) => (route.request().method() === "GET" ? route.fulfill({ json: CANALES }) : route.fallback()));
 }
-const canales = (page: Page) => seccionDeFiltros(page, "Canales y números");
 const asesores = (page: Page) => seccionDeFiltros(page, "Asesores");
+const selectorDeCanales = (page: Page) => seccionDeFiltros(page, "Canales y números");
 const pedidasALaLista = (page: Page) => {
   const urls: URL[] = [];
   page.on("request", (r: Request) => {
@@ -36,23 +36,47 @@ const pedidasALaLista = (page: Page) => {
 };
 
 test.describe("Filtros: canales y asesores", () => {
-  test("lista canales y asesores, cada uno una fila que se marca, y ya no hay botón «Filtrar» arriba", async ({ app }) => {
+  test("el selector lista los canales y los asesores son círculos que se marcan, y ya no hay botón «Filtrar» arriba", async ({ app }) => {
     await conCanales(app);
     await abrir(app, "/bandeja?vista=todas");
-    await abrirFiltros(app);
-    await expect(canales(app).getByRole("button", { name: "WhatsApp Ventas" })).toBeVisible();
-    await expect(canales(app).getByRole("button", { name: "WhatsApp Soporte" })).toBeVisible();
-    await expect(canales(app).getByRole("button", { name: "Instagram" })).toBeVisible();
-    await expect(filasDeSeccion(app, "Asesores").first()).toBeVisible();
+    const lista = await abrirCanales(app);
+    await expect(lista.getByRole("button", { name: /WhatsApp Ventas/ })).toBeVisible();
+    await expect(lista.getByRole("button", { name: /WhatsApp Soporte/ })).toBeVisible();
+    await expect(lista.getByRole("button", { name: /Instagram/ })).toBeVisible();
+    await expect(lista.getByRole("button", { name: /Todos los canales/ })).toBeVisible();
+    await app.keyboard.press("Escape");
+    // Los asesores: círculos sin nombre escrito, de a 6 por fila.
+    const circulos = filasDeSeccion(app, "Asesores");
+    await expect(circulos.first()).toBeVisible();
+    await expect(circulos.first()).toHaveAttribute("aria-label", /./);
+    await expect(circulos.first()).not.toContainText(/[A-Za-zÁ-ú]{3,}/);
+    const cajas = await Promise.all((await circulos.all()).map((c) => c.boundingBox()));
+    const primeraFila = cajas.filter((c) => Math.abs(c!.y - cajas[0]!.y) < 4);
+    expect(primeraFila.length).toBe(Math.min(6, cajas.length));
+    expect(cajas[0]!.width).toBeLessThanOrEqual(56);
     await expect(app.getByRole("button", { name: "Filtros", exact: true })).toHaveCount(0);
   });
 
-  test("los asesores van antes que Atención y Reparto", async ({ app }) => {
+  test("con un solo canal vinculado el selector no aparece", async ({ app }) => {
+    await app.route(/\/api\/channels$/, (route) => (route.request().method() === "GET" ? route.fulfill({ json: [CANALES[0]] }) : route.fallback()));
+    await abrir(app, "/bandeja?vista=todas");
+    await abrirFiltros(app);
+    await expect(selectorDeCanales(app)).toHaveCount(0);
+    await expect(app.getByText("Canales y números", { exact: true })).toHaveCount(0);
+  });
+
+  test("el orden: canales, las vistas (Todas…Vencidas, Favoritos…), Asesores y Asignación", async ({ app }) => {
+    await conCanales(app);
     await abrir(app, "/bandeja");
     await abrirFiltros(app);
-    const yAsesores = (await app.getByRole("heading", { name: "Asesores" }).boundingBox())!.y;
-    const yAtencion = (await app.getByRole("heading", { name: "Atención" }).boundingBox())!.y;
-    expect(yAsesores).toBeLessThan(yAtencion);
+    const y = async (l: import("@playwright/test").Locator) => (await l.boundingBox())!.y;
+    const ys = [
+      await y(selectorDeCanales(app)),
+      await y(app.getByRole("button", { name: /^Todas/ }).first()),
+      await y(app.getByRole("heading", { name: "Asesores" })),
+      await y(app.getByRole("heading", { name: "Asignación" })),
+    ];
+    expect(ys).toEqual([...ys].sort((p, q) => p - q));
   });
 
   test("marcar dos canales los suma: la dirección y el servidor reciben los dos", async ({ app }) => {
@@ -63,8 +87,9 @@ test.describe("Filtros: canales y asesores", () => {
     await (await opcionDeFiltro(app, "Canales y números", /Instagram/)).click();
     await expect(app).toHaveURL(/canal=c-ventas%2Cc-insta/);
     await expect.poll(() => pedidas.some((u) => u.searchParams.get("channelId") === "c-ventas,c-insta")).toBe(true);
-    await expect(canales(app).getByRole("button", { name: /WhatsApp Ventas/ })).toHaveAttribute("aria-pressed", "true");
-    await expect(canales(app).getByRole("button", { name: /Soporte/ })).toHaveAttribute("aria-pressed", "false");
+    const lista = await abrirCanales(app);
+    await expect(lista.getByRole("button", { name: /WhatsApp Ventas/ })).toHaveAttribute("aria-pressed", "true");
+    await expect(lista.getByRole("button", { name: /Soporte/ })).toHaveAttribute("aria-pressed", "false");
   });
 
   test("desmarcar uno deja el otro; desmarcar el último quita el filtro", async ({ app }) => {
@@ -92,11 +117,12 @@ test.describe("Filtros: canales y asesores", () => {
   test("marcar varias filas seguidas, sin pausa, no pierde ninguna", async ({ app }) => {
     await conCanales(app);
     await abrir(app, "/bandeja?vista=todas");
-    await abrirFiltros(app);
-    // Tres canales y un asesor, uno tras otro sin esperar a que la pantalla se repinte.
-    await canales(app).getByRole("button", { name: /WhatsApp Ventas/ }).click();
-    await canales(app).getByRole("button", { name: /WhatsApp Soporte/ }).click();
-    await canales(app).getByRole("button", { name: /Instagram/ }).click();
+    const lista = await abrirCanales(app);
+    // Tres canales (el selector sigue abierto) y un asesor, uno tras otro sin esperar a que la pantalla se repinte.
+    await lista.getByRole("button", { name: /WhatsApp Ventas/ }).click();
+    await lista.getByRole("button", { name: /WhatsApp Soporte/ }).click();
+    await lista.getByRole("button", { name: /Instagram/ }).click();
+    await app.keyboard.press("Escape");
     await filasDeSeccion(app, "Asesores").first().click();
     await expect(app).toHaveURL(/canal=c-ventas%2Cc-soporte%2Cc-insta/);
     await expect(app).toHaveURL(/responsable=/);
@@ -107,18 +133,27 @@ test.describe("Filtros: canales y asesores", () => {
     await abrir(app, "/bandeja?vista=todas&canal=c-ventas%2Cc-soporte");
     await (await opcionDeFiltro(app, "Asesores", /./)).first().click();
     await expect(app).toHaveURL(/responsable=/);
-    await canales(app).getByRole("button", { name: "Quitar" }).click();
+    await asesores(app).getByRole("button", { name: "Quitar" }).click();
+    await expect(app).not.toHaveURL(/responsable=/);
+    await expect(app).toHaveURL(/canal=c-ventas/);
+  });
+
+  test("elegir «Todos los canales» en el selector quita el filtro de canales", async ({ app }) => {
+    await conCanales(app);
+    await abrir(app, "/bandeja?vista=todas&canal=c-ventas%2Cc-soporte");
+    const lista = await abrirCanales(app);
+    await lista.getByRole("button", { name: /Todos los canales/ }).click();
     await expect(app).not.toHaveURL(/canal=/);
-    await expect(app).toHaveURL(/responsable=/);
   });
 
   test("un enlace con varios canales ya los deja marcados al abrir", async ({ app }) => {
     await conCanales(app);
     await abrir(app, "/bandeja?vista=todas&canal=c-soporte%2Cc-insta");
-    await abrirFiltros(app);
-    await expect(canales(app).getByRole("button", { name: /Soporte/ })).toHaveAttribute("aria-pressed", "true");
-    await expect(canales(app).getByRole("button", { name: /Instagram/ })).toHaveAttribute("aria-pressed", "true");
-    await expect(canales(app).getByRole("button", { name: /WhatsApp Ventas/ })).toHaveAttribute("aria-pressed", "false");
+    const lista = await abrirCanales(app);
+    await expect(lista.getByRole("button", { name: /Soporte/ })).toHaveAttribute("aria-pressed", "true");
+    await expect(lista.getByRole("button", { name: /Instagram/ })).toHaveAttribute("aria-pressed", "true");
+    await expect(lista.getByRole("button", { name: /WhatsApp Ventas/ })).toHaveAttribute("aria-pressed", "false");
+    await expect(selectorDeCanales(app).getByRole("button", { name: /2 líneas/ })).toBeVisible();
   });
 });
 
@@ -129,34 +164,35 @@ test.describe("Filtros con rol de asesor", () => {
     await conCanales(app);
     await abrir(app, "/bandeja");
     await abrirFiltros(app);
-    await expect(canales(app)).toBeVisible();
+    await expect(selectorDeCanales(app)).toBeVisible();
     await expect(asesores(app)).toHaveCount(0);
   });
 });
 
 test.describe("Botón para elegir varios chats", () => {
-  test("se entiende solo: dice «Elegir», cambia a «Listo» y las casillas se ven grandes", async ({ app }) => {
+  test("se entiende solo: «Seleccionar chat» marca ese chat y las casillas se ven grandes", async ({ app }) => {
     await abrir(app, "/bandeja?vista=todas");
-    const boton = app.getByRole("button", { name: "Elegir varios chats" });
-    await expect(boton).toContainText("Elegir");
-    await boton.click();
-    await expect(boton).toContainText("Listo");
-    await expect(boton).toHaveAttribute("aria-pressed", "true");
+    await expect(app.getByRole("button", { name: "Elegir varios chats" })).toHaveCount(0);
+    await app.locator('a[href^="/bandeja/"]').first().click({ button: "right" });
+    await app.getByRole("menuitem", { name: "Seleccionar chat" }).click();
+    await expect(app.getByRole("checkbox").first()).toHaveAttribute("aria-checked", "true");
     const casilla = app.getByRole("checkbox").first();
     await expect(casilla).toBeVisible();
     const caja = (await casilla.boundingBox())!;
     expect(caja.width).toBeGreaterThanOrEqual(24);
     expect(caja.height).toBeGreaterThanOrEqual(24);
-    await boton.click();
-    await expect(boton).toContainText("Elegir");
+    await app.getByRole("button", { name: "Cancelar selección" }).click();
     await expect(app.getByRole("checkbox")).toHaveCount(0);
   });
 
   test("una fila marcada se nota: fondo verde además de la casilla", async ({ app }) => {
     await abrir(app, "/bandeja?vista=todas");
-    await app.getByRole("button", { name: "Elegir varios chats" }).click();
     const fila = app.locator('a[href^="/bandeja/"]').first();
+    await fila.click({ button: "right" });
+    await app.getByRole("menuitem", { name: "Seleccionar chat" }).click();
     const casilla = fila.getByRole("checkbox");
+    await expect(casilla).toHaveAttribute("aria-checked", "true");
+    await fila.click();
     await expect(fila).not.toHaveClass(/bg-success/);
     await fila.click();
     await expect(casilla).toHaveAttribute("aria-checked", "true");

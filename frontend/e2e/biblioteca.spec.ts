@@ -16,7 +16,7 @@ const ARCHIVOS = [
 
 /** Los datos de demostración envejecen: la ventana de 24 h se simula abierta (ver `adjuntar-archivo.spec.ts`). */
 async function permitirEscribir(page: Page) {
-  await page.route(/\/api\/conversations\/[a-z0-9]+$/, async (route) => {
+  await page.route(/\/api\/conversations\/[^/]+$/, async (route) => {
     if (route.request().method() !== "GET") return route.fallback();
     try {
       const res = await route.fetch();

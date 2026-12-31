@@ -76,6 +76,8 @@ export const inboxService = {
   /** Imagen o sticker de un mensaje recibido (el servidor la pide a WhatsApp en el momento). */
   media: (id: string, messageId: string) => api.blob(`/conversations/${id}/messages/${messageId}/media`),
   /** Reacciona con un emoji al mensaje; `null` quita la reacción. Devuelve las reacciones que quedan. */
+  editNote: (id: string, messageId: string, body: string) => api.patch<Message>(`/conversations/${id}/messages/${messageId}`, { body }),
+  deleteNote: (id: string, messageId: string) => api.delete<{ ok: true }>(`/conversations/${id}/messages/${messageId}`),
   react: (id: string, messageId: string, emoji: string | null) => api.put<NonNullable<Message["reactions"]>>(`/conversations/${id}/messages/${messageId}/reaction`, { emoji }),
   /** Destaca (`true`) o quita el destacado (`false`) de un mensaje: aparece en «Mensajes destacados» de la hoja de vida. */
   star: (id: string, messageId: string, starred: boolean) => api.put<{ id: string; starred: boolean }>(`/contacts/conversations/${id}/messages/${messageId}/star`, { starred }),

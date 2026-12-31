@@ -19,7 +19,7 @@ const conVentanaAbierta = new WeakSet<Page>();
 async function permitirEscribir(page: Page) {
   if (conVentanaAbierta.has(page)) return;
   conVentanaAbierta.add(page);
-  await page.route(/\/api\/conversations\/[a-z0-9]+$/, async (route) => {
+  await page.route(/\/api\/conversations\/[^/]+$/, async (route) => {
     if (route.request().method() !== "GET") return route.fallback();
     try {
       const res = await route.fetch();

@@ -23,6 +23,29 @@ const paths: Partial<Record<ChannelType, string>> = {
   TIKTOK: "M19.6 6.7A4.8 4.8 0 0 1 16 2h-3.3v13.4a2.8 2.8 0 1 1-2-2.7V9.3a6.1 6.1 0 1 0 5.3 6V8.6a8 8 0 0 0 4.6 1.5V6.8h-1Z",
 };
 
+/** Insignia para la esquina de la foto: círculo del color de la red con el ícono en blanco y un aro del color del fondo. */
+export function InsigniaDeCanal({ type, className, style }: { type: ChannelType; className?: string; style?: React.CSSProperties }) {
+  const meta = CHANNEL_META[type];
+  const path = paths[type];
+  return (
+    <span
+      role="img"
+      aria-label={meta.label}
+      title={meta.label}
+      style={{ backgroundColor: meta.color, ...style }}
+      className={cn("grid size-[18px] shrink-0 place-items-center rounded-full leading-none text-white ring-2 ring-surface", className)}
+    >
+      {path ? (
+        <svg viewBox="0 0 24 24" className="block size-[11px] shrink-0" fill="currentColor" aria-hidden>
+          <path d={path} />
+        </svg>
+      ) : (
+        <Globe className="block size-[11px] shrink-0" aria-hidden />
+      )}
+    </span>
+  );
+}
+
 export function ChannelIcon({ type, className, badge }: { type: ChannelType; className?: string; badge?: boolean }) {
   const meta = CHANNEL_META[type];
   const path = paths[type];

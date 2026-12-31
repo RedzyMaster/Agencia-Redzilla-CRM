@@ -49,7 +49,7 @@ test.describe("Búsqueda en los mensajes", () => {
     await abrir(app, "/bandeja?vista=todas&q=cotizaci%C3%B3n");
     await fila(app, /Laura Gómez/).click();
     // «Todas» es la vista por defecto y no se escribe en la dirección: queda solo la búsqueda.
-    await expect(app).toHaveURL(/\/bandeja\/[a-z0-9]+\?q=cotizaci/);
+    await expect(app).toHaveURL(/\/bandeja\/[^/]+\?q=cotizaci/);
   });
 
   test("sin resultados dice qué se buscó", async ({ app }) => {

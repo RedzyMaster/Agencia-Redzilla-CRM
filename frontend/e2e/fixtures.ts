@@ -73,14 +73,16 @@ export const test = base.extend<Opciones & { app: Page; sesionVigente: void }>({
       try {
         window.localStorage.setItem("redzy.pwa.install-guide-seen", "1");
         window.localStorage.setItem("redzy.pwa.push-prompt-seen", "1");
-        // De fábrica solo Atención y Etiquetas entran abiertas; las pruebas parten con todas las secciones abiertas, salvo la que
+        // De fábrica solo Asesores y Asignación entran abiertas (Etiquetas, Etapas y las del sistema siempre empiezan compactas); las pruebas parten con las secciones que se recuerdan abiertas, salvo la que
         // pone «e2e.filtros-de-fabrica» (ver `secciones-de-filtros.spec.ts`).
         const original = Storage.prototype.getItem;
         Storage.prototype.getItem = function (clave: string) {
           const valor = original.call(this, clave);
           if (valor === null && clave.startsWith("redzy:filtros-abiertos:") && original.call(this, "e2e.filtros-de-fabrica") === null) {
-            return JSON.stringify(["asesores", "canales", "etapas", "etiquetas", "otros", "sistema", "atencion", "reparto"]);
+            return JSON.stringify(["asesores", "canales", "etapas", "etiquetas", "otros", "sistema", "atencion", "reparto", "asignacion"]);
           }
+          // De fábrica en la ficha Medios, Etapa, Notas Internas y Registro de errores entran plegados; las pruebas parten con ellos abiertos, salvo la que pone «e2e.ficha-de-fabrica».
+          if (valor === null && /^redzy\.ficha\.abierto\.(medios|etapas|notas|errores)$/.test(clave) && original.call(this, "e2e.ficha-de-fabrica") === null) return "1";
           // De fábrica «Compactar» y «Ayuda» entran apagadas; las pruebas parten con las dos encendidas (como antes), salvo la que
           // pone «e2e.barra-de-fabrica» (ver `barras-por-defecto.spec.ts`).
           if (valor === null && clave === "redzy.barra" && original.call(this, "e2e.barra-de-fabrica") === null) {
@@ -123,7 +125,7 @@ export async function desplazamientoHorizontal(page: Page) {
 
 /** Pone la caja en «Nota interna». En el celular se elige desde el «+» de la caja; en el escritorio, una pestaña. */
 export async function modoNota(page: Page) {
-  const nota = page.getByRole("button", { name: "Nota interna" });
+  const nota = page.getByRole("button", { name: /^(Nota interna|Notas Internas)$/ });
   if (await nota.count()) {
     if ((await nota.getAttribute("aria-pressed")) !== "true") await nota.click();
     return;
@@ -143,8 +145,29 @@ export async function irAProgramar(page: Page) {
 }
 
 /** Vuelve la caja a «Mensaje»: en el celular apaga el botón de nota; en el escritorio toca la pestaña «Mensaje». */
+/** Las notas arrancan ocultas en cada chat: se ven quitando las dos casillas de «Ocultar Notas» (en el celular están en el menú ⋮ del chat). */
+export async function mostrarNotas(page: Page) {
+  const boton = page.getByRole("button", { name: "Ocultar Notas", exact: true });
+  if (await boton.count()) {
+    await boton.click();
+    for (const n of ["Ocultar Notas de asesores", "Ocultar Notas del sistema"]) {
+      const casilla = page.getByRole("checkbox", { name: n });
+      if ((await casilla.getAttribute("aria-checked")) === "true") await casilla.click();
+    }
+  } else {
+    // Celular: «Notas» está en el menú ⋮ del chat y se despliega con sus dos opciones.
+    await page.getByRole("button", { name: "Más opciones del chat" }).click();
+    await page.getByRole("menuitem", { name: /^Notas/ }).click();
+    for (const n of [/^Mostrar notas de asesores$/, /^Mostrar notas del sistema$/]) {
+      const opcion = page.getByRole("menuitem", { name: n });
+      if (await opcion.count()) await opcion.click();
+    }
+  }
+  await page.keyboard.press("Escape");
+}
+
 export async function modoMensaje(page: Page) {
-  const nota = page.getByRole("button", { name: "Nota interna" });
+  const nota = page.getByRole("button", { name: /^(Nota interna|Notas Internas)$/ });
   const mensaje = page.getByRole("button", { name: "Mensaje", exact: true });
   if (await mensaje.count()) await mensaje.click();
   else if ((await nota.getAttribute("aria-pressed")) === "true") await nota.click();
@@ -198,7 +221,7 @@ export async function pedirSugerencia(page: Page) {
  * «Cerrada» es la de quien ya escribió (con fecha pasada); quien nunca escribió no tiene fecha.
  */
 export async function simularVentana(page: Page, abierta: boolean) {
-  await page.route(/\/api\/conversations\/(?!counts)[a-z0-9]+$/, async (route) => {
+  await page.route(/\/api\/conversations\/(?!counts)[^/]+$/, async (route) => {
     if (route.request().method() !== "GET") return route.fallback();
     try {
       const res = await route.fetch();

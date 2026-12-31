@@ -9,7 +9,7 @@ const caja = (page: Page) => page.getByPlaceholder(/Escribe un mensaje|Nota visi
 
 test("un corte al enviar se reintenta con el mismo identificador y sale un solo mensaje", async ({ app }) => {
   const cuerpos: { clientId?: string; body?: string }[] = [];
-  await app.route(/\/api\/conversations\/[a-z0-9]+\/messages$/, async (route) => {
+  await app.route(/\/api\/conversations\/[^/]+\/messages$/, async (route) => {
     if (route.request().method() !== "POST") return route.fallback();
     cuerpos.push(route.request().postDataJSON());
     if (cuerpos.length === 1) return route.abort("connectionreset");

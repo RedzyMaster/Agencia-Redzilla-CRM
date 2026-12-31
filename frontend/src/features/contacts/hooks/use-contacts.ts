@@ -108,6 +108,14 @@ export function useContactMutations(personId?: string) {
       onSuccess: refresh,
       onError: (e) => toast.error(e.message),
     }),
+    editNote: useMutation({
+      mutationFn: (v: { noteId: string; body: string }) => contactsService.editNote(personId!, v.noteId, v.body),
+      onSuccess: () => {
+        refresh();
+        toast.success("Nota guardada");
+      },
+      onError: (e) => toast.error(e.message),
+    }),
     removeNote: useMutation({
       mutationFn: (v: { noteId: string; conversationId?: string }) => contactsService.removeNote(personId!, v.noteId, v.conversationId),
       onSuccess: () => {

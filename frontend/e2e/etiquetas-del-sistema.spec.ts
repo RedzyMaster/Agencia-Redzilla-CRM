@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { abrir, expect, test } from "./fixtures";
-import { abrirAdministrador, abrirFiltros, filasDeSeccion, seccionDeFiltros } from "./ayudas-filtros";
+import { abrirAdministradorDelSistema, abrirSeccion, filasDeSeccion, seccionDeFiltros } from "./ayudas-filtros";
 
 /**
  * Etiquetas «del sistema»: cinco de fábrica (en español) con su propia sección en los filtros, que se marcan varias a la vez
@@ -16,15 +16,20 @@ const marcadas = (page: Page) => filasDeSeccion(page, SISTEMA).and(page.locator(
 async function enLaColumna(page: Page, nombre: RegExp) {
   await page.keyboard.press("Escape");
   await page.goto(page.url());
-  await abrirFiltros(page);
+  await abrirSeccion(page, SISTEMA);
   return seccionDeFiltros(page, SISTEMA).getByRole("button", { name: nombre });
+}
+/** Abre «Etiquetas» y «Etiquetas del sistema»: empiezan siempre compactas. */
+async function abrirAmbas(page: Page) {
+  await abrirSeccion(page, "Etiquetas");
+  await abrirSeccion(page, SISTEMA);
 }
 const chispa = async (page: Page, nombre: RegExp) => (await enLaColumna(page, nombre)).locator("svg").first();
 
 async function ponerOQuitarEnElChat(page: Page, chat: RegExp, etiqueta: string, poner: boolean) {
   await abrir(page, "/bandeja?vista=todas");
   await fila(page, chat).click();
-  await expect(page).toHaveURL(/\/bandeja\/[a-z0-9]+/);
+  await expect(page).toHaveURL(/\/bandeja\/[^/]+/);
   // En el celular «Etiquetas» es el icono de la franja del chat y en el escritorio el botón del encabezado: los dos se llaman igual.
   await page.getByRole("button", { name: "Etiquetas", exact: true }).and(page.locator(":not([aria-expanded])")).click();
   const casilla = page.getByRole("dialog").getByRole("checkbox", { name: etiqueta });
@@ -37,7 +42,7 @@ async function ponerOQuitarEnElChat(page: Page, chat: RegExp, etiqueta: string, 
 test.describe("Etiquetas del sistema", () => {
   test("hay una sección propia con las cinco de fábrica, y la sección «Etiquetas» no las trae", async ({ app }) => {
     await abrir(app, "/bandeja?vista=todas");
-    await abrirFiltros(app);
+    await abrirAmbas(app);
     const sistema = seccionDeFiltros(app, SISTEMA);
     await expect(sistema).toBeVisible();
     await expect(sistema.getByText("Las pone Redzy automáticamente")).toBeVisible();
@@ -56,7 +61,7 @@ test.describe("Etiquetas del sistema", () => {
     await ponerOQuitarEnElChat(app, chat, "Quiere comprar", true);
     try {
       await abrir(app, "/bandeja?vista=todas");
-      await abrirFiltros(app);
+      await abrirAmbas(app);
       const sistema = seccionDeFiltros(app, SISTEMA);
       await sistema.getByRole("button", { name: /Quiere comprar/ }).click();
       await expect(app).toHaveURL(/etiqueta=[^&,]+(&|$)/);
@@ -83,7 +88,7 @@ test.describe("Etiquetas del sistema", () => {
 
   test("«Quitar» de la sección suelta solo las del sistema y deja las normales", async ({ app }) => {
     await abrir(app, "/bandeja?vista=todas");
-    await abrirFiltros(app);
+    await abrirAmbas(app);
     await seccionDeFiltros(app, SISTEMA).getByRole("button", { name: /Urgente/ }).click();
     await seccionDeFiltros(app, "Etiquetas").getByRole("button", { name: /Interesado/ }).click();
     await expect(marcadas(app)).toHaveCount(1);
@@ -92,9 +97,9 @@ test.describe("Etiquetas del sistema", () => {
     await expect(filasDeSeccion(app, "Etiquetas").and(app.locator('[aria-pressed="true"]'))).toHaveCount(1);
   });
 
-  test("en «Administrar etiquetas» van aparte, sin botón de borrar, y se renombran y se restauran", async ({ app }) => {
+  test("en «Administrar etiquetas del sistema» van aparte, sin botón de borrar, y se renombran y se restauran", async ({ app }) => {
     await abrir(app, "/bandeja?vista=todas");
-    const dialogo = await abrirAdministrador(app);
+    const dialogo = await abrirAdministradorDelSistema(app);
     const lista = dialogo.getByRole("list", { name: "Del sistema" });
     await expect(lista.getByRole("listitem")).toHaveCount(5);
     for (const nombre of DE_FABRICA) {
@@ -109,7 +114,7 @@ test.describe("Etiquetas del sistema", () => {
       await expect(lista.getByText("Muy urgente", { exact: true })).toBeVisible();
       // El cambio se ve también en la columna de filtros (con el diálogo cerrado).
       await expect(await enLaColumna(app, /Muy urgente/)).toBeVisible();
-      const otra = await abrirAdministrador(app);
+      const otra = await abrirAdministradorDelSistema(app);
       await otra.getByRole("button", { name: "Restaurar el nombre de Muy urgente" }).click();
       await expect(otra.getByRole("list", { name: "Del sistema" }).getByText("Urgente", { exact: true })).toBeVisible();
       await expect(otra.getByRole("list", { name: "Del sistema" }).getByText("Muy urgente", { exact: true })).toHaveCount(0);
@@ -117,7 +122,7 @@ test.describe("Etiquetas del sistema", () => {
     } finally {
       // Si algo falló a medias, «Urgente» no se queda con otro nombre en la base compartida.
       await abrir(app, "/bandeja?vista=todas");
-      const ultima = await abrirAdministrador(app);
+      const ultima = await abrirAdministradorDelSistema(app);
       const restaurar = ultima.getByRole("button", { name: "Restaurar el nombre de Muy urgente" });
       if (await restaurar.count()) await restaurar.click();
     }
@@ -128,7 +133,7 @@ test.describe("Etiquetas del sistema", () => {
     await expect(await chispa(app, /Tiene una duda/)).toHaveCSS("color", "rgb(59, 130, 246)");
     const cambiarColor = async (hex: string) => {
       await abrir(app, "/bandeja?vista=todas");
-      const dialogo = await abrirAdministrador(app);
+      const dialogo = await abrirAdministradorDelSistema(app);
       await dialogo.getByRole("button", { name: "Editar Tiene una duda" }).click();
       await dialogo.getByRole("radio", { name: `Color ${hex}` }).click();
       await dialogo.getByRole("button", { name: "Guardar" }).click();
@@ -146,7 +151,7 @@ test.describe("Etiquetas del sistema", () => {
 
   test("no deja ponerle el nombre de otra etiqueta", async ({ app }) => {
     await abrir(app, "/bandeja?vista=todas");
-    const dialogo = await abrirAdministrador(app);
+    const dialogo = await abrirAdministradorDelSistema(app);
     await dialogo.getByRole("button", { name: "Editar Pide precio" }).click();
     await dialogo.getByLabel("Nombre de la etiqueta").fill("Interesado");
     await dialogo.getByRole("button", { name: "Guardar" }).click();
@@ -159,7 +164,7 @@ test.describe("Etiquetas del sistema", () => {
     const NOMBRE = "Pide factura E2E";
     const borrar = async () => {
       await abrir(app, "/bandeja?vista=todas");
-      const d = await abrirAdministrador(app);
+      const d = await abrirAdministradorDelSistema(app);
       const boton = d.getByRole("button", { name: `Borrar ${NOMBRE}` });
       if (await boton.count()) {
         await boton.click();
@@ -170,7 +175,7 @@ test.describe("Etiquetas del sistema", () => {
     await borrar(); // por si una corrida anterior se cortó a medias
     await abrir(app, "/bandeja?vista=todas");
     try {
-      const dialogo = await abrirAdministrador(app);
+      const dialogo = await abrirAdministradorDelSistema(app);
       await dialogo.getByRole("button", { name: "Nueva del sistema" }).click();
       const nueva = app.getByRole("dialog", { name: "Nueva etiqueta del sistema" });
       await nueva.getByLabel("Nombre de la nueva etiqueta del sistema").fill(NOMBRE);

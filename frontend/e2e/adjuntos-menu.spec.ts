@@ -16,7 +16,7 @@ const tarjeta = (page: Page) => page.getByTestId("adjunto-pendiente");
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
 
 async function permitirEscribir(page: Page) {
-  await page.route(/\/api\/conversations\/[a-z0-9]+$/, async (route) => {
+  await page.route(/\/api\/conversations\/[^/]+$/, async (route) => {
     if (route.request().method() !== "GET") return route.fallback();
     try {
       const res = await route.fetch();
@@ -107,7 +107,7 @@ test.describe("El clip separa foto o video, audio y documento", () => {
 
   test("un audio adjuntado se envía como audio, no como nota de voz", async ({ app }) => {
     let pedido: Request | undefined;
-    await app.route(/\/api\/conversations\/[a-z0-9]+\/attachments$/, (route) => {
+    await app.route(/\/api\/conversations\/[^/]+\/attachments$/, (route) => {
       pedido = route.request();
       return route.fulfill({ status: 201, json: saliente("a1", "AUDIO", { mimeType: "audio/mpeg", fileName: "saludo.mp3" }) });
     });
@@ -130,8 +130,8 @@ test.describe("Lo que envía el equipo se ve en el chat", () => {
       saliente("m-aud", "AUDIO", { mimeType: "audio/ogg", fileName: "nota-de-voz.ogg" }),
       saliente("m-doc", "DOCUMENT", { mimeType: "application/pdf", fileName: "precios.pdf" }),
     ];
-    await app.route(/\/api\/conversations\/[a-z0-9]+\/messages(\?.*)?$/, (route) => (route.request().method() === "GET" ? route.fulfill({ json: mensajes }) : route.fallback()));
-    await app.route(/\/api\/conversations\/[a-z0-9]+\/messages\/m-img\/media$/, (route) => route.fulfill({ status: 200, contentType: "image/png", body: PNG }));
+    await app.route(/\/api\/conversations\/[^/]+\/messages(\?.*)?$/, (route) => (route.request().method() === "GET" ? route.fulfill({ json: mensajes }) : route.fallback()));
+    await app.route(/\/api\/conversations\/[^/]+\/messages\/m-img\/media$/, (route) => route.fulfill({ status: 200, contentType: "image/png", body: PNG }));
     await abrirChat(app);
     await expect(app.getByRole("img", { name: "Imagen" })).toBeVisible();
     await expect(app.getByRole("button", { name: "Reproducir audio" })).toBeVisible();
@@ -159,7 +159,7 @@ test.describe("Grabar con pausa", () => {
 
   test("«Enviar ahora» termina y envía la nota de voz de un toque, también estando en pausa", async ({ app }) => {
     let pedido: Request | undefined;
-    await app.route(/\/api\/conversations\/[a-z0-9]+\/attachments$/, (route) => {
+    await app.route(/\/api\/conversations\/[^/]+\/attachments$/, (route) => {
       pedido = route.request();
       return route.fulfill({ status: 201, json: saliente("v1", "AUDIO", { mimeType: "audio/ogg", fileName: "nota-de-voz.ogg" }) });
     });

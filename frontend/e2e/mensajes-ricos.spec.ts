@@ -39,7 +39,7 @@ const HISTORIAL = [
 ];
 
 async function conHistorial(page: Page) {
-  await page.route(/\/api\/conversations\/[a-z0-9]+\/messages(\?.*)?$/, async (route) => {
+  await page.route(/\/api\/conversations\/[^/]+\/messages(\?.*)?$/, async (route) => {
     if (route.request().method() !== "GET") return route.continue();
     await route.fulfill({ json: HISTORIAL });
   });

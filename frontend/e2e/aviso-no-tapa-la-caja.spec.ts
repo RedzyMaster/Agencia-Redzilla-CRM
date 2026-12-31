@@ -15,7 +15,7 @@ const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 
 async function abrirChat(page: Page, { conAyuda = false } = {}) {
   // La ventana de 24 h de los datos de demostración envejece, y un borrador guardado esconde el micrófono.
-  await page.route(/\/api\/conversations\/[a-z0-9]+$/, async (route) => {
+  await page.route(/\/api\/conversations\/[^/]+$/, async (route) => {
     if (route.request().method() !== "GET") return route.fallback();
     try {
       const res = await route.fetch();
@@ -30,8 +30,8 @@ async function abrirChat(page: Page, { conAyuda = false } = {}) {
       // La página se cerró con una petición en vuelo (fin de la prueba).
     }
   });
-  await page.route(/\/api\/conversations\/[a-z0-9]+\/draft$/, (route) => route.fulfill({ status: 200, json: {} }));
-  await page.route(/\/api\/conversations\/[a-z0-9]+\/attachments$/, (route) => route.fulfill({ status: 500, json: { message: "Algo falló" } }));
+  await page.route(/\/api\/conversations\/[^/]+\/draft$/, (route) => route.fulfill({ status: 200, json: {} }));
+  await page.route(/\/api\/conversations\/[^/]+\/attachments$/, (route) => route.fulfill({ status: 500, json: { message: "Algo falló" } }));
   // Sin los botones flotantes de ayuda, salvo que la prueba mida el aviso contra ellos.
   if (!conAyuda) await page.addInitScript(() => window.localStorage.setItem("redzy.barra", JSON.stringify({ state: { activas: { notificaciones: true, compacto: true, ayuda: false } }, version: 3 })));
   await abrir(page, "/bandeja?vista=todas");

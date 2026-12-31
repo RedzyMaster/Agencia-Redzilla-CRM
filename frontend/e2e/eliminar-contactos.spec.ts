@@ -57,14 +57,14 @@ test.describe("Eliminar contactos", () => {
   test("un contacto creado a propósito se elimina de verdad y deja de aparecer", async ({ app }) => {
     const marca = `Prueba${Date.now()}`;
     await abrir(app, "/contactos?nuevo=1");
-    const v = app.getByRole("dialog", { name: /Nuevo contacto/ });
+    const v = app.getByRole("dialog", { name: /Nuevo Contacto/ });
     // El celular es obligatorio (número inventado y único por corrida) y, si la cuenta tiene varias líneas, también la línea.
     await v.getByLabel(/Número de celular/).fill(`300${String(Date.now()).slice(-7)}`);
     await v.getByLabel(/Dirección de email/).fill(`${marca.toLowerCase()}@correo.co`);
     if (await v.locator("select").count()) await v.locator("select").selectOption({ index: 1 });
     await v.getByLabel(/^Nombre/).fill(marca);
     await v.getByRole("button", { name: "Continuar" }).click();
-    await expect(app).toHaveURL(/\/contactos(\/|\?c=)[a-z0-9]+$/); // la ficha del contacto nuevo
+    await expect(app).toHaveURL(/\/contactos(\/|\?c=)[^/]+$/); // la ficha del contacto nuevo
 
     await abrir(app, "/contactos");
     await app.getByPlaceholder(/Buscar por nombre/).fill(marca);

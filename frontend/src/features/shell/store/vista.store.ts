@@ -9,32 +9,26 @@ import { persist } from "zustand/middleware";
  * cargar) y `VistaSync` lo lleva al servidor, por persona y cuenta, para que la acompañe a otro equipo.
  */
 export const FONDOS = [
-  { id: "puntos", nombre: "Puntos" },
+  { id: "defecto", nombre: "Por Defecto" },
   { id: "liso", nombre: "Liso" },
+  { id: "puntos", nombre: "Puntos" },
   { id: "beige", nombre: "Beige" },
-  { id: "verde", nombre: "Verde suave" },
-  { id: "marca", nombre: "Color de la marca" },
+  { id: "marca", nombre: "Color Marca" },
   { id: "ondas", nombre: "Ondas" },
-  { id: "cuadricula", nombre: "Cuadrícula" },
-  { id: "diagonales", nombre: "Diagonales" },
 ] as const;
 /** «propio» es la imagen que sube la persona y «color» un color liso que ella elige (se guardan solo en este navegador). */
 export type FondoChat = (typeof FONDOS)[number]["id"] | "propio" | "color";
 
 export const COLOR_DE_FONDO_VALIDO = /^#[0-9a-f]{6}$/i;
 
-/** Cuánto espacio ocupa cada chat en la lista de la Bandeja. */
-export const DENSIDADES = [
-  { id: "compacta", nombre: "Compacta", detalle: "Más chats a la vez" },
-  { id: "normal", nombre: "Normal", detalle: "El tamaño de siempre" },
-  { id: "amplia", nombre: "Amplia", detalle: "Más aire y letra más grande" },
-] as const;
-export type DensidadLista = (typeof DENSIDADES)[number]["id"];
 
 interface VistaState {
-  /** Densidad de la lista de chats (solo en este navegador: el celular y el PC pueden tener la suya). */
-  densidad: DensidadLista;
-  setDensidad: (densidad: DensidadLista) => void;
+  /** La columna de filtros de la bandeja está contraída (solo en este navegador). */
+  filtrosContraidos: boolean;
+  setFiltrosContraidos: (contraidos: boolean) => void;
+  /** El orden que la persona le dio a sus etiquetas (ids; solo en este navegador). Lo que no está en la lista va después, como siempre. */
+  ordenEtiquetas: string[];
+  setOrdenEtiquetas: (ids: string[]) => void;
   /** Fondo detrás de los mensajes del chat (solo en este navegador). */
   fondo: FondoChat;
   setFondo: (fondo: FondoChat) => void;
@@ -60,18 +54,21 @@ interface VistaState {
   setMenuCompacto: (compacto: boolean) => void;
 }
 
-const elegirGuardado = (s: VistaState) => ({ densidad: s.densidad, menuCompacto: s.menuCompacto, ficha: s.ficha, fondo: s.fondo, fondoPropio: s.fondoPropio, fondoColor: s.fondoColor, fondoBrillo: s.fondoBrillo, verNotas: s.verNotas, verNotasDelSistema: s.verNotasDelSistema });
+const elegirGuardado = (s: VistaState) => ({ filtrosContraidos: s.filtrosContraidos, ordenEtiquetas: s.ordenEtiquetas, menuCompacto: s.menuCompacto, ficha: s.ficha, fondo: s.fondo, fondoPropio: s.fondoPropio, fondoColor: s.fondoColor, fondoBrillo: s.fondoBrillo });
 
 export const useVista = create<VistaState>()(
   persist(
     (set) => ({
-      densidad: "normal",
-      setDensidad: (densidad) => set({ densidad }),
-      fondo: "beige",
+      filtrosContraidos: false,
+      setFiltrosContraidos: (filtrosContraidos) => set({ filtrosContraidos }),
+      ordenEtiquetas: [],
+      setOrdenEtiquetas: (ordenEtiquetas) => set({ ordenEtiquetas }),
+      fondo: "defecto",
       setFondo: (fondo) => set({ fondo }),
       fondoBrillo: 0,
-      verNotas: true,
-      verNotasDelSistema: true,
+      // Las notas arrancan ocultas: se ven solo si la persona las activa.
+      verNotas: false,
+      verNotasDelSistema: false,
       setVerNotas: (verNotas) => set({ verNotas }),
       setVerNotasDelSistema: (verNotasDelSistema) => set({ verNotasDelSistema }),
       setFondoBrillo: (valor) => set({ fondoBrillo: Math.max(-70, Math.min(70, Math.round(valor))) }),
@@ -87,12 +84,19 @@ export const useVista = create<VistaState>()(
     {
       name: "redzy.vista",
       // Versión 1: el fondo por defecto pasó de «Puntos» a «Beige». Quien tenía «Puntos» (el de antes) pasa a beige; si lo vuelve a elegir, se respeta.
-      version: 1,
+      version: 3,
       migrate: (guardado, version) => {
         const estado = guardado as ReturnType<typeof elegirGuardado>;
-        return version < 1 && estado.fondo === "puntos" ? { ...estado, fondo: "beige" as const } : estado;
+        // Versión 1: «Puntos» pasó a «Beige» de fábrica. Versión 2: se quitaron «Cuadrícula» y «Diagonales»; quien las tenía pasa a «Beige».
+        const fondo = estado.fondo as string;
+        // Versión 3: se quitó «Verde Suave» (quien lo tenía pasa a «Beige») y el fondo de fábrica pasó a ser «Por Defecto».
+        if (fondo === "verde") return { ...estado, fondo: "beige" as const };
+        if ((version < 1 && fondo === "puntos") || fondo === "cuadricula" || fondo === "diagonales") return { ...estado, fondo: "beige" as const };
+        return estado;
       },
       partialize: elegirGuardado,
+      // Las notas siempre arrancan ocultas: verlas dura mientras la persona tenga abierta la bandeja (lo que se guardó de antes se ignora).
+      merge: (guardado, actual) => ({ ...actual, ...(guardado as object), verNotas: false, verNotasDelSistema: false }),
     },
   ),
 );

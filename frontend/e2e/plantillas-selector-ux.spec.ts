@@ -218,10 +218,9 @@ test.describe("Ventana de 24 h", () => {
   test("C11: cerrada, el aviso explica por qué y qué hacer", async ({ app }) => {
     await simularVentana(app, false);
     await abrirChat(app, /Carlos Andrés Pérez/);
-    const aviso = app.getByRole("status").filter({ hasText: "La ventana de 24 horas está cerrada" });
-    await expect(aviso).toContainText("WhatsApp solo permite texto libre dentro de las 24 horas siguientes al último mensaje del cliente");
-    await expect(aviso).toContainText("espera a que el cliente responda o envía una plantilla aprobada");
-    await expect(app.getByRole("button", { name: "Elegir plantilla" })).toBeVisible();
+    const aviso = app.getByRole("status").filter({ hasText: "Ventana de 24 horas cerrada" });
+    await expect(aviso).toContainText("Solo puedes escribir con una plantilla aprobada");
+    await expect(app.getByRole("button", { name: /Elegir plantilla|^Plantillas$/ })).toBeVisible();
     expect(await desplazamientoHorizontal(app)).toBe(0);
   });
 
@@ -234,7 +233,7 @@ test.describe("Ventana de 24 h", () => {
     });
     await abrirChat(app, /Carlos Andrés Pérez/);
     await expect(app.getByPlaceholder(/Escribe un mensaje/)).toBeVisible();
-    await expect(app.getByRole("button", { name: "Elegir plantilla" })).toBeVisible({ timeout: 12_000 });
+    await expect(app.getByRole("button", { name: /Elegir plantilla|^Plantillas$/ })).toBeVisible({ timeout: 12_000 });
     await expect(app.getByPlaceholder(/Escribe un mensaje/)).toHaveCount(0);
   });
 });

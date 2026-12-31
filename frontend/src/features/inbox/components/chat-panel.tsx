@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type DragEvent } from "react";
-import { ArrowDown, ArrowLeft, Archive, ArchiveRestore, BellOff, Bot, BotOff, ChevronDown, ChevronLeft, Eye, EyeOff, ChevronRight, Clock, Forward, Loader2, MoreVertical, Paperclip, Star, Tag, X } from "lucide-react";
+import { ArrowDown, ArrowLeft, BellOff, Bot, BotOff, ChevronDown, ChevronLeft, Eye, EyeOff, ChevronRight, Clock, ContactRound, Forward, Loader2, MoreVertical, Paperclip, Star, Tag, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api/client";
 import { Avatar, Badge, Skeleton } from "@/components/ui/primitives";
@@ -24,22 +24,22 @@ import { medirCajaDeEscribir } from "@/lib/caja-de-escribir";
 import { useCargarAnteriores, useConversation, useConversationActions, useEstadoPersonal, useGuardarStickerDeMensaje, useMessages, useReaccionar, useDestacarMensaje } from "../hooks/use-inbox";
 import { textoDePresencia, usePresenciaDeConversacion } from "../hooks/use-presencia";
 import type { Message } from "../types";
-import { sigueALaRacha } from "../lib/racha";
 import { estaAlFinal, etiquetaDeNuevos, inicioDeNuevos, PAGINA_DE_MENSAJES } from "../lib/historial";
 import { CHANNEL_META } from "./channel-icon";
-import { ChannelIcon } from "./channel-icon";
+import { useChannels } from "@/features/settings/hooks/use-settings";
+import { InsigniaDeCanal } from "./channel-icon";
 import { DatosDelCliente } from "./datos-del-cliente";
 import { MenuDelChat } from "./menu-del-chat";
 import { Composer, type ManejoDeComposer } from "./composer";
 import { EtiquetasDialogo } from "./etiquetas-dialogo";
 import { ContactSidebar, type ModoFicha } from "./contact-sidebar";
+import { InicioDelChat } from "./inicio-del-chat";
 import { MessageBubble, type AccionesDeMensaje } from "./message-bubble";
 import { MAX_MENSAJES_REENVIO } from "../lib/reenviar";
 import { NextMessageBar } from "./next-message-bar";
 import { AvisoIaAgotada } from "./aviso-ia-agotada";
 import { iaAgotadaEnChat } from "../lib/ia-agotada";
 import { ReenviarDialogo } from "./reenviar-dialogo";
-import { WindowCountdown } from "./window-countdown";
 import { BotonRedzyChat } from "@/features/redzy";
 import { EVENTO_COMPACTAR_BANDEJA } from "@/features/shell/modo-compacto";
 
@@ -47,7 +47,7 @@ import { EVENTO_COMPACTAR_BANDEJA } from "@/features/shell/modo-compacto";
 function InsigniasDePlazo({ conversation }: { conversation: Parameters<typeof plazosDelChat>[0] }) {
   return (
     <>
-      {plazosDelChat(conversation).map((p) => (
+      {plazosDelChat(conversation).filter((p) => p.tipo !== "primera").map((p) => (
         <Badge key={p.tipo} tone={p.vencido ? "danger" : "warning"}>
           <Clock /> {p.texto}
         </Badge>
@@ -100,6 +100,7 @@ function OpcionesDeCaja() {
 
 export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada = false, enPanel = false, onCerrar, hrefContacto }: { conversationId: string; volverHref?: string; archivada?: boolean; enPanel?: boolean; onCerrar?: () => void; hrefContacto?: string }) {
   const { data: conversation, isPending, error } = useConversation(conversationId);
+  const variosCanales = (useChannels().data?.length ?? 0) > 1;
   const variasCuentas = useSession((s) => (s.user?.accounts.length ?? 0) > 1);
   const { data: messages } = useMessages(conversationId);
   const actions = useConversationActions(conversationId);
@@ -164,6 +165,8 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
   const modoFicha: ModoFicha = hayColumna ? "columna" : hayEscritorio ? "superpuesta" : "pantalla";
   const alternarFicha = () => (hayColumna ? setFichaEnColumna(!fichaEnColumna) : setFichaAbiertaDe((actual) => (actual === conversationId ? null : conversationId)));
   const cerrarFicha = () => (hayColumna ? setFichaEnColumna(false) : setFichaAbiertaDe(null));
+  // Al plegar o desplegar la columna, la franja se estrecha o se ensancha con rebote (igual que los filtros); no al cargar la página.
+  const [movimientoFicha, setMovimientoFicha] = useState<"abre" | "cierra" | null>(null);
   // «Compactar» en la Bandeja cierra también la ficha desplegada sobre el chat.
   useEffect(() => {
     const cerrar = () => setFichaAbiertaDe(null);
@@ -327,17 +330,10 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
   const canAssignOthers = account && ["OWNER", "ADMIN", "MANAGER"].includes(account.role);
   // «WhatsApp · WhatsApp Ventas» repite la plataforma: si el nombre de la cuenta ya la dice, no se repite.
   const plataforma = CHANNEL_META[conversation.channel.type].label;
-  // Plazo, IA y ventana: bajo el encabezado en pantalla grande; en el celular, pegados a la barra de mensaje.
+  // Solo los plazos que se vencieron (el estado de Redzy ya está en el encabezado y el de la ventana, en la caja de escribir): bajo el encabezado en pantalla grande; en el celular, pegados a la barra de mensaje.
   const insignias = (
     <div className={cn("flex flex-wrap items-center gap-2 bg-surface px-4 py-1.5 empty:hidden", enCelular ? "border-t border-border px-3" : "border-b border-border")}>
       <InsigniasDePlazo conversation={conversation} />
-      {/* En el celular el interruptor del encabezado ya dice si la IA atiende: aquí sobra y quita sitio a la ventana. */}
-      {botAtiende(conversation) && !enCelular ? (
-        <Badge tone="info">
-          <Bot /> Redzy atendiendo
-        </Badge>
-      ) : null}
-      <WindowCountdown window={conversation.window} />
     </div>
   );
   const cuenta = conversation.channel.name.toLowerCase().startsWith(plataforma.toLowerCase()) ? conversation.channel.name : `${plataforma} · ${conversation.channel.name}`;
@@ -370,6 +366,7 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
           </div>
         ) : null}
         {/* La flecha que pliega y despliega la ficha: pegada al borde derecho del chat, sin nombre y chica para no estorbar (la zona de toque es mayor que lo que se ve). */}
+        {!hayColumna ? (
         <button
           type="button"
           onClick={alternarFicha}
@@ -383,6 +380,7 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
         >
           {fichaAbierta ? <ChevronRight className="size-3" strokeWidth={3} /> : <ChevronLeft className="size-3" strokeWidth={3} />}
         </button>
+        ) : null}
         {/* Con la ficha abierta en pantallas de 1366 px el encabezado va justo: menos aire entre botones hasta 1536 px para no cortar el nombre ni la cuenta. */}
         <header className="flex h-16 shrink-0 items-center gap-1.5 border-b border-border bg-surface px-2 sm:gap-2 sm:px-3 min-[1536px]:gap-3 md:px-4">
           {enPanel ? (
@@ -395,22 +393,28 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
             </Link>
           )}
           {/* En el celular el nombre manda: sin foto, para que no quede cortado. */}
-          <Avatar name={conversation.person.name} size={40} className="max-sm:hidden" />
+          {/* La foto igual que en la lista de chats: con la insignia del canal en la esquina (al pasar el mouse, el nombre de la cuenta). */}
+          <span data-testid="cuenta-del-chat" role="img" title={cuenta} aria-label={cuenta} className="relative shrink-0 max-sm:hidden">
+            <Avatar name={conversation.person.name} src={conversation.person.avatarUrl} size={40} />
+            {/* Solo si la cuenta tiene más de un canal: con uno solo (todo es de WhatsApp) la insignia sobra. */}
+            {variosCanales ? <InsigniaDeCanal type={conversation.channel.type} className="absolute" style={{ right: -2, bottom: -2 }} /> : null}
+          </span>
           <div className="min-w-0 flex-1">
             <div className="flex min-w-0 items-center gap-1.5">
-              {/* El canal, antes del nombre: con el nombre de la cuenta al pasar el mouse. */}
-              <span data-testid="cuenta-del-chat" role="img" title={cuenta} aria-label={cuenta} className="grid size-5 shrink-0 place-items-center">
-                <ChannelIcon type={conversation.channel.type} className="size-4" />
-              </span>
               <Link href={hrefContacto ?? `/contactos/${conversation.personId}${volverAqui}`} title={conversation.person.name ?? undefined} className="min-w-0 truncate font-semibold hover:underline max-sm:relative max-sm:-my-2.5 max-sm:py-2.5">
                 {conversation.person.name ?? "Sin nombre"}
               </Link>
               {/* Lo que antes decía la campana: si el chat está silenciado o en favoritos. */}
               {conversation.muted ? <BellOff role="img" aria-label="Chat silenciado" className="size-3.5 shrink-0 text-muted" /> : null}
-              {conversation.favorite ? <Star role="img" aria-label="Chat favorito" className="size-3.5 shrink-0 fill-current text-[#b45309] dark:text-warning" /> : null}
+              {conversation.favorite ? <Star role="img" aria-label="Chat favorito" className="size-3.5 shrink-0 fill-[#facc15] text-[#eab308]" /> : null}
             </div>
             <DatosDelCliente identificadores={conversation.person.identifiers} canal={conversation.channel.type} soloTelefono={enCelular} telefonoSinCopiar={enCelular} />
           </div>
+          {!readOnly ? (
+            <SelectorDeAsesor tieneAsesor={!!conversation.assigneeId} asignadoA={assignee ? { id: assignee.userId, name: assignee.name } : undefined} yo={me ? { id: me.id, name: me.name } : null} puedeAsignarAOtros={!!canAssignOthers} onAsignar={(id) => actions.assign.mutate(id)} />
+          ) : null}
+          {/* Una raya fina separa a quien atiende de las herramientas del chat. */}
+          {!readOnly ? <span aria-hidden className="mx-0.5 h-5 w-px shrink-0 bg-border max-sm:hidden" /> : null}
           {/* Celular, dentro de un chat no hay barra de abajo: Redzy, la asistente, se abre con su carita aquí (D1). */}
           {!readOnly && enCelular ? <BotonRedzyChat /> : null}
           {/* Celular: «Etiquetas» es solo el icono, a la izquierda del interruptor de la IA. */}
@@ -438,30 +442,13 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
             </button>
           ) : null}
           {!readOnly ? (
-            <Button size="sm" variant="ghost" onClick={() => setEtiquetando(true)} aria-label="Etiquetas" title="Etiquetas de esta conversación" className="max-sm:hidden">
+            <Button size="icon-sm" variant="ghost" onClick={() => setEtiquetando(true)} aria-label="Etiquetas" title="Etiquetas de esta conversación" className="text-muted max-sm:hidden">
               <Tag />
-              <span className="hidden min-[1536px]:inline">Etiquetas</span>
             </Button>
           ) : null}
+          {/* El mismo menú que el ⋯ de la fila de la lista; «Archivar chat» va antes de «Bloquear contacto» y al archivar vuelve a la lista. */}
           {!readOnly ? (
-            <SelectorDeAsesor tieneAsesor={!!conversation.assigneeId} asignadoA={assignee ? { id: assignee.userId, name: assignee.name } : undefined} yo={me ? { id: me.id, name: me.name } : null} puedeAsignarAOtros={!!canAssignOthers} onAsignar={(id) => actions.assign.mutate(id)} />
-          ) : null}
-          {!readOnly ? (
-            <Button
-              size="sm"
-              variant="primary"
-              className="max-sm:hidden"
-              aria-label={archivada ? "Desarchivar" : "Archivar"}
-              title={archivada ? "Desarchivar" : "Archivar"}
-              loading={personal.archivar.isPending}
-              onClick={() => personal.archivar.mutate(!archivada, { onSuccess: () => router.push(volverHref) })}
-            >
-              {archivada ? <ArchiveRestore /> : <Archive />} <span className="hidden min-[1536px]:inline">{archivada ? "Desarchivar" : "Archivar"}</span>
-            </Button>
-          ) : null}
-          {/* El mismo menú que el ⋯ de la fila de la lista; sin «Archivar chat» porque el botón de arriba ya lo hace. */}
-          {!readOnly ? (
-            <MenuDelChat c={conversation} active archivada={archivada} sinArchivar={!enCelular} extras={<OpcionesDeCaja />} onProgramar={() => setProgramando(true)}>
+            <MenuDelChat c={conversation} active archivada={archivada} alArchivar={() => personal.archivar.mutate(!archivada, { onSuccess: () => router.push(volverHref) })} extras={<OpcionesDeCaja />} onProgramar={() => setProgramando(true)}>
               <Button size="icon-sm" variant="ghost" aria-label="Más opciones del chat" title="Más opciones">
                 <MoreVertical />
               </Button>
@@ -475,9 +462,8 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
         {/* En el celular la franja de estado y «Programa el siguiente mensaje» comparten renglón: ventana a la izquierda, mensaje a la derecha. */}
         <div className="max-sm:bg-surface">
         {/* En el celular el plazo y la ventana bajan junto a la barra de mensaje: arriba estorbaban y se perdían. */}
-        {enCelular ? null : insignias}
         {!readOnly ? (
-          <NextMessageBar conversationId={conversation.id} channelType={conversation.channel.type} nombre={conversation.person.name} window={conversation.window} abierto={programando} onAbiertoChange={setProgramando} />
+          <NextMessageBar avisos={<InsigniasDePlazo conversation={conversation} />} conversationId={conversation.id} channelType={conversation.channel.type} nombre={conversation.person.name} window={conversation.window} abierto={programando} onAbiertoChange={setProgramando} />
         ) : null}
         </div>
 
@@ -495,24 +481,24 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
               </Button>
             </div>
           ) : null}
+          {/* Al principio del chat, quién es y por dónde llegó (solo cuando ya se cargó todo lo anterior). */}
+          {messages && !hayMasAnteriores ? <InicioDelChat conversation={conversation} cuenta={cuenta} /> : null}
           {/* Cada día va en su propio bloque: la etiqueta del día se queda pegada arriba solo mientras ese día está a la vista y la
               siguiente la empuja (como en WhatsApp). Sueltas, todas se pegaban arriba y se amontonaban unas sobre otras. */}
           {porDia(visibles ?? []).map((dia) => (
             // La clave lleva también el primer mensaje: si la lista llega desordenada, un mismo día puede salir en dos bloques y la clave no se repite.
             <div key={`${dia.clave}-${dia.mensajes[0].id}`} data-dia={dia.clave} className="space-y-1.5">
-              <div className="sticky top-0 z-10 my-3 flex justify-center">
+              <div className="sticky top-0 z-10 my-3 flex items-center justify-center">
                 <span className="rounded-full bg-surface/90 px-3 py-1 text-[11px] font-medium text-muted capitalize shadow-card backdrop-blur">{dayLabel(dia.mensajes[0].createdAt)}</span>
               </div>
-              {dia.mensajes.map((m, i) => (
+              {dia.mensajes.map((m) => (
                 <Fragment key={m.id}>
                   {divisorEn === m.id && nuevosAlAbrir.cuantos > 0 ? (
-                    <div role="separator" className="my-3 flex items-center gap-3 text-[11px] font-semibold text-brand">
-                      <span className="h-px flex-1 bg-brand/30" />
-                      {etiquetaDeNuevos(nuevosAlAbrir.cuantos)}
-                      <span className="h-px flex-1 bg-brand/30" />
+                    <div role="separator" data-testid="divisor-de-nuevos" className="my-4 flex items-center justify-center">
+                      <span className="rounded-full bg-brand-soft px-3.5 py-1 text-[12px] font-semibold text-brand shadow-card">{etiquetaDeNuevos(nuevosAlAbrir.cuantos)}</span>
                     </div>
                   ) : null}
-                  <MessageBubble m={m} continuacion={divisorEn !== m.id && sigueALaRacha(dia.mensajes[i - 1], m)} contactName={conversation.person.name ?? undefined} authorName={m.senderName ?? (m.senderUserId ? (m.senderUserId === me?.id ? me.name : members.get(m.senderUserId)?.name) : undefined)} acciones={m.type === "NOTE" ? undefined : acciones} seleccion={idsMarcados ? { marcado: idsMarcados.includes(m.id), onAlternar: () => alternarMarca(m.id) } : undefined} />
+                  <MessageBubble m={m} authorName={m.senderName ?? (m.senderUserId ? (m.senderUserId === me?.id ? me.name : members.get(m.senderUserId)?.name) : undefined)} acciones={m.type === "NOTE" ? undefined : acciones} notaEditable={!readOnly && m.type === "NOTE" && m.senderType === "USER" && !m.optimistic && (m.senderUserId === me?.id || !!canAssignOthers)} seleccion={idsMarcados ? { marcado: idsMarcados.includes(m.id), onAlternar: () => alternarMarca(m.id) } : undefined} />
                 </Fragment>
               ))}
             </div>
@@ -553,8 +539,39 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
       {fichaAbierta ? (
         <>
           {modoFicha === "superpuesta" ? <div aria-hidden onClick={cerrarFicha} className="absolute inset-0 z-20 bg-black/25" /> : null}
-          <ContactSidebar conversation={conversation} modo={modoFicha} onCerrar={cerrarFicha} />
+          <ContactSidebar
+            conversation={conversation}
+            modo={modoFicha}
+            animarApertura={movimientoFicha === "abre"}
+            onCerrar={() => {
+              setMovimientoFicha("cierra");
+              cerrarFicha();
+            }}
+          />
         </>
+      ) : hayColumna ? (
+        // Plegada en pantallas anchas: una franja delgada gris, con la flecha y «Datos de contacto» en vertical.
+        <button
+          type="button"
+          onClick={() => {
+            setMovimientoFicha("abre");
+            alternarFicha();
+          }}
+          aria-label="Ver ficha"
+          title="Ver la información del contacto"
+          className={cn(
+            "flex h-full w-10 shrink-0 cursor-pointer flex-col items-center justify-center gap-3 overflow-hidden border-l border-border bg-foreground/15 text-foreground transition-[width,background-color] duration-200 hover:w-11 hover:bg-foreground/25 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand",
+            movimientoFicha === "cierra" && "redzy-ficha-cierra",
+          )}
+        >
+          <span aria-hidden className="grid size-6 place-items-center rounded-full border border-current">
+            <ChevronLeft className="size-3.5" strokeWidth={2} />
+          </span>
+          <span aria-hidden className="flex flex-col-reverse items-center gap-2.5">
+            <ContactRound className="size-[18px]" strokeWidth={2} />
+            <span className="rotate-180 text-[13px] font-extrabold tracking-[0.2em] uppercase [writing-mode:vertical-rl]">Datos de contacto</span>
+          </span>
+        </button>
       ) : null}
     </div>
   );

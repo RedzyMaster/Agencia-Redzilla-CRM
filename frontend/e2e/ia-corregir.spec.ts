@@ -11,7 +11,7 @@ const PROPUESTA = "Hola Carlos, ¡con gusto te ayudo con tu pedido!";
 const NUEVA = "Hola Carlos, te ayudo con tu pedido.";
 
 async function preparar(page: Page, estado: { envios: number; correcciones: { feedback: string; asLesson: boolean }[]; falla: boolean }) {
-  await page.route(/\/api\/conversations\/[a-z0-9]+$/, async (route) => {
+  await page.route(/\/api\/conversations\/[^/]+$/, async (route) => {
     if (route.request().method() !== "GET") return route.fallback();
     try {
       const res = await route.fetch();
@@ -26,14 +26,14 @@ async function preparar(page: Page, estado: { envios: number; correcciones: { fe
     }
   });
   // La app guarda en el servidor lo que se escribe (borrador): aquí se simula para no dejar texto en los chats reales.
-  await page.route(/\/api\/conversations\/[a-z0-9]+\/draft$/, (route) => route.fulfill({ status: 204 }));
-  await page.route(/\/api\/ai\/conversations\/[a-z0-9]+\/suggestion$/, (route) => route.fulfill({ json: { id: "s-1", text: PROPUESTA, model: "mock", source: "BUTTON" } }));
-  await page.route(/\/api\/ai\/conversations\/[a-z0-9]+\/correct$/, async (route) => {
+  await page.route(/\/api\/conversations\/[^/]+\/draft$/, (route) => route.fulfill({ status: 204 }));
+  await page.route(/\/api\/ai\/conversations\/[^/]+\/suggestion$/, (route) => route.fulfill({ json: { id: "s-1", text: PROPUESTA, model: "mock", source: "BUTTON" } }));
+  await page.route(/\/api\/ai\/conversations\/[^/]+\/correct$/, async (route) => {
     if (estado.falla) return route.fulfill({ status: 503, json: { message: "La IA no está disponible o se alcanzó el tope de gasto: no se pudo corregir la propuesta." } });
     estado.correcciones.push(route.request().postDataJSON());
     await route.fulfill({ json: { id: "s-2", text: NUEVA, model: "mock", isFallback: false } });
   });
-  await page.route(/\/api\/conversations\/[a-z0-9]+\/messages$/, async (route) => {
+  await page.route(/\/api\/conversations\/[^/]+\/messages$/, async (route) => {
     if (route.request().method() === "POST") estado.envios += 1;
     await route.fallback();
   });

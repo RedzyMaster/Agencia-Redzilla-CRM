@@ -10,7 +10,7 @@ const encabezado = (page: Page) => page.locator("header").filter({ has: page.loc
 
 /** Cambia los identificadores del cliente que devuelve el servidor para el chat abierto (solo en esta prueba). */
 async function conIdentificadores(page: Page, identifiers: { type: string; value: string }[], canal?: string) {
-  await page.route(/\/api\/conversations\/[a-z0-9]+(\?.*)?$/, async (route) => {
+  await page.route(/\/api\/conversations\/[^/]+(\?.*)?$/, async (route) => {
     if (route.request().method() !== "GET") return route.fallback();
     const res = await route.fetch();
     const json = (await res.json()) as { person?: Record<string, unknown>; channel?: Record<string, unknown> };
@@ -23,7 +23,7 @@ async function conIdentificadores(page: Page, identifiers: { type: string; value
 async function abrirChat(page: Page) {
   await abrir(page, "/bandeja?vista=todas");
   await fila(page, /Carlos Andrés Pérez/).click();
-  await expect(page).toHaveURL(/\/bandeja\/[a-z0-9]+/);
+  await expect(page).toHaveURL(/\/bandeja\/[^/]+/);
   await expect(page.locator('header a[href^="/contactos/"]')).toBeVisible();
 }
 
@@ -64,9 +64,9 @@ test.describe("Encabezado del chat: datos del cliente", () => {
     const yCuenta = (await app.getByTestId("cuenta-del-chat").boundingBox())!;
     const yTelefono = (await telefono.boundingBox())!;
     const yId = (await id.boundingBox())!;
-    // El canal, antes del nombre y en su misma línea; los datos del cliente, debajo.
+    // La foto con la insignia del canal va antes del nombre, a su altura; los datos del cliente, debajo.
     expect(yCuenta.x).toBeLessThan(yNombre.x);
-    expect(Math.abs(yCuenta.y + yCuenta.height / 2 - (yNombre.y + yNombre.height / 2))).toBeLessThanOrEqual(6);
+    expect(Math.abs(yCuenta.y + yCuenta.height / 2 - (yNombre.y + yNombre.height / 2))).toBeLessThanOrEqual(24);
     expect(yTelefono.y).toBeGreaterThanOrEqual(yNombre.y + yNombre.height - 2);
     // La pastilla del ID no repite la palabra «ID»: empieza directamente por el código.
     await expect(id).not.toContainText(/^s*ID/);
@@ -76,9 +76,11 @@ test.describe("Encabezado del chat: datos del cliente", () => {
     const cabecera = (await encabezado(app).boundingBox())!;
     expect(yId.y + yId.height).toBeLessThanOrEqual(cabecera.y + cabecera.height + 1);
     expect(cabecera.height).toBeLessThanOrEqual(65);
-    // Con color propio, no gris.
-    const fondo = await telefono.evaluate((el) => getComputedStyle(el).backgroundColor);
-    expect(fondo).not.toBe("rgba(0, 0, 0, 0)");
+    // Con color propio (verde), no gris, y sin contenedor de relleno.
+    const [fondo, texto] = await telefono.evaluate((el) => [getComputedStyle(el).backgroundColor, getComputedStyle(el).color]);
+    expect(fondo).toBe("rgba(0, 0, 0, 0)");
+    const [r, g, b] = texto!.match(/[0-9.]+/g)!.map(Number);
+    expect(g! > r! + 20 && g! > b! + 20).toBe(true);
   });
 
   test("con un usuario muy largo la última pastilla se acorta con «…» y no se corta a medias", async ({ app }) => {
@@ -125,13 +127,13 @@ test.describe("Encabezado del chat: datos del cliente", () => {
     await expect(datos.getByRole("button", { name: /Copiar teléfono/i })).toBeVisible();
     await expect(datos.getByRole("button", { name: /Copiar ID/i })).toHaveCount(0);
 
-    await app.unroute(/\/api\/conversations\/[a-z0-9]+(\?.*)?$/);
+    await app.unroute(/\/api\/conversations\/[^/]+(\?.*)?$/);
     await conIdentificadores(app, [{ type: "BSUID", value: "CO.abc" }]);
     await app.reload();
     await expect(app.getByTestId("datos-del-cliente").getByRole("button", { name: /Copiar ID/i })).toContainText("CO.abc");
     await expect(app.getByTestId("datos-del-cliente").getByRole("button", { name: /Copiar teléfono/i })).toHaveCount(0);
 
-    await app.unroute(/\/api\/conversations\/[a-z0-9]+(\?.*)?$/);
+    await app.unroute(/\/api\/conversations\/[^/]+(\?.*)?$/);
     await conIdentificadores(app, []);
     await app.reload();
     await expect(app.getByTestId("cuenta-del-chat")).toBeVisible();
@@ -155,7 +157,7 @@ test.describe("Encabezado del chat: datos del cliente", () => {
     await expect(app.getByTestId("datos-del-cliente").getByText(/BSUID-DE-WHATSAPP/)).toHaveCount(0);
   });
 
-  test("el usuario de WhatsApp sale como tercera pastilla (@usuario), en morado, y se copia con la @", async ({ app, context }) => {
+  test("el usuario de WhatsApp sale como tercer dato (@usuario), en morado, y se copia con la @", async ({ app, context }) => {
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     await conIdentificadores(app, [
       { type: "PHONE", value: "573001234567" },
@@ -174,10 +176,10 @@ test.describe("Encabezado del chat: datos del cliente", () => {
     const [x1, x2, x3] = [(await telefono.boundingBox())!.x, (await id.boundingBox())!.x, (await usuario.boundingBox())!.x];
     expect(x1).toBeLessThan(x2);
     expect(x2).toBeLessThan(x3);
-    // Color propio, distinto del teléfono y del ID.
-    const fondo = (b: typeof usuario) => b.evaluate((el) => getComputedStyle(el).backgroundColor);
-    expect(await fondo(usuario)).not.toBe(await fondo(telefono));
-    expect(await fondo(usuario)).not.toBe(await fondo(id));
+    // Texto con color propio (sin contenedor), distinto del teléfono y del ID.
+    const color = (b: typeof usuario) => b.evaluate((el) => getComputedStyle(el).color);
+    expect(await color(usuario)).not.toBe(await color(telefono));
+    expect(await color(usuario)).not.toBe(await color(id));
     await usuario.click();
     await expect(app.getByText("Usuario copiado")).toBeVisible();
     expect(await app.evaluate(() => navigator.clipboard.readText())).toBe("@ana.gomez");
@@ -200,7 +202,7 @@ test.describe("Encabezado del chat: datos del cliente", () => {
     await abrirChat(app);
     await expect(app.getByTestId("datos-del-cliente").getByRole("button", { name: /Copiar usuario/i })).toHaveCount(0);
     await expect(app.getByTestId("datos-del-cliente").getByRole("button", { name: /Copiar ID/i })).toBeVisible();
-    await app.unroute(/\/api\/conversations\/[a-z0-9]+(\?.*)?$/);
+    await app.unroute(/\/api\/conversations\/[^/]+(\?.*)?$/);
     await conIdentificadores(app, [{ type: "PHONE", value: "573001234567" }, { type: "WA_USERNAME", value: "  @ " }]);
     await app.reload();
     await expect(app.getByTestId("datos-del-cliente").getByRole("button", { name: /Copiar teléfono/i })).toBeVisible();
@@ -212,7 +214,7 @@ test.describe("Encabezado del chat: datos del cliente", () => {
     await abrirChat(app);
     const id = () => app.getByTestId("datos-del-cliente").getByRole("button", { name: /Copiar ID/i });
     await expect(id()).toContainText("ABCDEFGHIJKLMN");
-    await app.unroute(/\/api\/conversations\/[a-z0-9]+(\?.*)?$/);
+    await app.unroute(/\/api\/conversations\/[^/]+(\?.*)?$/);
     await conIdentificadores(app, [{ type: "BSUID", value: "ABCDEFGHIJKLMNO" }]);
     await app.reload();
     await expect(id()).toContainText("ABCDEF…LMNO");
@@ -230,7 +232,7 @@ test.describe("Encabezado del chat: datos del cliente", () => {
       await conIdentificadores(app, [{ type: "BSUID", value: "OTRO-NO-DEBE-SALIR" }, { type: c.tipo, value: c.valor }], c.canal);
       await abrirChat(app);
       await expect(app.getByTestId("datos-del-cliente").getByRole("button", { name: /Copiar ID/i }), c.canal).toContainText(c.valor);
-      await app.unroute(/\/api\/conversations\/[a-z0-9]+(\?.*)?$/);
+      await app.unroute(/\/api\/conversations\/[^/]+(\?.*)?$/);
     }
   });
 
@@ -242,7 +244,7 @@ test.describe("Encabezado del chat: datos del cliente", () => {
     ]);
     await abrirChat(app);
     await expect(app.getByTestId("datos-del-cliente").getByRole("button")).toHaveCount(0);
-    await app.unroute(/\/api\/conversations\/[a-z0-9]+(\?.*)?$/);
+    await app.unroute(/\/api\/conversations\/[^/]+(\?.*)?$/);
     await conIdentificadores(app, [{ type: "PHONE", value: " 57 (300) 123-4567 " }]);
     await app.reload();
     const tel = app.getByTestId("datos-del-cliente").getByRole("button", { name: /Copiar teléfono/i });

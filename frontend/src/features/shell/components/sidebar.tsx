@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactElement } from "react";
+import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactElement } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTheme } from "next-themes";
@@ -195,7 +195,7 @@ export function Sidebar({ onOpenPalette }: { onOpenPalette: () => void }) {
   }, [medirIndicador]);
 
   return (
-    <aside className={cn("hidden shrink-0 flex-col bg-sidebar text-sidebar-foreground transition-[width] md:flex md:rounded-br-[10px]", compacto ? "w-[68px]" : "w-[248px]")}>
+    <aside className={cn("hidden shrink-0 flex-col bg-sidebar text-sidebar-foreground transition-[width] md:flex", compacto ? "w-[68px]" : "w-[248px]")}>
       {/* Logo completo a la izquierda y, a su derecha, el botón de contraer (círculo blanco con flecha); contraído queda solo el isotipo con el botón debajo. */}
       <div className={cn("flex items-center", compacto ? "flex-col gap-3 py-3" : "h-16 justify-between gap-2 px-5")}>
         {compacto ? <Isotype variant="white" size={38} /> : marcaPropia ? <span className="truncate font-display text-lg font-extrabold tracking-tight text-white">{productName}</span> : <Logo variant="white" className="h-10" />}
@@ -251,17 +251,21 @@ export function Sidebar({ onOpenPalette }: { onOpenPalette: () => void }) {
         )}
       </button>
 
-      <nav ref={navRef} className={cn("scroll-thin relative mt-3 flex-1 space-y-2 overflow-y-auto", compacto ? "px-2" : "px-3")}>
+      <nav ref={navRef} className={cn("scroll-thin relative mt-3 flex-1 overflow-y-auto", compacto ? "px-2" : "px-3")}>
         {/* [Visual 2] franja de color de marca que se desliza entre secciones. */}
         <div ref={indicadorRef} aria-hidden className="pointer-events-none absolute left-0 top-0 z-0 rounded-lg bg-brand opacity-0 transition-[transform,height,opacity] duration-300 ease-out" />
-        {/* Cada bloque es un módulo con su propio fondo: se agrupan sin rayas. */}
+        {/* Cada bloque es un módulo; los separa una línea fina, sin recuadros de fondo. */}
         {account
-          ? grupos.map((g) => (
-              <div key={g.id} data-modulo={g.id} className="space-y-0.5 rounded-xl bg-white/[0.05] p-1">
-                {g.items.map((item) => (
-                  <NavLink key={item.href} item={item} compacto={compacto} badge={item.badge ? badges[item.badge] : undefined} />
-                ))}
-              </div>
+          ? grupos.map((g, i) => (
+              <Fragment key={g.id}>
+                {/* La línea no toca los bordes. Sin `relative` en el bloque: el deslizante mide las posiciones desde el menú. */}
+                {i > 0 ? <div aria-hidden className="mx-3 border-t border-white/15" /> : null}
+                <div data-modulo={g.id} className="space-y-0.5 px-1 py-2">
+                  {g.items.map((item) => (
+                    <NavLink key={item.href} item={item} compacto={compacto} badge={item.badge ? badges[item.badge] : undefined} />
+                  ))}
+                </div>
+              </Fragment>
             ))
           : null}
       </nav>

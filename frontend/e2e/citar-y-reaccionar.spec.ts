@@ -27,7 +27,7 @@ const caja = (page: Page) => page.getByPlaceholder(/Escribe un mensaje|Nota visi
 
 /** Abre el primer chat con la API simulada: canal de WhatsApp, y la ventana abierta o cerrada según se pida. */
 async function abrirChat(page: Page, ventanaAbierta = true) {
-  await page.route(/\/api\/conversations\/[a-z0-9]+$/, async (route) => {
+  await page.route(/\/api\/conversations\/[^/]+$/, async (route) => {
     if (route.request().method() !== "GET") return route.fallback();
     try {
       const res = await route.fetch();
@@ -42,7 +42,7 @@ async function abrirChat(page: Page, ventanaAbierta = true) {
       // Si la página ya se cerró o recargó mientras llegaba la respuesta (carrera de la prueba, no del producto), no hay a quién contestarle.
     }
   });
-  await page.route(/\/api\/conversations\/[a-z0-9]+\/messages(\?.*)?$/, async (route) => {
+  await page.route(/\/api\/conversations\/[^/]+\/messages(\?.*)?$/, async (route) => {
     if (route.request().method() !== "GET") return route.fallback();
     await route.fulfill({ json: [PREGUNTA] });
   });
@@ -58,7 +58,7 @@ const burbuja = (page: Page) => page.locator("div.relative").filter({ hasText: P
 test("al pasar el mouse, la carita junto al mensaje deja reaccionar sin abrir el menú", async ({ app }, testInfo) => {
   test.skip(testInfo.project.name.startsWith("movil"), "En el móvil no hay mouse: ahí se usa el menú del mensaje");
   const pedidos: unknown[] = [];
-  await app.route(/\/api\/conversations\/[a-z0-9]+\/messages\/q1\/reaction$/, async (route) => {
+  await app.route(/\/api\/conversations\/[^/]+\/messages\/q1\/reaction$/, async (route) => {
     const body = route.request().postDataJSON();
     pedidos.push(body);
     await route.fulfill({ json: body.emoji ? [{ emoji: body.emoji, actor: "USER" }] : [] });
@@ -77,7 +77,7 @@ test("al pasar el mouse, la carita junto al mensaje deja reaccionar sin abrir el
 
 test("reaccionar con un emoji lo pide al servidor y se ve pegado al mensaje; se puede quitar", async ({ app }) => {
   const pedidos: unknown[] = [];
-  await app.route(/\/api\/conversations\/[a-z0-9]+\/messages\/q1\/reaction$/, async (route) => {
+  await app.route(/\/api\/conversations\/[^/]+\/messages\/q1\/reaction$/, async (route) => {
     const body = route.request().postDataJSON();
     pedidos.push(body);
     await route.fulfill({ json: body.emoji ? [{ emoji: body.emoji, actor: "USER" }] : [] });
@@ -98,7 +98,7 @@ test("reaccionar con un emoji lo pide al servidor y se ve pegado al mensaje; se 
 
 test("citar y responder muestra la cita, la manda con el mensaje y luego la quita", async ({ app }) => {
   const enviados: { body: string; replyToMessageId?: string }[] = [];
-  await app.route(/\/api\/conversations\/[a-z0-9]+\/messages$/, async (route) => {
+  await app.route(/\/api\/conversations\/[^/]+\/messages$/, async (route) => {
     if (route.request().method() !== "POST") return route.fallback();
     const cuerpo = route.request().postDataJSON();
     enviados.push(cuerpo);
@@ -122,7 +122,7 @@ test("citar y responder muestra la cita, la manda con el mensaje y luego la quit
 
 test("quitar la cita antes de enviar manda la respuesta sin citar", async ({ app }) => {
   const enviados: { replyToMessageId?: string }[] = [];
-  await app.route(/\/api\/conversations\/[a-z0-9]+\/messages$/, async (route) => {
+  await app.route(/\/api\/conversations\/[^/]+\/messages$/, async (route) => {
     if (route.request().method() !== "POST") return route.fallback();
     enviados.push(route.request().postDataJSON());
     await route.fulfill({ json: { ...PREGUNTA, id: "r2", direction: "OUTBOUND", senderType: "USER", body: "Hola", status: "SENT" } });

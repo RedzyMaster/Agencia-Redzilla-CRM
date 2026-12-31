@@ -28,7 +28,7 @@ const ficha = (page: Page) => page.getByRole("complementary", { name: "Ficha del
 async function abrirChat(page: Page) {
   await abrir(page, "/bandeja?vista=todas");
   await fila(page, /Carlos Andrés Pérez/).click();
-  await expect(page).toHaveURL(/\/bandeja\/[a-z0-9]+/);
+  await expect(page).toHaveURL(/\/bandeja\/[^/]+/);
   await expect(botonFicha(page)).toBeVisible();
 }
 /** Cierra la ficha: en columna con el botón del encabezado; en panel o pantalla completa con su propia «X». */
@@ -42,13 +42,13 @@ test.describe("Ficha del contacto", () => {
     await vistaDelServidor(app);
   });
 
-  test("se abre y se cierra con su botón y muestra el resumen (las etiquetas ya no van en la ficha)", async ({ app }) => {
+  test("se abre y se cierra con su botón y muestra el resumen y sus etiquetas", async ({ app }) => {
     await abrirChat(app);
     await expect(ficha(app)).toHaveCount(0);
     await botonFicha(app).click();
     await expect(ficha(app)).toBeVisible();
     await expect(ficha(app).getByText("Resumen de Redzy")).toBeVisible();
-    await expect(ficha(app).getByText("Etiquetas", { exact: true })).toHaveCount(0);
+    await expect(ficha(app).getByText("Etiquetas", { exact: true })).toBeVisible();
     await cerrarFicha(app);
     await expect(ficha(app)).toHaveCount(0);
   });
@@ -60,33 +60,23 @@ test.describe("Ficha del contacto", () => {
     await expect(app.getByRole("button", { name: "Ver ficha" })).toBeVisible();
   });
 
-  test("la flecha no lleva nombre, está pegada al borde derecho del chat y se ve a simple vista", async ({ app }) => {
-    test.skip(!hayColumna(app), "La flecha junto a la columna fija se mide en pantallas anchas");
+  test("plegada es una franja gris con «Datos de contacto», pegada al borde derecho; al abrir cambia a la columna", async ({ app }) => {
+    test.skip(!hayColumna(app), "La franja junto a la columna fija se mide en pantallas anchas");
     await abrirChat(app);
-    const flecha = botonFicha(app);
-    await expect(flecha).toHaveText("");
+    const franja = botonFicha(app);
+    await expect(franja).toHaveText("Datos de contacto");
     await expect(app.locator("header").getByRole("button", { name: /ficha/i })).toHaveCount(0);
-    const caja = (await flecha.boundingBox())!;
+    const caja = (await franja.boundingBox())!;
     const ancho = app.viewportSize()!.width;
-    // Chica a propósito (16 × 56 px): se ve, pero no tapa el chat.
-    expect(caja.width).toBeGreaterThanOrEqual(14);
-    expect(caja.width).toBeLessThanOrEqual(20);
-    expect(caja.height).toBeGreaterThanOrEqual(48);
-    // Cerrada, queda pegada al borde derecho del chat (que llega al borde de la pantalla salvo la barra de desplazamiento del sistema).
-    const bordeDelChat = await flecha.evaluate((el) => Math.round(((el as HTMLElement).offsetParent as HTMLElement).getBoundingClientRect().right));
-    expect(Math.round(caja.x + caja.width)).toBe(bordeDelChat);
-    expect(bordeDelChat).toBeGreaterThan(ancho - 30);
-    // Con el color de la marca, no gris.
-    const color = await flecha.evaluate((el) => getComputedStyle(el).color);
-    expect(color).not.toBe("rgb(0, 0, 0)");
-    // Al abrir la ficha, la flecha sigue ahí, pegada al borde de la ficha, y cambia de sentido.
-    await flecha.click();
+    // Delgada (unos 40 px) y de arriba abajo; pegada al borde derecho de la pantalla.
+    expect(caja.width).toBeGreaterThanOrEqual(36);
+    expect(caja.width).toBeLessThanOrEqual(44);
+    expect(caja.height).toBeGreaterThan(300);
+    expect(Math.round(caja.x + caja.width)).toBeGreaterThan(ancho - 30);
+    await franja.click();
     await expect(ficha(app)).toBeVisible();
-    const abierta = (await botonFicha(app).boundingBox())!;
-    const columna = (await ficha(app).boundingBox())!;
-    expect(Math.round(abierta.x + abierta.width)).toBe(Math.round(columna.x));
-    await expect(app.getByRole("button", { name: "Ocultar ficha" })).toBeVisible();
-    await botonFicha(app).click();
+    await expect(app.getByRole("heading", { name: "Datos de contacto" })).toBeVisible();
+    await app.getByRole("button", { name: "Ocultar ficha" }).click();
     await expect(ficha(app)).toHaveCount(0);
   });
 
@@ -113,7 +103,7 @@ test.describe("Ficha del contacto", () => {
     await botonFicha(app).click();
     await expect(ficha(app)).toBeVisible();
     await fila(app, /Laura Gómez/).click();
-    await expect(app).toHaveURL(/[/]bandeja[/][a-z0-9]+/);
+    await expect(app).toHaveURL(/[/]bandeja[/][^/]+/);
     await expect(ficha(app)).toBeVisible();
     await expect(ficha(app)).toContainText("Laura");
     // Cerrada con la flecha: sigue cerrada al cambiar de contacto.
@@ -237,7 +227,7 @@ test.describe("Barra inferior del celular", () => {
     await abrir(app, "/bandeja?vista=todas");
     await expect(app.getByRole("link", { name: "Contactos" })).toBeVisible();
     await fila(app, /Carlos Andrés Pérez/).click();
-    await expect(app).toHaveURL(/\/bandeja\/[a-z0-9]+/);
+    await expect(app).toHaveURL(/\/bandeja\/[^/]+/);
     await expect(app.getByRole("link", { name: "Contactos" })).toHaveCount(0);
     // La escritura queda pegada abajo y se puede volver a la lista.
     await expect(app.getByRole("link", { name: "Volver" })).toBeVisible();

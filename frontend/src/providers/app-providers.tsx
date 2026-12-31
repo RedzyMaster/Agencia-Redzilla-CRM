@@ -39,7 +39,25 @@ export function AppProviders({ children }: { children: ReactNode }) {
       <QueryClientProvider client={getQueryClient()}>
         <Tooltip.Provider delayDuration={300}>
           {children}
-          <Toaster position="bottom-right" offset={sobreLaCaja(24)} mobileOffset={sobreLaCaja(16)} richColors closeButton toastOptions={{ className: "font-sans" }} />
+          {/* Abajo a la izquierda y en el color pleno de la marca, para que se noten. */}
+          <Toaster
+            position="bottom-left"
+            offset={{ bottom: "24px", left: "24px" }}
+            mobileOffset={sobreLaCaja(16)}
+            closeButton
+            toastOptions={{
+              className: "font-sans",
+              classNames: {
+                toast: "!border-brand !bg-brand !text-white !shadow-pop",
+                title: "!font-semibold !text-white",
+                description: "!text-white/85",
+                icon: "!text-white",
+                actionButton: "!bg-white !font-semibold !text-brand",
+                cancelButton: "!bg-white/20 !text-white",
+                closeButton: "!border-brand !bg-white !text-brand",
+              },
+            }}
+          />
         </Tooltip.Provider>
       </QueryClientProvider>
     </ThemeProvider>

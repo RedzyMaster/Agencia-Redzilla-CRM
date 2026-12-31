@@ -86,11 +86,11 @@ async function webmReal(page: Page): Promise<Buffer> {
 async function abrirConMedios(page: Page, pedidos: string[]) {
   await abrir(page, "/bandeja?vista=todas");
   const video = await webmReal(page);
-  await page.route(/\/api\/conversations\/[a-z0-9]+\/messages(\?.*)?$/, async (route) => {
+  await page.route(/\/api\/conversations\/[^/]+\/messages(\?.*)?$/, async (route) => {
     if (route.request().method() !== "GET") return route.fallback();
     await route.fulfill({ json: HISTORIAL });
   });
-  await page.route(/\/api\/conversations\/[a-z0-9]+\/messages\/v\d+\/media$/, async (route) => {
+  await page.route(/\/api\/conversations\/[^/]+\/messages\/v\d+\/media$/, async (route) => {
     const id = route.request().url().match(/messages\/(v\d+)\/media/)![1];
     pedidos.push(id);
     if (id === "v4") return route.fulfill({ status: 404, json: { message: "El archivo ya no está disponible en WhatsApp" } });
@@ -100,7 +100,7 @@ async function abrirConMedios(page: Page, pedidos: string[]) {
   // En pantalla grande la Bandeja ya abrió sola el chat de arriba, antes de poner estos datos falsos: se recarga para que
   // lo pida con ellos. En el celular no se abre nada solo y se toca el primero.
   await page.reload();
-  if (!/\/bandeja\/[a-z0-9]+/.test(page.url())) await page.locator('a[href^="/bandeja/"]').first().click();
+  if (!/\/bandeja\/[^/]+/.test(page.url())) await page.locator('a[href^="/bandeja/"]').first().click();
   await expect(page.getByText("Les mando un audio y un video")).toBeVisible();
 }
 
@@ -148,11 +148,11 @@ test.describe("Audios y videos recibidos", () => {
 
   test("un archivo de audio (mp3…) se ve distinto: ícono de música, barra deslizable y los dos tiempos", async ({ app }) => {
     await abrir(app, "/bandeja?vista=todas");
-    await app.route(/\/api\/conversations\/[a-z0-9]+\/messages(\?.*)?$/, async (route) => {
+    await app.route(/\/api\/conversations\/[^/]+\/messages(\?.*)?$/, async (route) => {
       if (route.request().method() !== "GET") return route.fallback();
       await route.fulfill({ json: [mensaje(1, { body: "Te paso la canción" }), mensaje(2, { type: "AUDIO", payload: { kind: "audio", voice: false }, attachment: ADJUNTO("a2", "AUDIO", "audio/wav") })] });
     });
-    await app.route(/\/api\/conversations\/[a-z0-9]+\/messages\/v2\/media$/, (route) => route.fulfill({ status: 200, contentType: "audio/wav", body: wavDeSilencio() }));
+    await app.route(/\/api\/conversations\/[^/]+\/messages\/v2\/media$/, (route) => route.fulfill({ status: 200, contentType: "audio/wav", body: wavDeSilencio() }));
     await app.locator('a[href^="/bandeja/"]').first().click();
     await expect(app.getByText("Te paso la canción")).toBeVisible();
     await expect(app.getByText("Archivo de audio")).toBeVisible();

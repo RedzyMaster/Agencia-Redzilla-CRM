@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { Archive, ArchiveRestore, Bell, BellOff, CalendarClock, Eraser, MailCheck, MailOpen, Pin, PinOff, ShieldBan, ShieldCheck, Star, Tag, Trash2 } from "lucide-react";
+import { Archive, ArchiveRestore, Bell, BellOff, CalendarClock, Eraser, ListChecks, MailCheck, MailOpen, Pin, PinOff, ShieldBan, ShieldCheck, Star, Tag, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DropdownContent, DropdownItem, DropdownMenu, DropdownSeparator, DropdownSub, DropdownSubContent, DropdownSubTrigger, DropdownTrigger } from "@/components/ui/overlays";
 import { useActiveAccount } from "@/features/auth/store/session.store";
@@ -24,10 +24,13 @@ export function MenuDelChat({
   active,
   archivada = false,
   sinArchivar = false,
+  alArchivar,
   abierto,
   onAbiertoChange,
   extras,
   onProgramar,
+  onSeleccionar,
+  alSalir,
   children,
 }: {
   c: ConversationListItem;
@@ -35,12 +38,18 @@ export function MenuDelChat({
   active: boolean;
   archivada?: boolean;
   sinArchivar?: boolean;
+  /** Solo el encabezado del chat: archivar con su propio paso (volver a la lista) y mostrado como opción destacada, arriba de todo. */
+  alArchivar?: () => void;
   abierto?: boolean;
   onAbiertoChange?: (v: boolean) => void;
   /** Opciones de más para el celular (el encabezado del chat las pasa aquí en vez de dejarlas en la caja de respuesta). */
   extras?: ReactNode;
   /** Solo el encabezado del chat: en el celular «Programar» va en este menú, resaltado y arriba de todo. */
   onProgramar?: () => void;
+  /** Solo la lista: activa la elección de varios chats con este ya marcado. Va de primero. */
+  onSeleccionar?: () => void;
+  /** Solo la lista: recibe lo que hay que hacer cuando la fila va a salir (archivar, eliminar), para animar la salida antes. */
+  alSalir?: (accion: () => void) => void;
   children: ReactNode;
 }) {
   const personal = useEstadoPersonal(c.id);
@@ -67,8 +76,12 @@ export function MenuDelChat({
   const horasValidas = Number.isInteger(horas) && horas >= 1 && horas <= 24 * 365;
   const [etiquetando, setEtiquetando] = useState(false);
 
+  const salir = (accion: () => void) => (alSalir ? alSalir(accion) : accion());
   const archivarItem = sinArchivar ? null : (
-    <DropdownItem onSelect={() => personal.archivar.mutate(!archivada)} className={celular ? "font-semibold text-brand data-[highlighted]:bg-brand/10 [&_svg]:text-brand" : undefined}>
+    <DropdownItem
+      onSelect={() => (alArchivar ? alArchivar() : salir(() => personal.archivar.mutate(!archivada)))}
+      className={celular && !alArchivar ? "font-semibold text-brand data-[highlighted]:bg-brand/10 [&_svg]:text-brand" : undefined}
+    >
       {archivada ? <ArchiveRestore /> : <Archive />}
       {archivada ? "Desarchivar chat" : "Archivar chat"}
     </DropdownItem>
@@ -97,7 +110,15 @@ export function MenuDelChat({
               <DropdownSeparator />
             </>
           ) : null}
-          {celular ? null : archivarItem}
+          {onSeleccionar ? (
+            <>
+              <DropdownItem onSelect={onSeleccionar}>
+                <ListChecks /> Seleccionar chat
+              </DropdownItem>
+              <DropdownSeparator />
+            </>
+          ) : null}
+          {celular || alArchivar ? null : archivarItem}
           {puedeBloquear ? (
             c.muted ? (
               <DropdownItem onSelect={() => personal.silenciar.mutate(null)}>
@@ -144,7 +165,7 @@ export function MenuDelChat({
               <DropdownSeparator />
               {onProgramar ? null : etiquetasItem}
               {favoritoItem}
-              {archivarItem}
+              {alArchivar ? null : archivarItem}
             </>
           ) : null}
           {celular ? <DropdownSeparator /> : null}
@@ -152,6 +173,8 @@ export function MenuDelChat({
           {puedeBloquear ? (
             <>
               <DropdownSeparator />
+              {/* En el encabezado del chat «Archivar chat» va justo antes de «Bloquear contacto», con el mismo aspecto. */}
+              {alArchivar ? archivarItem : null}
               {bloqueado ? (
                 <DropdownItem onSelect={() => personal.bloquear.mutate(false)}>
                   <ShieldCheck /> Desbloquear contacto
@@ -226,7 +249,7 @@ export function MenuDelChat({
         open={confirmandoEliminar}
         onOpenChange={setConfirmandoEliminar}
         title={`¿Eliminar el chat con ${c.person.name ?? "este contacto"}?`}
-        description="Se vacía todo (conversación, notas y etiquetas) y el chat sale de la bandeja, para todo el equipo. No se puede deshacer. El contacto NO se elimina: sigue en Contactos y el chat solo vuelve a verse si lo buscas por su nombre o número, o si te escribe de nuevo."
+        description="Se vacía todo (conversación, notas y etiquetas) y el chat sale de la bandeja, para todo el equipo. Tienes unos segundos para deshacerlo. El contacto NO se elimina: sigue en Contactos y el chat solo vuelve a verse si lo buscas por su nombre o número, o si te escribe de nuevo."
         footer={
           <>
             <Button variant="ghost" onClick={() => setConfirmandoEliminar(false)}>
@@ -236,7 +259,7 @@ export function MenuDelChat({
               variant="danger"
               onClick={() => {
                 setConfirmandoEliminar(false);
-                personal.eliminar.mutate(undefined, { onSuccess: () => active && router.push("/bandeja") });
+                salir(() => personal.eliminar.mutate(undefined, { onSuccess: () => active && router.push("/bandeja") }));
               }}
             >
               Eliminar chat

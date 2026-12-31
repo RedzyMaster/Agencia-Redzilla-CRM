@@ -18,21 +18,21 @@ test("Escape dentro de un chat vuelve a «Elige una Conversación»", async ({ a
   test.skip(!ancho(app), "Solo con la columna de filtros y la pantalla vacía (desde 1280 px)");
   await abrir(app, "/bandeja");
   await app.locator('a[href^="/bandeja/"]').first().click();
-  await expect(app).toHaveURL(/\/bandeja\/[a-z0-9]+/);
+  await expect(app).toHaveURL(/\/bandeja\/[^/]+/);
   await expect(app.getByRole("button", { name: /ficha/i })).toBeVisible();
   await app.keyboard.press("Escape");
   await expect(app).toHaveURL(/\/bandeja$/);
   await expect(app.getByRole("heading", { name: "Elige una Conversación" })).toBeVisible();
 });
 
-test("Compactar en la Bandeja contrae el menú, deja abiertas solo Atención y Etiquetas y cierra la ficha", async ({ app }) => {
+test("Compactar en la Bandeja contrae el menú, la columna de filtros (con sus secciones recogidas) y cierra la ficha", async ({ app }) => {
   test.skip(!ancho(app), "Solo con la columna de filtros (desde 1280 px)");
   await abrir(app, "/bandeja");
   await app.locator('a[href^="/bandeja/"]').first().click();
-  await expect(app).toHaveURL(/\/bandeja\/[a-z0-9]+/);
-  // Se abren: la sección «Asesores», el menú lateral y la ficha.
-  if ((await tituloDeSeccion(app, "Asesores").getAttribute("aria-expanded")) !== "true") await tituloDeSeccion(app, "Asesores").click();
-  await expect(tituloDeSeccion(app, "Asesores")).toHaveAttribute("aria-expanded", "true");
+  await expect(app).toHaveURL(/\/bandeja\/[^/]+/);
+  // Se abren: la sección «Etapas», el menú lateral y la ficha.
+  if ((await tituloDeSeccion(app, "Etapas").getAttribute("aria-expanded")) !== "true") await tituloDeSeccion(app, "Etapas").click();
+  await expect(tituloDeSeccion(app, "Etapas")).toHaveAttribute("aria-expanded", "true");
   await app.getByRole("button", { name: "Expandir menú" }).click();
   await expect(app.getByRole("button", { name: "Contraer menú" })).toBeVisible();
   await app.getByRole("button", { name: "Ver ficha" }).click();
@@ -43,8 +43,10 @@ test("Compactar en la Bandeja contrae el menú, deja abiertas solo Atención y E
   await compactar.click();
   await expect(app.getByRole("button", { name: "Expandir menú" })).toBeVisible();
   await expect(app.getByRole("button", { name: "Ver ficha" })).toBeVisible();
-  for (const t of ["Atención", "Etiquetas"]) await expect(tituloDeSeccion(app, t)).toHaveAttribute("aria-expanded", "true");
-  for (const t of ["Canales y números", "Asesores", "Reparto", "Etapas", "Etiquetas del sistema", "Otros"]) await expect(tituloDeSeccion(app, t)).toHaveAttribute("aria-expanded", "false");
+  // A ambos lados: la columna de filtros también queda en su franja; al abrirla, las secciones siguen recogidas.
+  await expect(tituloDeSeccion(app, "Etapas")).toHaveCount(0);
+  await app.getByRole("button", { name: "Expandir filtros" }).click();
+  for (const t of ["Asesores", "Asignación", "Etiquetas", "Etapas", "Etiquetas del sistema"]) await expect(tituloDeSeccion(app, t)).toHaveAttribute("aria-expanded", "false");
 });
 
 test("la pantalla vacía ya no lleva saludo ni resumen de funciones, y «Conversación» va en el color de la marca", async ({ app }) => {

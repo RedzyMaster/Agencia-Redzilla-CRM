@@ -15,13 +15,13 @@ const FLUJOS = [
 ];
 
 const escribeHola = (page: Page) => page.getByPlaceholder(/Escribe un mensaje/);
-const aviso = (page: Page) => page.getByRole("status").filter({ hasText: /te ha escrito|ventana de 24 horas/ });
+const aviso = (page: Page) => page.getByRole("status").filter({ hasText: /te ha escrito|ventana de 24 horas/i });
 const esCelular = (page: Page) => page.viewportSize()!.width < 640;
 
 async function abrirChat(page: Page, ventana: Ventana, opciones: { flujos?: typeof FLUJOS; fallo?: string } = {}) {
   const lanzados: string[] = [];
   if (page.viewportSize()!.width < 640) await page.setViewportSize({ width: 375, height: 812 });
-  await page.route(/\/api\/conversations\/[a-z0-9]+$/, async (route) => {
+  await page.route(/\/api\/conversations\/[^/]+$/, async (route) => {
     if (route.request().method() !== "GET") return route.fallback();
     try {
       const res = await route.fetch();
@@ -37,8 +37,8 @@ async function abrirChat(page: Page, ventana: Ventana, opciones: { flujos?: type
       // La página se cerró mientras llegaba la respuesta: no hay a quién contestarle.
     }
   });
-  await page.route(/\/api\/conversations\/[a-z0-9]+\/first-contact\/flows$/, (route) => route.fulfill({ json: opciones.flujos ?? FLUJOS }));
-  await page.route(/\/api\/conversations\/[a-z0-9]+\/first-contact\/flows\/[a-z0-9]+$/, (route) => {
+  await page.route(/\/api\/conversations\/[^/]+\/first-contact\/flows$/, (route) => route.fulfill({ json: opciones.flujos ?? FLUJOS }));
+  await page.route(/\/api\/conversations\/[^/]+\/first-contact\/flows\/[^/]+$/, (route) => {
     lanzados.push(route.request().url().split("/").pop()!);
     return opciones.fallo ? route.fulfill({ status: 422, json: { message: opciones.fallo } }) : route.fulfill({ json: { ok: true } });
   });
@@ -53,7 +53,7 @@ const alto = async (page: Page, nombre: string) => (await page.getByRole("button
 test("quien nunca escribió ve «Aún no te ha escrito», con plantilla o flujo, sin desplazarse de lado", async ({ app }, testInfo) => {
   await abrirChat(app, NUNCA);
   await expect(aviso(app)).toContainText("Aún no te ha escrito");
-  await expect(app.getByText(/ventana de 24 horas está cerrada/i)).toHaveCount(0);
+  await expect(app.getByText(/ventana de 24 horas cerrada/i)).toHaveCount(0);
   await expect(app.getByText("Ventana cerrada")).toHaveCount(0);
   await expect(escribeHola(app)).toHaveCount(0);
   const plantilla = app.getByRole("button", { name: "Elegir plantilla", exact: true });
@@ -74,9 +74,9 @@ test("quien nunca escribió ve «Aún no te ha escrito», con plantilla o flujo,
 
 test("con la ventana cerrada (ya había escrito) sigue el aviso de siempre y no se ofrece lanzar un flujo", async ({ app }) => {
   await abrirChat(app, CERRADA());
-  await expect(aviso(app)).toContainText("La ventana de 24 horas está cerrada");
+  await expect(aviso(app)).toContainText("Ventana de 24 horas cerrada");
   await expect(app.getByText("Aún no te ha escrito")).toHaveCount(0);
-  await expect(app.getByRole("button", { name: "Elegir plantilla" })).toBeVisible();
+  await expect(app.getByRole("button", { name: /Elegir plantilla|^Plantillas$/ })).toBeVisible();
   await expect(app.getByRole("button", { name: "Iniciar con un flujo" })).toHaveCount(0);
 });
 

@@ -21,7 +21,7 @@ const sinMejora = { before: null, after: null, needed: 20, activatedAt: null };
 async function preparar(app: import("@playwright/test").Page, leccionesRes: ReturnType<typeof base>, mejora: unknown = sinMejora) {
   const llamadas: { metodo: string; url: string; cuerpo: unknown }[] = [];
   await app.route("**/api/ai/training", (r) => r.fulfill({ json: stats(mejora) }));
-  await app.route(/\/api\/ai\/lessons(\/[a-z0-9]+|\/propose)?$/, async (route) => {
+  await app.route(/\/api\/ai\/lessons(\/[^/]+|\/propose)?$/, async (route) => {
     const req = route.request();
     if (req.method() === "GET") return route.fulfill({ json: leccionesRes });
     llamadas.push({ metodo: req.method(), url: req.url(), cuerpo: req.postDataJSON() });

@@ -13,7 +13,7 @@ const botonAsesor = (page: Page) => cab(page).getByRole("button", { name: /^(Asi
 async function abrirChat(page: Page) {
   await abrir(page, "/bandeja?vista=todas");
   await fila(page, maria).first().click();
-  await expect(page).toHaveURL(/\/bandeja\/[a-z0-9]+/);
+  await expect(page).toHaveURL(/\/bandeja\/[^/]+/);
   await expect(botonAsesor(page)).toBeVisible();
 }
 
@@ -28,7 +28,7 @@ test.describe("Encabezado del chat: favoritos y cronómetro", () => {
       await app.getByRole("menuitem", { name: "Agregar a favoritos" }).click();
       await expect(cab(app).getByRole("img", { name: "Chat favorito" })).toBeVisible();
       // En el celular la lista queda tapada por el chat: la fila solo se ve en pantallas anchas.
-      if ((app.viewportSize()?.width ?? 1280) >= 768) await expect(fila(app, maria).getByRole("img", { name: "Favorita" })).toBeVisible();
+      if ((app.viewportSize()?.width ?? 1280) >= 768) await expect(fila(app, maria).getByRole("button", { name: "Quitar de favoritos" })).toBeVisible();
     } finally {
       await mas.click();
       const quitar = app.getByRole("menuitem", { name: "Quitar de favoritos" });
@@ -36,22 +36,24 @@ test.describe("Encabezado del chat: favoritos y cronómetro", () => {
       else await app.keyboard.press("Escape");
     }
     await expect(cab(app).getByRole("img", { name: "Chat favorito" })).toHaveCount(0);
-    if ((app.viewportSize()?.width ?? 1280) >= 768) await expect(fila(app, maria).getByRole("img", { name: "Favorita" })).toHaveCount(0);
+    if ((app.viewportSize()?.width ?? 1280) >= 768) await expect(fila(app, maria).getByRole("button", { name: "Quitar de favoritos" })).toHaveCount(0);
   });
 
-  test("el cronómetro dice «Ventana» para que se entienda que es la ventana de 24 horas", async ({ app }) => {
+  test("la franja de arriba dice cuánto falta para que cierre la ventana de 24 horas", async ({ app }) => {
+    test.skip((app.viewportSize()?.width ?? 1280) < 640, "En el celular la franja no se ve: «Programar» está en el menú ⋮ del chat");
     const expira = new Date(Date.now() + (22 * 60 + 36) * 60_000 + 30_000).toISOString();
-    await app.route(/\/api\/conversations\/[a-z0-9]+(\?.*)?$/, async (route) => {
+    await app.route(/\/api\/conversations\/[^/]+(\?.*)?$/, async (route) => {
       if (route.request().method() !== "GET") return route.fallback();
       const res = await route.fetch();
       const json = (await res.json()) as { person?: unknown; window?: Record<string, unknown> };
       if (!json.person) return route.fulfill({ response: res, json });
       await route.fulfill({ response: res, json: { ...json, window: { ...json.window, applies: true, isOpen: true, expiresAt: expira } } });
     });
-    await abrirChat(app);
-    const reloj = app.getByText(/Ventana\s*·\s*22 h 3\d min/).filter({ visible: true });
-    await expect(reloj.first()).toBeVisible();
-    await expect(reloj).toHaveCount(1);
+    await abrir(app, "/bandeja?vista=todas");
+    await fila(app, /Carlos Andrés/).first().click();
+    const franja = app.getByRole("button", { name: "Programar" }).filter({ hasText: "Ventana de servicio activa" }).filter({ visible: true });
+    await expect(franja.first()).toBeVisible();
+    await expect(franja.first()).toContainText(/Cierra en 22 h 3\d min/);
   });
 });
 

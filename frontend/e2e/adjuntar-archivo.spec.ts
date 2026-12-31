@@ -21,8 +21,8 @@ const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
  * aparecía en la caja de la siguiente y se enviaba como pie de su archivo.
  */
 async function permitirEscribir(page: Page) {
-  await page.route(/\/api\/conversations\/[a-z0-9]+\/draft$/, (route) => route.fulfill({ status: 204 }));
-  await page.route(/\/api\/conversations\/[a-z0-9]+$/, async (route) => {
+  await page.route(/\/api\/conversations\/[^/]+\/draft$/, (route) => route.fulfill({ status: 204 }));
+  await page.route(/\/api\/conversations\/[^/]+$/, async (route) => {
     if (route.request().method() !== "GET") return route.fallback();
     try {
       const res = await route.fetch();
@@ -98,7 +98,7 @@ test.describe("Adjuntar un archivo", () => {
 
   test("lo envía tal cual, con su nombre, su texto de pie y un identificador de envío", async ({ app }) => {
     let pedido: Request | undefined;
-    await app.route(/\/api\/conversations\/[a-z0-9]+\/attachments$/, async (route) => {
+    await app.route(/\/api\/conversations\/[^/]+\/attachments$/, async (route) => {
       pedido = route.request();
       await route.fulfill({ status: 201, json: mensajeEnviado("IMAGE", { body: "Mira esto" }) });
     });
@@ -120,7 +120,7 @@ test.describe("Adjuntar un archivo", () => {
 
   test("un documento se envía sin texto y no pide nada más", async ({ app }) => {
     let cabeceras: Record<string, string> = {};
-    await app.route(/\/api\/conversations\/[a-z0-9]+\/attachments$/, async (route) => {
+    await app.route(/\/api\/conversations\/[^/]+\/attachments$/, async (route) => {
       cabeceras = route.request().headers();
       await route.fulfill({ status: 201, json: mensajeEnviado("DOCUMENT", { attachment: { id: "a2", kind: "DOCUMENT", mimeType: "application/pdf", fileName: "catalogo.pdf" } }) });
     });
@@ -150,7 +150,7 @@ test.describe("Adjuntar un archivo", () => {
   });
 
   test("si el servidor lo rechaza, avisa y el archivo se queda para reintentar", async ({ app }) => {
-    await app.route(/\/api\/conversations\/[a-z0-9]+\/attachments$/, (route) => route.fulfill({ status: 422, json: { message: "WhatsApp rechazó el archivo", code: "X" } }));
+    await app.route(/\/api\/conversations\/[^/]+\/attachments$/, (route) => route.fulfill({ status: 422, json: { message: "WhatsApp rechazó el archivo", code: "X" } }));
     await abrirChat(app);
     await selector(app).setInputFiles({ name: "foto.png", mimeType: "image/png", buffer: PNG });
     await app.getByRole("button", { name: "Enviar", exact: true }).click();
@@ -162,7 +162,7 @@ test.describe("Adjuntar un archivo", () => {
   test("mientras se envía se puede cancelar: se corta la subida, el archivo se quita y no aparece ningún mensaje", async ({ app }) => {
     let liberar: () => void = () => undefined;
     const retenido = new Promise<void>((r) => (liberar = r));
-    await app.route(/\/api\/conversations\/[a-z0-9]+\/attachments$/, async (route) => {
+    await app.route(/\/api\/conversations\/[^/]+\/attachments$/, async (route) => {
       await retenido;
       await route.abort().catch(() => undefined);
     });
@@ -179,8 +179,8 @@ test.describe("Adjuntar un archivo", () => {
   });
 
   test("el mensaje enviado aparece en la conversación con su texto y su imagen", async ({ app }) => {
-    await app.route(/\/api\/conversations\/[a-z0-9]+\/attachments$/, (route) => route.fulfill({ status: 201, json: mensajeEnviado("IMAGE", { body: "Texto único del archivo" }) }));
-    await app.route(/\/api\/conversations\/[a-z0-9]+\/messages\/real-archivo-1\/media$/, (route) => route.fulfill({ status: 200, contentType: "image/png", body: PNG }));
+    await app.route(/\/api\/conversations\/[^/]+\/attachments$/, (route) => route.fulfill({ status: 201, json: mensajeEnviado("IMAGE", { body: "Texto único del archivo" }) }));
+    await app.route(/\/api\/conversations\/[^/]+\/messages\/real-archivo-1\/media$/, (route) => route.fulfill({ status: 200, contentType: "image/png", body: PNG }));
     await abrirChat(app);
     await selector(app).setInputFiles({ name: "foto.png", mimeType: "image/png", buffer: PNG });
     await caja(app).fill("Texto único del archivo");
@@ -191,7 +191,7 @@ test.describe("Adjuntar un archivo", () => {
 
   test("tras un fallo, reintentar repite el mismo identificador de envío (no se manda dos veces)", async ({ app }) => {
     const ids: string[] = [];
-    await app.route(/\/api\/conversations\/[a-z0-9]+\/attachments$/, (route) => {
+    await app.route(/\/api\/conversations\/[^/]+\/attachments$/, (route) => {
       ids.push(route.request().headers()["x-client-id"]);
       if (ids.length === 1) return route.fulfill({ status: 500, json: { message: "Algo falló" } });
       return route.fulfill({ status: 201, json: mensajeEnviado("IMAGE") });

@@ -1,36 +1,36 @@
 "use client";
 
 import { useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { ArrowLeft, Bell, BellOff, Check, ChevronRight, ImagePlus, LayoutList, Palette, Pipette, Settings, Timer, Trash2 } from "lucide-react";
+import { ArrowLeft, Check, ChevronRight, ImagePlus, Pipette, Settings, Timer, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { HojaInferior } from "@/components/ui/hoja-inferior";
 import { Popover } from "@/components/ui/overlays";
 import { Input } from "@/components/ui/primitives";
-import { COLOR_DE_FONDO_VALIDO, DENSIDADES, FONDOS, useVista, type FondoChat } from "@/features/shell/store/vista.store";
-import { usePushPreferences } from "@/features/push/hooks/use-push-preferences";
+import { COLOR_DE_FONDO_VALIDO, FONDOS, useVista, type FondoChat } from "@/features/shell/store/vista.store";
 import { useActiveAccount } from "@/features/auth/store/session.store";
 import { useAccountSettings } from "@/features/settings/hooks/use-settings";
-import { InterruptorOcupado } from "./estado-ocupado";
 import { resumenDeTiempos, TiemposDeRespuesta } from "./tiempos-de-respuesta";
 import { reducirImagen } from "@/lib/reducir-imagen";
+import { hexAHsl, hslAHex } from "../lib/color-hsl";
 import { useMediaQuery } from "@/lib/use-media";
 import { cn } from "@/lib/utils";
 
 /** Cómo se ve en miniatura cada fondo (una aproximación del que se pinta detrás de los mensajes). */
 const MINIATURAS: Record<(typeof FONDOS)[number]["id"], CSSProperties> = {
+  defecto: { backgroundColor: "var(--chat-bg)", backgroundImage: "var(--patron-url)", backgroundSize: "64px 64px" },
   puntos: { backgroundColor: "var(--chat-bg)", backgroundImage: "radial-gradient(rgba(113,113,122,.45) 1px, transparent 1px)", backgroundSize: "7px 7px" },
   liso: { backgroundColor: "var(--chat-bg)" },
   beige: { backgroundColor: "#e9dec7", backgroundImage: "radial-gradient(rgba(138,115,80,.35) 1px, transparent 1px)", backgroundSize: "7px 7px" },
-  verde: { backgroundColor: "#d5ebdb", backgroundImage: "radial-gradient(rgba(63,122,85,.35) 1px, transparent 1px)", backgroundSize: "7px 7px" },
   marca: { backgroundColor: "color-mix(in oklab, var(--brand) 14%, var(--chat-bg))" },
   ondas: { backgroundColor: "var(--chat-bg)", backgroundImage: "repeating-radial-gradient(circle at 0 100%, transparent 0 6px, color-mix(in oklab, var(--brand) 30%, transparent) 6px 7px)" },
-  cuadricula: { backgroundColor: "var(--chat-bg)", backgroundImage: "linear-gradient(rgba(113,113,122,.35) 1px, transparent 1px), linear-gradient(90deg, rgba(113,113,122,.35) 1px, transparent 1px)", backgroundSize: "8px 8px" },
-  diagonales: { backgroundColor: "var(--chat-bg)", backgroundImage: "repeating-linear-gradient(45deg, transparent 0 5px, color-mix(in oklab, var(--brand) 30%, transparent) 5px 6px)" },
 };
 
 /** Colores suaves para el fondo del chat; cualquier otro se elige con el selector. */
-const COLORES_SUAVES = ["#fef3c7", "#dcfce7", "#dbeafe", "#fce7f3", "#ede9fe", "#ffedd5", "#e7e5e4", "#1f2937"];
+const COLORES_SUAVES = ["#fef3c7", "#dcfce7", "#dbeafe", "#fce7f3", "#ede9fe", "#ffedd5", "#475569", "#1f2937"];
+
+/** El botón deslizante de los controles de color: una bolita blanca con sombra sobre la franja de colores. */
+const DESLIZADOR = "h-3.5 w-full cursor-pointer appearance-none rounded-full shadow-inner ring-1 ring-black/10 outline-none focus-visible:ring-2 focus-visible:ring-brand [&::-webkit-slider-thumb]:size-5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-white [&::-webkit-slider-thumb]:bg-transparent [&::-webkit-slider-thumb]:shadow-[0_0_0_1px_rgba(0,0,0,.25),0_2px_6px_rgba(0,0,0,.35)] [&::-moz-range-thumb]:size-5 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-2 [&::-moz-range-thumb]:border-white [&::-moz-range-thumb]:bg-transparent";
 
 /** Una muestra del fondo: cuadrito con su nombre; la elegida lleva borde de la marca y una palomita. */
 function Muestra({ nombre, elegida, onClick, estilo, children }: { nombre: string; elegida: boolean; onClick: () => void; estilo?: CSSProperties; children?: ReactNode }) {
@@ -47,12 +47,12 @@ function Muestra({ nombre, elegida, onClick, estilo, children }: { nombre: strin
           </span>
         ) : null}
       </span>
-      <span className={cn("w-full truncate text-[11px] leading-tight", elegida ? "font-semibold text-foreground" : "text-muted")}>{nombre}</span>
+      <span className={cn("-mx-1 w-[calc(100%+0.5rem)] truncate text-[10.5px] leading-tight tracking-tight", elegida ? "font-semibold text-foreground" : "text-muted")}>{nombre}</span>
     </button>
   );
 }
 
-type Vista = "inicio" | "avisos" | "fondo" | "densidad" | "tiempos";
+type Vista = "inicio" | "tiempos";
 
 /** Una fila del menú de la tuerca, como en WhatsApp: ícono, nombre, cómo está ahora y una flecha; al tocarla se abren sus opciones. */
 function Opcion({ icono, titulo, detalle, onClick }: { icono: ReactNode; titulo: string; detalle: string; onClick: () => void }) {
@@ -71,19 +71,11 @@ function Opcion({ icono, titulo, detalle, onClick }: { icono: ReactNode; titulo:
 }
 
 /**
- * La tuerca de la Bandeja, como el menú de WhatsApp: al tocarla se ven tres botones («Avisos», «Fondo del chat» y «Densidad
- * de la lista») y cada uno lleva a sus opciones, con una flecha para volver. «Avisos» silencia o reactiva el sonido y los
- * avisos de todos los chats de esta persona (los silencios de cada chat se conservan; si no tiene esa preferencia, p. ej. rol
- * observador, no se muestra). «Fondo del chat» ofrece los fondos en miniatura, un color propio o una imagen propia que se
- * puede aclarar u oscurecer. «Densidad de la lista» es compacta, normal o amplia. Lo visual se guarda en este navegador.
- * Con todo silenciado, la tuerca lo avisa con un punto naranja.
+ * La tuerca de la Bandeja: al tocarla se ve de una vez el «Fondo del chat» (fondos en miniatura, un color propio o una imagen propia
+ * que se puede aclarar u oscurecer) y, para quien administra, el botón «Tiempos de respuesta». El sonido y los avisos se encienden
+ * y apagan con «Notificaciones» en la barra de arriba. Lo visual se guarda en este navegador.
  */
 export function MenuConfiguracion() {
-  const { data: preferencias, change } = usePushPreferences();
-  const silencio = preferencias?.items.find((i) => i.key === "silencio");
-  const silenciado = silencio?.value === "ON";
-  const densidad = useVista((s) => s.densidad);
-  const setDensidad = useVista((s) => s.setDensidad);
   const fondo = useVista((s) => s.fondo);
   const setFondo = useVista((s) => s.setFondo);
   const fondoPropio = useVista((s) => s.fondoPropio);
@@ -99,6 +91,8 @@ export function MenuConfiguracion() {
   const selectorDeFondo = useRef<HTMLInputElement>(null);
   const [vista, setVista] = useState<Vista>("inicio");
   const [abierto, setAbierto] = useState(false);
+  // Los controles para afinar el color (Tono y Claridad) se abren con el cuentagotas.
+  const [afinando, setAfinando] = useState(false);
   const esCelular = useMediaQuery("(max-width: 767px)");
   const [codigo, setCodigo] = useState(fondoColor);
   const elegirColor = (hex: string) => {
@@ -119,9 +113,7 @@ export function MenuConfiguracion() {
     }
   };
   const elegir = (id: FondoChat) => setFondo(id);
-  const nombreDelFondo = fondo === "propio" ? "Mi imagen" : fondo === "color" ? "Color propio" : (FONDOS.find((f) => f.id === fondo)?.nombre ?? "");
-  const nombreDeLaDensidad = DENSIDADES.find((d) => d.id === densidad)?.nombre ?? "";
-  const titulos: Record<Exclude<Vista, "inicio">, string> = { avisos: "Avisos", fondo: "Fondo del chat", densidad: "Densidad de la lista", tiempos: "Tiempos de respuesta" };
+  const titulos: Record<Exclude<Vista, "inicio">, string> = { tiempos: "Tiempos de respuesta" };
 
   const cambiarApertura = (v: boolean) => {
     setAbierto(v);
@@ -129,23 +121,156 @@ export function MenuConfiguracion() {
     if (!v) setVista("inicio");
   };
   const tuerca = (
-    <Button variant="secondary" size="sm" aria-label="Configuración de la bandeja" title="Configuración de la bandeja" onClick={esCelular ? () => cambiarApertura(true) : undefined} className={cn("relative gap-1.5 px-2.5", silenciado && "bg-warning/15 text-[#b45309] dark:text-warning")}>
+    <Button variant="secondary" size="sm" aria-label="Configuración de la bandeja" title="Configuración de la bandeja" onClick={esCelular ? () => cambiarApertura(true) : undefined} className={cn("relative size-10 rounded-full border-transparent bg-foreground/[0.045] p-0 text-muted hover:bg-foreground/[0.08] hover:text-foreground max-md:size-11")}>
       <Settings />
-      <span className="hidden max-md:min-[480px]:inline 2xl:inline">Ajustes</span>
-      {silenciado ? <span aria-hidden className="absolute top-1 right-1 size-2 rounded-full bg-warning ring-2 ring-surface" /> : null}
     </Button>
+  );
+  const fondoDelChat = (
+        <div className="space-y-3">
+          <div className="grid grid-cols-4 gap-1.5">
+            {FONDOS.map((f) => (
+              <Muestra key={f.id} nombre={f.nombre} elegida={fondo === f.id} onClick={() => elegir(f.id)} estilo={MINIATURAS[f.id]} />
+            ))}
+            <Muestra nombre="Personalización" elegida={fondo === "color"} onClick={() => setFondoColor(fondoColor)} estilo={{ backgroundColor: fondoColor }}>
+              <Pipette className="size-4 text-foreground/60 mix-blend-difference" />
+            </Muestra>
+            <Muestra
+              nombre="Mi Imagen"
+              elegida={fondo === "propio"}
+              onClick={() => (fondoPropio ? setFondo("propio") : selectorDeFondo.current?.click())}
+              estilo={fondoPropio ? { backgroundImage: `url("${fondoPropio}")` } : undefined}
+            >
+              {fondoPropio ? null : <ImagePlus className="size-4 text-muted" />}
+            </Muestra>
+          </div>
+
+          <div className="space-y-3 px-0.5">
+            <p className="text-[13px] font-bold">Color Personalizado</p>
+            <div className="flex items-center gap-2.5">
+              {/* El cuentagotas muestra el color de ahora; al tocarlo se abren u ocultan los controles para afinarlo. */}
+              <button
+                type="button"
+                aria-label="Ajustar el color"
+                aria-expanded={afinando}
+                onClick={() => setAfinando((v) => !v)}
+                className={cn("grid size-11 shrink-0 cursor-pointer place-items-center rounded-full shadow-sm ring-1 ring-black/15 transition hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand", afinando && "ring-2 ring-brand ring-offset-2 ring-offset-surface")}
+                style={{ background: fondoColor }}
+              >
+                <Pipette aria-hidden className="size-[18px] text-white mix-blend-difference" />
+              </button>
+              <Input aria-label="Código del color de fondo" value={codigo} onChange={(e) => escribirCodigo(e.target.value)} placeholder="#fef3c7" maxLength={7} spellCheck={false} className="h-11 min-w-0 flex-1 rounded-full bg-surface px-4 text-center font-mono text-[15px] tracking-wider uppercase" />
+            </div>
+            <div className="redzy-plegable" data-abierta={afinando}>
+              <div>
+                <div className={cn("space-y-3 rounded-xl bg-surface-2/60 p-3", !afinando && "invisible")}>
+                  <div>
+                    <div className="mb-1.5 flex justify-between text-[11.5px] font-medium text-muted">
+                      <span>Tono</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={360}
+                      step={1}
+                      aria-label="Tono del color"
+                      tabIndex={afinando ? 0 : -1}
+                      value={Math.round(hexAHsl(fondoColor).h)}
+                      onChange={(e) => {
+                        const { s, l } = hexAHsl(fondoColor);
+                        elegirColor(hslAHex({ h: Number(e.target.value), s: Math.max(s, 55), l }));
+                      }}
+                      className={DESLIZADOR}
+                      style={{ background: "linear-gradient(90deg,#f87171,#fbbf24,#a3e635,#34d399,#22d3ee,#60a5fa,#a78bfa,#f472b6,#f87171)" }}
+                    />
+                  </div>
+                  <div>
+                    <div className="mb-1.5 flex justify-between text-[11.5px] font-medium text-muted">
+                      <span>Oscuro</span>
+                      <span>Claro</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={12}
+                      max={96}
+                      step={1}
+                      aria-label="Claridad del color"
+                      tabIndex={afinando ? 0 : -1}
+                      value={Math.round(hexAHsl(fondoColor).l)}
+                      onChange={(e) => {
+                        const { h, s } = hexAHsl(fondoColor);
+                        elegirColor(hslAHex({ h, s: Math.max(s, 25), l: Number(e.target.value) }));
+                      }}
+                      className={DESLIZADOR}
+                      style={{ background: `linear-gradient(90deg, #111827, ${hslAHex({ ...hexAHsl(fondoColor), s: Math.max(hexAHsl(fondoColor).s, 55), l: 50 })}, #ffffff)` }}
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+            {/* Una línea de lado a lado separa el código de los colores. */}
+            <div aria-hidden className="-mx-3 border-t border-border/90" />
+            <div className="grid grid-cols-8 gap-1.5" role="group" aria-label="Colores suaves">
+              {COLORES_SUAVES.map((c) => {
+                const elegido = fondo === "color" && fondoColor === c;
+                return (
+                  <button
+                    key={c}
+                    type="button"
+                    aria-label={`Fondo de color ${c}`}
+                    aria-pressed={elegido}
+                    onClick={() => elegirColor(c)}
+                    className={cn("relative mx-auto grid size-7 cursor-pointer place-items-center rounded-full border border-black/10 shadow-sm transition hover:scale-110", elegido && "ring-2 ring-brand ring-offset-2 ring-offset-surface")}
+                    style={{ background: c }}
+                  >
+                    {elegido ? <Check aria-hidden className="size-3.5 text-brand-foreground mix-blend-difference" strokeWidth={3} /> : null}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="space-y-2.5">
+            <button
+              type="button"
+              onClick={() => selectorDeFondo.current?.click()}
+              className="group flex h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-surface-2 text-[13.5px] font-semibold text-foreground transition hover:bg-brand hover:text-brand-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+            >
+              <ImagePlus aria-hidden className="size-[18px] text-brand transition group-hover:text-brand-foreground" strokeWidth={2} />
+              {fondoPropio ? "Cambiar mi imagen…" : "Subir mi imagen…"}
+            </button>
+            {fondoPropio ? (
+              <div className="space-y-3 rounded-2xl border border-border bg-surface-2/50 p-2.5">
+                <div className="flex items-center gap-2.5">
+                  <span aria-hidden className="size-10 shrink-0 rounded-lg border border-border-input bg-cover bg-center" style={{ backgroundImage: `url("${fondoPropio}")` }} />
+                  <span className="min-w-0 flex-1 text-[12.5px] leading-tight text-muted">Tu imagen está puesta como fondo</span>
+                  <Button variant="ghost" size="sm" aria-label="Quitar mi imagen" title="Quitar mi imagen del fondo" onClick={() => setFondoPropio(null)} className="shrink-0 text-danger hover:text-danger">
+                    <Trash2 /> Quitar
+                  </Button>
+                </div>
+                <div>
+                  <div className="flex items-center justify-between text-xs text-muted">
+                    <span>Aclarar</span>
+                    <span>Oscurecer</span>
+                  </div>
+                  <input type="range" min={-70} max={70} step={5} value={fondoBrillo} onChange={(e) => setFondoBrillo(Number(e.target.value))} aria-label="Aclarar u oscurecer mi imagen" className="mt-1 w-full cursor-pointer accent-brand" />
+                </div>
+              </div>
+            ) : null}
+          </div>
+        </div>
   );
   const contenido = (
     <>
       {vista === "inicio" ? (
-        <div className="space-y-0.5">
-          <InterruptorOcupado />
-          {silencio ? <Opcion icono={silenciado ? <BellOff /> : <Bell />} titulo="Avisos" detalle={silenciado ? "Todo silenciado" : "Sonido y avisos activados"} onClick={() => setVista("avisos")} /> : null}
-          <Opcion icono={<Palette />} titulo="Fondo del chat" detalle={nombreDelFondo} onClick={() => setVista("fondo")} />
-          <Opcion icono={<LayoutList />} titulo="Densidad de la lista" detalle={nombreDeLaDensidad} onClick={() => setVista("densidad")} />
-          {puedeCambiarTiempos ? <Opcion icono={<Timer />} titulo="Tiempos de respuesta" detalle={resumenDeTiempos(cuenta)} onClick={() => setVista("tiempos")} /> : null}
-        </div>
-      ) : (
+        <div className="space-y-3">
+          <div className="space-y-0.5">
+            {puedeCambiarTiempos ? <Opcion icono={<Timer />} titulo="Tiempos de respuesta" detalle={resumenDeTiempos(cuenta)} onClick={() => setVista("tiempos")} /> : null}
+          </div>
+          <div className="space-y-3">
+            <h3 className="px-0.5 text-[15px] font-bold">Fondo del Chat</h3>
+            {fondoDelChat}
+          </div>
+        </div>      ) : (
         <div className="space-y-3">
           <div className="flex items-center gap-2">
             <Button variant="ghost" size="icon-sm" aria-label="Volver" onClick={() => setVista("inicio")}>
@@ -154,122 +279,7 @@ export function MenuConfiguracion() {
             <h3 className="text-[15px] font-bold">{titulos[vista]}</h3>
           </div>
 
-          {vista === "avisos" && silencio ? (
-            <button
-              type="button"
-              role="switch"
-              aria-checked={silenciado}
-              aria-label={silenciado ? "Activar todo" : "Silenciar todo"}
-              onClick={() => change({ key: "silencio", value: silenciado ? "OFF" : "ON" })}
-              className={cn("flex w-full cursor-pointer items-center gap-3 rounded-lg border-2 px-3 py-2.5 text-left transition", silenciado ? "border-warning bg-warning/15" : "border-border-input bg-surface hover:border-foreground/40")}
-            >
-              <span className="min-w-0 flex-1">
-                <span className="block text-[13px] font-semibold">{silenciado ? "Todo silenciado" : "Silenciar todo"}</span>
-                <span className="block text-[11.5px] text-muted">{silenciado ? "Toca para activar el sonido y los avisos de todos los chats" : "Apaga el sonido y los avisos de todos los chats"}</span>
-              </span>
-              <span aria-hidden className={cn("relative h-6 w-10 shrink-0 rounded-full transition", silenciado ? "bg-warning" : "bg-border-input")}>
-                <span className={cn("absolute top-0.5 size-5 rounded-full bg-white shadow transition-all", silenciado ? "left-[18px]" : "left-0.5")} />
-              </span>
-            </button>
-          ) : null}
-
-          {vista === "fondo" ? (
-            <div className="space-y-3">
-              <div className="grid grid-cols-4 gap-1.5">
-                {FONDOS.map((f) => (
-                  <Muestra key={f.id} nombre={f.nombre} elegida={fondo === f.id} onClick={() => elegir(f.id)} estilo={MINIATURAS[f.id]} />
-                ))}
-                <Muestra
-                  nombre="Mi imagen"
-                  elegida={fondo === "propio"}
-                  onClick={() => (fondoPropio ? setFondo("propio") : selectorDeFondo.current?.click())}
-                  estilo={fondoPropio ? { backgroundImage: `url("${fondoPropio}")` } : undefined}
-                >
-                  {fondoPropio ? null : <ImagePlus className="size-4 text-muted" />}
-                </Muestra>
-                <Muestra nombre="Color propio" elegida={fondo === "color"} onClick={() => setFondoColor(fondoColor)} estilo={{ backgroundColor: fondoColor }} />
-              </div>
-
-              <div className="space-y-2 rounded-lg border border-border bg-surface-2/60 p-2.5">
-                <p className="flex items-center gap-1.5 text-xs font-semibold">
-                  <Pipette className="size-3.5 text-muted" /> Color personalizado
-                </p>
-                <div className="flex flex-wrap gap-1.5" role="group" aria-label="Colores suaves">
-                  {COLORES_SUAVES.map((c) => (
-                    <button
-                      key={c}
-                      type="button"
-                      aria-label={`Fondo de color ${c}`}
-                      aria-pressed={fondo === "color" && fondoColor === c}
-                      onClick={() => elegirColor(c)}
-                      className={cn("size-6 cursor-pointer rounded-full border border-border-input ring-offset-2 ring-offset-surface", fondo === "color" && fondoColor === c && "ring-2 ring-brand")}
-                      style={{ background: c }}
-                    />
-                  ))}
-                </div>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="color"
-                    aria-label="Elegir un color de fondo"
-                    value={fondoColor}
-                    onChange={(e) => elegirColor(e.target.value)}
-                    className="h-9 w-12 shrink-0 cursor-pointer rounded-lg border border-border-input bg-surface p-1"
-                  />
-                  <Input aria-label="Código del color de fondo" value={codigo} onChange={(e) => escribirCodigo(e.target.value)} placeholder="#fef3c7" maxLength={7} spellCheck={false} className="h-9 font-mono" />
-                </div>
-              </div>
-
-              <div className="space-y-2 rounded-lg border border-border bg-surface-2/60 p-2.5">
-                <p className="flex items-center gap-1.5 text-xs font-semibold">
-                  <ImagePlus className="size-3.5 text-muted" /> Imagen propia
-                </p>
-                <Button variant="secondary" size="sm" className="w-full border border-border-input" onClick={() => selectorDeFondo.current?.click()}>
-                  <ImagePlus /> {fondoPropio ? "Cambiar mi imagen…" : "Subir mi imagen…"}
-                </Button>
-                {fondoPropio ? (
-                  <>
-                    <div className="flex items-center gap-2.5 rounded-lg bg-surface px-2 py-1.5">
-                      <span aria-hidden className="size-10 shrink-0 rounded-md border border-border-input bg-cover bg-center" style={{ backgroundImage: `url("${fondoPropio}")` }} />
-                      <span className="min-w-0 flex-1 text-[12.5px] leading-tight text-muted">Tu imagen está puesta como fondo</span>
-                      <Button variant="ghost" size="sm" aria-label="Quitar mi imagen" title="Quitar mi imagen del fondo" onClick={() => setFondoPropio(null)} className="shrink-0 text-danger hover:text-danger">
-                        <Trash2 /> Quitar
-                      </Button>
-                    </div>
-                    <div>
-                      <div className="flex items-center justify-between text-xs text-muted">
-                        <span>Aclarar</span>
-                        <span>Oscurecer</span>
-                      </div>
-                      <input type="range" min={-70} max={70} step={5} value={fondoBrillo} onChange={(e) => setFondoBrillo(Number(e.target.value))} aria-label="Aclarar u oscurecer mi imagen" className="mt-1 w-full accent-[var(--brand)]" />
-                    </div>
-                  </>
-                ) : null}
-              </div>
-            </div>
-          ) : null}
-
           {vista === "tiempos" && puedeCambiarTiempos ? <TiemposDeRespuesta /> : null}
-
-          {vista === "densidad" ? (
-            <div role="radiogroup" aria-label="Densidad de la lista" className="grid grid-cols-3 gap-1.5">
-              {DENSIDADES.map((d) => (
-                <button
-                  key={d.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={densidad === d.id}
-                  onClick={() => setDensidad(d.id)}
-                  className={cn(
-                    "flex cursor-pointer flex-col items-center gap-0.5 rounded-lg border-2 px-1.5 py-2 text-center transition",
-                    densidad === d.id ? "border-brand bg-brand-soft text-brand" : "border-border-input bg-surface hover:border-foreground/40",
-                  )}
-                >
-                  <span className="text-[13px] font-semibold">{d.nombre}</span>
-                  <span className={cn("text-[10.5px] leading-tight", densidad === d.id ? "text-brand/80" : "text-muted")}>{d.detalle}</span>
-                </button>
-              ))}
-            </div>
-          ) : null}
         </div>
       )}
     </>
@@ -291,7 +301,7 @@ export function MenuConfiguracion() {
           label="Configuración de la bandeja"
           open={abierto}
           onOpenChange={cambiarApertura}
-          className={cn("max-h-[85vh] max-w-[calc(100vw-1.5rem)] overflow-y-auto bg-surface p-2", vista === "inicio" ? "w-72" : "w-[22rem] p-3")}
+          className={cn("max-h-[85vh] max-w-[calc(100vw-1.5rem)] overflow-y-auto bg-surface p-2", "w-[22rem] p-3")}
           trigger={tuerca}
         >
           {contenido}

@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { abrir, expect, test } from "./fixtures";
 
-/** La ficha muestra el bloque «Errores recientes» al final y en rojo solo cuando hay errores en el chat; sin errores (o cargando) no ocupa sitio. */
+/** La ficha muestra al final el «Registro de errores» (plegado de fábrica): una tabla con tipo, descripción y fecha; sin errores lo dice. */
 const filas = (page: Page) => page.locator('a[href^="/bandeja/"]');
 const fichaDe = (page: Page) => page.getByRole("complementary", { name: "Ficha del contacto" });
 
@@ -32,7 +32,7 @@ const mensaje = (extra: Record<string, unknown>) => ({
 
 test.describe("Ficha: errores y etiquetas", () => {
   test("muestra un bloque «Errores» con el motivo de lo que falló, y no el de «Etiquetas»", async ({ app }) => {
-    await app.route(/\/api\/conversations\/[a-z0-9]+\/messages(\?.*)?$/, async (route) => {
+    await app.route(/\/api\/conversations\/[^/]+\/messages(\?.*)?$/, async (route) => {
       if (route.request().method() !== "GET") return route.fallback();
       const res = await route.fetch();
       const json = (await res.json()) as unknown;
@@ -46,7 +46,7 @@ test.describe("Ficha: errores y etiquetas", () => {
     await abrir(app, "/bandeja?vista=todas");
     await abrirFicha(app);
     const ficha = fichaDe(app);
-    const bloque = ficha.locator("section").filter({ hasText: /^Errores/i });
+    const bloque = ficha.locator("section").filter({ hasText: /^Registro de errores/i });
     await expect(bloque).toBeVisible();
     await expect(bloque.getByText("Media upload error")).toBeVisible();
     await expect(bloque.getByText(/Media file too large/)).toBeVisible();
@@ -58,7 +58,7 @@ test.describe("Ficha: errores y etiquetas", () => {
   test("mientras los mensajes cargan el bloque «Errores» no aparece ni afirma nada", async ({ app }) => {
     let soltar: () => void = () => {};
     const espera = new Promise<void>((r) => (soltar = r));
-    await app.route(/\/api\/conversations\/[a-z0-9]+\/messages(\?.*)?$/, async (route) => {
+    await app.route(/\/api\/conversations\/[^/]+\/messages(\?.*)?$/, async (route) => {
       if (route.request().method() !== "GET") return route.fallback();
       await espera;
       await route.fallback();
@@ -67,14 +67,14 @@ test.describe("Ficha: errores y etiquetas", () => {
     await abrirFicha(app);
     const ficha = fichaDe(app);
     await expect(ficha.getByText("Cargando…").first()).toBeVisible();
-    await expect(ficha.locator("section").filter({ hasText: /^Errores/i })).toHaveCount(0);
-    await expect(ficha.getByText("Sin errores recientes")).toHaveCount(0);
+    await expect(ficha.getByTestId("lista-de-errores")).toHaveCount(0);
+    await expect(ficha.getByText("Sin errores en esta conversación.")).toHaveCount(0);
     soltar();
     await expect(ficha.getByText("Cargando…")).toHaveCount(0);
   });
 
-  test("sin errores el bloque «Errores» no ocupa sitio en la ficha", async ({ app }) => {
-    await app.route(/\/api\/conversations\/[a-z0-9]+\/messages(\?.*)?$/, async (route) => {
+  test("sin errores, el «Registro de errores» lo dice y no muestra la tabla", async ({ app }) => {
+    await app.route(/\/api\/conversations\/[^/]+\/messages(\?.*)?$/, async (route) => {
       if (route.request().method() !== "GET") return route.fallback();
       const res = await route.fetch();
       const json = (await res.json()) as unknown;
@@ -85,9 +85,8 @@ test.describe("Ficha: errores y etiquetas", () => {
     await abrirFicha(app);
     // Se espera a que el chat haya cargado sus mensajes: si no, «sin errores» se cumpliría por no haber cargado nada.
     await expect(app.locator("div.group\\/burbuja").first()).toBeVisible();
-    await expect(fichaDe(app).locator("section").filter({ hasText: /^Errores/i })).toHaveCount(0);
-    await expect(fichaDe(app).getByText("Sin errores recientes")).toHaveCount(0);
+    await expect(fichaDe(app).locator("section").filter({ hasText: /^Registro de errores/i }).getByText("Sin errores en esta conversación.")).toBeVisible();
     // La ficha sigue completa: el resto de bloques están.
-    await expect(fichaDe(app).getByText("Redzy y resumen")).toBeVisible();
+    await expect(fichaDe(app).getByText("Resumen de Redzy", { exact: true })).toBeVisible();
   });
 });

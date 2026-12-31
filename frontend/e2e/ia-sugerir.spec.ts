@@ -10,7 +10,6 @@ const carlos = /Carlos Andrés Pérez/;
 const caja = (page: Page) => page.getByPlaceholder(/Escribe un mensaje|Nota visible/);
 const panel = (page: Page) => page.getByTestId("propuesta-ia");
 const textoDelPanel = (page: Page) => page.getByTestId("propuesta-ia-texto");
-const sugerir = (page: Page) => page.getByRole("button", { name: /^(Sugerir|Pensando)/ });
 const P1 = "Hola Carlos, con gusto te ayudo con tu pedido.";
 const P2 = "Hola Carlos, ¿te paso el enlace de pago ahora mismo?";
 
@@ -24,7 +23,7 @@ interface Estado {
 
 async function preparar(page: Page, estado: Estado, opciones: { ventanaAbierta: boolean }) {
   await simularVentana(page, opciones.ventanaAbierta);
-  await page.route(/\/api\/ai\/conversations\/[a-z0-9]+\/suggestion$/, async (route) => {
+  await page.route(/\/api\/ai\/conversations\/[^/]+\/suggestion$/, async (route) => {
     if (route.request().method() === "DELETE") {
       estado.descartes += 1;
       estado.propuesta = null;
@@ -32,14 +31,14 @@ async function preparar(page: Page, estado: Estado, opciones: { ventanaAbierta: 
     }
     await route.fulfill({ json: estado.propuesta ? { ...estado.propuesta, model: "mock", source: "BUTTON" } : {} });
   });
-  await page.route(/\/api\/ai\/conversations\/[a-z0-9]+\/suggest$/, async (route) => {
+  await page.route(/\/api\/ai\/conversations\/[^/]+\/suggest$/, async (route) => {
     estado.pedidos += 1;
     if (estado.demoraMs) await new Promise((r) => setTimeout(r, estado.demoraMs));
     const text = estado.pedidos === 1 ? P1 : P2;
     estado.propuesta = { id: `s-${estado.pedidos}`, text };
     await route.fulfill({ json: { id: estado.propuesta.id, text, model: "mock", isFallback: false } });
   });
-  await page.route(/\/api\/conversations\/[a-z0-9]+\/messages$/, async (route) => {
+  await page.route(/\/api\/conversations\/[^/]+\/messages$/, async (route) => {
     if (route.request().method() === "POST") estado.envios += 1;
     await route.fallback();
   });
@@ -59,7 +58,7 @@ async function abrirChat(page: Page, conCaja: boolean) {
   if (conCaja) {
     await expect(caja(page)).toBeVisible();
     await vaciarCaja(page);
-  } else await expect(page.getByText("La ventana de 24 horas está cerrada")).toBeVisible();
+  } else await expect(page.getByText("Ventana de 24 horas cerrada")).toBeVisible();
 }
 
 const nuevo = (extra: Partial<Estado> = {}): Estado => ({ propuesta: null, pedidos: 0, descartes: 0, envios: 0, demoraMs: 0, ...extra });
@@ -81,15 +80,15 @@ test.describe("Sugerir: la propuesta siempre se ve", () => {
     expect(estado.envios).toBe(0);
   });
 
-  test("al pulsar «Sugerir» con la ventana cerrada la propuesta aparece a la vista", async ({ app, isMobile }) => {
-    test.skip(isMobile, "En el celular, con la ventana cerrada, la app no ofrece pedir la sugerencia: pendiente de decidir.");
+  test("con la ventana cerrada «Sugerir» queda apagado (solo se escribe con una plantilla) y «Plantillas» sigue a la vista", async ({ app, isMobile }) => {
+    test.skip(isMobile, "En el celular, con la ventana cerrada, la app no ofrece pedir la sugerencia.");
     const estado = nuevo();
     await preparar(app, estado, { ventanaAbierta: false });
     await abrirChat(app, false);
     await expect(panel(app)).toHaveCount(0);
-    await pedirSugerencia(app);
-    await expect(textoDelPanel(app)).toHaveText(P1);
-    expect(estado.pedidos).toBe(1);
+    await expect(app.getByRole("button", { name: "Sugerir", exact: true })).toBeDisabled();
+    await expect(app.getByRole("button", { name: "Plantillas", exact: true })).toBeVisible();
+    expect(estado.pedidos).toBe(0);
   });
 });
 

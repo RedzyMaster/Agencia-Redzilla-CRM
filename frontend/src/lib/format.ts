@@ -37,6 +37,18 @@ export function chatTime(date?: string | Date | null) {
   return format(d, "d MMM", { locale: es });
 }
 
+/**
+ * La hora de la fila de la lista: «ahora» y «hace 5 min» para lo reciente (menos de una hora) y la hora exacta, «Ayer» o la
+ * fecha para lo demás. `ahora` es el reloj de la pantalla, para que se actualice solo.
+ */
+export function horaDeLista(date?: string | Date | null, ahora: number = Date.now()) {
+  if (!date) return "";
+  const minutos = Math.floor((ahora - new Date(date).getTime()) / 60_000);
+  if (minutos < 1) return "ahora";
+  if (minutos < 60) return `hace ${minutos} min`;
+  return chatTime(date);
+}
+
 export function timeAgo(date?: string | Date | null) {
   if (!date) return "";
   return formatDistanceToNowStrict(new Date(date), { locale: es, addSuffix: true });

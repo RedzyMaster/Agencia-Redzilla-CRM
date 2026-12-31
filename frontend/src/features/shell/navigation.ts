@@ -96,9 +96,12 @@ export function gruposSecundariosVisibles(role: AccountRole | undefined, permiso
 /** Lista plana (lo que no es de la barra de abajo, más Ajustes) para el buscador. */
 export const SECONDARY_NAV: NavItem[] = [...GRUPOS_MENU.filter((g) => !GRUPOS_DE_LA_BARRA.includes(g.id)).flatMap((g) => g.items), AJUSTES_NAV];
 
-/** Números de los globitos del menú: los mismos en el escritorio y en el celular (el asesor ve sus chats; el resto, los sin responder). */
-export function contadoresDelMenu(role: AccountRole | undefined, inbox?: { mine: number; unanswered: number } | null, tareas?: { overdue: number } | null): Record<"inbox" | "tasks", number> {
-  return { inbox: inbox ? (role === "ADVISOR" ? inbox.mine : inbox.unanswered) : 0, tasks: tareas?.overdue ?? 0 };
+/**
+ * Números de los globitos del menú: los mismos en el escritorio y en el celular. El de la bandeja cuenta los chats que esta
+ * persona todavía no ha visto (con mensajes nuevos o marcados como no leídos), no los que faltan por responder.
+ */
+export function contadoresDelMenu(_role: AccountRole | undefined, inbox?: { unread: number } | null, tareas?: { overdue: number } | null): Record<"inbox" | "tasks", number> {
+  return { inbox: inbox?.unread ?? 0, tasks: tareas?.overdue ?? 0 };
 }
 
 /** Nombre de la sección donde está la persona (para la barra de arriba); `undefined` si la ruta no es del menú. */

@@ -294,8 +294,13 @@ export class ContactsController {
   /** Fijar (o soltar) una observación: la fijada se ve arriba de las demás. */
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
   @Patch(':id/notes/:noteId')
-  pinNote(@Param('id') id: string, @Param('noteId') noteId: string, @Body({ schema: z.object({ pinned: z.boolean() }) }) body: { pinned: boolean }) {
-    return this.identity.setNotePinned(id, noteId, body.pinned);
+  pinNote(
+    @Param('id') id: string,
+    @Param('noteId') noteId: string,
+    @Body({ schema: z.object({ pinned: z.boolean().optional(), body: z.string().min(1).max(4000).optional() }).refine((v) => v.pinned !== undefined || v.body !== undefined, 'Falta qué cambiar') }) body: { pinned?: boolean; body?: string },
+  ) {
+    if (body.body !== undefined) return this.identity.editNote(id, noteId, body.body);
+    return this.identity.setNotePinned(id, noteId, body.pinned!);
   }
 
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')

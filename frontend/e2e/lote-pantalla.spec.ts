@@ -7,10 +7,13 @@ import { elegirVista } from "./ayudas-filtros";
  * tocar los datos de la demo; lo que se comprueba es qué se le pide al servidor y qué ve la persona.
  */
 const fila = (page: Page, nombre: RegExp) => page.locator('a[href^="/bandeja/"]').filter({ hasText: nombre });
-const botonElegir = (page: Page) => page.getByRole("button", { name: "Elegir varios chats" });
-/** «Elegir varios chats» es un botón del encabezado, entre «Filtros» y la tuerca. */
+/** «Seleccionar chat» es la primera opción del menú ⋯ de cada fila (también con clic derecho o pulsación larga). */
 const alternarSeleccion = async (page: Page) => {
-  await botonElegir(page).click();
+  const primera = page.locator('a[href^="/bandeja/"]').first();
+  await primera.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Seleccionar chat" }).click();
+  // Ese chat queda marcado de entrada: se desmarca para que cada prueba parta de «Elige chats».
+  await primera.click();
 };
 const superior = (page: Page) => page.getByRole("toolbar", { name: "Elegir chats" });
 const barra = (page: Page) => page.getByRole("toolbar", { name: "Acciones sobre los chats elegidos" });
@@ -21,16 +24,16 @@ async function simularAcciones(page: Page, fallan: RegExp[] = []) {
   const responder = async (route: import("@playwright/test").Route) => {
     const req = route.request();
     const url = new URL(req.url());
-    pedidos.push(`${req.method()} ${url.pathname.replace(/^\/api\/conversations\//, "").replace(/^[a-z0-9]+/, "ID")}`);
+    pedidos.push(`${req.method()} ${url.pathname.replace(/^\/api\/conversations\//, "").replace(/^[a-z0-9-]+/, "ID")}`);
     if (fallan.some((f) => f.test(url.pathname))) return route.fulfill({ status: 403, json: { message: "No tienes permiso" } });
     await route.fulfill({ status: 200, json: {} });
   };
-  await page.route(/\/api\/conversations\/[a-z0-9]+\/(read|archive|status|assignee)$/, responder);
+  await page.route(/\/api\/conversations\/[a-z0-9-]+\/(read|archive|status|assignee)$/, responder);
   return pedidos;
 }
 
 test.describe("Elegir varios chats", () => {
-  test("el botón activa las casillas y tocar una fila la marca sin abrir el chat", async ({ app }) => {
+  test("«Seleccionar chat» activa las casillas y tocar una fila la marca sin abrir el chat", async ({ app }) => {
     await abrir(app, "/bandeja?vista=todas");
     await expect(app.getByRole("checkbox")).toHaveCount(0);
     await alternarSeleccion(app);
@@ -93,7 +96,7 @@ test.describe("Elegir varios chats", () => {
   test("si un chat falla, los demás se hacen y se dice cuántos salieron", async ({ app }) => {
     // El primero que se pide falla: no importa cuál, el resultado cuenta 1 de 2.
     let primero = true;
-    await app.route(/\/api\/conversations\/[a-z0-9]+\/archive$/, async (route) => {
+    await app.route(/\/api\/conversations\/[a-z0-9-]+\/archive$/, async (route) => {
       if (primero) {
         primero = false;
         return route.fulfill({ status: 403, json: { message: "No tienes permiso" } });
@@ -129,7 +132,7 @@ test.describe("Elegir varios chats", () => {
 
   test("«Fijar chats» fija todos los elegidos y «Bloquear contactos» pide confirmar con la cuenta de chats", async ({ app }) => {
     const pedidos: string[] = [];
-    await app.route(new RegExp("/api/conversations/[a-z0-9]+/(pin|block)$"), async (route) => {
+    await app.route(new RegExp("/api/conversations/[a-z0-9-]+/(pin|block)$"), async (route) => {
       pedidos.push(`${route.request().method()} ${new URL(route.request().url()).pathname.split("/").pop()}`);
       await route.fulfill({ status: 200, json: { blocked: true, channels: [] } });
     });
@@ -157,6 +160,8 @@ test.describe("Quien solo mira no elige", () => {
   test("el observador no tiene el botón de elegir varios chats", async ({ app }) => {
     await abrir(app, "/bandeja?vista=todas");
     await expect(app.getByRole("button", { name: "Añadir contacto" })).toHaveCount(0);
-    await expect(botonElegir(app)).toHaveCount(0);
+    await app.locator('a[href^="/bandeja/"]').first().click({ button: "right" });
+    await expect(app.getByRole("menuitem", { name: "Fijar chat" })).toBeVisible();
+    await expect(app.getByRole("menuitem", { name: "Seleccionar chat" })).toHaveCount(0);
   });
 });

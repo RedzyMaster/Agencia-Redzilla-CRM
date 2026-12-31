@@ -5,7 +5,7 @@ const hace = (minutos: number) => new Date(Date.now() - minutos * 60_000).toISOS
 const dentro = (minutos: number) => new Date(Date.now() + minutos * 60_000).toISOString();
 
 async function abrirChatConPlazos(page: import("@playwright/test").Page, plazos: Record<string, unknown>) {
-  await page.route(/\/api\/conversations\/[a-z0-9]+$/, async (route) => {
+  await page.route(/\/api\/conversations\/[^/]+$/, async (route) => {
     if (route.request().method() !== "GET") return route.fallback();
     // La pantalla puede volver a leer el chat justo cuando la prueba cierra: eso no es un fallo.
     try {
@@ -22,10 +22,10 @@ async function abrirChatConPlazos(page: import("@playwright/test").Page, plazos:
 }
 
 test.describe("Plazos en el chat abierto", () => {
-  test("un chat nuevo sin responder con plazo vencido dice «Primera respuesta vencida» y el de resolución aparte", async ({ app }) => {
+  test("un chat nuevo sin responder con plazo vencido ya no avisa «Primera respuesta vencida»; el plazo de resolución sí", async ({ app }) => {
     await abrirChatConPlazos(app, { slaDueAt: hace(3), firstResponseAt: null, resolutionDueAt: hace(60) });
-    await expect(app.getByText("Primera respuesta vencida").filter({ visible: true }).first()).toBeVisible();
     await expect(app.getByText("Plazo de resolución vencido").filter({ visible: true }).first()).toBeVisible();
+    await expect(app.getByText("Primera respuesta vencida").filter({ visible: true })).toHaveCount(0);
   });
 
   test("un chat ya atendido con tiempo por delante dice «Responder antes de» y «Resolver antes de»", async ({ app }) => {

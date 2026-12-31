@@ -26,7 +26,7 @@ test.describe("Bandeja: IA en el encabezado, fila limpia y volver", () => {
   test("desde el chat, el nombre abre la hoja de vida y «Bandeja» vuelve al mismo chat", async ({ app }) => {
     await abrir(app, "/bandeja?vista=todas");
     await filaDe(app, /Carlos Andrés Pérez/).click();
-    await app.waitForURL(/\/bandeja\/[a-z0-9]+/);
+    await app.waitForURL(/\/bandeja\/[^/]+/);
     const chat = new URL(app.url()).pathname;
     await app.locator("header").getByRole("link", { name: /Carlos Andrés Pérez/ }).click();
     await app.waitForURL(/\/contactos\//);

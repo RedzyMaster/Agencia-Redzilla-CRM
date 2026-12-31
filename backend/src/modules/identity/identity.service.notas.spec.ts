@@ -54,3 +54,14 @@ describe('Observaciones: fijar', () => {
     await expect(viewer.as(() => viewer.service.setNotePinned('p1', 'n1', true))).rejects.toBeInstanceOf(ForbiddenException);
   });
 });
+
+describe('Observaciones: cambiar el texto', () => {
+  it('guarda el texto limpio; el observador no puede y una nota vacía no se guarda', async () => {
+    const { service, prisma, as } = setup();
+    await as(() => service.editNote('p1', 'n1', '  nuevo '));
+    expect(prisma.personNote.update.mock.calls[0][0]).toMatchObject({ where: { id: 'n1' }, data: { body: 'nuevo' } });
+    await expect(as(() => service.editNote('p1', 'n1', '  '))).rejects.toThrow('vacía');
+    const viewer = setup('VIEWER');
+    await expect(viewer.as(() => viewer.service.editNote('p1', 'n1', 'x'))).rejects.toBeInstanceOf(ForbiddenException);
+  });
+});

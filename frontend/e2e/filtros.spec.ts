@@ -19,7 +19,7 @@ async function volverALaLista(page: Page) {
 
 test.describe("Filtros en la dirección", () => {
   // En pantallas grandes la Bandeja abre sola el chat de arriba: la dirección puede traer un id de chat entre medias.
-  const conChatOpcional = (consulta: string) => new RegExp(`\\/bandeja(\\/[a-z0-9]+)?${consulta}$`);
+  const conChatOpcional = (consulta: string) => new RegExp(`\\/bandeja(\\/[^/]+)?${consulta}$`);
 
   test("la vista elegida queda en la dirección y marcada", async ({ app }) => {
     await abrir(app, "/bandeja");
@@ -33,7 +33,7 @@ test.describe("Filtros en la dirección", () => {
     await abrir(app, "/bandeja");
     await esperarVista(app, "Todas");
     await fila(app, carlos).click();
-    await expect(app).toHaveURL(/\/bandeja\/[a-z0-9]+$/);
+    await expect(app).toHaveURL(/\/bandeja\/[^/]+$/);
     await volverALaLista(app);
     await esperarVista(app, "Todas");
     await esperarVista(app, "Sin responder", false);

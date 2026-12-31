@@ -53,7 +53,8 @@ test("invitar varios correos con rol y permisos, y cancelar una invitación", as
   await ventana.getByLabel("Correo").fill("uno@ejemplo.co, dos@ejemplo.co");
   await ventana.getByText("Ve todos los chats y ordena el trabajo").click();
   await expect(ventana.getByRole("radio", { name: /Gerente/ })).toBeChecked();
-  await ventana.getByRole("switch", { name: "Podrá enviar difusiones" }).click();
+  // Las dos casillas vienen marcadas; aquí se quita una.
+  await ventana.getByRole("switch", { name: "Podrá crear plantillas" }).click();
   await ventana.getByRole("button", { name: "Enviar invitación" }).click();
   await expect(ventana.getByText("Enlace de invitación listo para dos@ejemplo.co")).toBeVisible();
   expect(enviadas).toEqual([

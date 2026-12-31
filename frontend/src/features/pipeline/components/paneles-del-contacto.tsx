@@ -95,7 +95,7 @@ export function PanelesDelContacto({
             >
               <X className="size-4" />
             </button>
-            <ContactProfilePage key={hoja} personId={hoja} variant="panel" canalId={canalId} hrefPaginaCompleta={hrefPaginaCompleta(hoja)} onChat={(id) => onAbrirChat(id, hoja)} />
+            <ContactProfilePage key={hoja} personId={hoja} variant="panel" canalId={canalId} hrefPaginaCompleta={hrefPaginaCompleta(hoja)} onChat={(id) => onAbrirChat(id, hoja)} onEliminado={onOcultarTodo} />
           </aside>
         ) : null}
         {conversacion.montado && chatMostrado ? (

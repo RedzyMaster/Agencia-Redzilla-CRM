@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 
 /**
  * Un módulo que depende de `users` (como `broadcasts`) pide aquí que se rechace el cambio de cargo de un miembro mientras
@@ -12,6 +12,24 @@ export interface RoleChangeGuard {
 @Injectable()
 export class MemberChangeGuards {
   private readonly roleGuards: RoleChangeGuard[] = [];
+
+  private readonly alSalir: ((accountId: string, userId: string) => Promise<void>)[] = [];
+
+  /** Otro módulo se anota para soltar lo que tenía una persona que deja de atender (desactivada u observadora). */
+  registerLeaveHandler(handler: (accountId: string, userId: string) => Promise<void>): void {
+    this.alSalir.push(handler);
+  }
+
+  /** La persona ya no atiende: cada módulo suelta lo suyo. El cambio ya está hecho, así que un fallo se anota y no lo deshace. */
+  async memberLeft(accountId: string, userId: string): Promise<void> {
+    for (const handler of this.alSalir) {
+      try {
+        await handler(accountId, userId);
+      } catch (e) {
+        new Logger(MemberChangeGuards.name).error(`No se pudo soltar lo que tenía una persona que ya no atiende: ${e instanceof Error ? e.message : 'error'}`);
+      }
+    }
+  }
 
   registerRoleGuard(guard: RoleChangeGuard): void {
     if (!this.roleGuards.includes(guard)) this.roleGuards.push(guard);

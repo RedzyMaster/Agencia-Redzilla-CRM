@@ -24,6 +24,7 @@ import { IDENTIFIER_LABEL, SOURCE_LABEL, type PersonCall } from "../types";
 import { AgendaDialog, SeguimientosCard } from "./agenda";
 import { AsignadosCelda } from "./asignados-celda";
 import { EtiquetasMas } from "./etiquetas-mas";
+import { EliminarContacto } from "./eliminar-contacto";
 import { EtiquetasAnimadas } from "./etiquetas-animadas";
 import { PagosCobros, frase } from "./pagos-cobros";
 import { RegistroCambios } from "./registro-cambios";
@@ -72,7 +73,7 @@ function Shell({ variant, className, children }: { variant: "page" | "panel"; cl
 }
 
 /** Hoja de vida: todo lo que la plataforma sabe de la persona en una sola página. */
-export function ContactProfilePage({ personId, variant = "page", onChat, canalId, hrefPaginaCompleta }: { personId: string; /** A dónde lleva «Abrir en página completa» (por ejemplo, con la vuelta marcada al embudo). */ hrefPaginaCompleta?: string; /** Embudo de un número: el chat que se abre es el de ese número. */ canalId?: string; /** `panel`: dentro del panel lateral de la lista (sin barra de regreso). */ variant?: "page" | "panel"; /** Si se da, el botón «Chat» abre el chat al lado en vez de ir a la Bandeja. */ onChat?: (conversationId: string) => void }) {
+export function ContactProfilePage({ personId, variant = "page", onChat, canalId, hrefPaginaCompleta, onEliminado }: { personId: string; /** Para cerrar el panel cuando se elimina el contacto. */ onEliminado?: () => void; /** A dónde lleva «Abrir en página completa» (por ejemplo, con la vuelta marcada al embudo). */ hrefPaginaCompleta?: string; /** Embudo de un número: el chat que se abre es el de ese número. */ canalId?: string; /** `panel`: dentro del panel lateral de la lista (sin barra de regreso). */ variant?: "page" | "panel"; /** Si se da, el botón «Chat» abre el chat al lado en vez de ir a la Bandeja. */ onChat?: (conversationId: string) => void }) {
   const account = useActiveAccount();
   const volver = useDestinoDeVuelta();
   const { data, isPending, error } = useContactProfile(personId);
@@ -190,6 +191,10 @@ export function ContactProfilePage({ personId, variant = "page", onChat, canalId
             <Button variant="secondary" aria-pressed={!!person.followUp} onClick={() => mutaciones.update.mutate({ followUp: !person.followUp })} loading={mutaciones.update.isPending} title={person.followUp ? "Quitar de Seguimiento" : "Marcar para Seguimiento"} className={cn(person.followUp && "border-amber-400/60 bg-amber-400/10 text-amber-700 hover:bg-amber-400/15")}>
               <Star key={person.followUp ? "on" : "off"} className={cn(person.followUp && "anim-4-estrella fill-amber-400 text-amber-500")} /> Seguimiento
             </Button>
+          ) : null}
+          {/* Los mismos cargos que pueden eliminar desde la lista (y que acepta el servidor). */}
+          {account?.role === "OWNER" || account?.role === "ADMIN" || account?.role === "MANAGER" ? (
+            <EliminarContacto personId={person.id} nombre={person.name} onEliminado={variant === "page" ? () => router.push("/contactos") : onEliminado} />
           ) : null}
         </div>
         {account?.basico ? null : (

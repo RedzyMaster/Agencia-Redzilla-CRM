@@ -10,3 +10,4 @@
 - 2026-12-06 · Difusiones v2, archivo: una carga sin confirmar se puede descartar (DELETE); la confirmación se hace en fila de 3 a la vez y no es «todo o nada», es repetible sin duplicar. Detalle: `../sdd/progress/difusiones.md`.
 - 2026-12-06 · Difusiones v2, archivo (cierre): M18 se queda como está; cargas sin confirmar vencen a las 24 h; fila de confirmaciones 3 en total y 2 por cuenta. Detalle: `../sdd/decisions.md` y `../sdd/progress/difusiones.md`.
 - 2026-12-13 · Pruebas de pantalla: se corren por tandas (la sesión dura 15 minutos) y un fallo ajeno se confirma contra `desarrollo`. Detalle: `../ftd/c3-primer-contacto.md`.
+- 2026-12-31 · Equipo: solo recibe chats quien está activo y no es observador; gerente y asesor tienen plantillas y difusiones por defecto. Detalle: `../sdd/specs/equipo-reparto-seguro.md`.

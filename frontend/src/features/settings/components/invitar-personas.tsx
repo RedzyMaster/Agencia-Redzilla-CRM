@@ -44,8 +44,9 @@ export function InvitarPersonas({ cupos, onClose }: { cupos: number | null; onCl
   const { invite } = useTeamMutations();
   const [texto, setTexto] = useState("");
   const [role, setRole] = useState<AccountRole>("ADVISOR");
-  const [plantillas, setPlantillas] = useState(false);
-  const [difusiones, setDifusiones] = useState(false);
+  // Gerente y asesor envían por defecto; aquí se puede quitar antes de invitar.
+  const [plantillas, setPlantillas] = useState(true);
+  const [difusiones, setDifusiones] = useState(true);
   const [enlaces, setEnlaces] = useState<{ correo: string; enlace: string }[]>([]);
   const [fallos, setFallos] = useState<string[]>([]);
   const [enviando, setEnviando] = useState(false);
@@ -114,7 +115,7 @@ export function InvitarPersonas({ cupos, onClose }: { cupos: number | null; onCl
         </fieldset>
         {conPermisosExtra(role) ? (
           <fieldset className="space-y-2">
-            <legend className="mb-1.5 text-[13px] font-semibold">Permisos extra</legend>
+            <legend className="mb-1.5 text-[13px] font-semibold">Envíos</legend>
             <div className="flex items-center gap-3 text-sm">
               <Switch checked={plantillas} onCheckedChange={setPlantillas} label="Podrá crear plantillas" /> Puede crear plantillas
             </div>

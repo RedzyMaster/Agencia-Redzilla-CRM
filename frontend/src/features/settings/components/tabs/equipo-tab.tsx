@@ -268,7 +268,7 @@ export function TeamTab() {
             <div aria-hidden className={cn("hidden px-5 pb-2 text-[11px] font-bold tracking-wide text-muted uppercase", COLUMNAS)}>
               <span>Persona</span>
               <span>Rol</span>
-              <span>Permisos extra</span>
+              <span>Envíos</span>
               <span>Cómo va</span>
               <span>Acceso</span>
             </div>

@@ -48,7 +48,8 @@ test.describe("Aislamiento entre empresas", () => {
     const respuesta = await lista;
     expect(respuesta.status()).toBe(200);
     expect((await respuesta.json()).items).toEqual([]);
-    await expect(app.getByRole("heading", { name: "Bandeja", exact: true })).toBeVisible();
+    // Una empresa sin WhatsApp conectado ve primero la invitación a conectarlo; con uno, la bandeja vacía.
+    await expect(app.getByRole("heading", { name: "Bandeja", exact: true }).or(app.getByRole("heading", { name: "Deja tu WhatsApp" }))).toBeVisible();
     await expect(app.getByText("María Fernanda López")).toHaveCount(0);
     await expect(app.getByText("Laura Gómez")).toHaveCount(0);
   });

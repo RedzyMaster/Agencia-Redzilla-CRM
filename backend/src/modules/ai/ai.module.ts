@@ -7,6 +7,7 @@ import { IdentityModule } from '../identity/identity.module.js';
 import { TagsModule } from '../tags/tags.module.js';
 import { PipelineModule } from '../pipeline/pipeline.module.js';
 import { RoutingModule } from '../routing/routing.module.js';
+import { UsersModule } from '../users/users.module.js';
 import { AdminAiController, AdminPlatformAiController, AiController } from './ai.controller.js';
 import { AiProvidersService } from './ai-providers.service.js';
 import { OpenRouterModelsService } from './openrouter-models.service.js';
@@ -32,7 +33,7 @@ import { MockProvider } from './providers/mock.provider.js';
 const providers = [AnthropicProvider, OpenAiProvider, GeminiProvider, OpenRouterProvider, GroqProvider, MockProvider];
 
 @Module({
-  imports: [InboxModule, IdentityModule, TagsModule, PipelineModule, RoutingModule, TasksModule, BullModule.registerQueue({ name: AI_QUEUE })],
+  imports: [InboxModule, IdentityModule, TagsModule, PipelineModule, RoutingModule, UsersModule, TasksModule, BullModule.registerQueue({ name: AI_QUEUE })],
   controllers: [AiController, AdminAiController, AdminPlatformAiController],
   providers: [
     AiAgentsService,

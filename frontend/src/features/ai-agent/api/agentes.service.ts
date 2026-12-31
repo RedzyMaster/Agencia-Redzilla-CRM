@@ -21,7 +21,7 @@ export interface Agente {
   readFiles: number;
 }
 
-export type AccionDeAgente = "STAGE" | "REMINDER" | "DATA";
+export type AccionDeAgente = "STAGE" | "REMINDER" | "DATA" | "ASSIGN" | "OFF";
 
 export interface ArchivoDelAgente {
   id: string;

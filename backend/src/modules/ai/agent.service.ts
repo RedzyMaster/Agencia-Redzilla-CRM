@@ -399,19 +399,21 @@ export class AgentService {
           if (!(await this.enviarArchivos(accountId, conversationId, archivos, model))) return { enviado, vistos: new Set(history.map((m) => m.id)) };
         }
       }
-      // En entrenamiento van dentro de la propuesta y se hacen solo si alguien la envía.
-      if (!cfg.trainingMode && plan.length) await this.actions.ejecutar(accountId, conversationId, plan);
       // Solo en respuestas al cliente (aquí): en «analyze» atiende una persona y no hay nada que enseñarle a la IA.
       if (turn.notSure) {
         const asked = clientTurns(history).at(-1);
         if (asked) await this.questions.record(accountId, conversationId, withoutCrmContext(asked)).catch((err) => this.logger.warn(`No se pudo guardar la pregunta sin respuesta: ${(err as Error).message}`));
       }
-      if (turn.handoff) {
+      // Si además se asigna a alguien ahora mismo, ese paso ya lo entrega: no se reparte dos veces. Con «Con revisión» la
+      // asignación espera a que envíen la propuesta, así que la entrega no la espera.
+      if (turn.handoff && !(!cfg.trainingMode && plan.some((a) => a.tipo === 'ASSIGN'))) {
         await this.routing.handoff(accountId, conversationId, {
           reason: turn.handoffReason ?? 'Listo para atención personalizada',
           summary: turn.summary,
         });
       }
+      // En entrenamiento van dentro de la propuesta y se hacen solo si alguien la envía.
+      if (!cfg.trainingMode && plan.length) await this.actions.ejecutar(accountId, conversationId, plan);
       return contesto ? { enviado, vistos: new Set(history.map((m) => m.id)) } : undefined;
     }
   }

@@ -78,7 +78,7 @@ const agentSchema = z
     knowledgeBase: configSchema.shape.knowledgeBase.unwrap(),
     qualificationCriteria: configSchema.shape.qualificationCriteria.unwrap(),
     replyDelaySeconds: configSchema.shape.replyDelaySeconds.unwrap(),
-    actions: z.array(z.enum(ACCIONES)).max(3),
+    actions: z.array(z.enum(ACCIONES)).max(ACCIONES.length),
     pauseOnHumanReply: z.boolean(),
   })
   .partial();

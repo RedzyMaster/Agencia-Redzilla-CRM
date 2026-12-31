@@ -893,7 +893,7 @@ export class IdentityService {
     return this.prisma.person.updateMany({ where: { id: personId, ownerId: null }, data: { ownerId } });
   }
 
-  setOwner(personId: string, ownerId: string) {
+  setOwner(personId: string, ownerId: string | null) {
     return this.prisma.person.update({ where: { id: personId }, data: { ownerId } });
   }
 

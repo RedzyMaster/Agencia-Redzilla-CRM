@@ -4,7 +4,10 @@ import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { IdentityService } from '../identity/identity.service.js';
 import { InboxService } from '../inbox/inbox.service.js';
 import { PipelineService } from '../pipeline/pipeline.service.js';
+import { RoutingService } from '../routing/routing.service.js';
+import { UsersService } from '../users/users.service.js';
 import { TasksService } from '../tasks/tasks.service.js';
+import { buscarPersona } from './buscar-persona.js';
 import { aInstante, describir, type Accion, type AccionPedida, type ClaveDeAccion, type ContextoDeAcciones } from './agent-actions.js';
 
 const DIAS_MAXIMOS = 90;
@@ -26,21 +29,30 @@ export class AiActionsService {
     private readonly pipeline: PipelineService,
     private readonly identity: IdentityService,
     private readonly tasks: TasksService,
+    private readonly routing: RoutingService,
+    private readonly users: UsersService,
   ) {}
 
   /** Lo que el modelo necesita saber para pedir acciones. Sin cliente (chat de prueba), las etapas del embudo principal. */
   async contexto(accountId: string, activas: ClaveDeAccion[], personId?: string): Promise<ContextoDeAcciones> {
-    const [cuenta, embudo] = await Promise.all([
+    const [cuenta, embudo, equipo] = await Promise.all([
       this.prisma.account.findUniqueOrThrow({ where: { id: accountId }, select: { timezone: true } }),
       activas.includes('STAGE') ? this.pipeline.etapasParaIa(accountId, personId) : null,
+      activas.includes('ASSIGN') ? this.users.quienesRecibenChats(accountId) : undefined,
     ]);
-    return { activas, zona: cuenta.timezone, ahora: new Date(), embudo };
+    return { activas, zona: cuenta.timezone, ahora: new Date(), embudo, equipo };
   }
 
   /** De lo que pidió el modelo, solo lo encendido y lo que tiene sentido ahora. */
   async planear(accountId: string, conversationId: string, pedida: AccionPedida | null | undefined, ctx: ContextoDeAcciones, dicho: string[]): Promise<Accion[]> {
     if (!pedida || !ctx.activas.length) return [];
     const plan: Accion[] = [];
+    const pedido = pedida.assignTo?.trim().slice(0, 80);
+    // Primero la asignación: lo que venga después (un recordatorio) ya es de quien atiende.
+    if (ctx.activas.includes('ASSIGN') && pedido) {
+      const quien = buscarPersona(pedido, ctx.equipo ?? []);
+      plan.push({ tipo: 'ASSIGN', userId: quien?.userId ?? null, nombre: quien?.name ?? pedido });
+    } else if (ctx.activas.includes('OFF') && pedida.turnOff) plan.push({ tipo: 'OFF' });
     const nombre = pedida.stage?.trim().toLowerCase();
     if (ctx.activas.includes('STAGE') && ctx.embudo && nombre) {
       const destino = ctx.embudo.etapas.find((e) => e.name.trim().toLowerCase() === nombre);
@@ -95,9 +107,11 @@ export class AiActionsService {
     if (!plan.length) return;
     const chat = await this.inbox.findForSystem(accountId, conversationId);
     if (!chat) return;
+    let actual = chat;
     for (const accion of plan) {
       try {
-        const hecha = await this.hacer(accountId, chat, accion);
+        const hecha = await this.hacer(accountId, actual, accion);
+        if (hecha?.tipo === 'ASSIGN') actual = (await this.inbox.findForSystem(accountId, conversationId)) ?? actual;
         if (hecha) await this.inbox.addSystemNote(accountId, conversationId, `🤖 ${describir(hecha, true)}`, 'AI', { kind: 'ai-action', action: hecha as unknown as Record<string, string>, undone: false });
       } catch (e) {
         this.logger.warn(`No se pudo hacer una acción (${accion.tipo}) en el chat ${conversationId}: ${(e as Error).message}`);
@@ -107,6 +121,20 @@ export class AiActionsService {
 
   private async hacer(accountId: string, chat: { id: string; personId: string; assigneeId: string | null; person: { ownerId: string | null } }, accion: Accion): Promise<Accion | null> {
     if (accion.tipo === 'STAGE') return (await this.pipeline.moveByAi(accountId, accion.opportunityId, accion.de.id, accion.a.id)) ? accion : null;
+    if (accion.tipo === 'OFF') {
+      // Si ya se entregó a una persona, la entrega se queda como está.
+      const actual = await this.inbox.findForSystem(accountId, chat.id);
+      await this.inbox.updateForSystem(accountId, chat.id, { aiEnabled: false, ...(actual?.aiState === 'HANDED_OFF' ? {} : { aiState: 'PAUSED' as const }) });
+      return accion;
+    }
+    if (accion.tipo === 'ASSIGN') {
+      // Pudo dejar el equipo mientras la propuesta esperaba.
+      const sigue = !!accion.userId && (await this.users.puedeRecibirTareas(accountId, accion.userId));
+      const antes = await this.inbox.findForSystem(accountId, chat.id);
+      const hecha = { ...accion, userId: sigue ? accion.userId : null, antes: chat.assigneeId, duenoAntes: chat.person.ownerId, duenoDelTrato: (await this.prisma.opportunity.findFirst({ where: { accountId, conversationId: chat.id, closedAt: null }, select: { ownerId: true } }))?.ownerId ?? null, esperaba: antes?.awaitingSince?.toISOString() ?? null };
+      const entrega = await this.routing.handoff(accountId, chat.id, { reason: describir(hecha, true), ...(hecha.userId ? { toUserId: hecha.userId } : {}) });
+      return { ...hecha, tareaId: entrega?.tareaId ?? null };
+    }
     if (accion.tipo === 'DATA') {
       // El correo se guarda en minúsculas: así se reconoce al deshacer.
       const valor = accion.campo === 'email' ? accion.valor.toLowerCase() : accion.valor;
@@ -119,6 +147,15 @@ export class AiActionsService {
     if (!responsable || (await this.tasks.recordatorioDeIaPendiente(accountId, chat.id))) return null;
     const tarea = await this.tasks.createForSystem(accountId, { title: accion.titulo, dueAt: accion.cuando, conversationId: chat.id, personId: chat.personId, assigneeId: responsable, isReminder: true, suggestedByAi: true, reason: 'Lo anotó Redzy en el chat' });
     return { ...accion, taskId: tarea.id };
+  }
+
+  /** ¿Alguien del equipo escribió o reasignó el chat después de lo que hizo Redzy? */
+  private async tocadoDespues(accountId: string, conversationId: string, desde: Date): Promise<boolean> {
+    const [respuesta, reparto] = await Promise.all([
+      this.prisma.message.findFirst({ where: { accountId, conversationId, direction: 'OUTBOUND', senderType: 'USER', type: { not: 'NOTE' }, createdAt: { gt: desde } }, select: { id: true } }),
+      this.prisma.assignmentLog.findFirst({ where: { accountId, conversationId, createdAt: { gt: desde } }, select: { id: true } }),
+    ]);
+    return !!respuesta || !!reparto;
   }
 
   /** Devuelve las cosas como estaban, salvo que alguien las haya cambiado después. */
@@ -138,7 +175,25 @@ export class AiActionsService {
       else if (accion.tipo === 'REMINDER') listo = !!accion.taskId && (await this.tasks.undoCreated(accion.taskId, { title: accion.titulo, dueAt: accion.cuando }));
       else {
         const chat = await this.inbox.findForSystem(accountId, conversationId);
-        listo = !!chat && (await this.identity.vaciarSiSigue(accountId, chat.personId, accion.campo, accion.valor));
+        if (accion.tipo === 'DATA') listo = !!chat && (await this.identity.vaciarSiSigue(accountId, chat.personId, accion.campo, accion.valor));
+        else if (chat && chat.status !== 'RESOLVED' && !(await this.tocadoDespues(accountId, conversationId, nota.createdAt))) {
+          if (accion.tipo === 'OFF') {
+            // Solo si sigue apagada. Una entrega a una persona no se deshace con esto.
+            if (!chat.aiEnabled) {
+              await this.inbox.updateForSystem(accountId, conversationId, { aiEnabled: true, ...(chat.aiState === 'PAUSED' ? { aiState: 'ATTENDING' as const, status: 'BOT' as const, slaDueAt: null } : {}) });
+              listo = true;
+            }
+          } else if (chat.aiState === 'HANDED_OFF' && (!accion.userId || chat.assigneeId === accion.userId)) {
+            if (chat.assigneeId !== (accion.antes ?? null)) await this.routing.assign(accountId, conversationId, accion.antes ?? null, 'MANUAL', { fromUserId: chat.assigneeId });
+            await this.identity.setOwner(chat.personId, accion.duenoAntes ?? null);
+            await this.pipeline.setOwnerForConversation(accountId, conversationId, accion.duenoDelTrato ?? null);
+            if (accion.tareaId) await this.tasks.undoCreated(accion.tareaId);
+            // Si el cliente escribió después y nadie le contestó, sigue esperando.
+            const escribio = await this.prisma.message.findFirst({ where: { accountId, conversationId, direction: 'INBOUND', createdAt: { gt: nota.createdAt } }, select: { id: true } });
+            await this.inbox.updateForSystem(accountId, conversationId, { aiEnabled: true, aiState: 'ATTENDING', status: 'BOT', slaDueAt: null, awaitingSince: escribio ? chat.awaitingSince : accion.esperaba ? new Date(accion.esperaba) : null });
+            listo = true;
+          }
+        }
       }
     } finally {
       if (!listo) await this.inbox.marcarAccion(accountId, messageId, { kind: 'ai-action', action: accion as unknown as Record<string, string>, undone: false }, true);

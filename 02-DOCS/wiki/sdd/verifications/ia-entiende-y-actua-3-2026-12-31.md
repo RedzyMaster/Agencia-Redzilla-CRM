@@ -6,7 +6,7 @@ tags: [sdd, verification]
 timestamp: 2026-12-31T18:05:00Z
 topic: sdd
 slug: ia-entiende-y-actua
-source_state: 5c1030b9 (clean salvo documentación)
+source_state: 5c1030b9 (código); después solo documentación
 ---
 
 # Parte 3: acciones del agente
@@ -34,3 +34,6 @@ Revertir la unión de la PR. La migración `20270113140000_ia_acciones` solo añ
 ## Decisiones de revisión
 - No se ejecutó `finding-verifier`: cada hallazgo corregido tiene una prueba.
 - Se dejan como están: un correo dicho en un chat, sin otro dato, sigue reconociendo al contacto; si un campo de `actions` viene mal, se descartan todas; rechazar la sugerencia de unión deja el correo en quien lo escribió.
+
+## Pendiente (ronda 3, no corregido)
+- Si una persona quita de la ficha un correo que anotó Redzy y el dato sigue en la conversación reciente, Redzy puede volver a anotarlo (`identity.service.ts`, `setEmail` y `llenarSiVacio`). Queda con nota y «Deshacer». Arreglo propuesto: no repetir un dato que ya tiene nota de acción en el contacto.

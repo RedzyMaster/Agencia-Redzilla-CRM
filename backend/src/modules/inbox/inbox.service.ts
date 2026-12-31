@@ -2027,10 +2027,11 @@ export class InboxService {
    */
   private async iaAlResponderUnaPersona(accountId: string, chat: { status: string; aiState: string; channelId: string; personId: string }) {
     if (chat.aiState !== 'ATTENDING') return { pausaLaIa: false, sigue: false };
-    const cfg: { trainingMode: boolean; pauseOnHumanReply?: boolean } | null = await this.ajustesDeIa(accountId, chat);
+    const cfg: { enabled?: boolean; autoReply?: boolean; trainingMode: boolean; pauseOnHumanReply?: boolean } | null = await this.ajustesDeIa(accountId, chat);
     if (cfg?.trainingMode) return { pausaLaIa: false, sigue: false };
     const pausaLaIa = cfg?.pauseOnHumanReply !== false;
-    return { pausaLaIa, sigue: !pausaLaIa && chat.status === 'BOT' };
+    // Si el agente no va a contestar (apagado, o sin responder solo), el chat no se puede quedar como atendido por él.
+    return { pausaLaIa, sigue: !pausaLaIa && chat.status === 'BOT' && cfg?.enabled !== false && cfg?.autoReply !== false };
   }
 
   private async enEntrenamiento(accountId: string, chat: { channelId: string; personId: string }) {

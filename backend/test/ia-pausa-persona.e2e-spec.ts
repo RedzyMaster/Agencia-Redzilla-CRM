@@ -8,6 +8,7 @@ import { AppModule } from '../src/app.module.js';
 import { PrismaService } from '../src/infrastructure/prisma/prisma.service.js';
 import { AgentService } from '../src/modules/ai/agent.service.js';
 import { AiGatewayService } from '../src/modules/ai/ai-gateway.service.js';
+import { InboxService } from '../src/modules/inbox/inbox.service.js';
 
 describe('Redzy cuando responde una persona', () => {
   let app: INestApplication<App>;
@@ -85,6 +86,38 @@ describe('Redzy cuando responde una persona', () => {
     const id = await chatNuevo();
     await asesor(id);
     expect((await chat(id)).aiState).toBe('PAUSED');
+  });
+
+  const delTelefono = async (id: string) => {
+    const c = await prisma.conversation.findUniqueOrThrow({ where: { id } });
+    await app.get(InboxService).ingestFromPhone({ accountId, channelId: c.channelId, externalMessageId: `eco-${id}`, direction: 'OUTBOUND', type: 'TEXT', body: 'Desde el celular', timestamp: new Date().toISOString() } as never, c.personId, { sinEsperar: true });
+  };
+
+  it('apagado y el agente sin contestar solo: la respuesta de la persona deja el chat abierto', async () => {
+    await pedir('put', `/ai/agents/${agente}`).send({ pauseOnHumanReply: false }).expect(200);
+    const id = await chatNuevo();
+    await pedir('put', `/ai/agents/${agente}`).send({ state: 'OFF' }).expect(200);
+    await asesor(id);
+    expect((await chat(id)).status).toBe('OPEN');
+    await pedir('put', `/ai/agents/${agente}`).send({ state: 'ACTIVE' }).expect(200);
+  });
+
+  it('apagado: responder desde el teléfono tampoco pausa; encendido sí', async () => {
+    await pedir('put', `/ai/agents/${agente}`).send({ pauseOnHumanReply: false }).expect(200);
+    const sigue = await chatNuevo();
+    await delTelefono(sigue);
+    expect(await chat(sigue)).toMatchObject({ aiState: 'ATTENDING', status: 'BOT' });
+    await pedir('put', `/ai/agents/${agente}`).send({ pauseOnHumanReply: true }).expect(200);
+    const para = await chatNuevo();
+    await delTelefono(para);
+    expect((await chat(para)).aiState).toBe('PAUSED');
+  });
+
+  it('al duplicar el agente se copia el ajuste', async () => {
+    await pedir('put', `/ai/agents/${agente}`).send({ pauseOnHumanReply: false }).expect(200);
+    const copiaDe = (await pedir('post', `/ai/agents/${agente}/duplicate`).send({}).expect(201)).body as { id: string; pauseOnHumanReply: boolean };
+    expect(copiaDe.pauseOnHumanReply).toBe(false);
+    await pedir('delete', `/ai/agents/${copiaDe.id}`).expect(200);
   });
 
   it('apagado: Redzy sigue, no contesta al asesor y contesta lo siguiente del cliente', async () => {

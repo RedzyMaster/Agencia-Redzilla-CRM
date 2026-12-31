@@ -172,6 +172,31 @@ describe('Archivos que el agente envía (e2e)', () => {
     expect(JSON.stringify(pedidos.at(-1)!.messages)).toContain('[Enviaste: catalogo.png]');
   });
 
+  it('un nombre sin extensión le llega al cliente con la de su tipo', async () => {
+    await pedir(duena, 'patch', `/ai/agents/${agente}/files/${foto}`).send({ name: 'Lista de precios' }).expect(200);
+    await delCliente('los precios');
+    pide = ['A1'];
+    await turno();
+    expect((await conArchivo()).at(-1)!.attachment).toMatchObject({ fileName: 'Lista de precios.png' });
+    await pedir(duena, 'patch', `/ai/agents/${agente}/files/${foto}`).send({ name: 'catalogo.png' }).expect(200);
+  });
+
+  it('guiones bajos y porcentajes no se toman como comodines, y los signos de ruta no se aceptan', async () => {
+    const lugarNuevo = (name: string) => pedir(duena, 'post', `/ai/agents/${agente}/files/location`).send({ name, lat: 1, lng: 1 });
+    const creados: string[] = [];
+    for (const name of ['Sede 1', 'Sede_1', '100%', 'Fin \\']) creados.push((await lugarNuevo(name).expect(201)).body.id as string);
+    await lugarNuevo('sede_1').expect(400);
+    await pedir(duena, 'patch', `/ai/agents/${agente}/files/${foto}`).send({ name: 'Precios 1/2' }).expect(400);
+    await subir(duena, 'Precios: hoy.png', 'image/png', PNG).expect(400);
+    for (const id of creados) await pedir(duena, 'delete', `/ai/agents/${agente}/files/${id}`).expect(200);
+  });
+
+  it('otro agente puede usar el mismo nombre', async () => {
+    const otro = (await pedir(duena, 'post', '/ai/agents').send({ name: 'Otro' }).expect(201)).body.id as string;
+    await pedir(duena, 'post', `/ai/agents/${otro}/files/location`).send({ name: 'El local', lat: 1, lng: 1 }).expect(201);
+    await pedir(duena, 'delete', `/ai/agents/${otro}`).expect(200);
+  });
+
   it('si un archivo no sale, el chat pasa a una persona con el motivo', async () => {
     const antes = (await conArchivo()).length;
     const lectura = vi.spyOn(app.get(MediaStorageService, { strict: false }), 'read').mockRejectedValueOnce(new Error('disco'));

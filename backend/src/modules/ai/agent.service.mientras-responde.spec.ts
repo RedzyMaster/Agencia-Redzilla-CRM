@@ -109,3 +109,71 @@ describe('Mensajes que llegan mientras la IA contesta', () => {
     expect(inbox.sendAsAi).not.toHaveBeenCalled();
   });
 });
+
+describe('Descartar y volver a esperar', () => {
+  const asesor = (mensajes: Mensaje[]) => mensajes.push({ id: `p${mensajes.length}`, type: 'TEXT', direction: 'OUTBOUND', senderType: 'USER', body: 'Ya te cuento', createdAt: new Date() } as Mensaje);
+
+  it('si una persona contestó mientras pensaba y no hay nada más del cliente, no sale ni se agenda nada', async () => {
+    const m = montar({ alPensar: (v) => void (v === 1 && asesor(m.mensajes)) });
+    await m.agent.runTurn('acc-1', 'c1', 'reply');
+    expect(m.inbox.sendAsAi).not.toHaveBeenCalled();
+    expect(m.queue.add).not.toHaveBeenCalled();
+  });
+
+  it.each([0, 2])('si el cliente escribió después de la persona, se vuelve a esperar (con %i descartes ya hechos)', async (descartes) => {
+    const m = montar({ alPensar: (v, escribe) => void (v === 1 && (asesor(m.mensajes), escribe('¿Y envían a Cali?'))) });
+    await m.agent.runTurn('acc-1', 'c1', 'reply', descartes);
+    expect(m.inbox.sendAsAi).not.toHaveBeenCalled();
+    expect(m.queue.add).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['un toque de botón', 'Sí', { payload: { chosenId: `${FLOW_BUTTON_PREFIX}abc` } }],
+    ['una llamada', 'Llamada entrante', { type: 'CALL' as const }],
+    ['historial importado', 'Hola', { imported: true }],
+    ['una nota del equipo', 'ojo', { type: 'NOTE' as never }],
+    ['algo sin texto ni archivo legible', null, {}],
+  ])('%s no hace descartar la respuesta', async (_caso, body, extra) => {
+    const { agent, inbox, queue } = montar({ alPensar: (v, escribe) => void (v === 1 && escribe(body, extra)) });
+    await agent.runTurn('acc-1', 'c1', 'reply');
+    expect(inbox.sendAsAi).toHaveBeenCalledTimes(1);
+    expect(queue.add).not.toHaveBeenCalled();
+  });
+
+  it('la espera cuenta desde el último mensaje del cliente', async () => {
+    const { agent, gateway, queue } = montar({
+      alPensar: (v, escribe) => {
+        if (v !== 1) return;
+        escribe('uno').createdAt = new Date(Date.now() - 60_000);
+        escribe('dos').createdAt = new Date(Date.now() - 5_000);
+      },
+    });
+    gateway.config.mockResolvedValue({ autoReply: true, trainingMode: false, replyDelaySeconds: 120 } as never);
+    await agent.runTurn('acc-1', 'c1', 'reply');
+    const { delay } = queue.add.mock.calls[0][2] as { delay: number };
+    expect(delay).toBeGreaterThan(110_000);
+    expect(delay).toBeLessThanOrEqual(115_000);
+  });
+
+  it('un mensaje durante la nueva espera reemplaza el turno agendado y conserva la cuenta', async () => {
+    const { agent, queue } = montar();
+    const quitar = vi.fn(async () => {});
+    queue.getJob.mockImplementation((async (id: string) => (id === 'reply_c1_otra1' ? { isActive: async () => false, remove: quitar, data: { descartes: 1, pendientes: ['m9'] } } : undefined)) as never);
+    await (agent as unknown as { debounce(k: string, a: string, c: string, d: number): Promise<void> }).debounce('reply', 'acc-1', 'c1', 1000);
+    expect(quitar).toHaveBeenCalled();
+    expect(queue.add).toHaveBeenCalledWith('reply', { accountId: 'acc-1', conversationId: 'c1', descartes: 1, pendientes: ['m9'] }, expect.objectContaining({ jobId: 'reply_c1' }));
+  });
+
+  it('descartar en la segunda vuelta no pierde lo que la primera respuesta no vio', async () => {
+    const { agent, inbox, queue, mensajes, gateway } = montar({ alPensar: (v, escribe) => void (v === 2 && escribe('C')) });
+    inbox.sendAsAi.mockImplementationOnce(async () => {
+      mensajes.push({ id: 'b', type: 'TEXT', direction: 'INBOUND', body: 'B', createdAt: new Date() });
+      mensajes.push({ id: 'r', type: 'TEXT', direction: 'OUTBOUND', body: 'Respuesta 1', createdAt: new Date() });
+    });
+    await agent.runTurn('acc-1', 'c1', 'reply');
+    expect(queue.add).toHaveBeenCalledWith('reply', expect.objectContaining({ pendientes: ['b'] }), expect.anything());
+    // El turno reagendado vuelve a ver B como lo que falta por contestar, antes de C.
+    await agent.runTurn('acc-1', 'c1', 'reply', 1, ['b']);
+    expect(gateway.run.mock.calls.at(-1)![1].messages.at(-1)!.content).toBe('B\nC');
+  });
+});

@@ -17,6 +17,7 @@ const MAXIMO = 10;
 const ACEPTA = ".pdf,.jpg,.jpeg,.png,.mp4,.3gp,.ogg,.mp3,.m4a,.aac,.amr,application/pdf,image/jpeg,image/png,video/mp4,video/3gpp,audio/ogg,audio/mpeg,audio/mp4,audio/aac,audio/amr";
 const VACIO = { name: "", punto: "", address: "", whenToSend: "" };
 const REPETIDO = "Ya hay algo con ese nombre";
+const SIGNOS = /[<>:"|?*\\/]/;
 
 /** Recorta un nombre largo sin quitarle la extensión. */
 const recortar = (nombre: string) => (nombre.length <= 100 ? nombre : nombre.slice(0, 100 - (nombre.length - nombre.lastIndexOf("."))) + nombre.slice(nombre.lastIndexOf("."))).slice(0, 100);
@@ -48,9 +49,10 @@ export function ParaEnviar({ agenteId, canEdit }: { agenteId: string; canEdit: b
     onError,
     onSettled: releer,
   });
-  const errorDe = (nombre: string, otros: string[]) => (!nombre.trim() ? "Ponle un nombre" : otros.some((o) => igual(o, nombre)) ? REPETIDO : null);
+  const errorDe = (nombre: string, otros: string[], esArchivo = true) =>
+    !nombre.trim() ? "Ponle un nombre" : esArchivo && SIGNOS.test(nombre) ? 'Sin estos signos: / \\ : ? * " < > |' : otros.some((o) => igual(o, nombre)) ? REPETIDO : null;
   const errores = porSubir.map((p, i) => errorDe(p.name, [...lista.map((a) => a.name), ...porSubir.slice(0, i).map((x) => x.name)]));
-  const errorNuevo = renombrar ? errorDe(renombrar.name, lista.filter((a) => a.id !== renombrar.id).map((a) => a.name)) : null;
+  const errorNuevo = renombrar ? errorDe(renombrar.name, lista.filter((a) => a.id !== renombrar.id).map((a) => a.name), lista.find((a) => a.id === renombrar.id)?.kind !== "LOCATION") : null;
   const borrar = useMutation({ mutationFn: (id: string) => agentesService.removeFile(agenteId, id), onSuccess: () => setQuitar(null), onError, onSettled: releer });
   const punto = coordenadas(lugar?.punto ?? "");
   const agregarLugar = useMutation({

@@ -139,9 +139,14 @@ export class AiAgentFilesService {
     }, fila.name);
   }
 
+  /** Un archivo sale al cliente con este nombre: sin signos que habría que quitarle a escondidas. */
+  private nombreSinSignos(name: string) {
+    if (/[<>:"|?*\\/]/.test(name)) throw new BadRequestException('El nombre no puede llevar / \\ : ? * " < > |');
+  }
+
   /** En las instrucciones se nombra cada cosa para enviar: dos con el mismo nombre no se distinguirían. */
   private async nombreLibre(accountId: string, agentId: string, name: string, salvo?: string) {
-    const otro = await this.prisma.aiAgentFile.findFirst({ where: { accountId, agentId, use: 'SEND', name: { equals: name, mode: 'insensitive' }, ...(salvo ? { id: { not: salvo } } : {}) }, select: { id: true } });
+    const otro = await this.prisma.aiAgentFile.findFirst({ where: { accountId, agentId, use: 'SEND', name: { equals: name.replace(/[\\%_]/g, '\\$&'), mode: 'insensitive' }, ...(salvo ? { id: { not: salvo } } : {}) }, select: { id: true } });
     if (otro) throw new BadRequestException(`Ya hay algo para enviar con ese nombre: «${name}»`);
   }
 
@@ -160,6 +165,7 @@ export class AiAgentFilesService {
     const accountId = await this.cuentaDelAgente(agentId);
     const tipo = tipoDeConocimiento(input.mimeType);
     if (!PARA_ENVIAR.has(tipo)) throw new BadRequestException(NO_SE_ENVIA);
+    if (input.fileName) this.nombreSinSignos(input.fileName);
     const archivo = validarSubida({ mimeType: tipo, fileName: input.fileName, data: input.data });
     const fila = await this.guardar(accountId, agentId, 'SEND', input.data, { kind: archivo.kind, name: archivo.fileName, mimeType: tipo, status: 'READY', whenToSend: frase(input.whenToSend) });
     await this.audit.log('ai.agent.file.added', 'AiAgent', agentId, { fileId: fila.id, kind: archivo.kind });
@@ -184,6 +190,7 @@ export class AiAgentFilesService {
     const accountId = await this.cuentaDelAgente(agentId);
     const actual = await this.fila(accountId, agentId, id);
     const name = input.name?.trim();
+    if (name && actual.use === 'SEND' && actual.kind !== 'LOCATION') this.nombreSinSignos(name);
     await this.turnos.exclusive(`archivos:${agentId}`, async () => {
       if (name && actual.use === 'SEND') await this.nombreLibre(accountId, agentId, name, id);
       await this.prisma.aiAgentFile.updateMany({

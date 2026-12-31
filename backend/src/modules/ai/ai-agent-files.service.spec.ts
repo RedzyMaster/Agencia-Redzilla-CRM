@@ -25,7 +25,7 @@ function montar(fila: Record<string, unknown> = {}, filas: Record<string, unknow
   const como = <T>(fn: () => Promise<T>) => TenantContext.run({ userId: 'u1', accountId: 'acc-1', role: 'OWNER', isPlatformAdmin: false }, fn);
   const subirTexto = (data: Buffer) => como(() => servicio.upload('ag1', { data, mimeType: 'text/plain', fileName: 'a.txt' }));
   const loGuardado = () => (prisma.aiAgentFile.updateMany.mock.calls as unknown as [{ data: { readText?: string } }][]).map((c) => c[0].data.readText).find(Boolean);
-  return { servicio, prisma, reader, como, subirTexto, loGuardado };
+  return { servicio, prisma, storage, inbox, reader, como, subirTexto, loGuardado };
 }
 
 describe('Archivos del agente: volver a leer, copiar y lo que ve la pantalla', () => {
@@ -79,6 +79,49 @@ describe('Archivos del agente: volver a leer, copiar y lo que ve la pantalla', (
     await m.como(() => m.servicio.retry('ag1', 'f1'));
     await m.como(() => m.servicio.retry('ag1', 'f1'));
     expect(m.reader.readLoose).toHaveBeenCalledTimes(3);
+  });
+
+  it.each([
+    ['audio/ogg', 'audio/ogg', Buffer.from('OggS....')],
+    ['audio/mpeg', 'audio/mpeg', Buffer.from('ID3.....')],
+    ['audio/mp4', 'audio/mp4', Buffer.from('....ftypM4A ')],
+    ['audio/aac', 'audio/aac', Buffer.from([0xff, 0xf1, 0, 0])],
+    ['audio/x-m4a', 'audio/mp4', Buffer.from('....ftypM4A ')],
+    ['audio/mp3', 'audio/mpeg', Buffer.from('ID3.....')],
+    ['image/jpeg', 'image/jpeg', Buffer.from([0xff, 0xd8, 0xff, 0xe0])],
+  ])('admite %s y se lo manda al lector como %s', async (declarado, tipo, data) => {
+    const m = montar({ kind: tipo.startsWith('audio') ? 'AUDIO' : 'IMAGE', mimeType: tipo });
+    await m.como(() => m.servicio.upload('ag1', { data, mimeType: declarado, fileName: 'a' }));
+    expect(m.reader.readLoose).toHaveBeenCalledWith('acc-1', tipo, data, true);
+  });
+
+  it('si no se puede leer, guarda el motivo que dio el lector', async () => {
+    const m = montar();
+    m.reader.readLoose.mockResolvedValue({ ok: false, reason: 'Redzy agotó su tope de hoy' } as never);
+    await m.como(() => m.servicio.retry('ag1', 'f1'));
+    expect(m.prisma.aiAgentFile.updateMany).toHaveBeenLastCalledWith(expect.objectContaining({ data: { status: 'FAILED', readText: null, readError: 'Redzy agotó su tope de hoy' } }));
+  });
+
+  it('el espacio apartado para subir se devuelve, salga bien o mal', async () => {
+    const m = montar();
+    const subir = () => m.como(() => m.servicio.upload('ag1', { data: Buffer.from('%PDF-1.4'), mimeType: 'application/pdf', fileName: 'a.pdf' }));
+    await subir();
+    m.prisma.aiAgentFile.create.mockRejectedValueOnce(new Error('cae la base'));
+    await expect(subir()).rejects.toThrow('cae la base');
+    expect(m.inbox.liberarEspacio.mock.calls).toEqual([['acc-1', 8], ['acc-1', 8]]);
+    expect(m.storage.remove).toHaveBeenCalledWith('acc-1', 'acc-1/x');
+  });
+
+  it('un texto de solo espacios no cuenta como leído', async () => {
+    const m = montar({ kind: 'TEXT', mimeType: 'text/plain' });
+    await m.subirTexto(Buffer.from('   \n  '));
+    expect(m.prisma.aiAgentFile.updateMany).toHaveBeenLastCalledWith(expect.objectContaining({ data: { status: 'FAILED', readText: null, readError: 'El archivo está vacío' } }));
+  });
+
+  it('la lista los ordena igual que las instrucciones: del más antiguo al más nuevo', async () => {
+    const m = montar();
+    await m.como(() => m.servicio.list('ag1'));
+    expect(m.prisma.aiAgentFile.findMany).toHaveBeenCalledWith(expect.objectContaining({ orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] }));
   });
 
   it('quita el carácter nulo, que la base no admite', async () => {

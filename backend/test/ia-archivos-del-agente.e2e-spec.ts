@@ -20,7 +20,7 @@ describe('Archivos del agente (HTTP)', () => {
   let gateway: AiGatewayService;
   let disco: MediaStorageService;
   type Sesion = { token: string; accountId: string };
-  let duena: Sesion, gerente: Sesion, asesor: Sesion, otra: Sesion;
+  let duena: Sesion, gerente: Sesion, asesor: Sesion, observador: Sesion, otra: Sesion;
   let agente = '';
 
   const login = async (email: string): Promise<Sesion> => {
@@ -47,6 +47,7 @@ describe('Archivos del agente (HTTP)', () => {
     duena = await login('daniel@redzilla.co');
     gerente = await login('gerente@redzilla.co');
     asesor = await login('asesor1@redzilla.co');
+    observador = await login('observador@redzilla.co');
     otra = await login('dueno@sonrisa.co');
     await limpiar();
     agente = ((await pedir(duena, 'get', '/ai/agents').expect(200)).body as { id: string }[])[0].id;
@@ -73,6 +74,8 @@ describe('Archivos del agente (HTTP)', () => {
     const lector = vi.spyOn(gateway, 'readFile').mockRejectedValueOnce(new Error('sin cupo'));
     const { body } = await subir(duena, agente, 'precios.pdf', 'application/pdf', PDF).expect(201);
     expect(body).toMatchObject({ status: 'FAILED', readError: 'El lector no está disponible ahora' });
+    // El que falló no cuenta como «qué debe saber»: solo el texto leído de antes.
+    expect(((await pedir(duena, 'get', `/ai/agents/${agente}`).expect(200)).body as { readFiles: number }).readFiles).toBe(1);
     lector.mockResolvedValue('Corte: 30.000');
     const otraVez = await pedir(duena, 'post', `/ai/agents/${agente}/files/${body.id}/retry`).expect(200);
     expect(otraVez.body).toMatchObject({ status: 'READY', readError: null });
@@ -87,7 +90,7 @@ describe('Archivos del agente (HTTP)', () => {
     await subir(duena, agente, 'a.pdf', 'application/pdf', Buffer.from('no soy un pdf')).expect(400);
   });
 
-  it('otra empresa no ve, sube, reintenta ni quita; la gerencia solo ve; un asesor nada', async () => {
+  it('otra empresa no ve, sube, reintenta ni quita; la gerencia solo ve; asesor y observador nada', async () => {
     const [archivo] = await archivos(agente);
     await pedir(otra, 'get', `/ai/agents/${agente}/files`).expect(404);
     await subir(otra, agente, 'x.txt', 'text/plain', Buffer.from('hola')).expect(404);
@@ -97,7 +100,12 @@ describe('Archivos del agente (HTTP)', () => {
     await subir(gerente, agente, 'x.txt', 'text/plain', Buffer.from('hola')).expect(403);
     await pedir(gerente, 'delete', `/ai/agents/${agente}/files/${archivo.id}`).expect(403);
     await pedir(gerente, 'post', `/ai/agents/${agente}/files/${archivo.id}/retry`).expect(403);
-    await pedir(asesor, 'get', `/ai/agents/${agente}/files`).expect(403);
+    for (const u of [asesor, observador]) {
+      await pedir(u, 'get', `/ai/agents/${agente}/files`).expect(403);
+      await subir(u, agente, 'x.txt', 'text/plain', Buffer.from('hola')).expect(403);
+      await pedir(u, 'post', `/ai/agents/${agente}/files/${archivo.id}/retry`).expect(403);
+      await pedir(u, 'delete', `/ai/agents/${agente}/files/${archivo.id}`).expect(403);
+    }
     expect(await archivos(agente)).toHaveLength(1);
   });
 

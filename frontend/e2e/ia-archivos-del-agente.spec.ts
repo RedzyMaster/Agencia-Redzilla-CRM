@@ -32,7 +32,7 @@ test.describe("Archivos del agente", () => {
     const nombre = `horarios-${info.project.name}.txt`;
     await zona.getByLabel("Subir archivos").setInputFiles({ name: nombre, mimeType: "text/plain", buffer: Buffer.from("Abrimos de lunes a sábado") });
     const fila = zona.getByTestId("archivo").filter({ hasText: nombre });
-    await expect(fila.getByText("Leído")).toBeVisible();
+    await expect(fila.getByText("Leído", { exact: true })).toBeVisible();
     expect(await desplazamientoHorizontal(app)).toBe(0);
     await app.screenshot({ path: `e2e/capturas/ia-archivos/${info.project.name}-pantalla.png`, fullPage: true });
 

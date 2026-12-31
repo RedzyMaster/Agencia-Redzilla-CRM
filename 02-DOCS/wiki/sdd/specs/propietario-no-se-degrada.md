@@ -57,6 +57,7 @@ Cambiar de propietario.
 
 - AC1 Invitar el correo del propietario (sin importar mayúsculas) responde 400.
 - AC2 Aceptar con otro rol una invitación pendiente del propietario responde 400 y sigue siendo propietario.
+- AC3 Nadie pasa a ser propietario cambiando su cargo en Equipo.
 
 ## Points to clarify
 

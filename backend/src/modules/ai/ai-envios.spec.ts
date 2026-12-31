@@ -155,7 +155,7 @@ describe('Envío por el canal, memoria, cupo y lista', () => {
 
   const lista = (count: (a: { where: { use?: string } }) => Promise<number>) => {
     const prisma = { aiAgent: { count: async () => 1 }, aiAgentFile: { count, create: vi.fn(async () => ({ id: 'f1' })), findFirst: async () => ({ id: 'f1' }) } };
-    return new AiAgentFilesService(prisma as never, {} as never, { reservarEspacioYGuardar: async () => 'acc-1/x', liberarEspacio: () => {} } as never, {} as never, { log: vi.fn() } as never);
+    return new AiAgentFilesService(prisma as never, {} as never, { reservarEspacioYGuardar: async () => 'acc-1/x', liberarEspacio: () => {} } as never, {} as never, { log: vi.fn() } as never, {} as never);
   };
 
   it('los 10 de «sabe» y los 10 de «envía» se cuentan aparte', async () => {

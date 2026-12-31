@@ -94,6 +94,7 @@ const MAX_PRUEBA = 14 * 1024 * 1024;
 const pruebas = new UploadGate(2);
 /** Lo que aprende un agente tiene sus propios turnos: no deja sin prueba a otras cuentas. */
 const aprendizajes = new UploadGate(3);
+const sitioSchema = z.object({ urls: z.array(z.string().max(500)).min(1).max(30), todo: z.boolean() });
 
 const priceSchema = z.object({
   provider: z.string().min(1),
@@ -142,6 +143,13 @@ export class AiController {
       const archivo = { data: await readLimitedBody(req, MAX_BYTES_ARCHIVO), mimeType: tipo, fileName: nombre };
       return paraEnviar ? this.agentFiles.uploadToSend(id, archivo) : this.agentFiles.upload(id, archivo);
     });
+  }
+
+  @AccountScoped('OWNER', 'ADMIN')
+  @Post('agents/:id/files/website')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  addSite(@Param('id') id: string, @Body({ schema: sitioSchema }) body: z.infer<typeof sitioSchema>) {
+    return this.agentFiles.addSite(id, body);
   }
 
   @AccountScoped('OWNER', 'ADMIN')

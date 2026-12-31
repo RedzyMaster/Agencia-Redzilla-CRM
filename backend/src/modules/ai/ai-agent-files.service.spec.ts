@@ -21,7 +21,7 @@ function montar(fila: Record<string, unknown> = {}, filas: Record<string, unknow
   const storage = { read: vi.fn(async () => Buffer.from('%PDF-1.4')), remove: vi.fn() };
   const inbox = { reservarEspacioYGuardar: vi.fn(async () => 'acc-1/x'), liberarEspacio: vi.fn() };
   const reader = { readLoose: vi.fn(async () => ({ ok: true, text: 'x' })) };
-  const servicio = new AiAgentFilesService(prisma as never, storage as never, inbox as never, reader as never, { log: vi.fn() } as never);
+  const servicio = new AiAgentFilesService(prisma as never, storage as never, inbox as never, reader as never, { log: vi.fn() } as never, {} as never);
   const como = <T>(fn: () => Promise<T>) => TenantContext.run({ userId: 'u1', accountId: 'acc-1', role: 'OWNER', isPlatformAdmin: false }, fn);
   const subirTexto = (data: Buffer) => como(() => servicio.upload('ag1', { data, mimeType: 'text/plain', fileName: 'a.txt' }));
   const loGuardado = () => (prisma.aiAgentFile.updateMany.mock.calls as unknown as [{ data: { readText?: string } }][]).map((c) => c[0].data.readText).find(Boolean);

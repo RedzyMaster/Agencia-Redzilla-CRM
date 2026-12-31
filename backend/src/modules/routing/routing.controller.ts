@@ -1,7 +1,8 @@
-import { Body, Controller, Get, Param, Patch, Query } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Put, Query } from '@nestjs/common';
 import { z } from 'zod';
 import { AccountScoped } from '../../common/decorators/auth.decorators.js';
 import { TenantContext } from '../../common/context/tenant-context.js';
+import { reglasSchema, type ReglasDeReparto } from './reglas-de-reparto.js';
 import { RoutingService } from './routing.service.js';
 
 @Controller()
@@ -15,6 +16,18 @@ export class RoutingController {
     const scope = TenantContext.current();
     const target = scope.role === 'ADVISOR' ? scope.userId : body.userId;
     return this.routing.assignManual(id, target);
+  }
+
+  @AccountScoped('OWNER', 'ADMIN')
+  @Get('routing/rules')
+  rules() {
+    return this.routing.reglas();
+  }
+
+  @AccountScoped('OWNER', 'ADMIN')
+  @Put('routing/rules')
+  saveRules(@Body({ schema: reglasSchema }) body: ReglasDeReparto) {
+    return this.routing.guardarReglas(body);
   }
 
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER')

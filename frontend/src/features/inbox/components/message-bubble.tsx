@@ -15,6 +15,7 @@ import type { LugarEnCascada } from "../lib/cascada";
 import { nombreLegible } from "../lib/plantillas";
 import { esReenviable, esReenviado } from "../lib/reenviar";
 import type { Message } from "../types";
+import { DeshacerAccion } from "./deshacer-accion";
 
 function StatusIcon({ status }: { status: Message["status"] }) {
   // Estado visible de cada mensaje (enviado, entregado, leído, fallido).
@@ -764,6 +765,7 @@ export function MessageBubble({ m, authorName, acciones, seleccion, notaEditable
           <span className="ml-auto font-normal text-muted">{time}</span>
         </div>
         <p className="whitespace-pre-wrap text-foreground/90">{m.body}</p>
+        {m.payload?.kind === "ai-action" ? <DeshacerAccion m={m} /> : null}
       </div>
     );
   }

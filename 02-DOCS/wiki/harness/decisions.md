@@ -11,3 +11,7 @@
 - 2026-12-06 · Difusiones v2, archivo (cierre): M18 se queda como está; cargas sin confirmar vencen a las 24 h; fila de confirmaciones 3 en total y 2 por cuenta. Detalle: `../sdd/decisions.md` y `../sdd/progress/difusiones.md`.
 - 2026-12-13 · Pruebas de pantalla: se corren por tandas (la sesión dura 15 minutos) y un fallo ajeno se confirma contra `desarrollo`. Detalle: `../ftd/c3-primer-contacto.md`.
 - 2026-12-31 · Equipo: solo recibe chats quien está activo y no es observador; gerente y asesor tienen plantillas y difusiones por defecto. Detalle: `../sdd/specs/equipo-reparto-seguro.md`.
+- 2026-12-31 · IA: un correo que un cliente solo escribe en un chat no sirve por sí solo para unir contactos; junto a un teléfono queda como sugerencia de unión para una persona. Detalle: `../sdd/specs/ia-entiende-y-actua.md`.
+- 2026-12-31 · Equipo: el registro de conexiones se escribe en el tiempo real (entrar y salir). El nombre de una persona lo cambia otro solo si no está en otra cuenta, agencia ni plataforma. Detalle: `../sdd/specs/equipo-ficha-asesor.md`.
+
+- 2026-12-31 · Reparto por cuenta (`Account.routingRules`). Con «el primero que responde» el asesor ve además los chats sin responsable que esperan a una persona; quien está fuera del reparto no.

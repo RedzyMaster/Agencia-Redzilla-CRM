@@ -34,6 +34,45 @@ export interface Invitacion extends Permisos {
   expiresAt: string;
 }
 
+export interface Carga {
+  userId: string;
+  open: number;
+  waiting: number;
+}
+
+export interface FichaDeMiembro {
+  member: Pick<Member, "id" | "userId" | "name" | "email" | "avatarUrl" | "role" | "isActive" | "presence" | "lastSeenAt" | "canManageTemplates" | "canSendBroadcasts">;
+  /** Con qué entra. Nunca trae la contraseña. */
+  access: { password: boolean; google: string | null; facebook: string | null };
+  devices: number;
+  nameEditable: boolean;
+  figures: { open: number; waiting: number; answered: number; responseMinutes: number | null };
+  channels: { type: string; count: number }[];
+  connections: { before: Presence | null; changes: { presence: Presence; at: string }[] };
+}
+
 export const PRESENCE_LABEL: Record<Presence, string> = { ONLINE: "Conectado", BUSY: "Ocupado", OFFLINE: "Desconectado" };
 
 export const PRESENCE_COLOR: Record<Presence, string> = { ONLINE: "#16a34a", BUSY: "#d97706", OFFLINE: "#a1a1aa" };
+
+export type ModoDeReparto = "menos" | "turnos" | "primero" | "mano";
+
+export interface ReglasDeReparto {
+  modo: ModoDeReparto;
+  soloConectados: boolean;
+  tope: number | null;
+  horario: { dias: number[]; desde: string; hasta: string } | null;
+  repartirNuevos: boolean;
+  alDesconectarse: "conserva" | "pasa";
+  alVolver: "misma" | "repartir";
+  noReciben: string[];
+}
+
+export interface Asignacion {
+  id: string;
+  conversationId: string;
+  fromName: string | null;
+  toName: string | null;
+  reason: "ROUND_ROBIN" | "MANUAL" | "SLA_BREACH" | "HANDOFF" | "COVERAGE";
+  createdAt: string;
+}

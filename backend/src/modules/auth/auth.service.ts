@@ -199,7 +199,7 @@ export class AuthService {
       if (existing && existing.id !== conocido?.id) throw new ConflictException('Vuelve a intentarlo');
       const u =
         existing ??
-        (await tx.user.create({ data: { email: invitation.email, name: input.name, passwordHash } }));
+        (await tx.user.create({ data: { email: invitation.email, name: input.name, passwordHash, avatarUrl: input.photo } }));
       // R43: aceptar una invitación a alguien que ya es miembro puede cambiarle el cargo; pasa por la misma guarda que
       // `PATCH /members/:id` (solo si el cargo cambia de verdad).
       const current = existing ? await tx.membership.findUnique({ where: { accountId_userId: { accountId: invitation.accountId, userId: existing.id } }, select: { role: true, isActive: true } }) : null;

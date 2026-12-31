@@ -4,6 +4,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Logo } from "@/components/brand/brand";
 import { Button } from "@/components/ui/button";
+import { ElegirFoto } from "@/components/ui/elegir-foto";
 import { Field, Input } from "@/components/ui/primitives";
 import { authService } from "@/features/auth/api/auth.service";
 import { useSession } from "@/features/auth/store/session.store";
@@ -16,6 +17,7 @@ export default function InvitationPage() {
   const setSession = useSession((s) => s.setSession);
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
+  const [foto, setFoto] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   /** S8 · Solo al dueño se le pide aceptar. `null` mientras se averigua. */
@@ -44,7 +46,7 @@ export default function InvitationPage() {
     setLoading(true);
     setError(null);
     try {
-      const res = await authService.acceptInvitation(token, name, password, pideTerminos ? VERSION_TERMINOS : undefined);
+      const res = await authService.acceptInvitation(token, name, password, pideTerminos ? VERSION_TERMINOS : undefined, foto ?? undefined);
       setSession(res.accessToken, res.user);
       router.replace("/bandeja");
     } catch (err) {
@@ -60,6 +62,10 @@ export default function InvitationPage() {
         <Logo className="mb-6 h-9" />
         <h1 className="font-display text-2xl font-extrabold">Únete a tu equipo</h1>
         <p className="text-sm text-muted">Crea tu contraseña para empezar a atender clientes.</p>
+        <div className="space-y-1">
+          <ElegirFoto nombre={name} foto={foto} onCambio={setFoto} ocupado={loading} />
+          <p className="text-[12px] text-muted">La foto es opcional. Si ya tienes cuenta en Redzy, se queda la que tenías.</p>
+        </div>
         <Field label="Tu nombre">
           <Input aria-label="Tu nombre" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} required minLength={2} />
         </Field>

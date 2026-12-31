@@ -5,7 +5,7 @@ import { IdentityService } from './identity.service.js';
 function setup(other: object | null = null) {
   const prisma = {
     person: { count: vi.fn(async () => 1) },
-    personIdentifier: { findFirst: vi.fn(async () => other), updateMany: vi.fn(() => 'retire'), upsert: vi.fn(() => 'upsert') },
+    personIdentifier: { findFirst: vi.fn(async () => other), updateMany: vi.fn(() => 'retire'), deleteMany: vi.fn(() => 'borra'), upsert: vi.fn(() => 'upsert') },
     $transaction: vi.fn(async () => []),
   };
   const audit = { log: vi.fn() };

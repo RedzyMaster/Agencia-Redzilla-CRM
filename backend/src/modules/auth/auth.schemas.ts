@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { fotoSchema } from '../users/foto.js';
 
 export const emailField = z.string().trim().toLowerCase().max(254).email('Correo inválido');
 /** Contraseña nueva. El máximo evita pedirle a argon2 que resuma textos enormes. */
@@ -18,6 +19,8 @@ export const loginSchema = z.object({
 export type LoginInput = z.infer<typeof loginSchema>;
 
 export const acceptInvitationSchema = z.object({
+  /** Opcional. Solo se usa si la persona es nueva. */
+  photo: fotoSchema.optional(),
   token: z.string().min(10),
   name: z.string().trim().min(2),
   password: z.string().min(10, 'La contraseña debe tener al menos 10 caracteres'),

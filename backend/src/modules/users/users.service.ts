@@ -1,3 +1,5 @@
+import { EventEmitter2 } from '@nestjs/event-emitter';
+import { PRESENCIA_CAMBIADA } from '../../infrastructure/realtime/presencia.js';
 import { BadRequestException, ConflictException, HttpException, HttpStatus, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { CryptoService } from '../../infrastructure/crypto/crypto.service.js';
@@ -27,6 +29,7 @@ export class UsersService {
     private readonly tenancy?: TenancyService,
     private readonly mail?: MailService,
     private readonly limits?: PlanLimitsService,
+    private readonly bus?: EventEmitter2,
   ) {}
 
   /** Cómo prefiere ver la Bandeja esta persona en esta cuenta; null = sin elegir (decide el ancho de la pantalla). */
@@ -82,6 +85,41 @@ export class UsersService {
   async yaNoAtiende(accountId: string, userId: string): Promise<boolean> {
     const fuera = await this.prisma.membership.findFirst({ where: { accountId, userId, OR: [{ isActive: false }, { role: 'VIEWER' }] }, select: { id: true } });
     return !!fuera;
+  }
+
+  /** El correo de un miembro de esa cuenta, o `null`. */
+  async correoDeMiembro(accountId: string, membershipId: string): Promise<string | null> {
+    const m = await this.prisma.membership.findFirst({ where: { id: membershipId, accountId }, select: { user: { select: { email: true } } } });
+    return m?.user.email ?? null;
+  }
+
+  /**
+   * Cambia el nombre de una persona del equipo. El nombre es del usuario, no de la cuenta: si además está en otra cuenta,
+   * solo lo cambia la propia persona. Al propietario no lo renombra nadie más.
+   */
+  async renameMember(membershipId: string, name: string) {
+    const { accountId, userId } = TenantContext.current();
+    const member = await this.prisma.membership.findFirst({ where: { id: membershipId, accountId } });
+    if (!member) throw new NotFoundException('Esa persona no es de este equipo');
+    if (member.userId !== userId) {
+      if (member.role === 'OWNER') throw new BadRequestException('No se puede cambiar al propietario');
+      if (!(await this.nombreEditable(member.userId))) throw new ConflictException('Esta persona también está en otra cuenta: su nombre lo cambia ella en su Perfil');
+    }
+    const antes = await this.prisma.user.findUniqueOrThrow({ where: { id: member.userId }, select: { name: true } });
+    await this.prisma.user.update({ where: { id: member.userId }, data: { name } });
+    await this.audit.log('member.renamed', 'Membership', membershipId, { from: antes.name, name });
+    return { name };
+  }
+
+  /** ¿Solo se le conoce en una cuenta? El nombre de quien además es de otra, de una agencia o de la plataforma lo cambia solo esa persona. */
+  async nombreEditable(userId: string): Promise<boolean> {
+    const u = await this.prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { isPlatformAdmin: true, _count: { select: { memberships: true, agencyMemberships: true } } } });
+    return !u.isPlatformAdmin && u._count.memberships === 1 && u._count.agencyMemberships === 0;
+  }
+
+  /** Queda en la auditoría quién pidió el enlace para quién. */
+  async anotarEnlaceDeClave(membershipId: string) {
+    await this.audit.log('member.password_link_sent', 'Membership', membershipId);
   }
 
   async listMembers() {
@@ -268,6 +306,7 @@ export class UsersService {
     const anterior = await this.prisma.presenceLog.findFirst({ where: { accountId, userId }, orderBy: { createdAt: 'desc' }, select: { presence: true } });
     if (anterior?.presence !== presence) await this.prisma.presenceLog.create({ data: { accountId, userId, presence } });
     this.realtime.toAccount(accountId, 'presence.updated', { userId, presence });
+    this.bus?.emit(PRESENCIA_CAMBIADA, { accountId, userId, presence });
     return { presence };
   }
 
@@ -291,6 +330,12 @@ export class UsersService {
   async guardarNombre(userId: string, name: string) {
     await this.prisma.user.update({ where: { id: userId }, data: { name } });
     return { name };
+  }
+
+  /** Guarda (o quita, con null) la foto de la persona. Es suya: solo toca su propia fila. Ya viene validada. */
+  async guardarFoto(userId: string, photo: string | null) {
+    await this.prisma.user.update({ where: { id: userId }, data: { avatarUrl: photo } });
+    return { avatarUrl: photo };
   }
 
   async guardarWhatsapp(userId: string, whatsapp: string | null) {

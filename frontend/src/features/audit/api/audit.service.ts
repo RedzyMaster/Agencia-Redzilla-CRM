@@ -25,6 +25,9 @@ export interface FiltrosAuditoria {
   /** Fechas AAAA-MM-DD en la hora local de quien mira. */
   desde?: string;
   hasta?: string;
+  /** Instantes exactos; si vienen, mandan sobre `desde` y `hasta`. */
+  from?: string;
+  to?: string;
 }
 
 /** Inicio y fin del día local, en el formato que entiende el servidor. */
@@ -39,8 +42,8 @@ export const auditService = {
         actorId: f.actorId,
         kind: f.kind,
         type: f.type,
-        from: f.desde ? inicioDia(f.desde) : undefined,
-        to: f.hasta ? finDia(f.hasta) : undefined,
+        from: f.from ?? (f.desde ? inicioDia(f.desde) : undefined),
+        to: f.to ?? (f.hasta ? finDia(f.hasta) : undefined),
         cursor,
       },
     }),

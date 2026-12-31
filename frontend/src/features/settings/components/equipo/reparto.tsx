@@ -1,0 +1,266 @@
+"use client";
+
+import { useState } from "react";
+import { ArrowRight, Clock, Hand, History, Play, Repeat, Scale, Users, Zap } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/overlays";
+import { Aviso, Avatar, Badge, Card, Input, Skeleton, Switch } from "@/components/ui/primitives";
+import { resumenDeTiempos, TiemposDeRespuesta } from "@/features/inbox/components/tiempos-de-respuesta";
+import { PRESENCE_COLOR, PRESENCE_LABEL, useCarga, useGuardarReglas, useHistorialDeReparto, useReglas, type Asignacion, type Member, type ModoDeReparto, type ReglasDeReparto } from "@/features/team";
+import { cn } from "@/lib/utils";
+import { useAccountSettings } from "../../hooks/use-settings";
+
+const MODOS: { valor: ModoDeReparto; titulo: string; texto: string; icono: typeof Repeat; explica: string }[] = [
+  { valor: "turnos", titulo: "Por turnos", texto: "Uno para cada quien, en orden", icono: Repeat, explica: "Así va el turno" },
+  { valor: "menos", titulo: "Al que menos tiene", texto: "Empareja la carga del equipo", icono: Scale, explica: "Primero quien menos chats tiene" },
+  { valor: "primero", titulo: "El primero que responde", texto: "Todos lo ven y lo toma quien conteste", icono: Zap, explica: "Lo ven todos los disponibles" },
+  { valor: "mano", titulo: "A mano", texto: "Espera en la fila hasta que alguien lo asigne", icono: Hand, explica: "Queda en la fila de espera" },
+];
+const MOTIVO: Record<Asignacion["reason"], string> = { ROUND_ROBIN: "Reparto", MANUAL: "A mano", SLA_BREACH: "Por demora", HANDOFF: "Lo pasó Redzy", COVERAGE: "Cobertura" };
+const DIAS = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
+const OFICINA = { dias: [1, 2, 3, 4, 5], desde: "08:00", hasta: "18:00" };
+const SELECT = "min-h-11 rounded-xl border border-border bg-surface px-3 text-sm font-semibold max-md:text-base sm:min-h-10";
+
+function Fila({ titulo, texto, children }: { titulo: string; texto?: string; children: React.ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border py-3">
+      <span className="min-w-0 flex-1 basis-40">
+        <b className="block text-sm">{titulo}</b>
+        {texto ? <small className="block text-[12px] text-muted">{texto}</small> : null}
+      </span>
+      {children}
+    </div>
+  );
+}
+
+function Encabezado({ icono: Icono, titulo, texto }: { icono: typeof Repeat; titulo: string; texto: string }) {
+  return (
+    <div className="mb-3 flex items-center gap-3">
+      <span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-2xl bg-brand/10 text-brand">
+        <Icono className="size-5" />
+      </span>
+      <span>
+        <h2 className="text-base font-bold">{titulo}</h2>
+        <p className="text-[13px] text-muted">{texto}</p>
+      </span>
+    </div>
+  );
+}
+
+function Historial({ onClose }: { onClose: () => void }) {
+  const { data, isPending, isError } = useHistorialDeReparto(true);
+  return (
+    <Dialog open onOpenChange={(v) => (v ? undefined : onClose())} title="Historial de asignaciones" description="Las últimas 200.">
+      {isPending ? (
+        <Skeleton className="h-40 w-full" />
+      ) : isError ? (
+        <Aviso>No se pudo cargar el historial.</Aviso>
+      ) : !data.length ? (
+        <p className="text-sm text-muted">Todavía no hay asignaciones.</p>
+      ) : (
+        <ul className="max-h-[60vh] overflow-y-auto">
+          {data.map((a) => (
+            <li key={a.id} className="border-t border-border py-2.5 first:border-t-0">
+              <span className="flex flex-wrap items-center gap-1.5 text-sm font-bold">
+                {a.fromName ?? "Sin asignar"} <ArrowRight aria-label="pasó a" className="size-3.5 text-muted" /> {a.toName ?? "Sin asignar"}
+              </span>
+              <span className="block text-[12px] text-muted">
+                {MOTIVO[a.reason]} · {new Date(a.createdAt).toLocaleString("es-CO", { dateStyle: "medium", timeStyle: "short" })}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Dialog>
+  );
+}
+
+function Formulario({ guardadas, equipo }: { guardadas: ReglasDeReparto; equipo: Member[] }) {
+  const [r, setR] = useState(guardadas);
+  const [turno, setTurno] = useState(0);
+  const [historial, setHistorial] = useState(false);
+  const [tiempos, setTiempos] = useState(false);
+  const { data: carga } = useCarga(true);
+  const { data: cuenta } = useAccountSettings();
+  const guardar = useGuardarReglas();
+  const cambiar = (c: Partial<ReglasDeReparto>) => (setR((v) => ({ ...v, ...c })), setTurno(0));
+  const chats = (userId: string) => carga?.find((c) => c.userId === userId)?.open ?? 0;
+
+  // Como en el servidor: reciben asesores y gerentes; si no hay ninguno, propietario y administradores.
+  const asesores = equipo.filter((m) => m.role === "ADVISOR" || m.role === "MANAGER");
+  const posibles = asesores.length ? asesores : equipo.filter((m) => m.role === "OWNER" || m.role === "ADMIN");
+  const libres = posibles.filter(
+    (m) => !r.noReciben.includes(m.userId) && (r.soloConectados ? m.presence === "ONLINE" : m.presence !== "BUSY") && !(r.tope && chats(m.userId) >= r.tope),
+  );
+  const fila = r.modo === "menos" ? [...libres].sort((a, b) => chats(a.userId) - chats(b.userId)) : libres;
+  const siguiente = r.modo === "turnos" && fila.length ? turno % fila.length : 0;
+  const automatico = r.modo === "turnos" || r.modo === "menos";
+  const horarioValido = !r.horario || (r.horario.dias.length > 0 && r.horario.desde < r.horario.hasta);
+  const cambio = JSON.stringify(r) !== JSON.stringify(guardadas);
+
+  return (
+    <div className="space-y-4">
+      <div className="flex justify-end">
+        <Button type="button" variant="ghost" className="min-h-11" onClick={() => setHistorial(true)}>
+          <History /> Ver historial de asignaciones
+        </Button>
+      </div>
+
+      <Card className="p-5">
+        <Encabezado icono={Repeat} titulo="¿Cómo se reparten los chats?" texto="Elige una forma" />
+        <div role="group" aria-label="Formas de reparto" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {MODOS.map((m) => (
+            <button key={m.valor} type="button" aria-pressed={r.modo === m.valor} onClick={() => cambiar({ modo: m.valor })} className={cn("cursor-pointer rounded-3xl border-2 p-4 text-left", r.modo === m.valor ? "border-brand bg-brand/5" : "border-border")}>
+              <span aria-hidden className="grid size-11 place-items-center rounded-2xl bg-brand/10 text-brand">
+                <m.icono className="size-5" />
+              </span>
+              <span className="mt-2 block text-sm font-bold">{m.titulo}</span>
+              <span className="block text-[13px] text-muted">{m.texto}</span>
+            </button>
+          ))}
+        </div>
+        <div className="mt-4 border-t border-border pt-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h3 className="text-sm font-bold">{MODOS.find((m) => m.valor === r.modo)!.explica}</h3>
+            {r.modo === "turnos" ? (
+              <Button type="button" variant="secondary" className="min-h-11" disabled={fila.length < 2} onClick={() => setTurno((t) => t + 1)}>
+                <Play /> Probar: llega un chat
+              </Button>
+            ) : null}
+          </div>
+          <ul aria-label="Quién sigue" className="mt-2 flex flex-wrap items-center gap-2">
+            {r.modo === "mano" ? (
+              <li>
+                <Badge tone="neutral">Sin asignar · alguien lo toma desde la Bandeja</Badge>
+              </li>
+            ) : !fila.length ? (
+              <li>
+                <Badge tone="neutral">Nadie disponible: el chat espera</Badge>
+              </li>
+            ) : (
+              fila.map((m, i) => (
+                <li key={m.id} className={cn("flex items-center gap-2 rounded-full border py-1 pr-3 pl-1 text-[13px] font-bold", r.modo === "primero" || i === siguiente ? "border-2 border-brand bg-brand/5" : "border-border")}>
+                  <Avatar name={m.name} src={m.avatarUrl} size={28} />
+                  {m.name.split(" ")[0]} · {chats(m.userId)}
+                </li>
+              ))
+            )}
+          </ul>
+        </div>
+      </Card>
+
+      <div className="grid items-start gap-4 lg:grid-cols-2">
+        <Card className="p-5">
+          <Encabezado icono={Users} titulo="¿Quiénes reciben?" texto={automatico ? "Solo los disponibles entran en el turno" : "Quién puede atender los chats nuevos"} />
+          {posibles.map((m) => {
+            const recibe = !r.noReciben.includes(m.userId);
+            return (
+              <div key={m.id} className="flex items-center gap-3 border-t border-border py-3">
+                <span className="relative shrink-0">
+                  <Avatar name={m.name} src={m.avatarUrl} size={36} />
+                  <span aria-hidden className="absolute -right-0.5 -bottom-0.5 size-3 rounded-full border-2 border-surface" style={{ background: PRESENCE_COLOR[m.presence] }} />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <b className="block text-sm break-words">{m.name}</b>
+                  <small className="block text-[12px] text-muted">
+                    {PRESENCE_LABEL[m.presence]} · {chats(m.userId)} {chats(m.userId) === 1 ? "chat" : "chats"}
+                  </small>
+                </span>
+                <Switch label={`${m.name} recibe chats`} checked={recibe} onCheckedChange={(v) => cambiar({ noReciben: v ? r.noReciben.filter((id) => id !== m.userId) : [...r.noReciben, m.userId] })} />
+              </div>
+            );
+          })}
+          <Fila titulo="Solo a quien esté conectado" texto="Quien está ocupado nunca recibe">
+            <Switch label="Solo a quien esté conectado" checked={r.soloConectados} onCheckedChange={(v) => cambiar({ soloConectados: v })} />
+          </Fila>
+          <Fila titulo="Máximo de chats por persona" texto="Si llega al tope, se salta">
+            <select aria-label="Máximo de chats por persona" className={SELECT} value={r.tope ?? ""} onChange={(e) => cambiar({ tope: e.target.value ? Number(e.target.value) : null })}>
+              <option value="">Sin tope</option>
+              {[...new Set([5, 10, 20, 30, 50, ...(r.tope ? [r.tope] : [])])].sort((a, b) => a - b).map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
+            </select>
+          </Fila>
+          <Fila titulo="Horario del equipo" texto="Fuera de horario, el chat espera">
+            <select aria-label="Horario del equipo" className={SELECT} value={r.horario ? "elegir" : "siempre"} onChange={(e) => cambiar({ horario: e.target.value === "siempre" ? null : (guardadas.horario ?? OFICINA) })}>
+              <option value="siempre">Siempre</option>
+              <option value="elegir">Con horario</option>
+            </select>
+          </Fila>
+          {r.horario ? (
+            <div className="space-y-2 pb-1">
+              <div role="group" aria-label="Días que se reparte" className="flex flex-wrap gap-1.5">
+                {DIAS.map((d, i) => {
+                  const dia = i + 1;
+                  const si = r.horario!.dias.includes(dia);
+                  return (
+                    <button key={d} type="button" aria-pressed={si} onClick={() => cambiar({ horario: { ...r.horario!, dias: si ? r.horario!.dias.filter((x) => x !== dia) : [...r.horario!.dias, dia].sort() } })} className={cn("min-h-11 min-w-11 cursor-pointer rounded-xl border px-2 text-[13px] font-bold sm:min-h-9", si ? "border-brand bg-brand/10 text-foreground" : "border-border text-muted")}>
+                      {d}
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="flex items-center gap-2 text-sm">
+                <Input type="time" aria-label="Desde" value={r.horario.desde} onChange={(e) => cambiar({ horario: { ...r.horario!, desde: e.target.value } })} className="max-md:min-h-11 max-md:text-base" />
+                <span className="text-muted">a</span>
+                <Input type="time" aria-label="Hasta" value={r.horario.hasta} onChange={(e) => cambiar({ horario: { ...r.horario!, hasta: e.target.value } })} className="max-md:min-h-11 max-md:text-base" />
+              </div>
+              {horarioValido ? null : <p role="alert" className="text-[13px] text-danger">Elige al menos un día y una hora de inicio anterior a la de cierre.</p>}
+            </div>
+          ) : null}
+        </Card>
+
+        <Card className="p-5">
+          <Encabezado icono={Clock} titulo="¿Y si…?" texto="Qué pasa en cada caso" />
+          <Fila titulo="Llega un chat y Redzy no contesta" texto="Con Redzy activo, reparte cuando pasa el chat a una persona">
+            <Switch label="Repartir los chats nuevos que Redzy no contesta" checked={r.repartirNuevos} onCheckedChange={(v) => cambiar({ repartirNuevos: v })} />
+          </Fila>
+          <Fila titulo="No responden a tiempo" texto={resumenDeTiempos(cuenta)}>
+            <Button type="button" variant="secondary" className="min-h-11" onClick={() => setTiempos(true)}>
+              Cambiar tiempos
+            </Button>
+          </Fila>
+          <Fila titulo="Se desconecta o está ocupado" texto="Pasados 5 minutos">
+            <select aria-label="Se desconecta o está ocupado" className={SELECT} value={r.alDesconectarse} onChange={(e) => cambiar({ alDesconectarse: e.target.value as ReglasDeReparto["alDesconectarse"] })}>
+              <option value="conserva">Conserva sus chats</option>
+              <option value="pasa">Pasar los sin responder</option>
+            </select>
+          </Fila>
+          <Fila titulo="El cliente vuelve a escribir">
+            <select aria-label="El cliente vuelve a escribir" className={SELECT} value={r.alVolver} onChange={(e) => cambiar({ alVolver: e.target.value as ReglasDeReparto["alVolver"] })}>
+              <option value="misma">A la misma persona</option>
+              <option value="repartir">Repartir de nuevo</option>
+            </select>
+          </Fila>
+          <Fila titulo="No hay nadie disponible">
+            <Badge tone="neutral">Espera en «Sin asignar»</Badge>
+          </Fila>
+          <Fila titulo="Desactivas a una persona">
+            <Badge tone="neutral">Sus chats se reparten</Badge>
+          </Fila>
+        </Card>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-end gap-3">
+        {cambio ? <span className="text-[13px] text-muted">Hay cambios sin guardar</span> : null}
+        <Button type="button" variant="primary" className="min-h-11" disabled={!cambio || !horarioValido} loading={guardar.isPending} onClick={() => guardar.mutate(r)}>
+          Guardar reparto
+        </Button>
+      </div>
+
+      {historial ? <Historial onClose={() => setHistorial(false)} /> : null}
+      <Dialog open={tiempos} onOpenChange={setTiempos} title="Tiempos de respuesta">
+        {tiempos ? <TiemposDeRespuesta /> : null}
+      </Dialog>
+    </div>
+  );
+}
+
+export function Reparto({ equipo }: { equipo: Member[] }) {
+  const { data, isPending, isError, refetch } = useReglas();
+  if (isPending) return <Skeleton className="h-72 w-full rounded-3xl" />;
+  if (isError) return <Aviso action={<Button size="sm" variant="secondary" onClick={() => refetch()}>Reintentar</Button>}>No se pudo cargar el reparto.</Aviso>;
+  return <Formulario guardadas={data} equipo={equipo} />;
+}

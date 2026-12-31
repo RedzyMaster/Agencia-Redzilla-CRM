@@ -359,14 +359,16 @@ export class ContactsFilesService {
   private async linkPhonesByEmail(accountId: string, country: string | undefined, rows: { row: number; phone?: string; email?: string }[]): Promise<Map<string, string>> {
     const emails = [...new Set(rows.flatMap((r) => (r.email ? [r.email] : [])))];
     const owners = new Map<string, string>();
+    const dichos = new Map<string, string>();
     for (let i = 0; i < emails.length; i += 1000) {
       const found = await this.prisma.personIdentifier.findMany({
         where: { accountId, type: 'EMAIL', scope: '', value: { in: emails.slice(i, i + 1000) }, person: { mergedIntoId: null } },
-        select: { value: true, personId: true },
+        select: { value: true, personId: true, method: true },
       });
-      for (const f of found) owners.set(f.value, f.personId);
+      // Un correo que solo se dijo en un chat no le suma teléfonos a nadie; queda aparte para proponer la unión.
+      for (const f of found) (f.method === 'DECLARED' ? dichos : owners).set(f.value, f.personId);
     }
-    if (!owners.size) return owners;
+    if (!owners.size) return dichos;
     const phoneOf = (raw?: string): string | null => {
       const parsed = classifyImportedPhone(raw, country);
       return parsed.kind === 'ok' ? parsed.phone : null;
@@ -385,7 +387,7 @@ export class ContactsFilesService {
       await this.identity.attachIdentifiers(accountId, owner, [{ type: 'PHONE', value: phone, method: 'MANUAL' }]);
       taken.add(phone);
     }
-    return owners;
+    return new Map([...dichos, ...owners]);
   }
 
   private async read(file?: IncomingFile) {

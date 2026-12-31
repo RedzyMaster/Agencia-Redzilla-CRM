@@ -23,6 +23,7 @@ interface SessionState {
   /** P4 · El dueño dejó (o cambió) su WhatsApp. */
   setWhatsapp: (whatsapp: string | null) => void;
   setNombre: (name: string) => void;
+  setFoto: (avatarUrl: string | null) => void;
   /** P4 · «Ahora no» en el pedido del WhatsApp: no se vuelve a pedir hasta el próximo ingreso. */
   whatsappPospuesto: boolean;
   posponerWhatsapp: () => void;
@@ -86,6 +87,7 @@ export const useSession = create<SessionState>((set, get) => ({
   marcarBienvenidaVista: () => set((s) => (s.user ? { user: { ...s.user, bienvenidaVista: true } } : s)),
   marcarTourVisto: () => set((s) => (s.user ? { user: { ...s.user, tourVisto: true } } : s)),
   setNombre: (name) => set((s) => (s.user ? { user: { ...s.user, name } } : s)),
+  setFoto: (avatarUrl) => set((s) => (s.user ? { user: { ...s.user, avatarUrl } } : s)),
   setWhatsapp: (whatsapp) => set((s) => (s.user ? { user: { ...s.user, whatsapp } } : s)),
   whatsappPospuesto: false,
   posponerWhatsapp: () => set({ whatsappPospuesto: true }),

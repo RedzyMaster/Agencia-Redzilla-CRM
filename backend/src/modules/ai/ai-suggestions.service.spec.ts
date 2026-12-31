@@ -30,7 +30,7 @@ function setup(f: { message?: Record<string, unknown> | null; pending?: Record<s
       return { id };
     }),
   };
-  const service = new AiSuggestionsService(prisma as never, inbox as never);
+  const service = new AiSuggestionsService(prisma as never, inbox as never, { ejecutar: vi.fn() } as never);
   const as = <T,>(fn: () => Promise<T>) => TenantContext.run({ userId: 'u1', accountId: 'acc-1', role: 'ADVISOR', isPlatformAdmin: false }, fn);
   return { service, prisma, create, updateMany, findFirst, findMany, groupBy, inbox, as };
 }

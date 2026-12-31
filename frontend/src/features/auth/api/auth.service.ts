@@ -14,8 +14,8 @@ export const authService = {
   logout: () => api.post<void>(`${rutaAuth()}/logout`, {}, { noAccount: true }),
   me: () => api.get<SessionUser>(`${rutaAuth()}/me`, { noAccount: true }),
   invitationPreview: (token: string) => api.post<{ pideTerminos: boolean }>("/auth/invitations/preview", { token }, { noAccount: true }),
-  acceptInvitation: (token: string, name: string, password: string, termsVersion?: string) =>
-    api.post<AuthResponse>("/auth/invitations/accept", { token, name, password, termsVersion }, { noAccount: true }),
+  acceptInvitation: (token: string, name: string, password: string, termsVersion?: string, photo?: string) =>
+    api.post<AuthResponse>("/auth/invitations/accept", { token, name, password, termsVersion, photo }, { noAccount: true }),
   register: (datos: { businessName: string; email: string; password: string; termsVersion: string }) => api.post<{ ok: true }>("/auth/register", datos, { noAccount: true }),
   verifyEmail: (token: string, password: string) => api.post<AuthResponse>("/auth/register/verify", { token, password }, { noAccount: true }),
   googlePending: (token: string) => api.post<{ name: string; email: string }>("/auth/google/pending", { token }, { noAccount: true }),

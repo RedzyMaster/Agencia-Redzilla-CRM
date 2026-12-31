@@ -108,13 +108,24 @@ export class IdentityService {
     const identifiers = rawIdentifiers.map((i) => this.normalize(i)).filter((i): i is IdentifierInput => !!i);
     if (!identifiers.length) throw new BadRequestException('Se necesita al menos un identificador válido');
 
-    const matches = await this.prisma.personIdentifier.findMany({
+    const found = await this.prisma.personIdentifier.findMany({
       where: {
         accountId,
         OR: identifiers.map((i) => ({ type: i.type, value: i.value, scope: i.scope ?? '' })),
       },
-      select: { personId: true },
+      select: { personId: true, value: true, method: true },
     });
+    // Un correo que solo escribió un cliente en un chat (DECLARED) no está comprobado: junto a un dato firme, no decide quién es
+    // (si no, quien escriba el correo de otro se quedaría con sus mensajes). Queda como posible unión para que decida una persona.
+    const dichos = found.filter((m) => m.method === 'DECLARED');
+    const valores = new Set(dichos.map((m) => m.value));
+    const firmes = identifiers.filter((i) => !(i.type === 'EMAIL' && valores.has(i.value)));
+    if (dichos.length && firmes.length) {
+      const resuelto = await this.resolvePerson(accountId, firmes, profile, retries);
+      for (const d of dichos) if (d.personId !== resuelto.personId) await this.suggestMerge(accountId, resuelto.personId, d.personId, 'El correo lo escribió un cliente en un chat');
+      return resuelto;
+    }
+    const matches = found;
     const personIds = [...new Set(matches.map((m) => m.personId))];
 
     if (personIds.length === 0) {
@@ -704,13 +715,15 @@ export class IdentityService {
     }
     const now = new Date();
     await this.prisma.$transaction([
+      // Un correo que solo se dijo en un chat no se guarda como retirado: seguiría atado a esta ficha y su dueño no podría usarlo.
+      this.prisma.personIdentifier.deleteMany({ where: { accountId, personId, type: 'EMAIL', method: 'DECLARED', ...(value ? { value: { not: value } } : {}) } }),
       this.prisma.personIdentifier.updateMany({ where: { personId, type: 'EMAIL', retiredAt: null, ...(value ? { value: { not: value } } : {}) }, data: { retiredAt: now } }),
       ...(value
         ? [
             this.prisma.personIdentifier.upsert({
               where: { accountId_type_value_scope: { accountId, type: 'EMAIL', value, scope: '' } },
               create: { accountId, personId, type: 'EMAIL', value, scope: '', method: 'MANUAL' },
-              update: { retiredAt: null },
+              update: { retiredAt: null, method: 'MANUAL' },
             }),
           ]
         : []),
@@ -843,6 +856,30 @@ export class IdentityService {
       where: { id: personId, accountId },
       include: { identifiers: { select: { type: true, value: true, scope: true } } },
     });
+  }
+
+  /** Un dato que escribió el cliente, solo si la ficha no lo tenía. */
+  async llenarSiVacio(accountId: string, personId: string, campo: 'name' | 'email' | 'city', valor: string): Promise<boolean> {
+    if (campo !== 'email') {
+      const { count } = await this.prisma.person.updateMany({ where: { id: personId, accountId, OR: [{ [campo]: null }, { [campo]: '' }] }, data: { [campo]: valor } });
+      return count === 1;
+    }
+    if (!(await this.prisma.person.count({ where: { id: personId, accountId } }))) return false;
+    if (await this.prisma.personIdentifier.count({ where: { accountId, personId, type: 'EMAIL', retiredAt: null } })) return false;
+    // Un correo de otro contacto, o uno que alguien ya quitó de esta ficha, no se toca: lo decide una persona.
+    if (await this.prisma.personIdentifier.count({ where: { accountId, type: 'EMAIL', scope: '', value: valor } })) return false;
+    await this.prisma.personIdentifier.create({ data: { accountId, personId, type: 'EMAIL', value: valor, scope: '', method: 'DECLARED' } });
+    return true;
+  }
+
+  /** Deshace lo anterior, solo si el dato sigue siendo ese. */
+  async vaciarSiSigue(accountId: string, personId: string, campo: 'name' | 'email' | 'city', valor: string): Promise<boolean> {
+    const { count } =
+      campo === 'email'
+        ? // Se borra, no se retira: un correo retirado seguiría sirviendo para reconocer a la persona.
+          await this.prisma.personIdentifier.deleteMany({ where: { accountId, personId, type: 'EMAIL', value: valor, method: 'DECLARED', retiredAt: null } })
+        : await this.prisma.person.updateMany({ where: { id: personId, accountId, [campo]: valor }, data: { [campo]: null } });
+    return count === 1;
   }
 
   updateFromAi(personId: string, data: { summary?: string; score?: number; qualification?: unknown; name?: string; city?: string }) {

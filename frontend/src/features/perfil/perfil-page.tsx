@@ -5,6 +5,7 @@ import { useState, useSyncExternalStore } from "react";
 import { Bell, Check, Circle, KeyRound, ListChecks, Laptop, Mail, MessageCircle, ShieldCheck, SlidersHorizontal, SunMoon, UserRound } from "lucide-react";
 import { useTheme } from "next-themes";
 import { Button } from "@/components/ui/button";
+import { ElegirFoto } from "@/components/ui/elegir-foto";
 import { Aviso, Card, Input } from "@/components/ui/primitives";
 import { useSettingsMutations } from "@/features/settings/hooks/use-settings";
 import { PageContainer } from "@/components/layout/page-header";
@@ -61,6 +62,32 @@ function TuNombre({ actual }: { actual: string }) {
       {estado === "guardado" ? <p role="status" className="text-[13px] text-success">Nombre guardado.</p> : null}
       {error ? <Aviso tone="danger">{error}</Aviso> : null}
     </form>
+  );
+}
+
+function TuFoto({ nombre, actual }: { nombre: string; actual: string | null }) {
+  const setFoto = useSession((s) => s.setFoto);
+  const [guardando, setGuardando] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <div className="space-y-2">
+      <ElegirFoto
+        nombre={nombre}
+        foto={actual}
+        ocupado={guardando}
+        onCambio={async (foto) => {
+          setGuardando(true);
+          setError(null);
+          try {
+            setFoto((await perfilService.guardarFoto(foto)).avatarUrl);
+          } catch (err) {
+            setError(mensajeDeError(err));
+          }
+          setGuardando(false);
+        }}
+      />
+      {error ? <Aviso tone="danger">{error}</Aviso> : null}
+    </div>
   );
 }
 
@@ -206,6 +233,7 @@ export function PerfilPage() {
         <Card id="tus-datos" className="scroll-mt-4">
           <Cabecera icono={<UserRound />} titulo="Tus datos" detalle="Cómo te ven en tu equipo." />
           <div className="space-y-4 px-5 pt-4 pb-5 text-sm">
+            <TuFoto nombre={user.name} actual={user.avatarUrl} />
             <div className="space-y-1">
               <p className="text-[13px] text-muted">Tu nombre</p>
               <TuNombre actual={user.name} />

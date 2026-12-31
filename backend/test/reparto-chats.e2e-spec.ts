@@ -245,6 +245,31 @@ describe('Reparto de chats (e2e)', () => {
       expect((await escribeOtraVez(viejo)).assigneeId).toBe(c.ids.Ana);
     });
 
+    it('la respuesta a una difusión reabre el chat sin dárselo a quien está desactivado', async () => {
+      const c = await cuenta(EQUIPO);
+      const viejo = await c.chat(c.ids.Ana);
+      const { personId, channelId } = await prisma.conversation.update({ where: { id: viejo }, data: { status: 'RESOLVED', lastMessageAt: new Date(Date.now() - 60_000) } });
+      const silencioso = await prisma.conversation.create({ data: { accountId: c.accountId, personId, channelId, status: 'RESOLVED' } });
+      await prisma.message.create({
+        data: { accountId: c.accountId, conversationId: silencioso.id, direction: 'OUTBOUND', senderType: 'SYSTEM', type: 'TEXT', body: 'Promo', status: 'SENT', clientId: `bc:${randomUUID()}`, payload: { broadcast: { id: 'difusion-prueba', name: 'Promo' } } },
+      });
+      await prisma.membership.updateMany({ where: { accountId: c.accountId, userId: c.ids.Ana }, data: { isActive: false } });
+      const reabierto = await escribeOtraVez(viejo);
+      expect(reabierto.id).toBe(silencioso.id);
+      expect(reabierto.assigneeId).toBeNull();
+    });
+
+    it('quien responde en un chat de una persona desactivada se queda con él', async () => {
+      const c = await cuenta(EQUIPO);
+      const id = await c.chat(c.ids.Ana);
+      await prisma.conversation.update({ where: { id }, data: { status: 'RESOLVED' } });
+      const { personId } = await prisma.conversation.update({ where: { id }, data: { lastInboundAt: new Date() } });
+      await prisma.personIdentifier.create({ data: { accountId: c.accountId, personId, type: 'PHONE', value: `57300${Date.now()}` } });
+      await prisma.membership.updateMany({ where: { accountId: c.accountId, userId: c.ids.Ana }, data: { isActive: false } });
+      await TenantContext.run({ accountId: c.accountId, userId: c.ids.Beto, role: 'MANAGER', isPlatformAdmin: false }, async () => await app.get(InboxService).sendFromUser(id, { type: 'TEXT', body: 'Hola' }));
+      expect(await dueno(id)).toBe(c.ids.Beto);
+    });
+
     it('al desactivar se sueltan todos sus chats sin resolver, también los de Redzy, y solo los de esa cuenta', async () => {
       const c = await cuenta(EQUIPO);
       const otra = await cuenta([{ nombre: 'Zoe', rol: 'ADVISOR' }]);

@@ -42,14 +42,19 @@ test("se crea un equipo, se filtra por él, tiene su reparto y se borra", async 
     await main.getByRole("button", { name: "Equipos", exact: true }).click();
     await main.getByRole("list", { name: "Equipos" }).getByRole("button", { name: nombre }).click();
     await expect(main.getByText("Por turnos", { exact: true })).toBeVisible();
+    // Que la dirección lleve el equipo no basta: la lista tiene que pedirse filtrada.
+    const clientesFiltrados = app.waitForRequest((r) => /\/api\/contacts\?.*teamIds=/.test(r.url()));
     await main.getByRole("link", { name: "Ver sus clientes" }).click();
+    await clientesFiltrados;
     await expect(app).toHaveURL(/\/contactos\?equipo=/);
     await expect(app.getByRole("main").getByRole("button", { name: /^Equipo/ })).toContainText("1");
     await app.goBack();
 
     await app.getByRole("main").getByRole("button", { name: "Equipos", exact: true }).click();
     await app.getByRole("main").getByRole("list", { name: "Equipos" }).getByRole("button", { name: nombre }).click();
+    const chatsFiltrados = app.waitForRequest((r) => /\/api\/conversations\?.*teamId=/.test(r.url()));
     await app.getByRole("main").getByRole("link", { name: "Ver sus chats" }).click();
+    await chatsFiltrados;
     await expect(app).toHaveURL(/\/bandeja\?.*equipo=/);
     await app.screenshot({ path: info.outputPath("bandeja-equipo.png") });
 

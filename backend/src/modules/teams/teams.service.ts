@@ -30,13 +30,15 @@ export class TeamsService {
   constructor(private readonly prisma: PrismaService) {}
 
   async list() {
-    const { accountId } = TenantContext.current();
+    const { accountId, role } = TenantContext.current();
+    // Las reglas (quién no recibe, tope, horario) solo las ve quien puede cambiarlas.
+    const veReglas = role === 'OWNER' || role === 'ADMIN';
     const equipos = await this.prisma.team.findMany({
       where: { accountId },
       orderBy: { createdAt: 'asc' },
       include: { members: { select: { membership: { select: { userId: true } } } } },
     });
-    return equipos.map(({ members, accountId: _cuenta, lastAssignedUserId: _turno, routingRules, ...e }) => ({ ...e, routingRules: routingRules ? leerReglas(routingRules) : null, userIds: members.map((m) => m.membership.userId) }));
+    return equipos.map(({ members, accountId: _cuenta, lastAssignedUserId: _turno, routingRules, ...e }) => ({ ...e, routingRules: veReglas && routingRules ? leerReglas(routingRules) : null, userIds: members.map((m) => m.membership.userId) }));
   }
 
   async crear(datos: DatosDeEquipo) {
@@ -97,6 +99,15 @@ export class TeamsService {
   async guardarReglas(accountId: string, teamId: string, reglas: Prisma.InputJsonValue | null) {
     await this.exigir(accountId, teamId);
     await this.prisma.team.update({ where: { id: teamId, accountId }, data: { routingRules: reglas ?? Prisma.DbNull } });
+  }
+
+  /** Ningún equipo se queda con un respaldo que ya no existe. */
+  async quitarRespaldo(accountId: string, borradoId: string) {
+    const equipos = await this.prisma.team.findMany({ where: { accountId }, select: { id: true, routingRules: true } });
+    for (const e of equipos) {
+      const reglas = e.routingRules ? leerReglas(e.routingRules) : null;
+      if (reglas?.siNadie === borradoId) await this.prisma.team.update({ where: { id: e.id, accountId }, data: { routingRules: { ...reglas, siNadie: null } } });
+    }
   }
 
   async anotarTurno(accountId: string, teamId: string, userId: string) {

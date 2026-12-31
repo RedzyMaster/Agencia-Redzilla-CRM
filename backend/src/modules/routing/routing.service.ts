@@ -91,7 +91,7 @@ export class RoutingService implements OnModuleInit {
     conversationId: string,
     toUserId: string | null,
     reason: AssignmentReason,
-    extra: { fromUserId?: string | null; overdueSeconds?: number } = {},
+    extra: { fromUserId?: string | null; overdueSeconds?: number; deEquipo?: boolean } = {},
   ) {
     // Quién lo tenía de verdad antes de este cambio (para la nota del chat).
     // Si esta lectura falla no se inventa la nota (undefined = se desconoce), pero la asignación sigue.
@@ -112,11 +112,14 @@ export class RoutingService implements OnModuleInit {
     if (toUserId) {
       await this.identity.setOwner(conversation.personId, toUserId);
       await this.pipeline.setOwnerForConversation(accountId, conversationId, toUserId);
-      await this.prisma.routingState.upsert({
-        where: { accountId },
-        create: { accountId, lastAssignedUserId: toUserId },
-        update: { lastAssignedUserId: toUserId },
-      });
+      // El turno del negocio no se mueve con lo que se reparte dentro de un equipo (que lleva el suyo).
+      if (!extra.deEquipo) {
+        await this.prisma.routingState.upsert({
+          where: { accountId },
+          create: { accountId, lastAssignedUserId: toUserId },
+          update: { lastAssignedUserId: toUserId },
+        });
+      }
       this.realtime.toUser(toUserId, 'notification', {
         kind: 'assigned',
         title: 'Nueva conversación asignada',
@@ -170,6 +173,17 @@ export class RoutingService implements OnModuleInit {
     return { reglas };
   }
 
+  /** Borra el equipo y lo quita de donde estaba como respaldo: si no, esas reglas no se podrían volver a guardar. */
+  async borrarEquipo(teamId: string) {
+    const { accountId } = TenantContext.current();
+    await this.teams.borrar(teamId);
+    const negocio = (await this.reglasDe(accountId)).reglas;
+    if (negocio.siNadie === teamId) {
+      await this.prisma.account.update({ where: { id: accountId }, data: { routingRules: { ...negocio, siNadie: null } as unknown as Prisma.InputJsonValue } });
+    }
+    await this.teams.quitarRespaldo(accountId, teamId);
+  }
+
   /** El equipo del chat. Sin uno puesto, el que atiende su canal (y queda anotado en el chat). */
   private async equipoDelChat(accountId: string, conversationId: string): Promise<string | null> {
     const chat = await this.inbox.findForSystem(accountId, conversationId);
@@ -219,7 +233,7 @@ export class RoutingService implements OnModuleInit {
       }
     }
     if (!userId) return null;
-    await this.assign(accountId, conversationId, userId, reason, { fromUserId, overdueSeconds });
+    await this.assign(accountId, conversationId, userId, reason, { fromUserId, overdueSeconds, deEquipo: !!teamId });
     if (teamId) await this.teams.anotarTurno(accountId, teamId, userId);
     return userId;
   }
@@ -242,6 +256,8 @@ export class RoutingService implements OnModuleInit {
       if (chat.status === 'OPEN' && !chat.awaitingSince) await this.inbox.updateForSystem(accountId, conversationId, { awaitingSince: new Date() });
       await this.dejarEnEspera(accountId, conversationId);
       assigneeId = null;
+    } else {
+      await this.reiniciarReloj(accountId, chat);
     }
     return { teamId, assigneeId };
   }
@@ -374,12 +390,17 @@ export class RoutingService implements OnModuleInit {
     // Cada chat sigue las reglas de su equipo.
     if ((await this.reglasDe(accountId, antes?.teamId)).reglas.alDesconectarse !== 'pasa') return;
     if (!(await this.autoAssign(accountId, conversationId, 'COVERAGE', [deQuien], deQuien))) return;
-    if (antes?.status !== 'OPEN' || !antes.slaDueAt) return;
+    if (antes) await this.reiniciarReloj(accountId, antes);
+  }
+
+  /** El reloj de respuesta empieza de cero para quien acaba de recibir el chat. */
+  private async reiniciarReloj(accountId: string, antes: { id: string; status: string; slaDueAt: Date | null; firstResponseAt: Date | null }) {
+    if (antes.status !== 'OPEN' || !antes.slaDueAt) return;
     // Con los tiempos apagados quedan relojes viejos guardados: tocarlos borraría que el cliente sigue esperando.
     const cuenta = await this.prisma.account.findUnique({ where: { id: accountId }, select: { slaEnabled: true } });
     if (cuenta?.slaEnabled === false) return;
-    await this.inbox.updateForSystem(accountId, conversationId, { slaDueAt: null, awaitingSince: null });
-    await this.startSla(accountId, conversationId, antes.firstResponseAt === null);
+    await this.inbox.updateForSystem(accountId, antes.id, { slaDueAt: null, awaitingSince: null });
+    await this.startSla(accountId, antes.id, antes.firstResponseAt === null);
   }
 
   /** Arranca (o mantiene) el reloj de respuesta humana. */

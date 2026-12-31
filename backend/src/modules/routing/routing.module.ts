@@ -1,3 +1,4 @@
+import { ChannelsModule } from '../channels/channels.module.js';
 import { TeamsModule } from '../teams/teams.module.js';
 import { TeamsController } from './teams.controller.js';
 import { Module } from '@nestjs/common';
@@ -12,7 +13,7 @@ import { RoutingService, SLA_QUEUE } from './routing.service.js';
 import { SlaProcessor } from './sla.processor.js';
 
 @Module({
-  imports: [InboxModule, TeamsModule, UsersModule, IdentityModule, PipelineModule, TasksModule, BullModule.registerQueue({ name: SLA_QUEUE })],
+  imports: [InboxModule, TeamsModule, ChannelsModule, UsersModule, IdentityModule, PipelineModule, TasksModule, BullModule.registerQueue({ name: SLA_QUEUE })],
   controllers: [RoutingController, TeamsController],
   providers: [RoutingService, SlaProcessor],
   exports: [RoutingService],

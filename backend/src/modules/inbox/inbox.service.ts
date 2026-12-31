@@ -484,18 +484,17 @@ export class InboxService {
     return [{ OR: [{ teamId: { in: ids } }, { teamId: null, assigneeId: { in: userIds } }] }];
   }
 
-  /** Clientes, chats abiertos y sin responder de cada equipo. */
+  /** Chats abiertos y sin responder de cada equipo. */
   async cifrasDeEquipos(accountId: string, teamIds: string[]) {
     return Promise.all(
       teamIds.map(async (teamId) => {
         const [delEquipo] = await this.filtroDeEquipo(accountId, teamId);
         const base: Prisma.ConversationWhereInput[] = [this.visibleWhere(TenantContext.current()), delEquipo!];
-        const [clientes, abiertos, sinResponder] = await Promise.all([
-          this.prisma.conversation.groupBy({ by: ['personId'], where: { AND: base } }),
+        const [abiertos, sinResponder] = await Promise.all([
           this.prisma.conversation.count({ where: { AND: [...base, { status: 'OPEN' }] } }),
           this.prisma.conversation.count({ where: { AND: [...base, { status: { not: 'RESOLVED' }, awaitingSince: { not: null } }] } }),
         ]);
-        return { teamId, clientes: clientes.length, abiertos, sinResponder };
+        return { teamId, abiertos, sinResponder };
       }),
     );
   }

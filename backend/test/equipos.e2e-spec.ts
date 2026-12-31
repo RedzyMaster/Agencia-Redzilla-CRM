@@ -168,6 +168,122 @@ describe('Equipos (e2e)', () => {
     expect(JSON.stringify(leido!.routingRules)).toBe(JSON.stringify(enviadas));
   });
 
+  it('el administrador también los gestiona; el gerente no, y no ve las reglas; editar y volver a las del negocio se guarda', async () => {
+    const c = await cuenta({ ...GENTE, Ada: 'ADMIN' });
+    const [ada, gina] = [await c.como('Ada'), await c.como('Gina')];
+    const equipo = (await ada('post', '/teams').send({ name: 'Ventas' }).expect(201)).body.id as string;
+    await ada('patch', `/teams/${equipo}`).send({ name: 'Comercial', userIds: [c.ids.Ana] }).expect(200);
+    await ada('put', `/teams/${equipo}/rules`).send({ reglas: reglas({ noReciben: [c.ids.Ana] }) }).expect(200);
+    const ver = async (quien: typeof ada) => ((await quien('get', '/teams').expect(200)).body as { name: string; userIds: string[]; routingRules: { noReciben: string[] } | null }[])[0]!;
+    expect((await ver(ada)).routingRules?.noReciben).toEqual([c.ids.Ana]);
+    expect(await ver(gina)).toMatchObject({ name: 'Comercial', userIds: [c.ids.Ana], routingRules: null });
+    await gina('patch', `/teams/${equipo}`).send({ name: 'Otro' }).expect(403);
+    await gina('delete', `/teams/${equipo}`).expect(403);
+    await ada('put', `/teams/${equipo}/rules`).send({ reglas: null }).expect(200);
+    expect((await ver(ada)).routingRules).toBeNull();
+    const ajena = await cuenta({ Zoe: 'OWNER' });
+    const suCanal = await ajena.canal('suyo');
+    await ada('post', '/teams').send({ name: 'Con canal ajeno', channelIds: [suCanal] }).expect(400);
+    await ada('patch', `/teams/${equipo}`).send({ name: 'Comercial', channelIds: [suCanal] }).expect(400);
+  });
+
+  it('las cifras cuentan clientes como Contactos y la exportación respeta el equipo', async () => {
+    const c = await cuenta(GENTE);
+    const olga = await c.como('Olga');
+    const equipo = (await olga('post', '/teams').send({ name: 'Ventas', userIds: [c.ids.Ana] }).expect(201)).body.id as string;
+    await prisma.person.create({ data: { accountId: c.accountId, name: 'Importada sin chat', ownerId: c.ids.Ana } });
+    await c.chat();
+    expect((await olga('get', '/teams/stats').expect(200)).body[0]).toMatchObject({ clientes: 1, abiertos: 0 });
+    const csv = (await olga('post', '/contacts/export').send({ teamIds: [equipo], columns: ['name'], format: 'csv' }).expect((r) => expect(r.status).toBeLessThan(300))).text;
+    expect(csv).toContain('Importada sin chat');
+    expect(csv).not.toContain('Cliente 1');
+  });
+
+  it('el equipo puesto en el chat manda sobre el de su canal, y sin reparto de nuevos igual queda en el de su canal', async () => {
+    const c = await cuenta(GENTE);
+    const olga = await c.como('Olga');
+    const canal = await c.canal('ventas');
+    const ventas = (await olga('post', '/teams').send({ name: 'Ventas', userIds: [c.ids.Ana], channelIds: [canal] }).expect(201)).body.id as string;
+    const soporte = (await olga('post', '/teams').send({ name: 'Soporte', userIds: [c.ids.Beto] }).expect(201)).body.id as string;
+    expect(await entregar(c.accountId, (await c.chat({ channelId: canal, teamId: soporte })).id)).toEqual({ assigneeId: c.ids.Beto, teamId: soporte });
+    const person = await prisma.person.create({ data: { accountId: c.accountId, name: 'Cliente nuevo' } });
+    await prisma.aiAgentConfig.create({ data: { accountId: c.accountId, enabled: false } });
+    await app.get(InboxService).ingestInbound({ accountId: c.accountId, channelId: canal, externalMessageId: randomUUID(), timestamp: new Date(), type: 'TEXT', body: 'Hola' } as never, person.id);
+    await new Promise((r) => setTimeout(r, 800));
+    expect(await prisma.conversation.findFirstOrThrow({ where: { personId: person.id } })).toMatchObject({ teamId: ventas, assigneeId: null });
+  });
+
+  it('pasar un chat conserva a quien ya es del equipo; al cambiar de manos el reloj empieza de cero; sin nadie queda esperando', async () => {
+    const c = await cuenta(GENTE);
+    const olga = await c.como('Olga');
+    const soporte = (await olga('post', '/teams').send({ name: 'Soporte', userIds: [c.ids.Caro, c.ids.Beto] }).expect(201)).body.id as string;
+    const vacio = (await olga('post', '/teams').send({ name: 'Cobros' }).expect(201)).body.id as string;
+    const suyo = await c.chat({ assigneeId: c.ids.Caro });
+    await olga('patch', `/conversations/${suyo.id}/team`).send({ teamId: soporte }).expect(200);
+    expect((await delChat(suyo.id)).assigneeId).toBe(c.ids.Caro);
+    const porVencer = new Date(Date.now() + 30_000);
+    const corriendo = await c.chat({ assigneeId: c.ids.Ana, awaitingSince: new Date(Date.now() - 9 * 60_000) });
+    await prisma.conversation.update({ where: { id: corriendo.id }, data: { slaDueAt: porVencer } });
+    await olga('patch', `/conversations/${corriendo.id}/team`).send({ teamId: soporte }).expect(200);
+    const nuevo = await prisma.conversation.findUniqueOrThrow({ where: { id: corriendo.id } });
+    expect(nuevo.slaDueAt!.getTime()).toBeGreaterThan(porVencer.getTime() + 60_000);
+    const callado = await c.chat({ assigneeId: c.ids.Ana });
+    await olga('patch', `/conversations/${callado.id}/team`).send({ teamId: vacio }).expect(200);
+    expect((await prisma.conversation.findUniqueOrThrow({ where: { id: callado.id } })).awaitingSince).not.toBeNull();
+  });
+
+  it('el turno del equipo no mueve el del negocio; el respaldo del negocio sirve y borrarlo no bloquea guardar', async () => {
+    const c = await cuenta(GENTE);
+    const olga = await c.como('Olga');
+    const solo = (await olga('post', '/teams').send({ name: 'Solo Caro', userIds: [c.ids.Caro] }).expect(201)).body.id as string;
+    await olga('put', '/routing/rules').send(reglas({ modo: 'turnos' })).expect(200);
+    const delNegocio: (string | null)[] = [];
+    for (let i = 0; i < 3; i++) {
+      delNegocio.push((await entregar(c.accountId, (await c.chat()).id)).assigneeId);
+      await entregar(c.accountId, (await c.chat({ teamId: solo })).id);
+    }
+    // Reciben asesores y gerentes: tres turnos seguidos del negocio son tres personas distintas.
+    expect(new Set(delNegocio).size).toBe(3);
+
+    await prisma.membership.updateMany({ where: { accountId: c.accountId, userId: { in: [c.ids.Ana!, c.ids.Beto!, c.ids.Gina!] } }, data: { presence: 'OFFLINE' } });
+    await prisma.membership.updateMany({ where: { accountId: c.accountId, userId: c.ids.Caro! }, data: { presence: 'ONLINE', role: 'ADMIN' } });
+    await olga('put', '/routing/rules').send(reglas({ siNadie: solo })).expect(200);
+    await olga('put', `/teams/${solo}/rules`).send({ reglas: reglas() }).expect(200);
+    expect(await entregar(c.accountId, (await c.chat()).id)).toEqual({ assigneeId: c.ids.Caro, teamId: solo });
+
+    const otro = (await olga('post', '/teams').send({ name: 'Otro' }).expect(201)).body.id as string;
+    await olga('put', `/teams/${otro}/rules`).send({ reglas: reglas({ siNadie: solo }) }).expect(200);
+    await olga('delete', `/teams/${solo}`).expect(204);
+    const negocio = (await olga('get', '/routing/rules').expect(200)).body as ReglasDeReparto;
+    expect(negocio.siNadie).toBeNull();
+    await olga('put', '/routing/rules').send(negocio).expect(200);
+    const [queda] = (await olga('get', '/teams').expect(200)).body as { routingRules: ReglasDeReparto }[];
+    expect(queda!.routingRules.siNadie).toBeNull();
+  });
+
+  it('las reglas del equipo mandan también al ausentarse y al contestar primero', async () => {
+    const c = await cuenta(GENTE);
+    const olga = await c.como('Olga');
+    const equipo = (await olga('post', '/teams').send({ name: 'Ventas', userIds: [c.ids.Ana, c.ids.Beto] }).expect(201)).body.id as string;
+    await olga('put', `/teams/${equipo}/rules`).send({ reglas: reglas({ alDesconectarse: 'pasa' }) }).expect(200);
+    const delEquipo = await c.chat({ teamId: equipo, assigneeId: c.ids.Ana, awaitingSince: new Date() });
+    const suelto = await c.chat({ assigneeId: c.ids.Ana, awaitingSince: new Date() });
+    await prisma.membership.updateMany({ where: { accountId: c.accountId, userId: c.ids.Ana! }, data: { presence: 'OFFLINE' } });
+    await routing.pasarPorAusencia(c.accountId, c.ids.Ana!);
+    expect((await delChat(delEquipo.id)).assigneeId).toBe(c.ids.Beto);
+    expect((await delChat(suelto.id)).assigneeId).toBe(c.ids.Ana);
+
+    await olga('put', `/teams/${equipo}/rules`).send({ reglas: reglas({ modo: 'primero' }) }).expect(200);
+    const libre = await c.chat({ teamId: equipo, awaitingSince: new Date() });
+    await prisma.conversation.update({ where: { id: libre.id }, data: { lastInboundAt: new Date() } });
+    // Sin teléfono no hay a quién escribirle.
+    await prisma.personIdentifier.create({ data: { accountId: c.accountId, personId: libre.personId, type: 'PHONE', value: `+57300${String(Date.now()).slice(-7)}`, scope: '', method: 'EXACT' } });
+    const beto = await c.como('Beto');
+    await beto('post', `/conversations/${libre.id}/messages`).send({ type: 'TEXT', body: 'Te atiendo' }).expect(201);
+    await new Promise((r) => setTimeout(r, 800));
+    expect(await prisma.assignmentLog.count({ where: { conversationId: libre.id, toUserId: c.ids.Beto } })).toBe(1);
+  });
+
   it('un chat que acaba de entrar toma el equipo de su canal', async () => {
     const c = await cuenta(GENTE);
     const olga = await c.como('Olga');

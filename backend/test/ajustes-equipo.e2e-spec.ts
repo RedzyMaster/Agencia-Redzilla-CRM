@@ -2,6 +2,7 @@
  * Ajustes, de punta a punta contra la base de pruebas: invitar con permisos, cancelar y reenviar invitaciones
  * (solo propietario y administrador, solo de su cuenta) y el conteo de contactos por etiqueta.
  */
+import { createHash } from 'node:crypto';
 import { Test } from '@nestjs/testing';
 import { StandardSchemaValidationPipe, type INestApplication } from '@nestjs/common';
 import cookieParser from 'cookie-parser';
@@ -134,6 +135,21 @@ describe('Ajustes: invitaciones y etiquetas', () => {
     const [{ id }] = await pendientes(email);
     await como(dueno, 'delete', `/members/invitations/${id}`).expect(204);
     expect((await prisma.invitation.findUniqueOrThrow({ where: { id: enOtra.id } })).expiresAt.getTime()).toBeGreaterThan(Date.now());
+  });
+
+  it('al propietario no se le invita, y una invitación que ya estuviera pendiente no le quita el rango', async () => {
+    const email = 'daniel@redzilla.co';
+    await invitar(dueno, { email: 'Daniel@redzilla.co', role: 'ADVISOR' }).expect(400);
+    const token = `propietario-${marca}`;
+    const { userId } = await prisma.membership.findFirstOrThrow({ where: { accountId: dueno.accountId, role: 'OWNER' } });
+    const invitacion = await prisma.invitation.create({ data: { accountId: dueno.accountId, email, role: 'ADVISOR', tokenHash: createHash('sha256').update(token).digest('hex'), invitedById: userId, expiresAt: new Date(Date.now() + 86_400_000) } });
+    try {
+      await http().post('/api/auth/invitations/accept').send({ token, name: 'Daniel', password: 'Redzy2026!' }).expect(400);
+      expect((await prisma.membership.findUniqueOrThrow({ where: { accountId_userId: { accountId: dueno.accountId, userId } } })).role).toBe('OWNER');
+    } finally {
+      await prisma.membership.update({ where: { accountId_userId: { accountId: dueno.accountId, userId } }, data: { role: 'OWNER' } });
+      await prisma.invitation.deleteMany({ where: { OR: [{ id: invitacion.id }, { accountId: dueno.accountId, email }] } });
+    }
   });
 
   it('cancelar libera el cupo', async () => {

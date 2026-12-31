@@ -203,6 +203,8 @@ export class AuthService {
       // R43: aceptar una invitación a alguien que ya es miembro puede cambiarle el cargo; pasa por la misma guarda que
       // `PATCH /members/:id` (solo si el cargo cambia de verdad).
       const current = existing ? await tx.membership.findUnique({ where: { accountId_userId: { accountId: invitation.accountId, userId: existing.id } }, select: { role: true, isActive: true } }) : null;
+      // El propietario no baja de cargo por una invitación (una pendiente de antes, o a nombre suyo).
+      if (current?.role === 'OWNER' && invitation.role !== 'OWNER') throw new BadRequestException('Ya eres el propietario de esta cuenta');
       if (current && current.role !== invitation.role) {
         const blocker = await this.guards.roleChangeBlocker(invitation.accountId, existing!.id);
         if (blocker) throw new ConflictException(blocker);

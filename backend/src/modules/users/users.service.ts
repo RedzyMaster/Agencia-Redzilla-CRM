@@ -117,6 +117,12 @@ export class UsersService {
     const { accountId, userId } = TenantContext.current();
     if (role === 'OWNER') throw new BadRequestException('Solo puede haber un propietario; invita como administrador');
     const destino = email.toLowerCase();
+    // Aceptar una invitación cambia el cargo: invitar al propietario lo dejaría con menos rango.
+    // Se compara en código: el `ILIKE` de Prisma toma `_` como comodín y confundiría correos parecidos.
+    const propietarios = await this.prisma.membership.findMany({ where: { accountId, role: 'OWNER' }, select: { user: { select: { email: true } } } });
+    if (propietarios.some((m) => m.user.email.toLowerCase() === destino)) {
+      throw new BadRequestException('Ese correo es el del propietario de la cuenta');
+    }
     // A5 · Tope de personas: cuentan las activas y las invitaciones pendientes. Reenviar la invitación de un correo que ya está
     // pendiente no suma a nadie, así que no pide cupo.
     const yaInvitado = await this.prisma.invitation.count({ where: { accountId, email: destino, acceptedAt: null, expiresAt: { gt: new Date() } } });
@@ -196,6 +202,7 @@ export class UsersService {
     const member = await this.prisma.membership.findFirst({ where: { id: membershipId, accountId } });
     if (!member) throw new NotFoundException('Miembro no encontrado');
     if (member.role === 'OWNER') throw new BadRequestException('No se puede cambiar al propietario');
+    if (input.role === 'OWNER') throw new BadRequestException('Solo puede haber un propietario');
     // R43: otros módulos pueden oponerse al cambio de cargo (hoy, difusiones programadas o en curso de esa persona).
     if (input.role !== undefined && input.role !== member.role) {
       const blocker = await this.guards.roleChangeBlocker(accountId, member.userId);

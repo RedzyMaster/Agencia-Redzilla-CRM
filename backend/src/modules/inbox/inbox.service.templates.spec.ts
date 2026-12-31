@@ -14,7 +14,7 @@ function setup(options: { prepare?: unknown; open?: boolean; send?: ReturnType<t
   const prisma = {
     conversationUserState: { upsert: vi.fn().mockResolvedValue({}) },
     user: { findMany: vi.fn().mockResolvedValue([{ id: 'u', name: 'Laura Martínez' }]) },
-    conversation: { findFirst: vi.fn().mockResolvedValue(conversation), findFirstOrThrow: vi.fn().mockResolvedValue(conversation), update: vi.fn().mockResolvedValue(conversation) },
+    conversation: { findFirst: vi.fn().mockResolvedValue(conversation), findFirstOrThrow: vi.fn().mockResolvedValue(conversation), update: vi.fn().mockResolvedValue(conversation), updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
     message: {
       create: vi.fn().mockImplementation(({ data }) => Promise.resolve({ id: 'm1', ...data })),
       update: vi.fn().mockImplementation(({ data }) => Promise.resolve({ id: 'm1', ...data })),

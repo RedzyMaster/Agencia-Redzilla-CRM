@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Mail, Plus, Search, ShieldCheck, Users } from "lucide-react";
+import { Mail, Plus, Repeat, Search, ShieldCheck, Users } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/overlays";
@@ -13,11 +13,12 @@ import { useUsoDelPlan } from "@/features/shell/hooks/use-cobro";
 import { PRESENCE_COLOR, PRESENCE_LABEL, useCarga, useMembers, useTeamMutations, type Carga, type Invitacion, type Member } from "@/features/team";
 import { cn } from "@/lib/utils";
 import { FichaAsesor } from "../equipo/ficha-asesor";
+import { Reparto } from "../equipo/reparto";
 import { RolesPermisos } from "../equipo/roles-permisos";
 import { EnlacesDeInvitacion, InvitarPersonas } from "../invitar-personas";
 
 type Vista = "activas" | "invitadas" | "desactivadas";
-type Seccion = "personas" | "permisos";
+type Seccion = "personas" | "reparto" | "permisos";
 
 const sinTildes = (t: string) => t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 const diasPara = (fecha: string) => Math.max(0, Math.ceil((new Date(fecha).getTime() - Date.now()) / 86_400_000));
@@ -164,9 +165,10 @@ export function TeamTab() {
         {(
           [
             ["personas", "Personas", Users],
+            ["reparto", "Reparto", Repeat],
             ["permisos", "Permisos", ShieldCheck],
           ] as const
-        ).map(([valor, nombre, Icono]) => (
+        ).filter(([valor]) => valor !== "reparto" || gestiona).map(([valor, nombre, Icono]) => (
           <button
             key={valor}
             type="button"
@@ -180,7 +182,9 @@ export function TeamTab() {
         ))}
       </div>
 
-      {seccion === "permisos" ? (
+      {seccion === "reparto" && gestiona ? (
+        <Reparto equipo={activos} />
+      ) : seccion === "permisos" ? (
         <RolesPermisos cuantos={(r) => activos.filter((m) => m.role === r).length} />
       ) : abierta && gestiona ? (
         <FichaAsesor key={abierta} id={abierta} onVolver={() => setAbierta(null)} />

@@ -8,7 +8,8 @@ export class SlaProcessor extends WorkerHost {
     super();
   }
 
-  async process(job: Job<{ accountId: string; conversationId: string; awaitingSince: string }>) {
+  async process(job: Job<{ accountId: string; conversationId: string; awaitingSince: string; userId: string }>) {
+    if (job.name === 'ausente') return this.routing.pasarPorAusencia(job.data.accountId, job.data.userId);
     await this.routing.checkSla(job.data.accountId, job.data.conversationId, job.data.awaitingSince);
   }
 }

@@ -11,6 +11,8 @@ export interface TenantScope {
   bloqueada?: boolean;
   /** R1 · La cuenta ve la versión recortada (Básico y prueba). Lo llena AccountGuard. */
   basico?: boolean;
+  /** «El primero que responde»: este asesor también ve los chats sin responsable, para poder tomarlos. Lo llena AccountGuard. */
+  veSinAsignar?: boolean;
   /** X5 · El operador está en una cuenta ajena (sesión de soporte): `escritura` dice si tiene el permiso vigente. Lo llena AccountGuard. */
   soporte?: { escritura: boolean };
 }

@@ -1,3 +1,5 @@
+import { EventEmitter2 } from '@nestjs/event-emitter';
+import { PRESENCIA_CAMBIADA } from '../../infrastructure/realtime/presencia.js';
 import { BadRequestException, ConflictException, HttpException, HttpStatus, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { CryptoService } from '../../infrastructure/crypto/crypto.service.js';
@@ -27,6 +29,7 @@ export class UsersService {
     private readonly tenancy?: TenancyService,
     private readonly mail?: MailService,
     private readonly limits?: PlanLimitsService,
+    private readonly bus?: EventEmitter2,
   ) {}
 
   /** Cómo prefiere ver la Bandeja esta persona en esta cuenta; null = sin elegir (decide el ancho de la pantalla). */
@@ -303,6 +306,7 @@ export class UsersService {
     const anterior = await this.prisma.presenceLog.findFirst({ where: { accountId, userId }, orderBy: { createdAt: 'desc' }, select: { presence: true } });
     if (anterior?.presence !== presence) await this.prisma.presenceLog.create({ data: { accountId, userId, presence } });
     this.realtime.toAccount(accountId, 'presence.updated', { userId, presence });
+    this.bus?.emit(PRESENCIA_CAMBIADA, { accountId, userId, presence });
     return { presence };
   }
 

@@ -13,3 +13,5 @@
 - 2026-12-31 · Equipo: solo recibe chats quien está activo y no es observador; gerente y asesor tienen plantillas y difusiones por defecto. Detalle: `../sdd/specs/equipo-reparto-seguro.md`.
 - 2026-12-31 · IA: un correo que un cliente solo escribe en un chat no sirve por sí solo para unir contactos; junto a un teléfono queda como sugerencia de unión para una persona. Detalle: `../sdd/specs/ia-entiende-y-actua.md`.
 - 2026-12-31 · Equipo: el registro de conexiones se escribe en el tiempo real (entrar y salir). El nombre de una persona lo cambia otro solo si no está en otra cuenta, agencia ni plataforma. Detalle: `../sdd/specs/equipo-ficha-asesor.md`.
+
+- 2026-12-31 · Reparto por cuenta (`Account.routingRules`). Con «el primero que responde» el asesor ve además los chats sin responsable que esperan a una persona; quien está fuera del reparto no.

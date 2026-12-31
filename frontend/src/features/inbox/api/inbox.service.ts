@@ -130,7 +130,8 @@ export const inboxService = {
   correct: (id: string, feedback: string, asLesson: boolean) => api.post<{ id: string; text: string; model: string | null; lessonCreated?: boolean }>(`/ai/conversations/${id}/correct`, { feedback, asLesson }),
   suggest: (id: string) => api.post<{ id: string | null; text: string; model: string | null }>(`/ai/conversations/${id}/suggest`),
   /** La propuesta de la IA que espera en este chat (vacío si no hay). */
-  propuestaIa: (id: string) => api.get<{ id?: string; text?: string; model?: string; source?: "BUTTON" | "TRAINING"; files?: { id: string; name: string; kind: string }[] }>(`/ai/conversations/${id}/suggestion`),
+  propuestaIa: (id: string) => api.get<{ id?: string; text?: string; model?: string; source?: "BUTTON" | "TRAINING"; files?: { id: string; name: string; kind: string }[]; actions?: string[] }>(`/ai/conversations/${id}/suggestion`),
+  deshacerAccion: (id: string, messageId: string) => api.post<{ undone: true }>(`/ai/conversations/${id}/actions/${messageId}/undo`, {}),
   quitarArchivoDePropuesta: (id: string, fileId: string) => api.delete<void>(`/ai/conversations/${id}/suggestion/files/${fileId}`),
   /** Los chats con una propuesta de la IA esperando (la lista los marca). */
   propuestasPendientes: () => api.get<{ conversationIds: string[] }>("/ai/suggestions/pending"),

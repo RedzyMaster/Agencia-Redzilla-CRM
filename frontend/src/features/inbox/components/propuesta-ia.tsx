@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/primitives";
 export function PropuestaIa({
   texto,
   archivos = [],
+  acciones = [],
   conArchivos = false,
   onQuitarArchivo,
   puedeEscribir,
@@ -29,6 +30,8 @@ export function PropuestaIa({
   texto: string;
   /** Lo que sale detrás del texto si la persona envía la propuesta. */
   archivos?: { id: string; name: string }[];
+  /** Lo que Redzy hará en el CRM si la persona envía la propuesta. */
+  acciones?: string[];
   /** Lo que hay en el cuadro viene de esta propuesta. */
   conArchivos?: boolean;
   onQuitarArchivo?: (id: string) => void;
@@ -81,6 +84,18 @@ export function PropuestaIa({
               </button>
             </span>
           ))}
+        </div>
+      ) : null}
+      {acciones.length ? (
+        <div data-testid="propuesta-ia-acciones" className="text-[12px]">
+          <p className="text-muted">Si envías esta respuesta, Redzy también hará:</p>
+          <ul className="list-disc pl-5">
+            {acciones.map((a) => (
+              <li key={a} className="break-words">
+                {a}
+              </li>
+            ))}
+          </ul>
         </div>
       ) : null}
       <div className="flex flex-wrap items-center gap-2">

@@ -13,9 +13,13 @@ export interface Agente {
   knowledgeBase: string;
   qualificationCriteria: { key: string; question: string }[];
   replyDelaySeconds: number;
+  /** Lo que puede hacer en el CRM. Vacío: solo conversa. */
+  actions: AccionDeAgente[];
   /** Archivos ya leídos. */
   readFiles: number;
 }
+
+export type AccionDeAgente = "STAGE" | "REMINDER" | "DATA";
 
 export interface ArchivoDelAgente {
   id: string;
@@ -62,6 +66,6 @@ export const agentesService = {
   retryFile: (id: string, fileId: string) => api.post<ArchivoDelAgente>(`/ai/agents/${id}/files/${fileId}/retry`, {}),
   removeFile: (id: string, fileId: string) => api.delete<{ deleted: boolean }>(`/ai/agents/${id}/files/${fileId}`),
   /** `sent` es lo que leyó la IA: así se recuerda en el siguiente turno. */
-  preview: (id: string, entrada: EntradaDePrueba, history: TurnoDePrueba[]) => api.post<{ reply: string; sent: string; handoff: boolean; handoffReason: string | null; files?: { name: string; kind: ArchivoDelAgente["kind"] }[] }>(`/ai/agents/${id}/preview`, { ...entrada, history }),
+  preview: (id: string, entrada: EntradaDePrueba, history: TurnoDePrueba[]) => api.post<{ reply: string; sent: string; handoff: boolean; handoffReason: string | null; files?: { name: string; kind: ArchivoDelAgente["kind"] }[]; /** Lo que haría en el CRM. */ actions?: string[] }>(`/ai/agents/${id}/preview`, { ...entrada, history }),
   previewFile: (id: string, file: File) => api.upload<{ ok: true; content: string } | { ok: false; reason: string }>(`/ai/agents/${id}/preview/file`, file),
 };

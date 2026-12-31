@@ -77,7 +77,7 @@ const sinEntidades = (t: string) =>
  * Lo de dentro de cada `<etiqueta …>…</etiqueta>`, en una sola pasada: el XML es de cualquiera, y una expresión
  * que busque el cierre desde cada apertura tarda horas si no lo hay.
  */
-function* bloques(xml: string, etiqueta: string): Generator<{ atributos: string; dentro: string }> {
+function* bloques(xml: string, etiqueta: string): Generator<{ atributos: string; dentro: string }, undefined> {
   const abre = `<${etiqueta}`;
   const cierra = `</${etiqueta}>`;
   for (let i = xml.indexOf(abre); i >= 0; i = xml.indexOf(abre, i)) {

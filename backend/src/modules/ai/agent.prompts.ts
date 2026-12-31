@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { AiAgentConfig, Message } from '../../generated/prisma/client.js';
 import type { AiChatMessage } from './providers/ai-provider.js';
 import { CRM_CONTEXT_CLOSE, CRM_CONTEXT_OPEN } from './agent.quotes.js';
+import { accionPedidaSchema, momentoDeAcciones, seccionDeAcciones, type ContextoDeAcciones } from './agent-actions.js';
 
 /** Salida estructurada de un turno del agente: responde, etiqueta, precalifica y decide si pasa a humano. */
 export const agentTurnSchema = z.object({
@@ -18,7 +19,13 @@ export const agentTurnSchema = z.object({
   summary: z.string().describe('Quién es, qué necesita, qué datos dio, objeciones y siguiente paso, en pocas líneas'),
   nextAction: z.string().nullable(),
 });
-export type AgentTurn = z.infer<typeof agentTurnSchema>;
+export type AgentTurn = z.infer<typeof agentTurnSchema> & { actions?: z.infer<typeof accionPedidaSchema> | null };
+
+/** Sin acciones encendidas, el turno es el de siempre. */
+export const schemaDelTurno = (conAcciones: boolean) => (conAcciones ? agentTurnSchema.extend({
+  // Un `actions` mal formado no puede tumbar la respuesta al cliente.
+  actions: accionPedidaSchema.nullish().catch(null),
+}) : agentTurnSchema);
 
 export interface PromptContext {
   config: Pick<AiAgentConfig, 'name' | 'instructions' | 'tone' | 'knowledgeBase' | 'qualificationCriteria'>;
@@ -33,6 +40,8 @@ export interface PromptContext {
   files?: { name: string; readText: string | null }[];
   /** Lo que el agente puede enviar, cada cosa con su código y la frase del dueño. */
   sendables?: { code: string; kind: string; name: string; whenToSend: string | null }[];
+  /** Lo que puede hacer en el CRM, si tiene alguna acción encendida. */
+  actions?: ContextoDeAcciones;
 }
 
 export const MAX_ENVIOS_POR_RESPUESTA = 3;
@@ -100,6 +109,7 @@ export function buildAgentSystem(ctx: PromptContext): string {
     ctx.config.knowledgeBase || (archivos.length ? '(lo que sabes está en los archivos del negocio)' : '(vacía: no des precios ni condiciones; ofrece pasar con un asesor)'),
     ...archivos,
     ...seccionDeEnvios(ctx.sendables),
+    ...seccionDeAcciones(ctx.actions),
     '',
     '## Precalificación',
     'Averigua estos criterios dentro de la conversación, en este orden, sin formularios, solo los que falten:',
@@ -124,6 +134,7 @@ export function buildPersonContext(ctx: PromptContext): string {
     `Nombre conocido: ${ctx.personName ?? 'desconocido'}`,
     `Precalificación ya obtenida: ${JSON.stringify(ctx.knownQualification ?? [])}`,
     ctx.referral ? `Llegó desde un anuncio: ${JSON.stringify(ctx.referral)}` : 'Origen: directo',
+    ...momentoDeAcciones(ctx.actions),
   ].join('\n');
 }
 

@@ -200,6 +200,11 @@ export class TasksService {
     return task;
   }
 
+  /** ¿Ya hay un recordatorio de Redzy sin atender en este chat? */
+  async recordatorioDeIaPendiente(accountId: string, conversationId: string): Promise<boolean> {
+    return (await this.prisma.task.count({ where: { accountId, conversationId, status: 'OPEN', isReminder: true, suggestedByAi: true } })) > 0;
+  }
+
   /** Recordatorios que ya llegaron a su hora y todavía no avisaron (los más antiguos primero). */
   async dueReminders(now: Date, take: number) {
     const where = { isReminder: true, status: 'OPEN' as const, remindedAt: null, dueAt: { lte: now } };
@@ -312,9 +317,9 @@ export class TasksService {
    * Deshace un seguimiento que creó Redzy (D2): lo descarta, sin pedir permiso al gerente (lo creó esta misma acción). Solo si
    * sigue pendiente: si alguien ya lo hizo, lo cambió o lo descartó, se queda como lo dejó. Devuelve si lo descartó.
    */
-  async undoCreated(taskId: string): Promise<boolean> {
+  async undoCreated(taskId: string, /** Si se pasa, solo se descarta mientras siga así. */ comoEstaba?: { title: string; dueAt: string }): Promise<boolean> {
     const { accountId } = TenantContext.current();
-    const res = await this.prisma.task.updateMany({ where: { id: taskId, accountId, status: 'OPEN' }, data: { status: 'DISMISSED', completedAt: new Date(), reason: 'Deshecho desde Redzy' } });
+    const res = await this.prisma.task.updateMany({ where: { id: taskId, accountId, status: 'OPEN', ...(comoEstaba ? { title: comoEstaba.title, dueAt: new Date(comoEstaba.dueAt) } : {}) }, data: { status: 'DISMISSED', completedAt: new Date(), reason: 'Deshecho desde Redzy' } });
     if (res.count) this.avisarCambio(accountId, taskId);
     return res.count > 0;
   }

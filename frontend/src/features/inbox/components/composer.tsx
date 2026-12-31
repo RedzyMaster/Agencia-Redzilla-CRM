@@ -579,6 +579,7 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
         <PropuestaIa
           texto={propuestaTexto}
           archivos={propuesta?.files}
+          acciones={propuesta?.actions}
           conArchivos={usando === propuestaId || textos.reply === propuestaTexto}
           onQuitarArchivo={(id) => quitarArchivo.mutate(id)}
           puedeEscribir={puedeEscribir}

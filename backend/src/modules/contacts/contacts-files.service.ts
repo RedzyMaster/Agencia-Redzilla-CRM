@@ -361,7 +361,7 @@ export class ContactsFilesService {
     const owners = new Map<string, string>();
     for (let i = 0; i < emails.length; i += 1000) {
       const found = await this.prisma.personIdentifier.findMany({
-        where: { accountId, type: 'EMAIL', scope: '', value: { in: emails.slice(i, i + 1000) }, person: { mergedIntoId: null } },
+        where: { accountId, type: 'EMAIL', scope: '', method: { not: 'DECLARED' }, value: { in: emails.slice(i, i + 1000) }, person: { mergedIntoId: null } },
         select: { value: true, personId: true },
       });
       for (const f of found) owners.set(f.value, f.personId);

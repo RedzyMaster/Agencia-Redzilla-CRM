@@ -11,6 +11,8 @@ import { AiUsageService } from './ai-usage.service.js';
 import { AiAgentsService } from './ai-agents.service.js';
 import { AiAgentFilesService, MAX_BYTES_ARCHIVO, MAX_CUANDO, NO_APRENDE, NO_SE_ENVIA } from './ai-agent-files.service.js';
 import { AiSuggestionsService } from './ai-suggestions.service.js';
+import { AiActionsService } from './ai-actions.service.js';
+import { ACCIONES, describir, type Accion } from './agent-actions.js';
 import { AiProvidersService, MAX_PASOS_CADENA } from './ai-providers.service.js';
 import { AiLessonsService } from './ai-lessons.service.js';
 import { AiQuestionsService } from './ai-questions.service.js';
@@ -76,6 +78,7 @@ const agentSchema = z
     knowledgeBase: configSchema.shape.knowledgeBase.unwrap(),
     qualificationCriteria: configSchema.shape.qualificationCriteria.unwrap(),
     replyDelaySeconds: configSchema.shape.replyDelaySeconds.unwrap(),
+    actions: z.array(z.enum(ACCIONES)).max(3),
   })
   .partial();
 
@@ -111,6 +114,7 @@ export class AiController {
     private readonly agent: AgentService,
     private readonly usage: AiUsageService,
     private readonly suggestions: AiSuggestionsService,
+    private readonly actions: AiActionsService,
     private readonly providersService: AiProvidersService,
     private readonly lessons: AiLessonsService,
     private readonly questions: AiQuestionsService,
@@ -295,7 +299,8 @@ export class AiController {
     const s = await this.suggestions.pendingForCurrentUser(id);
     if (!s) return {};
     const files = (await this.suggestions.filesOf(s.accountId, s.fileIds)).map((f) => ({ id: f.id, name: f.name, kind: f.kind }));
-    return { id: s.id, text: s.text, model: s.model, source: s.source, createdAt: s.createdAt, files };
+    const actions = ((s.actions as unknown as Accion[] | null) ?? []).map((a) => describir(a, false));
+    return { id: s.id, text: s.text, model: s.model, source: s.source, createdAt: s.createdAt, files, actions };
   }
 
   /** Los chats con una propuesta de la IA esperando (la lista de la bandeja los marca). */
@@ -303,6 +308,14 @@ export class AiController {
   @Get('suggestions/pending')
   async pendingConversations() {
     return { conversationIds: await this.suggestions.pendingConversationIds() };
+  }
+
+  /** Deshacer algo que hizo Redzy en este chat. */
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
+  @Post('conversations/:id/actions/:messageId/undo')
+  @HttpCode(200)
+  undoAction(@Param('id') id: string, @Param('messageId') messageId: string) {
+    return this.actions.deshacer(id, messageId);
   }
 
   /** Descartar la propuesta pendiente: queda «no usada». */

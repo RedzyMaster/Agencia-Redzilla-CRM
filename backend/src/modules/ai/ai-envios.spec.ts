@@ -99,7 +99,7 @@ describe('Al enviar la propuesta una persona', () => {
       aiSuggestion: { findFirst: vi.fn(async () => ({ id: 's1', text: 'Claro, te paso el catálogo con los precios', fileIds: ['f1'] })), updateMany: vi.fn(async () => ({ count: 1 })) },
       aiAgentFile: { findMany: vi.fn(async () => [{ id: 'f1', name: 'catalogo' }]) },
     };
-    const servicio = new AiSuggestionsService(prisma as never, inbox as never);
+    const servicio = new AiSuggestionsService(prisma as never, inbox as never, { ejecutar: vi.fn() } as never);
     await servicio.onSent({ accountId: 'acc-1', payload: { conversationId: 'c1', messageId: 'm1', senderType: 'USER', userId: 'u1' } } as never);
     return inbox;
   }

@@ -31,3 +31,22 @@ describe('pickAdvisor (reparto por turno, carga y puntaje)', () => {
     expect(pickAdvisor([a('u1')], { load: new Map(), exclude: ['u1'] })).toBeNull();
   });
 });
+
+describe('pickAdvisor con las reglas de la cuenta', () => {
+  const equipo = [a('u1'), a('u2'), a('u3')];
+  const load = new Map([['u2', 5]]);
+
+  it('por turnos ignora la carga y el puntaje', () => {
+    expect(pickAdvisor([a('u1'), a('u2', 'ONLINE', 10)], { load, lastAssignedUserId: 'u1', modo: 'turnos' })).toBe('u2');
+  });
+
+  it('con tope salta a quien llegó', () => {
+    expect(pickAdvisor(equipo, { load, lastAssignedUserId: 'u1', modo: 'turnos', tope: 5 })).toBe('u3');
+    expect(pickAdvisor([a('u2')], { load, tope: 5 })).toBeNull();
+    expect(pickAdvisor([a('u2')], { load, tope: 6 })).toBe('u2');
+  });
+
+  it('sin exigir conexión recibe el desconectado, pero nunca el ocupado', () => {
+    expect(pickAdvisor([a('u1', 'BUSY'), a('u2', 'OFFLINE')], { load: new Map(), soloConectados: false })).toBe('u2');
+  });
+});

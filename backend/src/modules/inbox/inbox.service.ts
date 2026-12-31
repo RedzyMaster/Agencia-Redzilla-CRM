@@ -1387,7 +1387,7 @@ export class InboxService {
         firstResponseAt: conversation.firstResponseAt ?? now,
         hiddenAt: null,
         aiState: pausaLaIa ? 'PAUSED' : conversation.aiState,
-        assigneeId: conversation.assigneeId ?? scope.userId,
+        assigneeId: (await this.siAtiende(this.prisma, scope.accountId, conversation.assigneeId)) ?? scope.userId,
       },
       include: conversationInclude,
     });
@@ -1734,11 +1734,13 @@ export class InboxService {
           orderBy: { lastMessageAt: 'desc' },
           select: { assigneeId: true },
         });
+        // …salvo que esa persona ya no atienda (desactivada u observadora): entonces el chat queda «Sin asignar».
+        const heredado = await this.siAtiende(tx, msg.accountId, previous?.assigneeId ?? null);
         // Responde a una difusión reciente: se reabre el chat silencioso donde se le envió, en vez de crear otro.
         const reabrible = await this.chatDeDifusionParaReabrir(tx, msg.accountId, personId, msg.channelId, now);
         if (!reabrible) {
           const creado = await tx.conversation.create({
-            data: { accountId: msg.accountId, personId, channelId: msg.channelId, referral: msg.referral as Prisma.InputJsonValue | undefined, assigneeId: previous?.assigneeId ?? null },
+            data: { accountId: msg.accountId, personId, channelId: msg.channelId, referral: msg.referral as Prisma.InputJsonValue | undefined, assigneeId: heredado },
           });
           return { conversation: creado, isNew: true, broadcastId: undefined as string | undefined };
         }
@@ -1748,7 +1750,7 @@ export class InboxService {
           // Mismo punto de partida que una conversación nueva. Solo se reabren chats silenciosos (sin historia): `referral` solo se escribe si el mensaje trae uno.
           data: {
             status: 'BOT',
-            assigneeId: previous?.assigneeId ?? null,
+            assigneeId: heredado,
             unreadCount: 0,
             aiEnabled: true,
             aiState: 'ATTENDING',
@@ -2807,6 +2809,13 @@ export class InboxService {
   }
 
   /** Conversaciones abiertas por asesor (carga para el reparto). */
+  /** La misma persona si sigue atendiendo; `null` si es del equipo y está desactivada u observadora (quien entra como agencia no es miembro y vale). */
+  private async siAtiende(db: Pick<Prisma.TransactionClient, 'membership'>, accountId: string, userId: string | null): Promise<string | null> {
+    if (!userId) return null;
+    const fuera = await db.membership.findFirst({ where: { accountId, userId, OR: [{ isActive: false }, { role: 'VIEWER' }] }, select: { id: true } });
+    return fuera ? null : userId;
+  }
+
   /** Los chats sin resolver que tiene una persona: los que hay que soltar cuando deja de atender. */
   async sinResolverDe(accountId: string, userId: string): Promise<string[]> {
     const rows = await this.prisma.conversation.findMany({ where: { accountId, assigneeId: userId, status: { not: 'RESOLVED' } }, select: { id: true } });

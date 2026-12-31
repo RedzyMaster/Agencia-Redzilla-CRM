@@ -9,6 +9,7 @@ import { AppModule } from '../src/app.module.js';
 import { PrismaService } from '../src/infrastructure/prisma/prisma.service.js';
 import { RoutingService } from '../src/modules/routing/routing.service.js';
 import { UsersService } from '../src/modules/users/users.service.js';
+import { InboxService } from '../src/modules/inbox/inbox.service.js';
 import { TenantContext } from '../src/common/context/tenant-context.js';
 import type { AccountRole, Presence } from '../src/generated/prisma/client.js';
 
@@ -218,6 +219,74 @@ describe('Reparto de chats (e2e)', () => {
       await prisma.membership.updateMany({ where: { accountId: c.accountId, userId: c.ids.Ana }, data: { isActive: false } });
       await routing.onMessageReceived({ accountId: c.accountId, payload: { conversationId: id, humanHandling: true, isNewConversation: true } } as never);
       expect(await dueno(id)).toBe(c.ids.Beto);
+    });
+
+    /** El cliente del chat vuelve a escribir, por el mismo camino que un mensaje real. */
+    async function escribeOtraVez(conversationId: string) {
+      const c = await prisma.conversation.findUniqueOrThrow({ where: { id: conversationId } });
+      await app.get(InboxService).ingestInbound({ accountId: c.accountId, channelId: c.channelId, externalMessageId: randomUUID(), timestamp: new Date(), type: 'TEXT', body: 'Hola otra vez' } as never, c.personId);
+      return prisma.conversation.findFirstOrThrow({ where: { personId: c.personId, status: { not: 'RESOLVED' } } });
+    }
+
+    it.each([['desactivada', { isActive: false }], ['observadora', { role: 'VIEWER' as const }]])('un cliente antiguo que vuelve a escribir no cae en una persona %s', async (_nombre, cambio) => {
+      const c = await cuenta(EQUIPO);
+      const viejo = await c.chat(c.ids.Ana);
+      await prisma.conversation.update({ where: { id: viejo }, data: { status: 'RESOLVED' } });
+      await prisma.membership.updateMany({ where: { accountId: c.accountId, userId: c.ids.Ana }, data: cambio });
+      const nuevo = await escribeOtraVez(viejo);
+      expect(nuevo.id).not.toBe(viejo);
+      expect(nuevo.assigneeId).toBeNull();
+    });
+
+    it('quien sigue atendiendo conserva a su cliente cuando vuelve a escribir', async () => {
+      const c = await cuenta(EQUIPO);
+      const viejo = await c.chat(c.ids.Ana);
+      await prisma.conversation.update({ where: { id: viejo }, data: { status: 'RESOLVED' } });
+      expect((await escribeOtraVez(viejo)).assigneeId).toBe(c.ids.Ana);
+    });
+
+    it('al desactivar se sueltan todos sus chats sin resolver, también los de Redzy, y solo los de esa cuenta', async () => {
+      const c = await cuenta(EQUIPO);
+      const otra = await cuenta([{ nombre: 'Zoe', rol: 'ADVISOR' }]);
+      await prisma.membership.create({ data: { accountId: otra.accountId, userId: c.ids.Ana, role: 'ADVISOR' } });
+      const ids = [await c.chat(c.ids.Ana), await c.chat(c.ids.Ana), await c.chat(c.ids.Ana)];
+      await prisma.conversation.update({ where: { id: ids[2] }, data: { status: 'BOT' } });
+      const ajeno = await otra.chat(c.ids.Ana);
+      await cambiar(c, 'Ana', { isActive: false });
+      for (const id of ids) expect(await dueno(id)).toBe(c.ids.Beto);
+      expect(await dueno(ajeno)).toBe(c.ids.Ana);
+      // Desactivada en una cuenta, en la otra sigue atendiendo: la entrega no le quita el chat.
+      await routing.handoff(otra.accountId, ajeno, { reason: 'Quiere hablar con alguien' });
+      expect(await dueno(ajeno)).toBe(c.ids.Ana);
+    });
+
+    it('la entrega de Redzy no deja el chat ni el seguimiento con quien pasó a observador', async () => {
+      const c = await cuenta(EQUIPO);
+      const id = await c.chat(c.ids.Ana);
+      await prisma.membership.updateMany({ where: { accountId: c.accountId, userId: c.ids.Ana }, data: { role: 'VIEWER' } });
+      await routing.handoff(c.accountId, id, { reason: 'Quiere hablar con alguien' });
+      expect(await dueno(id)).toBe(c.ids.Beto);
+      expect(await prisma.task.count({ where: { accountId: c.accountId, assigneeId: c.ids.Ana } })).toBe(0);
+    });
+
+    it('quien entra como agencia puede tomar un chat y lo conserva', async () => {
+      const c = await cuenta(EQUIPO);
+      const agencia = await prisma.user.create({ data: { email: `agencia-${randomUUID().slice(0, 8)}@reparto.test`, name: 'Agencia', passwordHash: 'x' } });
+      usuarios.push(agencia.id);
+      const id = await c.chat();
+      await TenantContext.run({ accountId: c.accountId, userId: agencia.id, role: 'ADMIN', isPlatformAdmin: false }, async () => await routing.assignManual(id, agencia.id));
+      await routing.handoff(c.accountId, id, { reason: 'Quiere hablar con alguien' });
+      expect(await dueno(id)).toBe(agencia.id);
+    });
+
+    it('un permiso que se quitó no vuelve al cambiar entre gerente y asesor ni al pedirlo apagado', async () => {
+      const c = await cuenta([...EQUIPO, { nombre: 'Vera', rol: 'VIEWER' }]);
+      const permisos = (nombre: string) => prisma.membership.findFirstOrThrow({ where: { accountId: c.accountId, userId: c.ids[nombre] } });
+      await prisma.membership.updateMany({ where: { accountId: c.accountId, userId: c.ids.Ana }, data: { canSendBroadcasts: false } });
+      await cambiar(c, 'Ana', { role: 'MANAGER' });
+      expect(await permisos('Ana')).toMatchObject({ canSendBroadcasts: false });
+      await cambiar(c, 'Vera', { role: 'ADVISOR', canSendBroadcasts: false } as never);
+      expect(await permisos('Vera')).toMatchObject({ canManageTemplates: true, canSendBroadcasts: false });
     });
 
     it('gerente y asesor invitados quedan con plantillas y difusiones; el observador no', async () => {

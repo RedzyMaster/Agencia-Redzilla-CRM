@@ -129,6 +129,8 @@ function montar(inicial: { conversaciones?: Fila[]; mensajes?: Fila[] } = {}) {
       findFirst: vi.fn(async ({ where }: Fila) => (where.accountId === 'acc-1' && where.id.startsWith('p') ? { id: where.id } : null)),
     },
     channelConnection: { findFirst: vi.fn(async ({ where }: Fila) => (where.accountId === 'acc-1' ? { id: where.id } : null)) },
+    // Nadie del equipo está desactivado: quien tenía el chat lo conserva.
+    membership: { findFirst: async () => null },
     // Sin ajustes guardados: la IA de la cuenta está encendida y responde sola.
     aiAgentChannel: { findFirst: async () => null, createMany: async () => ({ count: 0 }) }, aiAgent: { count: async () => 0, findFirst: async () => null, findMany: async () => [] }, aiAgentConfig: { findUnique: vi.fn(async () => null) },
     account: { findUnique: vi.fn(async () => ({ planVenceEl: null })) },

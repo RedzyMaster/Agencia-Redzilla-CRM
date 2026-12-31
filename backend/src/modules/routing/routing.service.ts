@@ -52,7 +52,10 @@ export class RoutingService implements OnModuleInit {
 
   /** Quien deja de atender no se queda con clientes esperando: sus chats sin resolver se reparten o quedan «Sin asignar». */
   async soltarChatsDe(accountId: string, userId: string) {
-    for (const id of await this.inbox.sinResolverDe(accountId, userId)) await this.pasarAOtro(accountId, id, userId);
+    for (const id of await this.inbox.sinResolverDe(accountId, userId)) {
+      // Uno que falle no deja a los demás con quien ya no atiende.
+      await this.pasarAOtro(accountId, id, userId).catch((e) => this.logger.error(`No se pudo soltar el chat ${id}: ${e instanceof Error ? e.message : 'error'}`));
+    }
   }
 
   private async pasarAOtro(accountId: string, conversationId: string, deQuien: string) {

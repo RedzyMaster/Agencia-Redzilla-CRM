@@ -92,6 +92,25 @@ describe('Ajustes: invitaciones y etiquetas', () => {
     expect(await prisma.invitation.count({ where: { email } })).toBe(2);
   });
 
+  it('quien acepta pasar a observador suelta sus chats', async () => {
+    const email = correo('suelta');
+    const aceptar = async (role: string) => {
+      const url = (await invitar(dueno, { email, role }).expect(201)).body.inviteUrl as string;
+      await http().post('/api/auth/invitations/accept').send({ token: tokenDe(url), name: 'Persona Nueva', password: 'Redzy2026!nueva' }).expect((r) => expect(r.status).toBeLessThan(300));
+    };
+    await aceptar('ADVISOR');
+    const { userId } = await prisma.membership.findFirstOrThrow({ where: { accountId: dueno.accountId, user: { email } } });
+    const canal = await prisma.channelConnection.findFirstOrThrow({ where: { accountId: dueno.accountId } });
+    const persona = await prisma.person.create({ data: { accountId: dueno.accountId, name: `Cliente ${marca}` } });
+    const chat = await prisma.conversation.create({ data: { accountId: dueno.accountId, personId: persona.id, channelId: canal.id, status: 'OPEN', assigneeId: userId } });
+    try {
+      await aceptar('VIEWER');
+      expect((await prisma.conversation.findUniqueOrThrow({ where: { id: chat.id } })).assigneeId).not.toBe(userId);
+    } finally {
+      await prisma.person.delete({ where: { id: persona.id } });
+    }
+  });
+
   it('cada permiso va por separado; volver a invitar a un desactivado solo le deja los de la invitación', async () => {
     const email = correo('gerente');
     const aceptar = (url: string) => http().post('/api/auth/invitations/accept').send({ token: tokenDe(url), name: 'Persona Nueva', password: 'Redzy2026!nueva' }).expect((r) => expect(r.status).toBeLessThan(300));

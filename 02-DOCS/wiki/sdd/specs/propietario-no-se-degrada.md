@@ -31,19 +31,19 @@ Propietario y administradores de una cuenta.
 
 ## Behaviour
 
-### What the user can do
+## What the user can do
 
 Invitar a cualquier correo menos al del propietario.
 
-### What result they get
+## What result they get
 
 «Ese correo es el del propietario de la cuenta» al invitarlo; «Ya eres el propietario de esta cuenta» al aceptar una invitación anterior.
 
-### What it must respect
+## What it must respect
 
 Las invitaciones de propietario de la plataforma siguen funcionando.
 
-### How it proves it
+## How it proves it
 
 Prueba de punta a punta en `backend/test/ajustes-equipo.e2e-spec.ts`, vista fallar antes del arreglo.
 

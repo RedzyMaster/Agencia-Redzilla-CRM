@@ -1,0 +1,372 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Maqueta 4 · Equipo</title>
+<style>
+:root{--r:#e52228;--rs:#fdeced;--n:#1b1b1f;--f:#f7f7f5;--s:#f4f4f1;--b:#eae8e4;--m:#717178;--ok:#159447;--am:#d98a06}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--f);color:var(--n);font:14px/1.5 system-ui,"Segoe UI",sans-serif}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;text-align:left}
+svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.top{background:var(--n);color:#bbb;font-size:11px;letter-spacing:.07em;padding:7px 16px}
+main{max-width:1060px;margin:0 auto;padding:28px 18px 80px}
+header{display:flex;align-items:center;gap:16px;margin-bottom:22px;flex-wrap:wrap}
+header .g{flex:1;min-width:200px}.kick{font-size:11px;letter-spacing:.1em;color:var(--m);font-weight:700;text-transform:uppercase}
+h1{font-size:30px;font-weight:900;letter-spacing:-.02em;line-height:1.2}h1 span{color:var(--r)}
+h2{font-size:17px}h3{font-size:14px}.sub{color:var(--m);font-size:13px}
+.trio{display:flex;align-items:flex-end}.trio img{height:86px;width:86px;object-fit:contain;margin-left:-16px;filter:drop-shadow(0 6px 8px #0002)}.trio img:nth-child(2){height:104px;width:104px;position:relative;z-index:1}
+.btn{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--b);background:#fff;border-radius:12px;padding:10px 16px;font-weight:700;font-size:13px}
+.btn.r{background:var(--r);border-color:var(--r);color:#fff}.btn.d{color:#b3141a;border-color:#f3cacc;background:#fff}
+.tabs{display:flex;gap:4px;background:#fff;border:1px solid var(--b);border-radius:16px;padding:5px;margin-bottom:24px;overflow-x:auto}
+.tabs button{flex:1;display:flex;justify-content:center;align-items:center;gap:8px;padding:11px 14px;border-radius:12px;font-weight:700;color:var(--m);white-space:nowrap}
+.tabs button.on{background:var(--n);color:#fff}
+section{display:none}section.on{display:block}
+.card{background:#fff;border:1px solid var(--b);border-radius:22px}
+.pad{padding:22px}.mt{margin-top:18px}
+.ic{width:42px;height:42px;border-radius:14px;background:var(--rs);color:var(--r);display:grid;place-items:center;flex:none}
+.ic.v{background:#e5f4ea;color:var(--ok)}.ic.a{background:#fdf1da;color:#a86800}.ic.az{background:#e8eefd;color:#2456c9}
+.cab{display:flex;gap:14px;align-items:center;margin-bottom:14px}.cab .g{flex:1;min-width:0}
+.av{width:44px;height:44px;border-radius:99px;display:grid;place-items:center;font-weight:900;font-size:14px;flex:none;position:relative}
+.av u{position:absolute;right:-1px;bottom:-1px;width:13px;height:13px;border-radius:99px;border:2.5px solid #fff;background:#c2c0ba}.av u.on{background:var(--ok)}.av u.oc{background:var(--am)}
+.c1{background:#dff3ec;color:#0d6b52}.c2{background:#f6e0f2;color:#8a2a74}.c3{background:#f4eed6;color:#7a6311}.c4{background:#fde3e3;color:#a50f14}
+.chip{display:inline-block;font-size:11.5px;font-weight:800;border-radius:99px;padding:3px 11px;background:var(--s);color:#55545a;white-space:nowrap}.chip.v{background:#e5f4ea;color:#106c35}.chip.a{background:#fdf1da;color:#8a5600}
+.sw{width:42px;height:24px;border-radius:99px;background:#d9d8d2;position:relative;flex:none}.sw:after{content:"";position:absolute;width:20px;height:20px;border-radius:99px;background:#fff;top:2px;left:2px;transition:left .15s;box-shadow:0 1px 3px #0003}.sw.on{background:var(--r)}.sw.on:after{left:20px}
+input,select{border:1px solid #dad7d2;border-radius:12px;padding:10px 12px;font:inherit;background:#fff;max-width:100%;min-width:0}
+.seg{display:inline-flex;background:var(--s);border-radius:12px;padding:3px;max-width:100%;overflow-x:auto}.seg button{padding:7px 14px;border-radius:10px;font-weight:700;font-size:13px;color:var(--m);white-space:nowrap}.seg button.on{background:#fff;color:var(--n);box-shadow:0 1px 4px #0002}
+.fil{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+/* personas */
+.gente{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.p{display:flex;gap:14px;align-items:center;padding:18px;width:100%}.p:hover{border-color:#d9b4b6;box-shadow:0 10px 26px #0000000d}.p .g{flex:1;min-width:0}.p b{display:block;font-size:15px}
+.p .n{text-align:center}.p .n b{font-size:20px}.p .n small{font-size:11px;color:var(--m);display:block;line-height:1.2}
+.p.off{opacity:.65}
+/* ficha */
+.volver{display:inline-flex;gap:6px;align-items:center;font-weight:700;color:var(--m);margin-bottom:12px}
+.perfil{overflow:hidden}.banda{height:84px;background:linear-gradient(110deg,#261a1d,#8d1217)}
+.quien{display:flex;gap:18px;align-items:flex-end;padding:0 24px 20px;margin-top:-40px;flex-wrap:wrap}
+.quien .av{width:96px;height:96px;font-size:30px;border:5px solid #fff}.quien .av u{width:20px;height:20px;border-width:4px}
+.quien .g{flex:1;min-width:200px;padding-top:46px}.quien h2{font-size:24px}.acc{display:flex;gap:8px;flex-wrap:wrap}
+.cols{display:grid;grid-template-columns:320px 1fr;gap:18px;margin-top:18px;align-items:start}
+.dato{display:flex;gap:12px;align-items:center;padding:12px 0;border-top:1px solid var(--b)}.dato svg{color:var(--m)}.dato .g{flex:1;min-width:0}.dato small{display:block;color:var(--m);font-size:11.5px}.dato b{word-break:break-word;font-size:13.5px}
+.link{color:var(--r);font-weight:800;font-size:12.5px}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr)}.kpis div{padding:4px 16px;border-left:1px solid var(--b)}.kpis div:first-child{border:0;padding-left:0}.kpis b{display:block;font-size:28px;font-weight:900}.kpis small{color:var(--m);line-height:1.3;display:block}
+.canal{display:grid;grid-template-columns:100px 1fr 28px;gap:12px;align-items:center;margin-top:12px}.canal span:nth-child(2){background:var(--s);border-radius:99px;height:10px}.canal i{display:block;height:100%;background:var(--r);border-radius:99px}.canal b{text-align:right}
+.dia{display:grid;grid-template-columns:48px 1fr 130px;gap:12px;align-items:center;margin-top:12px;font-size:13px}.linea{position:relative;height:10px;background:var(--s);border-radius:99px}.linea i{position:absolute;top:0;bottom:0;background:var(--ok);border-radius:99px}
+.hito{display:flex;gap:14px;align-items:center;padding:12px 0;border-top:1px solid var(--b)}.hito .g{flex:1}.hito .ic{width:36px;height:36px;border-radius:12px}
+/* reparto */
+.modos{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.modo{border:2px solid var(--b);border-radius:20px;padding:16px;background:#fff;position:relative}.modo b{display:block;margin-top:10px}.modo small{color:var(--m);display:block;line-height:1.4}.modo.on{border-color:var(--r);background:#fff8f8}.modo.on:after{content:"✓";position:absolute;top:12px;right:12px;width:22px;height:22px;border-radius:99px;background:var(--r);color:#fff;font-size:12px;font-weight:900;display:grid;place-items:center}
+.fila{display:flex;gap:14px;align-items:center;padding:14px 0;border-top:1px solid var(--b)}.fila .g{flex:1;min-width:0}.fila b{display:block}.fila .g small{color:var(--m)}
+.turno{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:4px 0 6px}.turno .t{display:flex;gap:8px;align-items:center;border:1px solid var(--b);border-radius:99px;padding:5px 14px 5px 5px;font-weight:700;font-size:13px}.turno .t .av{width:30px;height:30px;font-size:11px}.turno .t.sig{border:2px solid var(--r);background:#fff8f8}.turno em{color:#c4c2bd;font-style:normal}
+.dos{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start}
+/* equipos y permisos */
+.md{display:grid;grid-template-columns:280px 1fr;gap:18px;align-items:start}
+.eq{display:flex;gap:12px;align-items:center;width:100%;padding:14px;border-radius:16px;border:2px solid transparent;background:#fff;margin-bottom:8px;border-color:var(--b)}.eq.on{border-color:var(--r);background:#fff8f8}.eq b{display:block}.punto{width:12px;height:38px;border-radius:99px;flex:none}
+.roles{display:grid;grid-template-columns:repeat(5,1fr);gap:12px}.rol{border:2px solid var(--b);border-radius:20px;background:#fff;padding:16px}.rol b{display:block;margin-top:10px}.rol small{color:var(--m);display:block}.rol.on{border-color:var(--r);background:#fff8f8;box-shadow:0 10px 26px #e5222818}
+.ve{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.ve button{border:2px solid var(--b);border-radius:16px;padding:12px 14px;display:flex;gap:10px;align-items:center;font-weight:700}.ve button.on{border-color:var(--r);background:#fff8f8;color:#a50f14}
+.medidor{height:8px;border-radius:99px;background:var(--s);width:140px;overflow:hidden}.medidor i{display:block;height:100%;background:var(--r);transition:width .2s}
+.bloq{opacity:.6;pointer-events:none}
+.modal{display:none;position:fixed;inset:0;background:#0008;z-index:11;place-items:center;padding:14px}.modal.on{display:grid}.modal .card{width:min(480px,100%);padding:24px;max-height:92vh;overflow:auto}
+label{display:block;font-size:12px;font-weight:700;color:var(--m);margin:14px 0 5px}.modal input,.modal select{width:100%}
+.paso{display:flex;gap:8px;justify-content:flex-end;margin-top:18px;flex-wrap:wrap}
+#aviso{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--n);color:#fff;border-radius:12px;padding:11px 18px;font-weight:700;display:none;z-index:12;width:max-content;max-width:92%}#aviso.on{display:block}
+@media(max-width:920px){.cols{grid-template-columns:270px 1fr}.md{grid-template-columns:220px 1fr}.roles{grid-template-columns:repeat(5,1fr);gap:8px}.rol{padding:12px 10px}.rol b{font-size:12.5px}.kpis div{padding:4px 10px}.kpis b{font-size:23px}.dia{grid-template-columns:40px 1fr 112px}}@media(max-width:760px){.modos,.roles{grid-template-columns:1fr 1fr}.cols,.md,.dos{grid-template-columns:minmax(0,1fr)}.cols>div{min-width:0}}
+@media(max-width:620px){main{padding-top:18px}h1{font-size:26px}.trio img{height:58px;width:58px;margin-left:-10px}.trio img:nth-child(2){height:70px;width:70px}header .btn{width:100%;justify-content:center}.tabs svg{display:none}.tabs button{padding:10px 8px;font-size:12.5px}.gente,.ve{grid-template-columns:1fr}.p{flex-wrap:wrap}.kpis{grid-template-columns:1fr 1fr;gap:14px}.kpis div{border:0;padding:0}.dia{grid-template-columns:40px 1fr}.dia span:last-child{grid-column:2;color:var(--m)}.quien .g{padding-top:0}.quien{align-items:flex-start}.fila{flex-wrap:wrap}.pad{padding:16px}}
+
+/* Encabezado igual al de Ajustes en el CRM (Titulo, pestañas y Heroe de piezas-cuenta). */
+.titulo{margin-bottom:20px}.ajustes{display:flex;gap:4px;border-bottom:1px solid var(--b);overflow-x:auto;overflow-y:hidden;scrollbar-width:none;margin-bottom:20px}
+.ajustes span{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 12px;border-bottom:4px solid transparent;margin-bottom:-1px;font-weight:700;color:var(--m);white-space:nowrap}
+.ajustes span svg{width:16px;height:16px}.ajustes span.on{border-color:var(--r);color:var(--n)}.ajustes span.on svg{color:var(--r)}
+.heroe{display:flex;align-items:center;gap:16px;border-radius:24px;padding:20px 24px;color:#fff;background:linear-gradient(100deg,#201417 45%,#8d1217);margin-bottom:20px}
+.heroe img{width:128px;height:128px;object-fit:contain;flex:none}.heroe .g{flex:1 1 160px;min-width:0}.heroe h2{font-size:20px}.heroe p{color:#ffffffcc;font-size:13px}
+.heroe .cupo{height:8px;max-width:384px;border-radius:99px;background:#fff3;overflow:hidden;margin:8px 0 4px}.heroe .cupo i{display:block;height:100%;width:63%;background:#fff}
+.heroe .btn{height:48px;padding:0 28px;font-size:16px;justify-content:center}
+.tabs{display:flex;width:fit-content;max-width:100%;gap:4px;background:#fff;border:1px solid var(--b);border-radius:99px;padding:4px;margin-bottom:20px;overflow-x:auto}
+.tabs button{display:flex;align-items:center;gap:8px;min-height:40px;padding:0 20px;border-radius:99px;font-weight:700;font-size:13px;color:var(--m);white-space:nowrap}.tabs button.on{background:var(--n);color:#fff}.tabs svg{width:16px;height:16px}
+@media(max-width:620px){.heroe{flex-wrap:wrap;padding:16px}.heroe img{width:80px;height:80px}.heroe .btn{width:100%}.tabs{width:100%}.tabs svg{display:none}.tabs button{flex:1;justify-content:center;padding:0 8px}}
+</style>
+</head>
+<body>
+<svg style="display:none">
+<symbol id="i-per" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-3.5 2.7-6 6-6s6 2.5 6 6M16 5a3.5 3.5 0 0 1 0 6.5M18 14c2 .8 3 3 3 6"/></symbol>
+<symbol id="i-rep" viewBox="0 0 24 24"><path d="M17 3l4 4-4 4M21 7H8a5 5 0 0 0-5 5M7 21l-4-4 4-4M3 17h13a5 5 0 0 0 5-5"/></symbol>
+<symbol id="i-eq" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></symbol>
+<symbol id="i-can" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.2 7.8-8 9-4.8-1.2-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/></symbol>
+<symbol id="i-chat" viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.5 7.2L4 20.5l1.3-5A8 8 0 1 1 21 12z"/></symbol>
+<symbol id="i-env" viewBox="0 0 24 24"><path d="M22 3L11 14M22 3l-7 18-4-7-8-4z"/></symbol>
+<symbol id="i-mail" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M4 7l8 6 8-6"/></symbol>
+<symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3"/></symbol>
+<symbol id="i-in" viewBox="0 0 24 24"><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 8l4 4-4 4M14 12H3"/></symbol>
+<symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 9a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 21h4"/></symbol>
+<symbol id="i-clk" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+<symbol id="i-hand" viewBox="0 0 24 24"><path d="M8 13V5a1.5 1.5 0 0 1 3 0v6V4a1.5 1.5 0 0 1 3 0v7V6a1.5 1.5 0 0 1 3 0v8c0 4-2.5 7-6 7s-4.5-2-7-7a1.6 1.6 0 0 1 2.7-1.6z"/></symbol>
+<symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></symbol>
+<symbol id="i-bal" viewBox="0 0 24 24"><path d="M12 4v16M5 20h14M4 8h16M7 8l-3 6a3 3 0 0 0 6 0zM17 8l-3 6a3 3 0 0 0 6 0z"/></symbol>
+<symbol id="i-ojo" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></symbol>
+<symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/></symbol>
+<symbol id="i-off" viewBox="0 0 24 24"><path d="M12 3v9M6.5 7a8 8 0 1 0 11 0"/></symbol>
+</svg>
+<div class="top">MAQUETA 4 · datos inventados · todo se puede tocar</div>
+<main>
+<div class="titulo"><p class="kick">Tienda Demo · Ajustes</p><h1>Tu <span>equipo</span></h1></div>
+<div class="ajustes">
+  <span class="on"><svg><use href="#i-per"/></svg>Equipo</span><span><svg><use href="#i-chat"/></svg>Canales</span><span><svg><use href="#i-mail"/></svg>Plantillas</span><span><svg><use href="#i-eq"/></svg>Etiquetas</span><span><svg><use href="#i-can"/></svg>Auditoría</span>
+</div>
+<div class="heroe">
+  <img src="saluda.webp" alt="">
+  <div class="g"><h2>Invitar al equipo</h2><p>Cada persona crea su contraseña con un enlace y entra con el rol que elijas.</p><div class="cupo"><i></i></div><p>5 de 8 cupos de tu plan usados</p></div>
+  <button class="btn r" data-modal="invitar">＋ Invitar persona</button>
+</div>
+
+<nav class="tabs" id="tabs">
+  <button class="on" data-v="personas"><svg><use href="#i-per"/></svg>Personas</button>
+  <button data-v="reparto"><svg><use href="#i-rep"/></svg>Reparto</button>
+  <button data-v="equipos"><svg><use href="#i-eq"/></svg>Equipos</button>
+  <button data-v="permisos"><svg><use href="#i-can"/></svg>Permisos</button>
+</nav>
+
+<!-- PERSONAS -->
+<section id="personas" class="on">
+  <div class="fil"><div class="seg" id="estado"><button class="on" data-e="a">Activas <span id="na"></span></button><button data-e="i">Invitadas 1</button><button data-e="d">Desactivadas <span id="nd"></span></button></div><input type="search" id="buscar" placeholder="Buscar persona"></div>
+  <div class="gente" id="gente"></div>
+</section>
+
+<!-- FICHA -->
+<section id="ficha">
+  <button class="volver" data-v="personas">← Todas las personas</button>
+  <div class="card perfil">
+    <div class="banda"></div>
+    <div class="quien"><span class="av" id="f-av"></span><div class="g"><h2 id="f-nom"></h2><p class="sub" id="f-sub"></p></div>
+      <div class="acc"><button class="btn" data-ok="Nombre y foto editables"><svg><use href="#i-edit"/></svg>Editar</button><button class="btn d" id="f-des"><svg><use href="#i-off"/></svg><span></span></button></div></div>
+  </div>
+  <div class="cols">
+    <div>
+      <div class="card pad"><h3 style="margin-bottom:8px">Cuenta</h3>
+        <div class="dato"><svg><use href="#i-mail"/></svg><div class="g"><small>Correo</small><b id="f-mail"></b></div></div>
+        <div class="dato"><svg><use href="#i-in"/></svg><div class="g"><small>Entra con</small><b>Facebook</b></div></div>
+        <div class="dato"><svg><use href="#i-key"/></svg><div class="g"><small>Contraseña</small><b>••••••••</b></div><button class="link" data-ok="Enlace enviado a su correo">Enviar cambio</button></div>
+        <div class="dato"><svg><use href="#i-bell"/></svg><div class="g"><small>Avisos en el celular</small><b>Apagados</b></div><span class="chip a">Revisar</span></div>
+      </div>
+      <div class="card pad mt"><h3 style="margin-bottom:8px">Acceso</h3>
+        <label style="margin-top:0">Rol</label><select style="width:100%"><option>Asesor</option><option>Gerente</option><option>Administrador</option><option>Observador</option><option>Personalizado</option></select>
+        <label>Equipos</label><span class="chip">Ventas</span> <span class="chip">Soporte</span> <button class="chip" data-v="equipos">＋</button>
+        <div class="fila" style="margin-top:12px;padding-bottom:0"><div class="g"><b>Recibe chats nuevos</b><small>Apágalo en vacaciones</small></div><button class="sw on"></button></div>
+      </div>
+    </div>
+    <div>
+      <div class="fil"><div class="seg" id="rango"><button>Hoy</button><button>Ayer</button><button class="on">7 días</button><button>15 días</button><button>30 días</button><button data-p>Elegir…</button></div></div>
+      <div id="fh" style="display:none;gap:8px;flex-wrap:wrap;margin:-4px 0 14px"><input type="datetime-local" value="2026-12-20T08:00"><input type="datetime-local" value="2026-12-31T18:00"></div>
+      <div class="card pad"><div class="kpis"><div><b>12</b><small>chats abiertos</small></div><div><b style="color:var(--r)">5</b><small>sin responder</small></div><div><b>48</b><small>respondidos</small></div><div><b>6 min</b><small>en responder</small></div></div></div>
+      <div class="card pad mt"><h3>Chats por canal</h3>
+        <div class="canal"><span>WhatsApp</span><span><i style="width:100%"></i></span><b>8</b></div><div class="canal"><span>Instagram</span><span><i style="width:25%"></i></span><b>2</b></div><div class="canal"><span>Messenger</span><span><i style="width:13%"></i></span><b>1</b></div><div class="canal"><span>Telegram</span><span><i style="width:13%"></i></span><b>1</b></div>
+      </div>
+      <div class="card pad mt"><h3>Conexiones</h3>
+        <div class="dia"><b>Hoy</b><div class="linea"><i style="left:20%;width:35%"></i></div><span>9:15 – conectado</span></div>
+        <div class="dia"><b>Mié</b><div class="linea"><i style="left:14%;width:28%"></i><i style="left:50%;width:30%"></i></div><span>8:14 – 6:48 p. m.</span></div>
+        <div class="dia"><b>Mar</b><div class="linea"><i style="left:16%;width:58%"></i></div><span>8:33 – 5:50 p. m.</span></div>
+      </div>
+      <div class="card pad mt"><h3 style="margin-bottom:8px">Lo que ha hecho</h3>
+        <div class="hito"><span class="ic"><svg><use href="#i-env"/></svg></span><div class="g"><b>Envió la difusión «Fin de año»</b><br><span class="sub">320 contactos</span></div><span class="sub">Hoy 10:12</span></div>
+        <div class="hito"><span class="ic a"><svg><use href="#i-off"/></svg></span><div class="g"><b>Eliminó 1 contacto</b></div><span class="sub">Ayer 4:05</span></div>
+        <div class="hito"><span class="ic az"><svg><use href="#i-edit"/></svg></span><div class="g"><b>Editó una plantilla</b></div><span class="sub">Mar 11:30</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- REPARTO -->
+<section id="reparto">
+  <div class="fil" style="align-items:center"><div class="seg" id="ambito"><button class="on">Todo el negocio</button><button>Ventas</button><button>Soporte</button></div><button class="link" data-modal="historial">Ver historial de asignaciones</button></div>
+  <div class="card pad">
+    <div class="cab"><span class="ic"><svg><use href="#i-rep"/></svg></span><div class="g"><h2>¿Cómo se reparten los chats nuevos?</h2><p class="sub">Elige una forma</p></div></div>
+    <div class="modos" id="modos">
+      <button class="modo on" data-m="turnos"><span class="ic"><svg><use href="#i-rep"/></svg></span><b>Por turnos</b><small>Uno para cada quien, en orden</small></button>
+      <button class="modo" data-m="menos"><span class="ic az"><svg><use href="#i-bal"/></svg></span><b>Al que menos tiene</b><small>Empareja la carga del equipo</small></button>
+      <button class="modo" data-m="primero"><span class="ic a"><svg><use href="#i-bolt"/></svg></span><b>El primero que responde</b><small>Todos lo ven y lo toma quien conteste</small></button>
+      <button class="modo" data-m="mano"><span class="ic v"><svg><use href="#i-hand"/></svg></span><b>A mano</b><small>Espera en la fila hasta que alguien lo asigne</small></button>
+    </div>
+    <div id="prueba" style="margin-top:18px;border-top:1px solid var(--b);padding-top:16px">
+      <div class="cab" style="margin-bottom:10px"><div class="g"><h3 id="expl"></h3></div><button class="btn" id="llega">▶ Probar: llega un chat</button></div>
+      <div class="turno" id="turno"></div>
+    </div>
+  </div>
+  <div class="dos mt">
+    <div class="card pad">
+      <div class="cab"><span class="ic v"><svg><use href="#i-per"/></svg></span><div class="g"><h2>¿Quiénes reciben?</h2><p class="sub">Solo los disponibles entran en el turno</p></div></div>
+      <div id="disp"></div>
+      <div class="fila"><div class="g"><b>Solo a quien esté conectado</b></div><button class="sw on"></button></div>
+      <div class="fila"><div class="g"><b>Máximo de chats por persona</b><small>Si llega al tope, se salta</small></div><select><option>Sin tope</option><option>10</option><option selected>20</option><option>30</option></select></div>
+      <div class="fila"><div class="g"><b>Horario del equipo</b><small>Fuera de horario, el chat espera</small></div><select><option>Siempre</option><option selected>Lun a vie · 8 a 6</option><option>Elegir horario…</option></select></div>
+    </div>
+    <div class="card pad">
+      <div class="cab"><span class="ic a"><svg><use href="#i-clk"/></svg></span><div class="g"><h2>¿Y si…?</h2><p class="sub">Qué pasa en cada caso</p></div></div>
+      <div class="fila"><div class="g"><b>No responden a tiempo</b></div><select><option>Se queda igual</option><option selected>Pasar en 15 min</option><option>Pasar en 30 min</option><option>Pasar en 1 hora</option></select></div>
+      <div class="fila"><div class="g"><b>Se desconecta o está ocupado</b></div><select><option>Conserva sus chats</option><option selected>Pasar los sin responder</option></select></div>
+      <div class="fila"><div class="g"><b>El cliente vuelve a escribir</b></div><select><option selected>A la misma persona</option><option>Repartir de nuevo</option></select></div>
+      <div class="fila"><div class="g"><b>No hay nadie disponible</b></div><select><option selected>Espera y avisa al gerente</option><option>Pasar a otro equipo</option></select></div>
+      <div class="fila"><div class="g"><b>Desactivas a una persona</b></div><span class="chip v">Sus chats se reparten</span></div>
+    </div>
+  </div>
+  <div class="paso"><button class="btn r" data-ok="Reparto guardado">Guardar reparto</button></div>
+</section>
+
+<!-- EQUIPOS -->
+<section id="equipos">
+  <div class="md">
+    <div>
+      <div id="listaeq"></div>
+      <button class="btn" style="width:100%;justify-content:center;border-style:dashed" data-modal="nuevo">＋ Crear equipo</button>
+    </div>
+    <div class="card pad">
+      <div class="cab"><span class="ic" id="eq-ic"><svg><use href="#i-per"/></svg></span><div class="g"><h2 id="eq-n"></h2><p class="sub" id="eq-d"></p></div><button class="btn" data-modal="nuevo"><svg><use href="#i-edit"/></svg>Editar</button></div>
+      <div class="kpis" style="grid-template-columns:repeat(3,1fr);margin:6px 0 20px" id="eq-k"></div>
+      <h3>Personas</h3><div id="eq-p" style="margin-top:8px"></div>
+      <div class="fila"><div class="g"><b>Cómo reparte</b><small id="eq-r"></small></div><button class="link" data-v="reparto">Cambiar</button></div>
+      <div class="paso" style="justify-content:flex-start"><button class="btn" data-ok="Abre la Bandeja filtrada por este equipo"><svg><use href="#i-chat"/></svg>Ver sus chats</button><button class="btn" data-ok="Abre Contactos filtrado por este equipo"><svg><use href="#i-per"/></svg>Ver sus clientes</button></div>
+    </div>
+  </div>
+</section>
+
+<!-- PERMISOS -->
+<section id="permisos">
+  <div class="roles" id="roles">
+    <button class="rol" data-r="adm"><span class="ic"><svg><use href="#i-can"/></svg></span><b>Administrador</b><small>1 persona</small></button>
+    <button class="rol" data-r="ger"><span class="ic az"><svg><use href="#i-eq"/></svg></span><b>Gerente</b><small>1 persona</small></button>
+    <button class="rol" data-r="ase"><span class="ic v"><svg><use href="#i-chat"/></svg></span><b>Asesor</b><small>1 persona</small></button>
+    <button class="rol" data-r="obs"><span class="ic a"><svg><use href="#i-ojo"/></svg></span><b>Observador</b><small>Solo mira</small></button>
+    <button class="rol on" data-r="per"><span class="ic"><svg><use href="#i-edit"/></svg></span><b>Personalizado</b><small>A tu medida</small></button>
+  </div>
+  <div class="card pad mt">
+    <div class="cab" style="flex-wrap:wrap"><div class="g"><h2 id="rt"></h2><p class="sub" id="rd"></p></div><div id="deq" class="seg"><button class="on">Sofía Peña</button><button>Camilo Rojas</button></div></div>
+    <div class="fila" style="border:0;padding-top:0"><div class="g"><b id="cuenta"></b></div><div class="medidor"><i id="med"></i></div></div>
+    <h3 style="margin:6px 0 10px">Qué chats y contactos ve</h3>
+    <div class="ve" id="ve"><button><svg><use href="#i-ojo"/></svg>Todos</button><button><svg><use href="#i-eq"/></svg>Los de sus equipos</button><button><svg><use href="#i-per"/></svg>Solo los suyos</button></div>
+  </div>
+  <div class="dos mt" id="perms"></div>
+  <div class="paso" id="guardar"><button class="btn r" data-ok="Permisos guardados">Guardar permisos</button></div>
+</section>
+</main>
+
+<div class="modal" id="invitar"><div class="card"><h2>Invitar persona</h2>
+  <div class="seg" id="como" style="margin-top:12px"><button class="on" data-c="c">Por correo</button><button data-c="e">Con un enlace</button></div>
+  <div id="c-c"><label>Correo</label><input placeholder="correo@empresa.com"></div>
+  <div id="c-e" style="display:none"><label>Enlace de un solo uso · vence en 7 días</label><div style="display:flex;gap:8px"><input readonly value="redzy.app/invitacion/k3f9…"><button class="btn" data-ok="Enlace copiado">Copiar</button></div></div>
+  <label>Rol</label><select><option>Asesor</option><option>Gerente</option><option>Administrador</option><option>Observador</option><option>Personalizado</option></select>
+  <label>Equipo (opcional)</label><select><option>Ninguno</option><option>Ventas</option><option>Soporte</option></select>
+  <div class="paso"><button class="btn" data-cerrar>Cancelar</button><button class="btn r" data-cerrar>Invitar</button></div></div></div>
+<div class="modal" id="desactivar"><div class="card"><div class="cab"><span class="ic"><svg><use href="#i-off"/></svg></span><div class="g"><h2 id="d-t"></h2><p class="sub">No podrá entrar ni recibir chats. Puedes activarlo después.</p></div></div>
+  <label id="d-l"></label><select><option>Repartirlos entre los disponibles</option><option>Dejarlos en la fila de espera</option><option>Pasarlos a una persona</option></select>
+  <div class="paso"><button class="btn" data-cerrar>Volver</button><button class="btn r" id="d-ok">Desactivar</button></div></div></div>
+<div class="modal" id="nuevo"><div class="card"><h2>Equipo</h2><label>Nombre</label><input placeholder="Por ejemplo: Cobros"><label>Personas</label><div style="display:flex;gap:16px;flex-wrap:wrap"><span>☑ Laura</span><span>☑ Camilo</span><span>☐ Sofía</span></div><label>Color</label><div style="display:flex;gap:10px"><span class="punto" style="background:#e52228;height:22px;width:22px"></span><span class="punto" style="background:#2563eb;height:22px;width:22px"></span><span class="punto" style="background:#159447;height:22px;width:22px"></span></div><div class="paso"><button class="btn" data-cerrar>Cancelar</button><button class="btn r" data-cerrar>Guardar</button></div></div></div>
+<div class="modal" id="historial"><div class="card"><h2>Historial de asignaciones</h2>
+  <div class="fila"><div class="g"><b>María Ruiz → Camilo</b><small>Por turnos</small></div><span class="sub">Hoy 10:14</span></div>
+  <div class="fila"><div class="g"><b>Juan Torres → Laura</b><small>Camilo no respondió en 15 min</small></div><span class="sub">Hoy 9:52</span></div>
+  <div class="fila"><div class="g"><b>Ana Díaz → Soporte</b><small>Lo asignó Daniel</small></div><span class="sub">Ayer 5:30</span></div>
+  <div class="paso"><button class="btn" data-cerrar>Cerrar</button></div></div></div>
+<div id="aviso"></div>
+
+<script>
+const $=(s,e=document)=>[...e.querySelectorAll(s)], id=x=>document.getElementById(x);
+const P=[
+ {n:"Laura Martínez",i:"LM",c:"c1",rol:"Gerente",eq:"Ventas",ch:18,sr:2,est:"on",on:true},
+ {n:"Camilo Rojas",i:"CR",c:"c2",rol:"Asesor",eq:"Ventas y Soporte",ch:12,sr:5,est:"on",on:true},
+ {n:"Sofía Peña",i:"SP",c:"c3",rol:"Personalizado",eq:"Soporte",ch:6,sr:0,est:"oc",on:true},
+ {n:"Daniel Gómez",i:"DG",c:"c4",rol:"Propietario",eq:"Tú",ch:3,sr:0,est:"",on:true}];
+const EST={on:"Disponible",oc:"Ocupado","":"Desconectado"};
+let estado="a", actual=1, modo="turnos", sig=0;
+function aviso(t){const a=id("aviso");a.textContent=t;a.classList.add("on");clearTimeout(a.t);a.t=setTimeout(()=>a.classList.remove("on"),2400)}
+function gente(){
+  const q=id("buscar").value.toLowerCase();
+  id("na").textContent=P.filter(p=>p.on).length;id("nd").textContent=P.filter(p=>!p.on).length;
+  if(estado==="i"){id("gente").innerHTML='<div class="card p"><span class="av" style="background:var(--s)"><svg><use href="#i-mail"/></svg></span><div class="g"><b>andres@ejemplo.co</b><span class="sub">Asesor · vence en 6 días</span></div><button class="btn" data-ok="Enlace copiado">Copiar enlace</button></div>';return}
+  id("gente").innerHTML=P.map((p,k)=>({p,k})).filter(({p})=>p.on===(estado==="a")&&p.n.toLowerCase().includes(q)).map(({p,k})=>`<button class="card p ${p.on?"":"off"}" data-p="${k}"><span class="av ${p.c}">${p.i}<u class="${p.est}"></u></span><span class="g"><b>${p.n}</b><span class="sub">${p.rol} · ${p.eq}</span></span><span class="n"><b>${p.ch}</b><small>chats</small></span><span class="n"><b style="${p.sr?"color:var(--r)":""}">${p.sr}</b><small>sin<br>responder</small></span></button>`).join("")||'<p class="sub">Nadie aquí.</p>';
+}
+function ficha(k){
+  actual=k;const p=P[k];
+  id("f-av").className="av "+p.c;id("f-av").innerHTML=`${p.i}<u class="${p.est}"></u>`;
+  id("f-nom").textContent=p.n;id("f-sub").textContent=`${p.rol} · ${p.eq} · ${p.on?EST[p.est]:"Desactivada"}`;
+  id("f-mail").textContent=p.n.split(" ")[0].toLowerCase().normalize("NFD").replace(/\p{M}/gu,"")+"@ejemplo.co";
+  id("f-des").style.display=p.rol==="Propietario"?"none":"";
+  id("f-des").querySelector("span").textContent=p.on?"Desactivar":"Activar";id("f-des").className="btn "+(p.on?"d":"r");
+  ver("ficha");
+}
+function disp(){
+  id("disp").innerHTML=P.slice(0,3).map((p,k)=>`<div class="fila"><span class="av ${p.c}">${p.i}<u class="${p.est}"></u></span><div class="g"><b>${p.n.split(" ")[0]}</b><small>${p.on?p.ch+" chats":"Desactivada"}</small></div><select data-d="${k}" ${p.on?"":"disabled"}>${Object.entries(EST).map(([v,t])=>`<option value="${v}" ${v===p.est?"selected":""}>${t}</option>`).join("")}</select></div>`).join("");
+}
+const libres=()=>P.slice(0,3).filter(p=>p.on&&p.est==="on");
+const EXPL={turnos:"Así va el turno",menos:"Primero quien menos chats tiene",primero:"Lo ven todos los disponibles",mano:"Queda en la fila de espera"};
+function turno(){
+  let l=libres();if(modo==="menos") l=[...l].sort((a,b)=>a.ch-b.ch);
+  id("expl").textContent=EXPL[modo];
+  if(modo==="mano"){id("turno").innerHTML='<span class="chip a">Sin asignar · alguien lo toma desde la Bandeja</span>';return}
+  if(!l.length){id("turno").innerHTML='<span class="chip a">Nadie disponible: el chat espera</span>';return}
+  const s=modo==="turnos"?sig%l.length:0;
+  id("turno").innerHTML=l.map((p,k)=>`<span class="t ${modo==="primero"||k===s?"sig":""}"><span class="av ${p.c}">${p.i}</span>${p.n.split(" ")[0]} · ${p.ch}</span>`).join(modo==="turnos"?"<em>→</em>":"");
+}
+const E=[{n:"Ventas",col:"#e52228",d:"Atiende a quien quiere comprar",k:[214,30,7],p:[0,1],r:"Por turnos"},{n:"Soporte",col:"#2563eb",d:"Envíos, cambios y garantías",k:[86,9,0],p:[1,2],r:"Al que menos tiene"}];
+function equipo(i){
+  const e=E[i];
+  id("listaeq").innerHTML=E.map((x,k)=>`<button class="eq ${k===i?"on":""}" data-eq="${k}"><span class="punto" style="background:${x.col}"></span><span><b>${x.n}</b><span class="sub">${x.p.length} personas · ${x.k[1]} chats</span></span></button>`).join("");
+  id("eq-n").textContent=e.n;id("eq-d").textContent=e.d;id("eq-r").textContent=e.r;
+  id("eq-k").innerHTML=["clientes","chats abiertos","sin responder"].map((t,k)=>`<div><b style="${k===2&&e.k[k]?"color:var(--r)":""}">${e.k[k]}</b><small>${t}</small></div>`).join("");
+  id("eq-p").innerHTML=e.p.map(k=>`<div class="fila"><span class="av ${P[k].c}">${P[k].i}<u class="${P[k].est}"></u></span><div class="g"><b>${P[k].n}</b><small>${EST[P[k].est]} · ${P[k].ch} chats</small></div><button class="link" data-p="${k}">Ver ficha</button></div>`).join("");
+}
+const G=[["i-chat","","Atención",[["Responder clientes","Escribir en los chats"],["Asignar chats","Pasarlos a otra persona"],["Etiquetas","Crear, editar y ponerlas"],["Eliminar contactos","No se puede deshacer"]]],
+ ["i-env","az","Envíos",[["Crear plantillas","Crear y editar"],["Enviar difusiones","Plantillas y masivos"]]],
+ ["i-per","v","Equipo",[["Ver asesores","Sus datos y cifras"],["Invitar personas","Por correo o enlace"],["Cambiar permisos","De otras personas"]]],
+ ["i-can","a","Negocio",[["Modificar el bot","La IA y su entrenamiento"],["Ver auditoría","Quién hizo qué"]]]];
+const ON={adm:"11111111111",ger:"11111110000",ase:"10001100000",obs:"00000000000",per:"10100100000"};
+const R={adm:["Administrador","Puede todo, incluido canales y pagos",0],ger:["Gerente","Ve todo y ordena el trabajo",0],ase:["Asesor","Atiende sus chats y puede enviar",2],obs:["Observador","Solo mira, no escribe",0],per:["Personalizado","Enciende solo lo que esa persona necesita",1]};
+let marcas=[];
+function rol(r){
+  marcas=[...ON[r]].map(Number);
+  $("#roles button").forEach(b=>b.classList.toggle("on",b.dataset.r===r));
+  id("rt").textContent=R[r][0];id("rd").textContent=R[r][1];
+  id("deq").style.display=r==="per"?"":"none";id("guardar").style.display=r==="per"?"":"none";
+  $("#ve button").forEach((b,k)=>b.classList.toggle("on",k===R[r][2]));
+  let i=0;
+  id("perms").innerHTML=G.map(([ic,col,t,l])=>`<div class="card pad"><div class="cab" style="margin-bottom:6px"><span class="ic ${col}"><svg><use href="#${ic}"/></svg></span><div class="g"><h3>${t}</h3></div></div>${l.map(([n,d])=>`<div class="fila" style="flex-wrap:nowrap"><div class="g"><b>${n}</b><small>${d}</small></div><button class="sw ${marcas[i]?"on":""}" data-i="${i++}" aria-label="${n}"></button></div>`).join("")}</div>`).join("");
+  [id("perms"),id("ve")].forEach(e=>e.classList.toggle("bloq",r!=="per"));
+  medir();
+}
+function medir(){const n=marcas.filter(Boolean).length;id("cuenta").textContent=`Puede ${n} de ${marcas.length} cosas`;id("med").style.width=n/marcas.length*100+"%"}
+function ver(v){$("section").forEach(s=>s.classList.toggle("on",s.id===v));$("#tabs button").forEach(b=>b.classList.toggle("on",b.dataset.v===(v==="ficha"?"personas":v)));if(v==="reparto"){disp();turno()}scrollTo(0,0)}
+function cerrar(){$(".modal").forEach(x=>x.classList.remove("on"))}
+document.addEventListener("click",ev=>{
+  const t=ev.target, q=s=>t.closest(s);
+  if(q("[data-v]")) ver(q("[data-v]").dataset.v);
+  if(q("[data-p]")&&!q("#rango")) ficha(+q("[data-p]").dataset.p);
+  if(q("[data-modal]")) id(q("[data-modal]").dataset.modal).classList.add("on");
+  if(q("[data-cerrar]")||t.classList.contains("modal")) cerrar();
+  if(q("[data-ok]")) aviso(q("[data-ok]").dataset.ok);
+  const s=q(".sw");if(s){s.classList.toggle("on");if(s.dataset.i){marcas[s.dataset.i]^=1;medir()}}
+  const b=q(".seg button");
+  if(b){$("button",b.parentElement).forEach(x=>x.classList.toggle("on",x===b));
+    const c=b.parentElement.id;
+    if(c==="estado"){estado=b.dataset.e;gente()}
+    if(c==="rango") id("fh").style.display=b.hasAttribute("data-p")?"flex":"none";
+    if(c==="como"){id("c-c").style.display=b.dataset.c==="c"?"":"none";id("c-e").style.display=b.dataset.c==="e"?"":"none"}}
+  if(q(".modo")){modo=q(".modo").dataset.m;sig=0;$(".modo").forEach(x=>x.classList.toggle("on",x===q(".modo")));turno()}
+  if(q("#llega")){
+    let l=libres();
+    if(modo==="mano") return aviso("El chat quedó esperando en la fila");
+    if(!l.length) return aviso("No hay nadie disponible: el chat espera");
+    if(modo==="primero") return aviso("Sonó a todos: lo toma quien responda primero");
+    if(modo==="menos") l=[...l].sort((a,b)=>a.ch-b.ch);
+    const p=l[modo==="turnos"?sig++%l.length:0];p.ch++;aviso("Le tocó a "+p.n.split(" ")[0]);turno();disp();
+  }
+  if(q("[data-eq]")) equipo(+q("[data-eq]").dataset.eq);
+  if(q("[data-r]")) rol(q("[data-r]").dataset.r);
+  if(q("#ve button")) $("#ve button").forEach(x=>x.classList.toggle("on",x===q("#ve button")));
+  if(q("#f-des")){const p=P[actual];
+    if(!p.on){p.on=true;ficha(actual);gente();aviso(p.n+" quedó activa");return}
+    id("d-t").textContent="Desactivar a "+p.n.split(" ")[0];id("d-l").textContent=`Sus ${p.ch} chats abiertos`;id("desactivar").classList.add("on")}
+  if(q("#d-ok")){const p=P[actual];p.on=false;p.est="";p.ch=0;p.sr=0;cerrar();ficha(actual);gente();aviso("Desactivada: sus chats se repartieron")}
+});
+document.addEventListener("change",ev=>{const d=ev.target.dataset.d;if(d!==undefined){P[d].est=ev.target.value;sig=0;disp();turno();gente()}});
+id("buscar").oninput=gente;
+gente();equipo(0);rol("per");disp();turno();
+</script>
+</body>
+</html>

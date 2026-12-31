@@ -227,6 +227,8 @@ export class AuthService {
       if (aceptaTerminos) await guardarAceptacion(tx, { accountId: invitation.accountId, userId: u.id, version: VERSION_TERMINOS, via: 'invitacion' });
       return u;
     });
+    // Aceptar como observador a quien ya atendía: sus chats no se quedan con esa persona.
+    if (invitation.role === 'VIEWER') await this.guards.memberLeft(invitation.accountId, user.id);
     return this.issueTokens(user.id);
   }
 

@@ -2807,6 +2807,12 @@ export class InboxService {
   }
 
   /** Conversaciones abiertas por asesor (carga para el reparto). */
+  /** Los chats sin resolver que tiene una persona: los que hay que soltar cuando deja de atender. */
+  async sinResolverDe(accountId: string, userId: string): Promise<string[]> {
+    const rows = await this.prisma.conversation.findMany({ where: { accountId, assigneeId: userId, status: { not: 'RESOLVED' } }, select: { id: true } });
+    return rows.map((r) => r.id);
+  }
+
   async openLoadByUser(accountId: string) {
     const rows = await this.prisma.conversation.groupBy({
       by: ['assigneeId'],

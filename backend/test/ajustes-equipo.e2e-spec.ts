@@ -96,13 +96,13 @@ describe('Ajustes: invitaciones y etiquetas', () => {
     const email = correo('gerente');
     const aceptar = (url: string) => http().post('/api/auth/invitations/accept').send({ token: tokenDe(url), name: 'Persona Nueva', password: 'Redzy2026!nueva' }).expect((r) => expect(r.status).toBeLessThan(300));
     const miembro = () => prisma.membership.findFirstOrThrow({ where: { accountId: dueno.accountId, user: { email } } });
-    await aceptar((await invitar(dueno, { email, role: 'MANAGER', canSendBroadcasts: true }).expect(201)).body.inviteUrl);
+    await aceptar((await invitar(dueno, { email, role: 'MANAGER', canManageTemplates: false, canSendBroadcasts: true }).expect(201)).body.inviteUrl);
     expect(await miembro()).toMatchObject({ role: 'MANAGER', canManageTemplates: false, canSendBroadcasts: true });
     // Activo: se suma el permiso nuevo sin quitar el que tenía.
-    await aceptar((await invitar(dueno, { email, role: 'ADVISOR', canManageTemplates: true }).expect(201)).body.inviteUrl);
+    await aceptar((await invitar(dueno, { email, role: 'ADVISOR', canManageTemplates: true, canSendBroadcasts: false }).expect(201)).body.inviteUrl);
     expect(await miembro()).toMatchObject({ role: 'ADVISOR', canManageTemplates: true, canSendBroadcasts: true });
     await prisma.membership.update({ where: { id: (await miembro()).id }, data: { isActive: false } });
-    await aceptar((await invitar(dueno, { email, role: 'ADVISOR', canManageTemplates: true }).expect(201)).body.inviteUrl);
+    await aceptar((await invitar(dueno, { email, role: 'ADVISOR', canManageTemplates: true, canSendBroadcasts: false }).expect(201)).body.inviteUrl);
     expect(await miembro()).toMatchObject({ isActive: true, canManageTemplates: true, canSendBroadcasts: false });
 
     // Activo que pasa a observador: pierde los permisos.

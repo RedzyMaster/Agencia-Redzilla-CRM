@@ -75,6 +75,23 @@ test.describe("Eliminar contactos", () => {
     await expect(app.getByText("Contacto eliminado")).toBeVisible();
     await expect(filaContacto(app, marca)).toHaveCount(0);
   });
+
+  test("desde la ficha: pide confirmar y vuelve a la lista (petición simulada)", async ({ app }) => {
+    let enviado: { ids?: string[] } | null = null;
+    await app.route(/\/api\/contacts\/delete$/, async (route) => {
+      enviado = route.request().postDataJSON();
+      await route.fulfill({ json: { deleted: 1 } });
+    });
+    await abrir(app, "/contactos");
+    await app.locator("tbody tr").first().getByRole("link").first().click();
+    await app.getByRole("button", { name: "Eliminar contacto" }).click();
+    const ventana = app.getByRole("dialog", { name: /¿Eliminar a / });
+    await expect(ventana).toContainText("No se puede deshacer");
+    await ventana.getByRole("button", { name: "Eliminar definitivamente" }).click();
+    await expect(app.getByRole("dialog")).toHaveCount(0); // se cierran la confirmación y la ficha
+    await expect(app).toHaveURL(/\/contactos$/);
+    expect(enviado!.ids).toHaveLength(1);
+  });
 });
 
 test.describe("Eliminar contactos: sin permiso", () => {

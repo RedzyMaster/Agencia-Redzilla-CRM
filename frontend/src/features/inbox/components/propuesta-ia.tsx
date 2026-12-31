@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Copy, Pencil, RefreshCw, Sparkles } from "lucide-react";
+import { Copy, Paperclip, Pencil, RefreshCw, Sparkles, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/primitives";
 
@@ -12,6 +12,8 @@ import { Input } from "@/components/ui/primitives";
  */
 export function PropuestaIa({
   texto,
+  archivos = [],
+  onQuitarArchivo,
   puedeEscribir,
   motivoSinCaja,
   enLaCaja,
@@ -24,6 +26,9 @@ export function PropuestaIa({
   onDescartar,
 }: {
   texto: string;
+  /** Lo que sale detrás del texto si la persona envía la propuesta. */
+  archivos?: { id: string; name: string }[];
+  onQuitarArchivo?: (id: string) => void;
   puedeEscribir: boolean;
   /** Por qué no hay cuadro de texto (solo cuando `puedeEscribir` es falso). */
   motivoSinCaja: string;
@@ -61,6 +66,20 @@ export function PropuestaIa({
       <p data-testid="propuesta-ia-texto" className="max-h-28 overflow-y-auto whitespace-pre-wrap rounded-lg border border-border bg-surface px-3 py-2 text-[13px] leading-snug text-foreground">
         {texto}
       </p>
+      {archivos.length ? (
+        <div className="flex flex-wrap items-center gap-1.5 text-[12px]">
+          <span className="text-muted">Al enviarla también va:</span>
+          {archivos.map((a) => (
+            <span key={a.id} data-testid="propuesta-ia-archivo" className="flex max-w-full items-center gap-1 rounded-full border border-border bg-surface pl-2.5">
+              <Paperclip className="size-3 shrink-0 text-muted" aria-hidden />
+              <span className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">{a.name}</span>
+              <button type="button" aria-label={`No enviar ${a.name}`} className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted hover:text-foreground" onClick={() => onQuitarArchivo?.(a.id)}>
+                <X className="size-3.5" />
+              </button>
+            </span>
+          ))}
+        </div>
+      ) : null}
       <div className="flex flex-wrap items-center gap-2">
         {puedeEscribir ? (
           enLaCaja ? (

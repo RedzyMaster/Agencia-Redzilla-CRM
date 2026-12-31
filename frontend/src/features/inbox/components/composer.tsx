@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 import { inboxService } from "../api/inbox.service";
 import { ApiError } from "@/lib/api/client";
 import { librarDeLaAyuda } from "@/features/shell/components/ayuda-flotante";
-import { useCorregirPropuestaIa, useDescartarPropuestaIa, useEnviarArchivo, useGuardarBorrador, usePedirPropuestaIa, usePropuestaIa, useQuickReplies, useSendMessage } from "../hooks/use-inbox";
+import { useCorregirPropuestaIa, useDescartarPropuestaIa, useEnviarArchivo, useGuardarBorrador, usePedirPropuestaIa, usePropuestaIa, useQuitarArchivoDePropuesta, useQuickReplies, useSendMessage } from "../hooks/use-inbox";
 import { useGrabadora } from "../hooks/use-grabadora";
 import { PanelDeVoz } from "./panel-de-voz";
 import { BibliotecaDeArchivos } from "./biblioteca-de-archivos";
@@ -125,6 +125,7 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
   const { data: propuesta } = usePropuestaIa(conversation.id);
   const pedirPropuesta = usePedirPropuestaIa(conversation.id);
   const descartarPropuesta = useDescartarPropuestaIa(conversation.id);
+  const quitarArchivo = useQuitarArchivoDePropuesta(conversation.id);
   const corregirPropuesta = useCorregirPropuestaIa(conversation.id);
   const [propuestaPuesta, setPropuestaPuesta] = useState<string | null>(null);
   const propuestaId = propuesta?.id;
@@ -560,6 +561,8 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
       {mode === "reply" && propuestaId && propuestaTexto ? (
         <PropuestaIa
           texto={propuestaTexto}
+          archivos={propuesta?.files}
+          onQuitarArchivo={(id) => quitarArchivo.mutate(id)}
           puedeEscribir={puedeEscribir}
           motivoSinCaja={nuncaEscribio ? "Aún no te ha escrito: no se puede escribir texto libre. Copia la idea o envía una plantilla." : windowClosed ? "La ventana de 24 h está cerrada: no se puede escribir texto libre. Copia la idea y envía una plantilla." : "En este chat no se puede escribir ahora. Si te sirve, copia la idea."}
           enLaCaja={textos.reply === propuestaTexto}

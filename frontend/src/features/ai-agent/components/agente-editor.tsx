@@ -1,17 +1,20 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { ArrowLeft, BookOpen, ChevronDown, Copy, MapPin, MessageCircle, Plus, Smile, Trash2, type LucideIcon } from "lucide-react";
+import { ArrowLeft, BookOpen, ChevronDown, Copy, MapPin, MessageCircle, Plus, Send, Smile, Trash2, type LucideIcon } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Mascot } from "@/components/brand/brand";
 import { Button } from "@/components/ui/button";
 import { Card, Field, Input, Segmented, Select, Skeleton, Textarea } from "@/components/ui/primitives";
 import { Dialog } from "@/components/ui/overlays";
+import { useSession } from "@/features/auth/store/session.store";
 import { useChannels } from "@/features/settings/hooks/use-settings";
 import { cn } from "@/lib/utils";
-import type { Agente, CambiosDeAgente } from "../api/agentes.service";
+import { agentesService, type Agente, type CambiosDeAgente } from "../api/agentes.service";
 import { useAccionesDeAgente, useAgentes } from "../hooks/use-agentes";
 import { ArchivosDelAgente } from "./archivos-del-agente";
+import { ParaEnviar } from "./para-enviar";
 import { Avanzado } from "./avanzado";
 import { ChatDePrueba } from "./chat-de-prueba";
 import { ErrorDeCarga } from "./agentes-lista";
@@ -26,8 +29,8 @@ const enNumeros = (texto: string) =>
     .filter(Boolean);
 
 /** Un paso ya completo llega plegado, para que se vea lo que falta; el primero siempre abre. */
-function Paso({ n, titulo, icono: Icono, listo, children }: { n: number; titulo: string; icono: LucideIcon; listo: boolean; children: ReactNode }) {
-  const [abierto, setAbierto] = useState(n === 1 || !listo);
+function Paso({ n, titulo, icono: Icono, listo, opcional = false, children }: { n: number; titulo: string; icono: LucideIcon; listo: boolean; opcional?: boolean; children: ReactNode }) {
+  const [abierto, setAbierto] = useState(n === 1 || (!listo && !opcional));
   return (
     <Card data-testid={`paso-${n}`} className="px-5">
       <details open={abierto} onToggle={(e) => setAbierto(e.currentTarget.open)}>
@@ -41,7 +44,7 @@ function Paso({ n, titulo, icono: Icono, listo, children }: { n: number; titulo:
             </h3>
           </span>
           <span className="flex items-center gap-2">
-            <span className={cn("rounded-full px-2.5 py-1 text-xs font-medium", listo ? "bg-success/10 text-success" : "bg-warning/10 text-warning")}>{listo ? "Listo" : "Falta"}</span>
+            <span className={cn("rounded-full px-2.5 py-1 text-xs font-medium", listo ? "bg-success/10 text-success" : opcional ? "bg-surface-2 text-muted" : "bg-warning/10 text-warning")}>{listo ? "Listo" : opcional ? "Opcional" : "Falta"}</span>
             <ChevronDown className={cn("size-4 text-muted transition-transform", abierto && "rotate-180")} aria-hidden />
           </span>
         </summary>
@@ -74,6 +77,9 @@ export function AgenteEditor({ id, ...props }: Props & { id: string }) {
 
 function Formulario({ agente, agentes, canEdit, volver, abrir }: Props & { agente: Agente; agentes: Agente[] }) {
   const { data: canales = [] } = useChannels();
+  const acc = useSession((s) => s.activeAccountId);
+  const { data: archivos = [] } = useQuery({ queryKey: ["ai", acc, "archivos", agente.id], queryFn: () => agentesService.files(agente.id), enabled: !!acc });
+  const seEnvia = archivos.some((a) => a.use === "SEND" && !!a.whenToSend);
   const { guardar, duplicar, borrar } = useAccionesDeAgente();
   const [draft, setDraft] = useState<CambiosDeAgente>({});
   const [elegidos, setElegidos] = useState<string[] | null>(null);
@@ -188,7 +194,11 @@ function Formulario({ agente, agentes, canEdit, volver, abrir }: Props & { agent
             </Field>
           </Paso>
 
-          <Paso n={3} titulo="Dónde responde" icono={MapPin} listo={channelIds.length > 0}>
+          <Paso n={3} titulo="Qué puede enviar" icono={Send} listo={seEnvia} opcional>
+            <ParaEnviar agenteId={agente.id} canEdit={canEdit} />
+          </Paso>
+
+          <Paso n={4} titulo="Dónde responde" icono={MapPin} listo={channelIds.length > 0}>
             {canales.length ? (
               <ul>
                 {canales.map((c) => (

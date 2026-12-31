@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { FileText, ImageIcon, Loader2, Mic, RotateCw, Trash2, Upload } from "lucide-react";
+import { FileText, ImageIcon, Loader2, MapPin, Mic, RotateCw, Trash2, Upload, Video } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/overlays";
 import { useSession } from "@/features/auth/store/session.store";
@@ -13,13 +13,14 @@ import { agentesService, type ArchivoDelAgente } from "../api/agentes.service";
 const MAXIMO = 10;
 const ACEPTA = ".pdf,.jpg,.jpeg,.png,.ogg,.mp3,.m4a,.aac,.txt,application/pdf,image/jpeg,image/png,audio/ogg,audio/mpeg,audio/mp4,audio/aac,text/plain";
 const NO_CABE = { CUT: "Leído, pero no cabe entero: la IA usa solo una parte", OUT: "Leído, pero no cabe: la IA no lo usa. Quita otro archivo" } as const;
-const ICONO = { TEXT: FileText, DOCUMENT: FileText, IMAGE: ImageIcon, AUDIO: Mic } as const;
+export const ICONO = { TEXT: FileText, DOCUMENT: FileText, IMAGE: ImageIcon, AUDIO: Mic, VIDEO: Video, LOCATION: MapPin } as const;
 
 /** Los archivos que el agente sabe. Se guardan y se leen al subirlos: no esperan a «Guardar cambios». */
 export function ArchivosDelAgente({ agenteId, canEdit }: { agenteId: string; canEdit: boolean }) {
   const acc = useSession((s) => s.activeAccountId);
   const qc = useQueryClient();
-  const { data: archivos = [], isError } = useQuery({ queryKey: ["ai", acc, "archivos", agenteId], queryFn: () => agentesService.files(agenteId), enabled: !!acc });
+  const { data: todos = [], isError } = useQuery({ queryKey: ["ai", acc, "archivos", agenteId], queryFn: () => agentesService.files(agenteId), enabled: !!acc });
+  const archivos = todos.filter((a) => a.use !== "SEND");
   const [subiendo, setSubiendo] = useState<string[]>([]);
   const [quitar, setQuitar] = useState<ArchivoDelAgente | null>(null);
   const [encima, setEncima] = useState(false);

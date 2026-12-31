@@ -20,8 +20,14 @@ export interface Agente {
 export interface ArchivoDelAgente {
   id: string;
   name: string;
-  kind: "TEXT" | "DOCUMENT" | "IMAGE" | "AUDIO";
-  sizeBytes: number;
+  /** KNOWLEDGE: lo que sabe. SEND: lo que puede enviar. */
+  use?: "KNOWLEDGE" | "SEND";
+  kind: "TEXT" | "DOCUMENT" | "IMAGE" | "AUDIO" | "VIDEO" | "LOCATION";
+  whenToSend?: string | null;
+  lat?: number | null;
+  lng?: number | null;
+  address?: string | null;
+  sizeBytes: number | null;
   status: "READING" | "READY" | "FAILED";
   readError: string | null;
   /** Leído, pero no cabe en lo que la IA recibe: en parte (CUT) o nada (OUT). */
@@ -47,10 +53,12 @@ export const agentesService = {
   duplicate: (id: string) => api.post<Agente>(`/ai/agents/${id}/duplicate`, {}),
   remove: (id: string) => api.delete<{ deleted: boolean }>(`/ai/agents/${id}`),
   files: (id: string) => api.get<ArchivoDelAgente[]>(`/ai/agents/${id}/files`),
-  uploadFile: (id: string, file: File) => api.upload<ArchivoDelAgente>(`/ai/agents/${id}/files`, file, { headers: { "x-file-name": encodeURIComponent(file.name) } }),
+  uploadFile: (id: string, file: File, use: "KNOWLEDGE" | "SEND" = "KNOWLEDGE") => api.upload<ArchivoDelAgente>(`/ai/agents/${id}/files${use === "SEND" ? "?use=SEND" : ""}`, file, { headers: { "x-file-name": encodeURIComponent(file.name) } }),
+  addLocation: (id: string, lugar: { name: string; lat: number; lng: number; address?: string; whenToSend: string }) => api.post<ArchivoDelAgente>(`/ai/agents/${id}/files/location`, lugar),
+  editFile: (id: string, fileId: string, cambios: { whenToSend: string }) => api.patch<ArchivoDelAgente>(`/ai/agents/${id}/files/${fileId}`, cambios),
   retryFile: (id: string, fileId: string) => api.post<ArchivoDelAgente>(`/ai/agents/${id}/files/${fileId}/retry`, {}),
   removeFile: (id: string, fileId: string) => api.delete<{ deleted: boolean }>(`/ai/agents/${id}/files/${fileId}`),
   /** `sent` es lo que leyó la IA: así se recuerda en el siguiente turno. */
-  preview: (id: string, entrada: EntradaDePrueba, history: TurnoDePrueba[]) => api.post<{ reply: string; sent: string; handoff: boolean; handoffReason: string | null }>(`/ai/agents/${id}/preview`, { ...entrada, history }),
+  preview: (id: string, entrada: EntradaDePrueba, history: TurnoDePrueba[]) => api.post<{ reply: string; sent: string; handoff: boolean; handoffReason: string | null; files?: { name: string; kind: ArchivoDelAgente["kind"] }[] }>(`/ai/agents/${id}/preview`, { ...entrada, history }),
   previewFile: (id: string, file: File) => api.upload<{ ok: true; content: string } | { ok: false; reason: string }>(`/ai/agents/${id}/preview/file`, file),
 };

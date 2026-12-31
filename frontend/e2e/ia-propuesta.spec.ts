@@ -97,3 +97,25 @@ test.describe("Respuesta propuesta por Redzy en el chat", () => {
     await expect(app.getByTestId("propuesta-ia")).toHaveCount(0);
   });
 });
+
+test.describe("Propuesta con archivos", () => {
+  test.use({ rol: "propietario" });
+
+  test("muestra lo que también va y deja quitarlo antes de enviar", async ({ app }) => {
+    let archivos = [{ id: "f1", name: "catalogo.pdf", kind: "DOCUMENT" }];
+    const quitados: string[] = [];
+    await prepararChat(app, { propuesta: true, descartes: 0, envios: 0 });
+    await app.route(/\/api\/ai\/conversations\/[a-z0-9]+\/suggestion$/, (r) => (r.request().method() === "GET" ? r.fulfill({ json: { id: "s-e2e", text: PROPUESTA, source: "TRAINING", files: archivos } }) : r.fallback()));
+    await app.route(/\/api\/ai\/conversations\/[a-z0-9]+\/suggestion\/files\/[a-z0-9]+$/, (r) => {
+      quitados.push(r.request().url().split("/").pop()!);
+      archivos = [];
+      return r.fulfill({ status: 204 });
+    });
+    await abrirChat(app);
+    const chip = app.getByTestId("propuesta-ia-archivo");
+    await expect(chip).toContainText("catalogo.pdf");
+    await chip.getByRole("button", { name: "No enviar catalogo.pdf" }).click();
+    await expect(chip).toHaveCount(0);
+    expect(quitados).toEqual(["f1"]);
+  });
+});

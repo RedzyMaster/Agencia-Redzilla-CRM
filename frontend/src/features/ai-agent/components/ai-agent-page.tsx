@@ -69,7 +69,9 @@ function AiAgentCompleta() {
   }
 
   // Los proveedores y sus llaves son solo de dueño y administrador: el gerente no ve esa pestaña.
-  const visibles = PESTANAS.map((p) => p.id).filter((id) => id !== "proveedores" || canEdit);
+  // Quien modifica el bot por permiso propio no ve llaves ni consumo.
+  const propio = !!account?.permisos;
+  const visibles = PESTANAS.map((p) => p.id).filter((id) => (id === "proveedores" ? canEdit && !propio : id === "consumo" ? !propio : true));
   const activa = pestanaValida(params.get("pestana"), visibles);
   const ir = (p: PestanaId) => router.replace(`${pathname}?pestana=${p}`, { scroll: false });
   // El agente abierto vive en la dirección, para poder volver y compartirla.

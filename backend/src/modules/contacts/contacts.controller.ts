@@ -22,6 +22,7 @@ import { STATUSES, filterQuery, toPersonFilter } from './contacts-filter.js';
 import { ContactsExportMediaService } from './contacts-export-media.service.js';
 import { ContactsExportProgressService } from './contacts-export-progress.service.js';
 import { ContactsFilesService, exportSchema, type ExportInput, type IncomingFile } from './contacts-files.service.js';
+import { ContactsAlcanceInterceptor } from './contacts-alcance.interceptor.js';
 import { IdentityService } from '../identity/identity.service.js';
 import { InboxModule } from '../inbox/inbox.module.js';
 import { InboxService } from '../inbox/inbox.service.js';
@@ -73,6 +74,7 @@ const updateSchema = z.object({
  * Contactos y hoja de vida: compone datos de identidad, conversaciones,
  * oportunidades y seguimientos a través de los servicios de cada módulo.
  */
+@UseInterceptors(ContactsAlcanceInterceptor)
 @Controller('contacts')
 export class ContactsController {
   constructor(

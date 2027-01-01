@@ -254,7 +254,7 @@ export function TeamTab() {
                 />
               ))}
               {verInvitaciones.map((i) => (
-                <FilaInvitacion key={i.id} i={i} gestiona={invita} ocupado={invite.isPending} reenviando={invite.isPending && invite.variables?.email === i.email} onReenviar={() => reenviar(i)} onCancelar={() => setPorCancelar(i)} />
+                <FilaInvitacion key={i.id} i={i} gestiona={gestiona || (invita && !!i.propia)} ocupado={invite.isPending} reenviando={invite.isPending && invite.variables?.email === i.email} onReenviar={() => reenviar(i)} onCancelar={() => setPorCancelar(i)} />
               ))}
             </ul>
           )}

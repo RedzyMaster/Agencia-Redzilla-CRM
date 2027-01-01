@@ -612,10 +612,12 @@ export class AgentService {
     // Las columnas viejas de principal/respaldo (y sus llaves cifradas) ya no se usan: no salen en la configuración.
     const { primaryApiKey, fallbackApiKey, primaryProvider, primaryModel, fallbackProvider, fallbackModel, ...visible } = cfg;
     void [primaryApiKey, fallbackApiKey, primaryProvider, primaryModel, fallbackProvider, fallbackModel];
+    // Quien modifica el bot por permiso propio no ve el consumo.
+    const sinConsumo = !!TenantContext.current().permisos;
     return {
       ...visible,
-      monthlyBudgetUsd: cfg.monthlyBudgetUsd === null ? null : Number(cfg.monthlyBudgetUsd),
-      monthSpendUsd: spend,
+      monthlyBudgetUsd: sinConsumo || cfg.monthlyBudgetUsd === null ? null : Number(cfg.monthlyBudgetUsd),
+      monthSpendUsd: sinConsumo ? 0 : spend,
       providers: SUGGESTED_MODELS,
     };
   }

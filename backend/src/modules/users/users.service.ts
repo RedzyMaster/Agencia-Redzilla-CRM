@@ -140,7 +140,7 @@ export class UsersService {
     });
     const invitations = await this.prisma.invitation.findMany({
       where: { accountId, acceptedAt: null, expiresAt: { gt: new Date() } },
-      select: { id: true, email: true, role: true, expiresAt: true, canManageTemplates: true, canSendBroadcasts: true, permisos: true },
+      select: { id: true, email: true, role: true, expiresAt: true, canManageTemplates: true, canSendBroadcasts: true, permisos: true, invitedById: true },
     });
     return {
       members: members.map((m) => ({
@@ -158,7 +158,7 @@ export class UsersService {
         permisos: m.role === 'ADVISOR' && (vePermisos || m.user.id === yo) ? leerPermisos(m.permisos) : null,
         lastSeenAt: m.lastSeenAt,
       })),
-      invitations: invitations.map(({ permisos, ...i }) => ({ ...i, permisos: vePermisos ? leerPermisos(permisos) : null })),
+      invitations: invitations.map(({ permisos, invitedById, ...i }) => ({ ...i, propia: invitedById === yo, permisos: vePermisos ? leerPermisos(permisos) : null })),
     };
   }
 
@@ -175,6 +175,8 @@ export class UsersService {
     // Invita con el permiso de «invitar personas», no por su rol: no da más de lo que tiene ni toca a quien ya está.
     if (yo.permisos) {
       if ((role !== 'ADVISOR' && role !== 'VIEWER') || propios) throw new ForbiddenException('Solo puedes invitar asesores u observadores');
+      // El observador lee todos los chats: solo lo invita quien ya los ve todos.
+      if (role === 'VIEWER' && yo.permisos.ve !== 'todos') throw new ForbiddenException('Solo puedes invitar asesores');
       const correo = email.toLowerCase();
       const delEquipo = await this.prisma.membership.findMany({ where: { accountId }, select: { user: { select: { email: true } } } });
       if (delEquipo.some((m) => m.user.email.toLowerCase() === correo)) throw new ForbiddenException('Ese correo ya es del equipo');
@@ -306,7 +308,12 @@ export class UsersService {
     const antes = leerPermisos(member.permisos);
     if (propios) data.permisos = propios;
     // Elegir un rol fijo quita el Personalizado.
-    else if (antes && pedido.role !== undefined) data.permisos = Prisma.DbNull;
+    else if (antes && pedido.role !== undefined) {
+      data.permisos = Prisma.DbNull;
+      // Vuelve a un rol fijo con lo que ese rol trae de fábrica, no con lo que dejaron los interruptores.
+      data.canManageTemplates ??= atiende(pedido.role);
+      data.canSendBroadcasts ??= atiende(pedido.role);
+    }
     // Los dos interruptores sueltos de siempre, en una persona personalizada, cambian sus permisos.
     else if (antes && (pedido.canManageTemplates !== undefined || pedido.canSendBroadcasts !== undefined)) {
       const acciones = new Set(antes.acciones);

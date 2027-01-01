@@ -665,6 +665,8 @@ export class IdentityService {
   async update(personId: string, data: { name?: string; city?: string; language?: string; ownerId?: string | null; assigneeIds?: string[]; status?: PersonStatus; followUp?: boolean; customFields?: Record<string, unknown> }) {
     const { accountId } = TenantContext.current();
     await this.ensure(personId, accountId);
+    const yo = TenantContext.current();
+    if (yo.permisos && (data.ownerId !== undefined || data.assigneeIds !== undefined) && !puede(yo, 'asignar', false)) throw new ForbiddenException('Tu rol no permite asignar contactos');
     const { assigneeIds, ...fields } = data;
     // «Desde cuándo» está en su estado: solo se reinicia si de verdad cambia.
     const cambio: { statusChangedAt?: Date } = {};

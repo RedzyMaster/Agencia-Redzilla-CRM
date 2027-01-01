@@ -1,5 +1,6 @@
+import { puede } from '../../common/context/permisos.js';
 import { TeamsService } from '../teams/teams.service.js';
-import { BadRequestException, Injectable, Logger, type OnModuleInit } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, type OnModuleInit, ForbiddenException } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { InjectQueue } from '@nestjs/bullmq';
 import type { Queue } from 'bullmq';
@@ -81,6 +82,8 @@ export class RoutingService implements OnModuleInit {
   async assignManual(conversationId: string, userId: string | null) {
     const scope = TenantContext.current();
     const conversation = await this.inbox.get(conversationId);
+    // Sin «asignar chats» solo se toma lo libre (o lo que ya es suyo): no se le quita a un compañero.
+    if (scope.permisos && !puede(scope, 'asignar', false) && conversation.assigneeId && conversation.assigneeId !== scope.userId) throw new ForbiddenException('Tu rol no permite quitarle el chat a otra persona');
     // Tomarlo uno mismo siempre vale (quien entra como agencia no es miembro); a otra persona, solo si atiende en esta cuenta.
     if (userId && userId !== scope.userId && !(await this.users.puedeRecibirTareas(scope.accountId, userId))) {
       throw new BadRequestException('Esa persona no puede recibir chats');

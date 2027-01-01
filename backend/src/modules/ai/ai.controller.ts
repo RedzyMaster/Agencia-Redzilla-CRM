@@ -442,7 +442,6 @@ export class AiController {
   }
 
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
-  @Permiso('bot')
   @Get('daily-use')
   dailyUse() {
     return this.agent.dailyUse();

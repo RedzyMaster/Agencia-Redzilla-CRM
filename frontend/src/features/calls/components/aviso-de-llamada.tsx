@@ -1,5 +1,7 @@
 "use client";
 
+import { puede } from "@/features/auth/permisos";
+import { useActiveAccount } from "@/features/auth/store/session.store";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Mic, MicOff, Phone, PhoneOff } from "lucide-react";
@@ -43,6 +45,8 @@ function TarjetaDeLlamada({ llamada }: { llamada: LlamadaActiva }) {
 
   const sonando = estado === "sonando" || estado === "error-microfono";
   const hayError = sonando && !!mensaje;
+
+  const puedeContestar = puede(useActiveAccount(), "responder", true);
 
   function alContestar() {
     contesta(llamada.callId);
@@ -99,7 +103,7 @@ function TarjetaDeLlamada({ llamada }: { llamada: LlamadaActiva }) {
             <Button variant="danger" className="flex-1" onClick={alRechazar} disabled={ocupada}>
               <PhoneOff /> Rechazar
             </Button>
-            <Button variant="primary" className="flex-1" onClick={alContestar} disabled={ocupada}>
+            <Button variant="primary" className="flex-1" onClick={alContestar} disabled={ocupada || !puedeContestar}>
               <Phone /> {hayError ? "Reintentar" : "Contestar"}
             </Button>
           </>

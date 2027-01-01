@@ -50,9 +50,10 @@ export function InvitarPersonas({ cupos, onClose }: { cupos: number | null; onCl
   const role: AccountRole = elegido === "CUSTOM" ? "ADVISOR" : elegido;
   const [propios, setPropios] = useState(COMO_UN_ASESOR);
   // Quien invita por permiso (no por ser propietario o administrador) solo suma asesores y observadores, sin ajustar nada.
-  const limitado = !!useActiveAccount()?.permisos;
+  const propiosDeQuienInvita = useActiveAccount()?.permisos;
+  const limitado = !!propiosDeQuienInvita;
   const opciones = limitado
-    ? ROLES_PARA_INVITAR.filter((r) => r.rol === "ADVISOR" || r.rol === "VIEWER")
+    ? ROLES_PARA_INVITAR.filter((r) => r.rol === "ADVISOR" || (r.rol === "VIEWER" && propiosDeQuienInvita.ve === "todos"))
     : [...ROLES_PARA_INVITAR, { rol: "CUSTOM" as const, puede: "Tú eliges qué ve y qué puede hacer" }];
   // Gerente y asesor envían por defecto; aquí se puede quitar antes de invitar.
   const [plantillas, setPlantillas] = useState(true);

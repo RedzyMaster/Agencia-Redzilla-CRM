@@ -38,6 +38,8 @@ export interface Invitacion extends Permisos {
   role: AccountRole;
   expiresAt: string;
   permisos?: PermisosPropios | null;
+  /** La envió quien está mirando. */
+  propia?: boolean;
 }
 
 export interface Carga {

@@ -177,4 +177,89 @@ describe('Rol Personalizado (e2e)', () => {
     expect(await lista('Ana')).toEqual({ acciones: ['auditoria'], ve: 'suyos' });
     expect(await lista('Beto')).toBeNull();
   });
+
+  it('al aceptar la invitación entra con lo que se le dio, y la sesión lo dice; la invitación de otro no se toca', async () => {
+    const c = await cuenta();
+    await prisma.membership.updateMany({ where: { accountId: c.accountId, userId: { in: [c.ids.Ada!, c.ids.Beto!, c.ids.Caro!] } }, data: { isActive: false } });
+    const olga = await c.como('Olga');
+    const correo = `llega-${randomUUID().slice(0, 8)}@permisos.test`;
+    const dados = { acciones: ['etiquetas'], ve: 'equipos' };
+    const url = (await olga('post', '/members/invite').send({ email: correo, role: 'ADVISOR', permisos: dados }).expect((r) => expect(r.status).toBeLessThan(300))).body.inviteUrl as string;
+
+    await c.personalizar('Ana', ['invitar']);
+    const ana = await c.como('Ana');
+    const pendiente = await prisma.invitation.findFirstOrThrow({ where: { accountId: c.accountId, email: correo, acceptedAt: null } });
+    await ana('delete', `/members/invitations/${pendiente.id}`).expect(404);
+    niega((await ana('post', '/members/invite').send({ email: correo, role: 'ADVISOR' })).status);
+
+    const token = new URL(url).searchParams.get('token') ?? url.split('/').pop()!;
+    const entra = await request(app.getHttpServer()).post('/auth/invitations/accept').send({ token, name: 'Llega', password: `Clave-${randomUUID()}` }).expect((r) => expect(r.status, JSON.stringify(r.body)).toBeLessThan(300));
+    const user = await prisma.user.findFirstOrThrow({ where: { email: correo } });
+    usuarios.push(user.id);
+    expect((await prisma.membership.findFirstOrThrow({ where: { accountId: c.accountId, userId: user.id } })).permisos).toEqual(dados);
+    const yo = await request(app.getHttpServer()).get('/auth/me').set('authorization', `Bearer ${entra.body.accessToken}`).expect(200);
+    expect((yo.body.accounts as { id: string; permisos: unknown }[]).find((a) => a.id === c.accountId)!.permisos).toEqual(dados);
+  });
+
+  it('fuera de su alcance no borra, el presupuesto no lo toca, y elegir «Asesor» le quita lo propio', async () => {
+    const c = await cuenta();
+    const ajeno = await c.chat(c.ids.Caro);
+    await c.personalizar('Ana', ['eliminarContactos', 'bot', 'verAsesores'], 'suyos');
+    const ana = await c.como('Ana');
+    await ana('post', '/contacts/delete').send({ ids: [ajeno.personId] }).expect((r) => expect(r.status).toBeLessThan(300));
+    expect(await prisma.person.count({ where: { id: ajeno.personId } })).toBe(1);
+    niega((await ana('put', '/ai/config').send({ monthlyBudgetUsd: 5 })).status);
+    await c.personalizar('Beto', ['auditoria']);
+    expect((await ana('get', `/members/${c.miembro.Beto}/profile?from=2026-01-01T00:00:00.000Z&to=2026-01-02T00:00:00.000Z`).expect(200)).body.member.permisos).toBeNull();
+    await (await c.como('Olga'))('patch', `/members/${c.miembro.Ana}`).send({ role: 'ADVISOR' }).expect(200);
+    expect((await prisma.membership.findUniqueOrThrow({ where: { id: c.miembro.Ana } })).permisos).toBeNull();
+  });
+
+  it('«responder» cierra todo lo que llega al cliente, y el reparto por equipo tampoco le da chats', async () => {
+    const c = await cuenta();
+    const { id } = await c.chat(c.ids.Ana);
+    await c.personalizar('Ana', []);
+    const ana = await c.como('Ana');
+    const rutas: ['post' | 'put', string][] = [
+      ['post', `/conversations/${id}/library-messages`],
+      ['post', `/conversations/${id}/forward`],
+      ['post', `/conversations/${id}/attachments`],
+      ['post', `/conversations/${id}/template-messages`],
+      ['put', `/conversations/${id}/messages/x/reaction`],
+      ['post', `/conversations/${id}/reminders`],
+    ];
+    for (const [m, ruta] of rutas) expect((await ana(m, ruta).send({})).status, ruta).toBe(403);
+    const equipo = (await (await c.como('Olga'))('post', '/teams').send({ name: 'Solo Ana', userIds: [c.ids.Ana] }).expect(201)).body.id as string;
+    const libre = await c.chat(undefined, { teamId: equipo });
+    await app.get(RoutingService).handoff(c.accountId, libre.id, { reason: 'Pide persona' });
+    expect((await prisma.conversation.findUniqueOrThrow({ where: { id: libre.id } })).assigneeId).not.toBe(c.ids.Ana);
+    // Con dueño ajeno: sin dueño lo ve cualquier asesor, como siempre.
+    await prisma.person.update({ where: { id: libre.personId }, data: { ownerId: c.ids.Caro } });
+    await (await c.como('Ana'))('get', `/contacts/${libre.personId}`).expect(404);
+    await c.personalizar('Ana', [], 'equipos');
+    await (await c.como('Ana'))('get', `/contacts/${libre.personId}`).expect(200);
+  });
+
+  it('no invita a quien vería más, no se apropia de contactos ni chats ajenos, y no ve el consumo', async () => {
+    const c = await cuenta();
+    const ajeno = await c.chat(c.ids.Beto);
+    const propio = await c.chat(c.ids.Ana);
+    await c.personalizar('Ana', ['invitar', 'bot'], 'suyos');
+    const ana = await c.como('Ana');
+    niega((await ana('post', '/members/invite').send({ email: `mira-${randomUUID()}@permisos.test`, role: 'VIEWER' })).status);
+    await ana('patch', `/contacts/${ajeno.personId}`).send({ ownerId: c.ids.Ana }).expect(404);
+    await ana('post', `/contacts/${ajeno.personId}/notes`).send({ body: 'x' }).expect(404);
+    niega((await ana('patch', `/contacts/${propio.personId}`).send({ ownerId: c.ids.Beto })).status);
+    await ana('patch', `/contacts/${propio.personId}`).send({ city: 'Cali' }).expect(200);
+    niega((await ana('get', '/ai/daily-use')).status);
+    expect((await ana('get', '/ai/config').expect(200)).body).toMatchObject({ monthlyBudgetUsd: null, monthSpendUsd: 0 });
+
+    await c.personalizar('Ana', [], 'todos');
+    niega((await (await c.como('Ana'))('patch', `/conversations/${ajeno.id}/assignee`).send({ userId: null })).status);
+    expect((await prisma.conversation.findUniqueOrThrow({ where: { id: ajeno.id } })).assigneeId).toBe(c.ids.Beto);
+
+    // Volver a «Asesor» le devuelve lo que un asesor trae.
+    await (await c.como('Olga'))('patch', `/members/${c.miembro.Ana}`).send({ role: 'ADVISOR' }).expect(200);
+    expect(await prisma.membership.findUniqueOrThrow({ where: { id: c.miembro.Ana } })).toMatchObject({ permisos: null, canManageTemplates: true, canSendBroadcasts: true });
+  });
 });

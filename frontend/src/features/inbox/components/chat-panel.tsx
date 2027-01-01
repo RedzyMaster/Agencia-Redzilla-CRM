@@ -452,7 +452,7 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
           ) : null}
           {/* El mismo menú que el ⋯ de la fila de la lista; «Archivar chat» va antes de «Bloquear contacto» y al archivar vuelve a la lista. */}
           {!readOnly ? (
-            <MenuDelChat c={conversation} active archivada={archivada} alArchivar={() => personal.archivar.mutate(!archivada, { onSuccess: () => router.push(volverHref) })} extras={<OpcionesDeCaja />} onProgramar={() => setProgramando(true)}>
+            <MenuDelChat c={conversation} active archivada={archivada} alArchivar={() => personal.archivar.mutate(!archivada, { onSuccess: () => router.push(volverHref) })} extras={<OpcionesDeCaja />} onProgramar={() => setProgramando(true)} puedeProgramar={conRespuesta}>
               <Button size="icon-sm" variant="ghost" aria-label="Más opciones del chat" title="Más opciones">
                 <MoreVertical />
               </Button>
@@ -467,7 +467,7 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
         <div className="max-sm:bg-surface">
         {/* En el celular el plazo y la ventana bajan junto a la barra de mensaje: arriba estorbaban y se perdían. */}
         {!readOnly ? (
-          <NextMessageBar avisos={<InsigniasDePlazo conversation={conversation} />} conversationId={conversation.id} channelType={conversation.channel.type} nombre={conversation.person.name} window={conversation.window} abierto={programando} onAbiertoChange={setProgramando} />
+          conRespuesta ? <NextMessageBar avisos={<InsigniasDePlazo conversation={conversation} />} conversationId={conversation.id} channelType={conversation.channel.type} nombre={conversation.person.name} window={conversation.window} abierto={programando} onAbiertoChange={setProgramando} /> : insignias
         ) : null}
         </div>
 

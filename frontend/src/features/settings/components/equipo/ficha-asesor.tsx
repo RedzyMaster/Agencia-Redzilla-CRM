@@ -7,7 +7,7 @@ import { Dialog } from "@/components/ui/overlays";
 import { Aviso, Avatar, Badge, Card, Field, Input, Select, Skeleton, Switch } from "@/components/ui/primitives";
 import { useAuditoria } from "@/features/audit/hooks/use-audit";
 import { useSession } from "@/features/auth/store/session.store";
-import { COMO_UN_ASESOR, nombreDeRol } from "@/features/auth/permisos";
+import { COMO_UN_ASESOR, nombreDeRol, puede } from "@/features/auth/permisos";
 import { useActiveAccount } from "@/features/auth/store/session.store";
 import { ROLE_LABEL, type AccountRole } from "@/features/auth/types";
 import { PRESENCE_COLOR, PRESENCE_LABEL, useEquipos, useFicha, useTeamMutations, type FichaDeMiembro } from "@/features/team";
@@ -157,6 +157,7 @@ export function FichaAsesor({ id, onVolver }: { id: string; onVolver: () => void
   // Quien solo puede «ver asesores» mira la ficha sin tocar nada.
   const rol = useActiveAccount()?.role;
   const gestiona = rol === "OWNER" || rol === "ADMIN";
+  const veAuditoria = puede(useActiveAccount(), "auditoria", gestiona);
   const yo = useSession((s) => s.user?.id);
   const setNombreDeSesion = useSession((s) => s.setNombre);
   const { update, renombrar, enviarClave } = useTeamMutations();
@@ -305,7 +306,7 @@ export function FichaAsesor({ id, onVolver }: { id: string; onVolver: () => void
             </div>
           ) : null}
           <Cifras f={f} rango={rango} />
-          <Actividad userId={m.userId} rango={rango} />
+          {veAuditoria ? <Actividad userId={m.userId} rango={rango} /> : null}
         </div>
       </div>
 

@@ -13,6 +13,6 @@ branch: fix/ia-chat-de-prueba
 
 - [x] El mensaje aparece al instante y se puede seguir escribiendo.
 - [x] Espera el tiempo guardado del agente desde el último mensaje y contesta todos juntos. Prueba: `e2e/ia-agentes.spec.ts`.
-- [x] Playwright de IA: 100 pasan, 2 omitidas; tsc, lint y build.
+- [x] Playwright de IA: 102 pasan, 2 omitidas; tsc, lint y build. Un revisor independiente: un fallo (mensaje sin respuesta tras un error), corregido con prueba.
 
 **Queda fuera:** el chat de prueba no aplica la regla de no repetir archivos ni muestra «escribiendo…».

@@ -154,7 +154,7 @@ export function TeamTab() {
         }
       >
         <h2 className="text-xl font-bold">Invitar al equipo</h2>
-        <p className="text-[13px] text-white/80">Cada persona crea su contraseña con un enlace y entra con el rol que elijas.</p>
+        <p className="text-[13px] text-white/80">Cada persona confirma su correo con un enlace y entra con el rol que elijas.</p>
         {limite ? (
           <>
             <div aria-hidden className="mt-2 h-2 max-w-sm overflow-hidden rounded-full bg-white/20">

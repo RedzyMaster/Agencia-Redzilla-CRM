@@ -192,7 +192,8 @@ export function PerfilPage() {
 
   const verbo = user.tienePassword ? "Cambiar contraseña" : "Crear contraseña";
   const esDueno = cuenta?.role === "OWNER";
-  const conAcceso = user.conGoogle || user.tienePassword;
+  // Con el código al correo, tener correo ya es tener cómo entrar.
+  const conAcceso = Boolean(user.email);
   // Qué tan completo está el perfil: nombre, correo, una forma de entrar y, para quien es dueño, el WhatsApp de avisos.
   const pasos = [Boolean(user.name), Boolean(user.email), Boolean(conAcceso), ...(esDueno ? [Boolean(user.whatsapp)] : [])];
   const porcentaje = Math.round((pasos.filter(Boolean).length / pasos.length) * 100);
@@ -316,7 +317,7 @@ export function PerfilPage() {
             titulo="Contraseña"
             sello={user.tienePassword ? "Creada" : "Opcional"}
             listo={user.tienePassword}
-            texto={user.tienePassword ? "Tienes una contraseña." : "Todavía no tienes contraseña. Es opcional: puedes seguir entrando solo con Google."}
+            texto={user.tienePassword ? "Tienes una contraseña." : "Todavía no tienes contraseña. Es opcional: entras con un código a tu correo o con Google."}
           >
             <Button type="button" variant="secondary" className="min-h-11 w-full" loading={estado === "enviando"} disabled={estado === "enviado"} onClick={enviarEnlace}>
               <Mail className="size-4" /> {verbo}

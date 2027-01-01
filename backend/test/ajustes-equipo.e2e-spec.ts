@@ -2,6 +2,7 @@
  * Ajustes, de punta a punta contra la base de pruebas: invitar con permisos, cancelar y reenviar invitaciones
  * (solo propietario y administrador, solo de su cuenta) y el conteo de contactos por etiqueta.
  */
+import { sinCodigoDeInvitacion } from './sin-codigo.js';
 import { createHash } from 'node:crypto';
 import { Test } from '@nestjs/testing';
 import { StandardSchemaValidationPipe, type INestApplication } from '@nestjs/common';
@@ -46,6 +47,7 @@ describe('Ajustes: invitaciones y etiquetas', () => {
     app.use(cookieParser());
     app.useGlobalPipes(new StandardSchemaValidationPipe());
     await app.init();
+    sinCodigoDeInvitacion(app);
     prisma = moduleRef.get(PrismaService);
     dueno = await login('daniel@redzilla.co');
     gerente = await login('gerente@redzilla.co');
@@ -70,7 +72,7 @@ describe('Ajustes: invitaciones y etiquetas', () => {
     for (const [n, role, esperado] of [['asesor', 'ADVISOR', true], ['observa', 'VIEWER', false]] as const) {
       const res = await invitar(dueno, { email: correo(n), role, canManageTemplates: true, canSendBroadcasts: true }).expect(201);
       expect((await pendientes(correo(n)))[0]).toMatchObject({ canManageTemplates: esperado, canSendBroadcasts: esperado });
-      await http().post('/api/auth/invitations/accept').send({ token: tokenDe(res.body.inviteUrl), name: 'Persona Nueva', password: 'Redzy2026!nueva' }).expect((r) => expect(r.status).toBeLessThan(300));
+      await http().post('/api/auth/invitations/accept').send({ codigo: '000000', token: tokenDe(res.body.inviteUrl), name: 'Persona Nueva', password: 'Redzy2026!nueva' }).expect((r) => expect(r.status).toBeLessThan(300));
       const miembro = await prisma.membership.findFirstOrThrow({ where: { accountId: dueno.accountId, user: { email: correo(n) } } });
       expect(miembro).toMatchObject({ role, canManageTemplates: esperado, canSendBroadcasts: esperado });
     }
@@ -89,7 +91,7 @@ describe('Ajustes: invitaciones y etiquetas', () => {
     await como(ajeno, 'delete', `/members/invitations/${id}`).expect(404);
     await como(dueno, 'delete', `/members/invitations/${id}`).expect(204);
     expect(await pendientes(email)).toHaveLength(0);
-    await http().post('/api/auth/invitations/accept').send({ token: tokenDe(segunda.body.inviteUrl), name: 'No Entra', password: 'Redzy2026!nueva' }).expect(400);
+    await http().post('/api/auth/invitations/accept').send({ codigo: '000000', token: tokenDe(segunda.body.inviteUrl), name: 'No Entra', password: 'Redzy2026!nueva' }).expect(400);
     await como(dueno, 'delete', `/members/invitations/${id}`).expect(404);
     // La fila se conserva: el tope de correos por hora la sigue contando.
     expect(await prisma.invitation.count({ where: { email } })).toBe(2);
@@ -189,7 +191,7 @@ describe('Ajustes: invitaciones y etiquetas', () => {
     const email = correo('suelta');
     const aceptar = async (role: string) => {
       const url = (await invitar(dueno, { email, role }).expect(201)).body.inviteUrl as string;
-      await http().post('/api/auth/invitations/accept').send({ token: tokenDe(url), name: 'Persona Nueva', password: 'Redzy2026!nueva' }).expect((r) => expect(r.status).toBeLessThan(300));
+      await http().post('/api/auth/invitations/accept').send({ codigo: '000000', token: tokenDe(url), name: 'Persona Nueva', password: 'Redzy2026!nueva' }).expect((r) => expect(r.status).toBeLessThan(300));
     };
     await aceptar('ADVISOR');
     const { userId } = await prisma.membership.findFirstOrThrow({ where: { accountId: dueno.accountId, user: { email } } });
@@ -206,7 +208,7 @@ describe('Ajustes: invitaciones y etiquetas', () => {
 
   it('cada permiso va por separado; volver a invitar a un desactivado solo le deja los de la invitación', async () => {
     const email = correo('gerente');
-    const aceptar = (url: string) => http().post('/api/auth/invitations/accept').send({ token: tokenDe(url), name: 'Persona Nueva', password: 'Redzy2026!nueva' }).expect((r) => expect(r.status).toBeLessThan(300));
+    const aceptar = (url: string) => http().post('/api/auth/invitations/accept').send({ codigo: '000000', token: tokenDe(url), name: 'Persona Nueva', password: 'Redzy2026!nueva' }).expect((r) => expect(r.status).toBeLessThan(300));
     const miembro = () => prisma.membership.findFirstOrThrow({ where: { accountId: dueno.accountId, user: { email } } });
     await aceptar((await invitar(dueno, { email, role: 'MANAGER', canManageTemplates: false, canSendBroadcasts: true }).expect(201)).body.inviteUrl);
     expect(await miembro()).toMatchObject({ role: 'MANAGER', canManageTemplates: false, canSendBroadcasts: true });
@@ -256,7 +258,7 @@ describe('Ajustes: invitaciones y etiquetas', () => {
     const { userId } = await prisma.membership.findFirstOrThrow({ where: { accountId: dueno.accountId, role: 'OWNER' } });
     const invitacion = await prisma.invitation.create({ data: { accountId: dueno.accountId, email, role: 'ADVISOR', tokenHash: createHash('sha256').update(token).digest('hex'), invitedById: userId, expiresAt: new Date(Date.now() + 86_400_000) } });
     try {
-      await http().post('/api/auth/invitations/accept').send({ token, name: 'Daniel', password: 'Redzy2026!' }).expect(400);
+      await http().post('/api/auth/invitations/accept').send({ codigo: '000000', token, name: 'Daniel', password: 'Redzy2026!' }).expect(400);
       expect((await prisma.membership.findUniqueOrThrow({ where: { accountId_userId: { accountId: dueno.accountId, userId } } })).role).toBe('OWNER');
     } finally {
       await prisma.membership.update({ where: { accountId_userId: { accountId: dueno.accountId, userId } }, data: { role: 'OWNER' } });

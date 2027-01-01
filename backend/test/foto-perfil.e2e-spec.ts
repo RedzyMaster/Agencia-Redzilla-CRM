@@ -1,4 +1,5 @@
 /** La foto propia: al aceptar la invitación y en el Perfil. */
+import { sinCodigoDeInvitacion } from './sin-codigo.js';
 import { Test } from '@nestjs/testing';
 import { StandardSchemaValidationPipe, type INestApplication } from '@nestjs/common';
 import cookieParser from 'cookie-parser';
@@ -22,7 +23,7 @@ describe('La foto de cada persona', () => {
   const http = () => request(app.getHttpServer());
   const como = (m: 'get' | 'post' | 'patch', ruta: string, sesion = token) => http()[m](`/api${ruta}`).set('authorization', `Bearer ${sesion}`).set('x-account-id', accountId);
   const invitar = async (email: string) => ((await como('post', '/members/invite').send({ email, role: 'ADVISOR' }).expect(201)).body.inviteUrl as string).split('/').pop()!;
-  const aceptar = (t: string, extra: Record<string, unknown> = {}) => http().post('/api/auth/invitations/accept').send({ token: t, name: 'Persona Con Foto', password: CLAVE, ...extra });
+  const aceptar = (t: string, extra: Record<string, unknown> = {}) => http().post('/api/auth/invitations/accept').send({ codigo: '000000', token: t, name: 'Persona Con Foto', password: CLAVE, ...extra });
   const fotoDe = async (email: string) => (await prisma.user.findUniqueOrThrow({ where: { email } })).avatarUrl;
 
   beforeAll(async () => {
@@ -32,6 +33,7 @@ describe('La foto de cada persona', () => {
     app.use(cookieParser());
     app.useGlobalPipes(new StandardSchemaValidationPipe());
     await app.init();
+    sinCodigoDeInvitacion(app);
     prisma = moduleRef.get(PrismaService);
     token = (await http().post('/api/auth/login').send({ email: 'daniel@redzilla.co', password: 'Redzy2026!' }).expect(200)).body.accessToken;
     accountId = (await prisma.membership.findFirstOrThrow({ where: { user: { email: 'daniel@redzilla.co' }, role: 'OWNER' } })).accountId;

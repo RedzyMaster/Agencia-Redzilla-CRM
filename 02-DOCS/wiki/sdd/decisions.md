@@ -1091,3 +1091,12 @@ Decisión   — (b). El modelo es el Resumen. La Bandeja conserva su encabezado.
 Why        — Lo eligió la persona responsable (2027-01-01): identidad pareja sin empujar listas y tableros hacia abajo.
 Regla      — Toda página nueva usa `Encabezado` de `features/shell/components/encabezado.tsx`.
 También    — El Embudo vuelve a mostrar su título, que estaba oculto.
+
+## 2027-01-01 — Ingreso con código al correo  (feature: ingreso-con-codigo)
+
+Contexto   — La persona responsable no quiere contraseñas: Google, Facebook o un código al correo.
+Opciones   — (a) quitar la contraseña de una vez; (b) en dos pasos.
+Decisión   — (b). El código es lo principal y la contraseña queda de respaldo. El panel del administrador no cambia.
+Why        — Si el correo falla nadie queda fuera (2027-01-01).
+Regla      — Los topes de códigos van por uso. El equipo de la plataforma no entra con código mientras `ADMIN_AUDIENCE_ENFORCED` esté apagado.
+Pendiente  — El paso 2 debe resolver que un tercero pueda gastar los códigos de ingreso del día de otra persona.

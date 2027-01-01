@@ -331,7 +331,7 @@ export function TenantsPage() {
       >
         {invite ? (
           <div className="space-y-2 text-sm">
-            <p>Comparte este enlace con el propietario para que cree su contraseña:</p>
+            <p>Comparte este enlace con el propietario para que confirme su correo y entre:</p>
             <code className="block rounded-lg bg-surface-2 p-3 text-[12px] break-all">{invite}</code>
           </div>
         ) : (

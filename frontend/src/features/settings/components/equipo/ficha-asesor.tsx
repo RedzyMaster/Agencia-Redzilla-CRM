@@ -82,8 +82,8 @@ function Dato({ icono, titulo, valor, children }: { icono: React.ReactNode; titu
   );
 }
 
-const conQueEntra = ({ password, google, facebook }: FichaDeMiembro["access"]) =>
-  [password ? "Correo" : null, google ? `Google (${google})` : null, facebook ? `Facebook (${facebook})` : null].filter(Boolean).join(" · ") || "Todavía no ha entrado";
+const conQueEntra = ({ google, facebook }: FichaDeMiembro["access"]) =>
+  ["Correo", google ? `Google (${google})` : null, facebook ? `Facebook (${facebook})` : null].filter(Boolean).join(" · ");
 
 const POR_PAGINA = 20;
 

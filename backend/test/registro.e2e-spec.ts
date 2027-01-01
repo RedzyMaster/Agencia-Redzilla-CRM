@@ -11,6 +11,8 @@ import request from 'supertest';
 import { AppModule } from '../src/app.module.js';
 import { PrismaService } from '../src/infrastructure/prisma/prisma.service.js';
 import { VERSION_TERMINOS } from '../src/modules/legal/version.js';
+import { CryptoService } from '../src/infrastructure/crypto/crypto.service.js';
+import { PasswordService } from '../src/modules/auth/password.service.js';
 import { env } from '../src/config/env.js';
 
 const CLAVE = 'ClaveSegura-2026';
@@ -27,7 +29,7 @@ describe('Registro público y recuperación de contraseña (A1)', () => {
   const post = (ruta: string, cuerpo: object, desde = `10.1.${Math.floor(ip / 250)}.${(ip++ % 250) + 1}`) =>
     request(app.getHttpServer()).post(`/api${ruta}`).set('x-forwarded-for', desde).send(cuerpo);
   const login = (email: string, password: string) => post('/auth/login', { email, password });
-  const registrar = (email: string, extra: object = {}) => post('/auth/register', { businessName: 'Tienda La Ñapa', email, password: CLAVE, termsVersion: VERSION_TERMINOS, ...extra });
+  const registrar = (email: string, extra: object = {}) => post('/auth/register', { businessName: 'Tienda La Ñapa', email, termsVersion: VERSION_TERMINOS, ...extra });
   const correosA = (email: string) => buzon.filter({ to: email });
   /** El correo sale sin hacer esperar la respuesta: se espera a que llegue. */
   const esperarCorreos = async (email: string, cuantos: number) => {
@@ -39,12 +41,31 @@ describe('Registro público y recuperación de contraseña (A1)', () => {
     if (!hallada) throw new Error(`El correo no trae enlace a ${ruta}`);
     return hallada[1]!;
   };
+  const codigoDe = (correo: { text?: string }) => {
+    const hallado = /Tu código: (\d{6})/.exec(correo.text ?? '');
+    if (!hallado) throw new Error('El correo no trae código');
+    return hallado[1]!;
+  };
+  /** Registra y devuelve lo que hace falta para verificar: la llave del registro y el código del correo. */
+  const pedirCuenta = async (email: string) => {
+    const antes = correosA(email).length;
+    const res = await registrar(email).expect(202);
+    const correos = await esperarCorreos(email, antes + 1);
+    return { token: res.body.registro as string, codigo: codigoDe(correos.at(-1)!), correo: correos.at(-1)! };
+  };
+  /** Como los registros que quedaron pendientes antes del código: con contraseña y sin código. */
+  const pendienteAntiguo = async (email: string, expiresAt = new Date(Date.now() + 3_600_000)) => {
+    const token = app.get(CryptoService).randomToken();
+    await prisma.pendingSignup.create({ data: { email, businessName: 'Tienda', passwordHash: await app.get(PasswordService).hash(CLAVE), tokenHash: app.get(CryptoService).sha256(token), expiresAt, termsVersion: VERSION_TERMINOS, termsAcceptedAt: new Date() } });
+    return token;
+  };
   /** Registro y verificación completos: devuelve la sesión. */
   async function crearCuenta(nombre: string) {
     const email = correoDe(nombre);
-    await registrar(email).expect(202);
-    const [correo] = await esperarCorreos(email, 1);
-    const res = await post('/auth/register/verify', { token: llave(correo!, '/registro/verificar'), password: CLAVE }).expect(200);
+    const { token, codigo } = await pedirCuenta(email);
+    const res = await post('/auth/register/verify', { token, codigo }).expect(200);
+    // Las pruebas de abajo entran con contraseña: el ingreso de respaldo.
+    await prisma.user.update({ where: { email }, data: { passwordHash: await app.get(PasswordService).hash(CLAVE) } });
     return { email, token: res.body.accessToken as string, user: res.body.user, cookie: res.headers['set-cookie'] as unknown as string[] };
   }
 
@@ -75,19 +96,18 @@ describe('Registro público y recuperación de contraseña (A1)', () => {
     const email = correoDe('sin-verificar');
     await registrar(email.toUpperCase()).expect(202);
     const [correo] = await esperarCorreos(email, 1);
-    expect(correo!.html).toContain('/registro/verificar#');
+    const codigo = codigoDe(correo!);
     expect(await prisma.user.count({ where: { email } })).toBe(0);
-    await login(email, CLAVE).expect(401);
     const pendiente = await prisma.pendingSignup.findFirstOrThrow({ where: { email } });
-    expect(pendiente.passwordHash).not.toContain(CLAVE);
-    expect(correo!.html).not.toContain(pendiente.tokenHash);
+    expect(pendiente.passwordHash).toBeNull();
+    const guardado = await prisma.accessCode.findFirstOrThrow({ where: { email } });
+    expect(guardado.codeHash).not.toContain(codigo);
     // Nada escrito por quien pide viaja a una dirección sin verificar.
     expect(correo!.html).not.toContain('Ñapa');
   });
 
-  it('rechaza datos incompletos y contraseñas cortas', async () => {
+  it('rechaza datos incompletos', async () => {
     await registrar('no-es-correo').expect(400);
-    await registrar(correoDe('corta'), { password: '123' }).expect(400);
     await registrar(correoDe('sin-nombre'), { businessName: ' ' }).expect(400);
     await post('/auth/register/verify', { token: 'x' }).expect(400);
   });
@@ -108,35 +128,40 @@ describe('Registro público y recuperación de contraseña (A1)', () => {
     await login(email, CLAVE).expect(200);
   });
 
-  it('el enlace de verificación sirve una sola vez, aunque lleguen dos peticiones a la vez', async () => {
+  it('el código de registro sirve una sola vez, aunque lleguen dos peticiones a la vez', async () => {
     const email = correoDe('una-vez');
-    await registrar(email).expect(202);
-    const [correo] = await esperarCorreos(email, 1);
-    const token = llave(correo!, '/registro/verificar');
-    const verificar = () => post('/auth/register/verify', { token, password: CLAVE });
+    const { token, codigo } = await pedirCuenta(email);
+    const verificar = () => post('/auth/register/verify', { token, codigo });
     const [a, b] = await Promise.all([verificar(), verificar()]);
     expect([a.status, b.status].sort((x, y) => x - y)).toEqual([200, 400]);
     await verificar().expect(400);
     expect(await prisma.membership.count({ where: { user: { email } } })).toBe(1);
   });
 
-  it('un enlace de verificación vencido no sirve', async () => {
+  it('un registro vencido no sirve', async () => {
     const email = correoDe('vencido');
-    await registrar(email).expect(202);
-    const [correo] = await esperarCorreos(email, 1);
+    const { token, codigo } = await pedirCuenta(email);
     await prisma.pendingSignup.updateMany({ where: { email }, data: { expiresAt: new Date(Date.now() - 1000) } });
-    await post('/auth/register/verify', { token: llave(correo!, '/registro/verificar'), password: CLAVE }).expect(400);
+    await post('/auth/register/verify', { token, codigo }).expect(400);
     expect(await prisma.user.count({ where: { email } })).toBe(0);
+  });
+
+  it('los enlaces enviados antes del código siguen sirviendo con su contraseña', async () => {
+    const email = correoDe('antiguo');
+    const token = await pendienteAntiguo(email);
+    await post('/auth/register/verify', { token, password: 'otra-clave-123' }).expect(400);
+    await post('/auth/register/verify', { token, password: CLAVE }).expect(200);
+    await login(email, CLAVE).expect(200);
   });
 
   it('con un correo ya registrado responde igual, avisa por correo y no crea ni cambia nada', async () => {
     const { email } = await crearCuenta('repetido');
     const antes = correosA(email).length;
     const res = await registrar(email, { password: 'OtraClave-99999', businessName: 'Otro negocio' }).expect(202);
-    expect(res.body).toEqual({ ok: true });
+    expect(res.body).toEqual({ ok: true, registro: expect.any(String) });
     const correos = await esperarCorreos(email, antes + 1);
     expect(correos.at(-1)!.html).toContain('/clave/nueva#');
-    expect(correos.at(-1)!.html).not.toContain('/registro/verificar#');
+    expect(correos.at(-1)!.text).not.toContain('Tu código');
     await login(email, 'OtraClave-99999').expect(401);
     await login(email, CLAVE).expect(200);
     expect(await prisma.membership.count({ where: { user: { email } } })).toBe(1);
@@ -275,20 +300,38 @@ describe('Registro público y recuperación de contraseña (A1)', () => {
     }
   });
 
-  it.each(['/auth/register', '/auth/register/verify', '/auth/password/reset'])('%s también se frena por IP', async (ruta) => {
+  it.each(['/auth/register', '/auth/register/verify', '/auth/register/codigo', '/auth/codigo', '/auth/codigo/entrar', '/auth/invitations/codigo', '/auth/password/reset'])('%s también se frena por IP', async (ruta) => {
     const desde = `10.8.${ruta.length}.1`;
     const estados: number[] = [];
     for (let i = 0; i < 22; i++) estados.push((await post(ruta, {}, desde)).status);
     expect(estados).toContain(429);
   });
 
-  it('con la contraseña de otra persona el enlace no crea la cuenta', async () => {
+  it('sin el código del correo, quien pidió la cuenta no la crea', async () => {
     const email = correoDe('suplantado');
-    await registrar(email, { password: 'Clave-del-atacante-1' }).expect(202);
-    const [correo] = await esperarCorreos(email, 1);
-    const token = llave(correo!, '/registro/verificar');
+    const { token, codigo } = await pedirCuenta(email);
+    await post('/auth/register/verify', { token, codigo: codigo === '000000' ? '111111' : '000000' }).expect(400);
     await post('/auth/register/verify', { token, password: CLAVE }).expect(400);
     expect(await prisma.user.count({ where: { email } })).toBe(0);
+  });
+
+  it('«Reenviar código» manda otro, y el que vale es el último', async () => {
+    const email = correoDe('reenvia');
+    const { token } = await pedirCuenta(email);
+    await post('/auth/register/codigo', { token }).expect(202);
+    const codigo = codigoDe((await esperarCorreos(email, 2)).at(-1)!);
+    await post('/auth/register/verify', { token, codigo }).expect(200);
+  });
+
+  it('verificar no delata si el correo ya tenía cuenta', async () => {
+    const { email } = await crearCuenta('delata');
+    const conocido = (await registrar(email).expect(202)).body.registro as string;
+    const nuevo = await pedirCuenta(correoDe('delata-nuevo'));
+    for (const extra of [{}, { password: 'cualquiera' }, { codigo: nuevo.codigo === '000000' ? '111111' : '000000' }]) {
+      const a = await post('/auth/register/verify', { token: conocido, ...extra }).expect(400);
+      const b = await post('/auth/register/verify', { token: nuevo.token, ...extra }).expect(400);
+      expect(a.body.message).toBe(b.body.message);
+    }
   });
 
   async function invitar(cuenta: Awaited<ReturnType<typeof crearCuenta>>, email: string) {
@@ -299,6 +342,11 @@ describe('Registro público y recuperación de contraseña (A1)', () => {
       .send({ email, role: 'ADVISOR' });
   }
   const llaveDeInvitacion = (texto: string) => texto.match(/\/invitacion\/([A-Za-z0-9_-]+)/)![1]!;
+  const pedirCodigoDeInvitacion = async (token: string, email: string) => {
+    const antes = correosA(email).length;
+    await post('/auth/invitations/codigo', { token }).expect(202);
+    return codigoDe((await esperarCorreos(email, antes + 1)).at(-1)!);
+  };
 
   it('en una cuenta registrada sola, la invitación llega solo al correo invitado', async () => {
     const dueno = await crearCuenta('invita-nuevo');
@@ -308,7 +356,14 @@ describe('Registro público y recuperación de contraseña (A1)', () => {
     expect(res.body).toEqual({ inviteUrl: null, sentTo: email });
     const [correo] = await esperarCorreos(email, 1);
     expect(correo!.html).not.toContain('Tienda La Ñapa');
-    await post('/auth/invitations/accept', { token: llaveDeInvitacion(correo!.text!), name: 'Invitado', password: CLAVE }).expect(200);
+    const token = llaveDeInvitacion(correo!.text!);
+    // Quien tiene el enlace ve el correo tapado, y sin el código no entra ni escribiendo una contraseña.
+    const vista = await post('/auth/invitations/preview', { token }).expect(200);
+    expect(vista.body).toEqual({ pideTerminos: false, conCodigo: true, correo: `${email.slice(0, 2)}•••@registro.test` });
+    await post('/auth/invitations/accept', { token, name: 'Invitado', password: CLAVE }).expect(400);
+    const codigo = await pedirCodigoDeInvitacion(token, email);
+    await post('/auth/invitations/accept', { token, name: 'Invitado', codigo }).expect(200);
+    expect((await prisma.user.findFirstOrThrow({ where: { email } })).passwordHash).toBeNull();
   });
 
   it('invitar un correo que ya tiene usuario no sirve para entrar como esa persona', async () => {
@@ -318,12 +373,31 @@ describe('Registro público y recuperación de contraseña (A1)', () => {
     expect((await invitar(atacante, victima.email)).body.inviteUrl).toBeNull();
     const correo = (await esperarCorreos(victima.email, antes + 1)).at(-1)!;
     const token = llaveDeInvitacion(correo.text!);
-    const aceptar = (password: string) => post('/auth/invitations/accept', { token, name: 'Intruso', password });
-    await aceptar('una-clave-cualquiera').expect(401);
+    const aceptar = (extra: object) => post('/auth/invitations/accept', { token, name: 'Intruso', ...extra });
+    // Quien invita conoce el enlace, pero no el buzón: ni una clave ni un número inventado le sirven.
+    await aceptar({ password: CLAVE }).expect(400);
+    await aceptar({ codigo: '000000' }).expect(400);
     expect(await prisma.membership.count({ where: { user: { email: victima.email } } })).toBe(1);
-    // Con su propia contraseña, la persona sí puede unirse.
-    await aceptar(CLAVE).expect(200);
+    // Con el código de su propio correo, la persona sí puede unirse.
+    await aceptar({ codigo: await pedirCodigoDeInvitacion(token, victima.email) }).expect(200);
     expect(await prisma.membership.count({ where: { user: { email: victima.email } } })).toBe(2);
+  });
+
+  it('sin correo en el servidor, la invitación vuelve a pedir contraseña y comprueba la de quien ya existe', async () => {
+    const dueno = await crearCuenta('sin-correo-invita');
+    const victima = await crearCuenta('sin-correo-victima');
+    const antes = correosA(victima.email).length;
+    await invitar(dueno, victima.email);
+    const token = llaveDeInvitacion((await esperarCorreos(victima.email, antes + 1)).at(-1)!.text!);
+    const original = env().NODE_ENV;
+    const [usuario, clave] = [env().SMTP_USER, env().SMTP_PASSWORD];
+    try {
+      Object.assign(env(), { NODE_ENV: 'production', SMTP_USER: undefined, SMTP_PASSWORD: undefined });
+      await post('/auth/invitations/accept', { token, name: 'Intruso', password: 'cualquier-clave-123' }).expect(401);
+      await post('/auth/invitations/accept', { token, name: 'Víctima', password: CLAVE }).expect(200);
+    } finally {
+      Object.assign(env(), { NODE_ENV: original, SMTP_USER: usuario, SMTP_PASSWORD: clave });
+    }
   });
 
   it('tampoco por invitaciones se le llena el buzón a una persona', async () => {
@@ -339,7 +413,7 @@ describe('Registro público y recuperación de contraseña (A1)', () => {
     const parecido = correoDe('ana_x_perez').replace('ana_x_perez', 'ana_x-perez');
     await registrar(parecido).expect(202);
     const [correo] = await esperarCorreos(parecido, 1);
-    expect(correo!.html).toContain('/registro/verificar#');
+    expect(correo!.text).toContain('Tu código');
   });
 
   it('peticiones simultáneas no se saltan el tope de correos', async () => {

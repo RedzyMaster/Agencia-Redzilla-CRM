@@ -7,6 +7,7 @@ import { AdminAuthController } from './admin-auth.controller.js';
 import { AuthController } from './auth.controller.js';
 import { MemberAccessController } from './member-access.controller.js';
 import { AuthService } from './auth.service.js';
+import { CodigoService } from './codigo.service.js';
 import { OperadoresController } from './operadores.controller.js';
 import { SegundoFactorService } from './segundo-factor.service.js';
 import { PasswordService } from './password.service.js';
@@ -16,7 +17,7 @@ import { PasswordResetService } from './password-reset.service.js';
 @Module({
   imports: [JwtModule.register({}), UsersModule, ChannelsModule, SoporteModule],
   controllers: [AuthController, AdminAuthController, OperadoresController, MemberAccessController],
-  providers: [AuthService, PasswordService, PasswordResetService, SegundoFactorService],
-  exports: [AuthService, PasswordService, PasswordResetService, JwtModule],
+  providers: [AuthService, CodigoService, PasswordService, PasswordResetService, SegundoFactorService],
+  exports: [AuthService, CodigoService, PasswordService, PasswordResetService, JwtModule],
 })
 export class AuthModule {}

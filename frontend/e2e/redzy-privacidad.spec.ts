@@ -73,6 +73,7 @@ async function entraOtraPersona(page: Page, rol: Rol) {
   const body = sesionDe(rol);
   await page.route("**/api/auth/login", (r) => r.fulfill({ contentType: "application/json", body }));
   await page.route("**/api/auth/refresh", (r) => r.fulfill({ contentType: "application/json", body }));
+  await page.getByRole("button", { name: "Entrar con contraseña" }).click();
   await page.locator('input[name="email"]').fill(USUARIOS[rol]);
   await page.locator('input[name="password"]').fill("clave-de-prueba");
   await page.getByRole("button", { name: "Ingresar", exact: true }).click();

@@ -258,10 +258,11 @@ test("quien ya tiene cuenta con ese correo entra a esa cuenta (con el código) y
 test("si no da permiso en Facebook, vuelve con un mensaje claro y puede intentar con su correo", async ({ page }, info) => {
   facebook.negar = true;
   await page.goto("/login");
+  await page.getByRole("button", { name: "Entrar con contraseña" }).click();
   await botonFacebook(page).click();
   await expect(page).toHaveURL(/\/login/);
   await expect(page.getByRole("alert").filter({ hasText: "No diste permiso en Facebook" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Ingresar" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Enviarme el código" })).toBeVisible();
   await sinDesplazamientoLateral(page);
   await page.waitForTimeout(1500);
   await captura(page, "ingreso-sin-permiso", info.project.name);

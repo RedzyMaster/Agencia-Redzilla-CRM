@@ -9,6 +9,7 @@ import { MemberChangeGuards } from '../users/member-change-guards.js';
 import { ChannelsService } from '../channels/channels.service.js';
 import { SoporteService } from '../soporte/soporte.service.js';
 import { PasswordService } from './password.service.js';
+import { CodigoService, CODIGO_INVALIDO } from './codigo.service.js';
 import { findUserByEmail } from './find-user-by-email.js';
 import { FALTA_ACEPTAR, guardarAceptacion } from '../legal/aceptacion.js';
 import { VERSION_TERMINOS } from '../legal/version.js';
@@ -44,6 +45,7 @@ export class AuthService {
     private readonly channels: ChannelsService,
     // A7: el enlace del grupo de soporte de cada cuenta. Opcional para las pruebas que arman el servicio a mano.
     private readonly soporte?: SoporteService,
+    private readonly codigos?: CodigoService,
   ) {}
 
   async login(input: LoginInput) {
@@ -54,6 +56,38 @@ export class AuthService {
       data: { failedLoginAttempts: 0, lockedUntil: null, lastLoginAt: new Date() },
     });
     return this.issueTokens(user!.id);
+  }
+
+  /** La respuesta es la misma exista o no el correo: el código se genera igual y solo sale si hay a quién. */
+  async pedirCodigoDeIngreso(email: string) {
+    this.codigos!.exigirCorreo();
+    const codigo = await this.codigos!.nuevo(`ingreso:${email}`, email);
+    const user = await findUserByEmail(this.prisma, email);
+    if (codigo && user && !this.sinIngresoConCodigo(user)) this.codigos!.enviar(email, codigo, 'Para entrar a Redzy');
+  }
+
+  /**
+   * Con las audiencias sin exigir, una sesión de la app de un operador lleva poderes sobre todas las cuentas: no se abre con un
+   * número de 6 cifras. Entra con Google o con su contraseña.
+   */
+  private sinIngresoConCodigo(user: { isPlatformAdmin: boolean }) {
+    return user.isPlatformAdmin && !env().ADMIN_AUDIENCE_ENFORCED;
+  }
+
+  /** El código prueba que el buzón es suyo. Abre una sesión de la app de clientes, nunca la del administrador. */
+  async entrarConCodigo(email: string, codigo: string) {
+    await this.codigos!.gastar(`ingreso:${email}`, codigo);
+    const user = await findUserByEmail(this.prisma, email);
+    if (!user || this.sinIngresoConCodigo(user)) throw new BadRequestException(CODIGO_INVALIDO);
+    await this.prisma.user.update({ where: { id: user.id }, data: { failedLoginAttempts: 0, lockedUntil: null, lastLoginAt: new Date() } });
+    return this.issueTokens(user.id);
+  }
+
+  async pedirCodigoDeInvitacion(token: string) {
+    const invitation = await this.invitacionVigente(token);
+    this.codigos!.exigirCorreo();
+    const codigo = await this.codigos!.nuevo(`invitacion:${invitation.id}`, invitation.email);
+    if (codigo) this.codigos!.enviar(invitation.email, codigo, 'Para unirte a tu equipo en Redzy');
   }
 
   /**
@@ -179,7 +213,10 @@ export class AuthService {
   /** S8 · Lo único que la pantalla necesita saber antes de aceptar: si debe mostrar la casilla de términos. */
   async previewInvitation(token: string) {
     const invitation = await this.invitacionVigente(token);
-    return { pideTerminos: invitation.role === 'OWNER' };
+    const conCodigo = !!this.codigos?.disponible;
+    // El correo va tapado: quien tiene el enlace sabe a dónde mirar, sin que se publique entero.
+    const [usuario = '', dominio = ''] = invitation.email.split('@');
+    return { pideTerminos: invitation.role === 'OWNER', conCodigo, correo: `${usuario.slice(0, 2)}•••@${dominio}` };
   }
 
   async acceptInvitation(input: AcceptInvitationInput) {
@@ -189,12 +226,23 @@ export class AuthService {
     if (aceptaTerminos && input.termsVersion !== VERSION_TERMINOS) throw new BadRequestException(FALTA_ACEPTAR);
     // Quien ya tiene usuario debe demostrar que es esa persona: el enlace lo conoce también quien invita.
     const conocido = await findUserByEmail(this.prisma, invitation.email);
-    // A8 · Quien entra solo con Google no tiene contraseña que escribir: no se cuenta como intento fallido (la acercaría al bloqueo) y se le dice cómo seguir.
-    if (conocido && conocido.passwordHash === null) {
-      throw new UnauthorizedException('Tu cuenta entra con Google y todavía no tiene contraseña. Créala desde «Perfil» o con «¿Olvidaste tu contraseña?» y vuelve a abrir esta invitación.');
+    let passwordHash: string | null = null;
+    if (this.codigos?.disponible) {
+      // La misma regla que en el ingreso: a un operador no se le abre sesión con un número de 6 cifras.
+      if (conocido && this.sinIngresoConCodigo(conocido)) throw new BadRequestException('Este correo es del equipo de la plataforma: pide que inviten otro correo.');
+      // El enlace lo conoce también quien invita: solo el código prueba que el buzón es de quien acepta.
+      if (!input.codigo) throw new BadRequestException('Pide el código que enviamos al correo invitado y escríbelo');
+      await this.codigos.gastar(`invitacion:${invitation.id}`, input.codigo);
+    } else {
+      // Sin correo en el servidor no hay código: vale la contraseña, como antes.
+      if (!input.password) throw new BadRequestException('Escribe una contraseña');
+      // A8 · Quien entra solo con Google no tiene contraseña que escribir: no se cuenta como intento fallido (la acercaría al bloqueo) y se le dice cómo seguir.
+      if (conocido && conocido.passwordHash === null) {
+        throw new UnauthorizedException('Tu cuenta entra con Google y todavía no tiene contraseña. Créala desde «Perfil» y vuelve a abrir esta invitación.');
+      }
+      if (conocido) await this.checkPassword(conocido, input.password, 'Ya tienes una cuenta en Redzy: escribe tu contraseña de siempre para unirte.');
+      passwordHash = await this.passwords.hash(input.password);
     }
-    if (conocido) await this.checkPassword(conocido, input.password, 'Ya tienes una cuenta en Redzy: escribe tu contraseña de siempre para unirte.');
-    const passwordHash = await this.passwords.hash(input.password);
     const user = await this.prisma.$transaction(async (tx) => {
       const existing = await findUserByEmail(tx, invitation.email);
       // Se creó entre la comprobación y ahora: no se abre sesión sin haber visto su contraseña.

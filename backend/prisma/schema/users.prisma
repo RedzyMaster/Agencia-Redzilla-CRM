@@ -172,13 +172,31 @@ model PendingSignup {
   termsAcceptedAt DateTime?
   email        String
   businessName String
-  passwordHash String
+  /// Solo los registros antiguos (por enlace) la traen; con código no hay contraseña.
+  passwordHash String?
   tokenHash    String   @unique
   expiresAt    DateTime
   createdAt    DateTime @default(now())
 
   @@index([email])
   @@index([expiresAt])
+}
+
+/// Código de 6 números enviado al correo (entrar, aceptar una invitación o crear la cuenta). Se guarda solo su huella.
+model AccessCode {
+  id        String    @id @default(cuid())
+  /// A qué está atado: «ingreso:<correo>», «invitacion:<id>» o «registro:<id>».
+  clave     String
+  email     String
+  codeHash  String
+  attempts  Int       @default(0)
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([clave])
+  @@index([email, createdAt])
+  @@index([createdAt])
 }
 
 /// Enlace de un solo uso para cambiar la contraseña.

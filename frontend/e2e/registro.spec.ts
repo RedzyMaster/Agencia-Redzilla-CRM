@@ -6,6 +6,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { codigoDelCorreo } from "./correo";
 
 const CARPETA = process.env.E2E_MAIL_DIR ?? join(__dirname, "../../backend/data/mail");
 
@@ -54,7 +55,7 @@ test("desde el ingreso se llega a crear cuenta", async ({ page, isMobile }) => {
   await expect(enlace).toBeVisible();
   if (isMobile) {
     expect(await altoTactil(enlace)).toBeGreaterThanOrEqual(44);
-    expect(await altoTactil(page.getByRole("button", { name: "¿Olvidaste tu contraseña?" }))).toBeGreaterThanOrEqual(44);
+    expect(await altoTactil(page.getByRole("button", { name: "Entrar con contraseña" }))).toBeGreaterThanOrEqual(44);
   }
   await sinDesplazamientoLateral(page);
   await enlace.click();
@@ -66,20 +67,18 @@ test("el formulario va en una columna, con el teclado de cada campo, y avisa lo 
   await page.goto("/registro");
   const nombre = page.getByLabel("Nombre del negocio");
   const correo = page.getByLabel("Correo");
-  const clave = page.getByLabel("Contraseña", { exact: true });
   const boton = page.getByRole("button", { name: "Crear cuenta" });
   await expect(correo).toHaveAttribute("type", "email");
   await expect(correo).toHaveAttribute("inputmode", "email");
-  await expect(clave).toHaveAttribute("autocomplete", "new-password");
+  await expect(page.getByLabel("Contraseña", { exact: true })).toHaveCount(0);
 
   await boton.click();
   await expect(page.getByText("Escribe el nombre de tu negocio")).toBeVisible();
   await expect(page.getByText("Escribe un correo válido")).toBeVisible();
-  await expect(page.getByText("Usa al menos 10 caracteres")).toBeVisible();
 
   // La tarjeta entra con animación: las medidas se toman cuando ya se quedó quieta.
   await page.locator(".login-tarjeta").evaluate((e) => Promise.all(e.getAnimations().map((a) => a.finished)));
-  const cajas = await Promise.all([nombre, correo, clave, boton].map((l) => l.boundingBox()));
+  const cajas = await Promise.all([nombre, correo, boton].map((l) => l.boundingBox()));
   for (let i = 1; i < cajas.length; i++) {
     expect(cajas[i]!.y).toBeGreaterThan(cajas[i - 1]!.y);
     expect(Math.abs(cajas[i]!.x - cajas[0]!.x)).toBeLessThan(1);
@@ -94,7 +93,7 @@ test("en celular, «Crear cuenta» sigue a la vista con el teclado abierto", asy
   // El teclado deja cerca de 460 px de alto.
   await page.setViewportSize({ width, height: 460 });
   await page.goto("/registro");
-  await page.getByLabel("Contraseña", { exact: true }).focus();
+  await page.getByLabel("Correo").focus();
   await expect(page.getByRole("button", { name: "Crear cuenta" })).toBeInViewport({ ratio: 1 });
 });
 
@@ -107,23 +106,34 @@ test("crear la cuenta, verificar el correo y recuperar la contraseña", async ({
   await page.goto("/registro");
   await page.getByLabel("Nombre del negocio").fill("Tienda de Prueba");
   await page.getByLabel("Correo").fill(correo);
-  await page.getByLabel("Contraseña", { exact: true }).fill("ClaveSegura-2026");
   await page.getByRole("checkbox", { name: /Acepto los términos/ }).check();
   await page.getByRole("button", { name: "Crear cuenta" }).click();
   await expect(page.getByRole("heading", { name: "Revisa tu correo" })).toBeVisible();
-  await page.getByRole("button", { name: "Reenviar correo" }).click();
-  await expect(page.getByText("Te lo enviamos otra vez.")).toBeVisible();
+  const primero = await codigoDelCorreo(correo, 0);
+  await page.getByRole("button", { name: "Reenviar código" }).click();
+  await expect(page.getByText("Te enviamos otro. Vale el más reciente.")).toBeVisible();
   await sinDesplazamientoLateral(page);
+  await expect.poll(() => codigoDelCorreo(correo, 0)).not.toBe(primero);
 
-  await page.goto(await enlaceDelCorreo(correo, "/registro/verificar"));
-  await page.getByLabel("Contraseña", { exact: true }).fill("ClaveSegura-2026");
+  await page.getByLabel("Código de 6 números").fill(await codigoDelCorreo(correo, 0));
   await page.getByRole("button", { name: "Verificar y entrar" }).click();
   // U10: una cuenta recién creada está vacía y entra al Resumen, donde están los primeros pasos.
   await expect(page).toHaveURL(/\/inicio/, { timeout: 30_000 });
 
-  // Otro día, desde un navegador sin sesión: olvidó la contraseña.
+  // Otro día, desde un navegador sin sesión: entra con el código de su correo.
   await page.context().clearCookies();
   await page.goto("/login");
+  await page.getByPlaceholder("Correo de Acceso").first().fill(correo);
+  const desde = Date.now();
+  await page.getByRole("button", { name: "Enviarme el código" }).click();
+  await page.getByLabel("Código de 6 números").fill(await codigoDelCorreo(correo, desde));
+  await page.getByRole("button", { name: "Ingresar" }).click();
+  await expect(page).toHaveURL(/\/(inicio|bandeja)/, { timeout: 30_000 });
+
+  // Y quien quiere una contraseña la crea desde «¿Olvidaste tu contraseña?».
+  await page.context().clearCookies();
+  await page.goto("/login");
+  await page.getByRole("button", { name: "Entrar con contraseña" }).click();
   await page.getByRole("button", { name: "¿Olvidaste tu contraseña?" }).click();
   await page.getByLabel("Correo de tu cuenta").fill(correo);
   await page.getByRole("button", { name: "Enviar instrucciones" }).click();

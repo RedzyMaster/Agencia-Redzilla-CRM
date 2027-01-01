@@ -104,6 +104,7 @@ test.describe("reglas de entrada del operador (sin navegador)", () => {
 
 async function ingresar(page: import("@playwright/test").Page, correo: string) {
   await page.goto("/login");
+  await page.getByRole("button", { name: "Entrar con contraseña" }).click();
   await page.locator("input[name=email]").fill(correo);
   await page.getByPlaceholder("Tu contraseña").first().fill(CLAVE);
   await page.getByRole("button", { name: "Ingresar" }).click();

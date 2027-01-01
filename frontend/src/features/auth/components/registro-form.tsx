@@ -2,6 +2,7 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
@@ -13,7 +14,8 @@ import { useBotonALaVista } from "../teclado";
 import { useAvisoDeGoogle } from "../use-aviso-de-google";
 import { useAvisoDeFacebook } from "../use-aviso-de-facebook";
 import { BotonFacebook } from "./boton-facebook";
-import { CampoClave } from "./campo-clave";
+import { CampoCodigo } from "./campo-codigo";
+import { entrarACuentaNueva } from "../entrar-cuenta-nueva";
 import { AccesoMarco, BOTON_ACCESO, CAMPO_ACCESO, ENLACE_ACCESO } from "./acceso-marco";
 import { BotonGoogle } from "./boton-google";
 import { CasillaTerminos, FALTA_ACEPTAR } from "@/features/legal/casilla-terminos";
@@ -22,7 +24,6 @@ import { VERSION_TERMINOS } from "@/features/legal/version";
 const schema = z.object({
   businessName: z.string().trim().min(2, "Escribe el nombre de tu negocio").max(80, "El nombre es demasiado largo"),
   email: z.string().trim().email("Escribe un correo válido"),
-  password: z.string().min(10, "Usa al menos 10 caracteres").max(200, "La contraseña es demasiado larga"),
   acepto: z.boolean().refine((v) => v, FALTA_ACEPTAR),
 });
 type Values = z.infer<typeof schema>;
@@ -30,14 +31,15 @@ type Values = z.infer<typeof schema>;
 const ERROR = "mt-1 text-xs leading-4 text-danger empty:hidden";
 
 export function RegistroForm() {
-  const [enviado, setEnviado] = useState<Values | null>(null);
+  const router = useRouter();
+  const [enviado, setEnviado] = useState<(Values & { registro: string }) | null>(null);
+  const [codigo, setCodigo] = useState("");
+  const [verificando, setVerificando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [reenvio, setReenvio] = useState<"listo" | "enviando" | "hecho">("listo");
   const avisoGoogle = useAvisoDeGoogle();
   const avisoFacebook = useAvisoDeFacebook();
-  const form = useForm<Values>({ resolver: zodResolver(schema), defaultValues: { businessName: "", email: "", password: "", acepto: false } });
-
-  const registrar = ({ businessName, email, password }: Values) => authService.register({ businessName, email, password, termsVersion: VERSION_TERMINOS });
+  const form = useForm<Values>({ resolver: zodResolver(schema), defaultValues: { businessName: "", email: "", acepto: false } });
 
   const formulario = useRef<HTMLFormElement>(null);
   useBotonALaVista(formulario);
@@ -45,8 +47,10 @@ export function RegistroForm() {
   const onSubmit = form.handleSubmit(async (values) => {
     setError(null);
     try {
-      await registrar(values);
-      setEnviado(values);
+      const { registro } = await authService.register({ businessName: values.businessName, email: values.email, termsVersion: VERSION_TERMINOS });
+      setCodigo("");
+      setReenvio("listo");
+      setEnviado({ ...values, registro });
     } catch (e) {
       setError(mensajeDeError(e));
     }
@@ -57,11 +61,25 @@ export function RegistroForm() {
     setError(null);
     setReenvio("enviando");
     try {
-      await registrar(enviado);
+      await authService.reenviarCodigoDeRegistro(enviado.registro);
       setReenvio("hecho");
     } catch (e) {
       setError(mensajeDeError(e));
       setReenvio("listo");
+    }
+  };
+
+  const verificar = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!enviado) return;
+    if (codigo.length !== 6) return setError("Escribe los 6 números.");
+    setError(null);
+    setVerificando(true);
+    try {
+      entrarACuentaNueva(await authService.verificarRegistro(enviado.registro, codigo), (ruta) => router.replace(ruta));
+    } catch (e) {
+      setError(mensajeDeError(e));
+      setVerificando(false);
     }
   };
 
@@ -72,16 +90,24 @@ export function RegistroForm() {
         titulo="Revisa tu correo"
         subtitulo={
           <>
-            Enviamos un mensaje a <strong>{enviado.email}</strong>. Ábrelo y toca «Verificar mi correo». Si no lo ves, mira en spam.
+            Escribe el código que enviamos a <strong>{enviado.email}</strong>. Si no lo ves, mira en spam; si ya tenías cuenta, te llega un aviso en su lugar.
           </>
         }
       >
-        {reenvio === "hecho" ? <p role="status" className="mb-3 text-sm text-zinc-700">Te lo enviamos otra vez.</p> : null}
-        {error ? <p role="alert" className="mb-3 text-sm text-danger">{error}</p> : null}
-        <Button type="button" variant="primary" size="lg" className={BOTON_ACCESO} loading={reenvio === "enviando"} disabled={reenvio === "hecho"} onClick={reenviar}>
-          Reenviar correo
-        </Button>
+        <form onSubmit={verificar} noValidate className="space-y-3 text-left">
+          <Field label="Código">
+            <CampoCodigo autoFocus enterKeyHint="go" value={codigo} onChange={(e) => setCodigo(e.target.value)} className={CAMPO_ACCESO} />
+          </Field>
+          {reenvio === "hecho" ? <p role="status" className="text-sm text-zinc-700">Te enviamos otro. Vale el más reciente.</p> : null}
+          {error ? <p role="alert" className="text-sm text-danger">{error}</p> : null}
+          <Button type="submit" variant="primary" size="lg" className={BOTON_ACCESO} loading={verificando}>
+            Verificar y entrar
+          </Button>
+        </form>
         <div className="mt-2 flex flex-wrap justify-center gap-x-4">
+          <button type="button" className={ENLACE_ACCESO} disabled={reenvio === "enviando"} onClick={() => void reenviar()}>
+            Reenviar código
+          </button>
           <button
             type="button"
             className={ENLACE_ACCESO}
@@ -118,10 +144,6 @@ export function RegistroForm() {
         <Field label="Correo">
           <Input type="email" aria-label="Correo" inputMode="email" autoComplete="email" autoCapitalize="none" enterKeyHint="next" className={CAMPO_ACCESO} {...form.register("email")} />
           <p className={ERROR}>{errors.email?.message}</p>
-        </Field>
-        <Field label="Contraseña">
-          <CampoClave aria-label="Contraseña" autoComplete="new-password" placeholder="Mínimo 10 caracteres" enterKeyHint="go" className={CAMPO_ACCESO} {...form.register("password")} />
-          <p className={ERROR}>{errors.password?.message}</p>
         </Field>
         <CasillaTerminos {...form.register("acepto")} error={errors.acepto?.message} />
         {error ? <p role="alert" className="text-sm text-danger">{error}</p> : null}

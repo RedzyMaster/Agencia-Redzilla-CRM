@@ -9,6 +9,7 @@ const CLAVE = process.env.E2E_PASSWORD ?? "Redzy2026!";
 
 async function iniciarSesion(page: import("@playwright/test").Page) {
   await page.goto("/login");
+  await page.getByRole("button", { name: "Entrar con contraseña" }).click();
   await page.locator('input[placeholder="Correo de Acceso"]:visible').first().fill(USUARIOS.gerente);
   await page.locator('input[placeholder="Tu contraseña"]:visible').first().fill(CLAVE);
   await page.locator('button[type="submit"]:visible').first().click();

@@ -1,3 +1,4 @@
+import { codigoDelCorreo } from "./correo";
 import type { APIRequestContext, Page } from "@playwright/test";
 import { abrir, desplazamientoHorizontal, expect, sesionDe, test, USUARIOS } from "./fixtures";
 
@@ -6,7 +7,6 @@ import { abrir, desplazamientoHorizontal, expect, sesionDe, test, USUARIOS } fro
  * invitación de verdad y se le retira al terminar, así las demás pruebas siguen viéndolo con una sola.
  * Se revisa en celular (375 px) y computador (1366 px).
  */
-const CLAVE = process.env.E2E_PASSWORD ?? "Redzy2026!";
 const PROPIA = "Redzilla Demo";
 const OTRA = "Clínica Sonrisa";
 const NOMBRE_LARGO = "Comercializadora de Productos Odontológicos del Suroccidente Colombiano S.A.S.";
@@ -46,7 +46,9 @@ test.describe("Cambiar de cuenta", () => {
     const invitado = await request.post("/api/members/invite", { headers: cabecerasDeLaOtra(), data: { email: USUARIOS.propietario, role: "ADMIN" } });
     expect(invitado.ok(), `invitar (HTTP ${invitado.status()})`).toBe(true);
     const token = ((await invitado.json()) as { inviteUrl: string }).inviteUrl.split("/").pop()!;
-    const aceptado = await request.post("/api/auth/invitations/accept", { data: { token, name: "Daniel", password: CLAVE } });
+    const desde = Date.now();
+    await request.post("/api/auth/invitations/codigo", { data: { token } });
+    const aceptado = await request.post("/api/auth/invitations/accept", { data: { token, name: "Daniel", codigo: await codigoDelCorreo(USUARIOS.propietario, desde) } });
     expect(aceptado.ok(), `aceptar (HTTP ${aceptado.status()})`).toBe(true);
   });
 

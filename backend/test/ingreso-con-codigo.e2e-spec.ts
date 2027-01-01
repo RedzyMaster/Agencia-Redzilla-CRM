@@ -1,0 +1,170 @@
+/** Ingreso con código al correo, sin contraseña. Contra la base de pruebas; los correos quedan en memoria. */
+import { Test } from '@nestjs/testing';
+import { StandardSchemaValidationPipe } from '@nestjs/common';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import { InMemoryMailTransport, MailTransport } from '@nestjs/mail';
+import cookieParser from 'cookie-parser';
+import request from 'supertest';
+import { AppModule } from '../src/app.module.js';
+import { PrismaService } from '../src/infrastructure/prisma/prisma.service.js';
+import { CodigoService } from '../src/modules/auth/codigo.service.js';
+import { env } from '../src/config/env.js';
+
+const marca = `codigo-${Date.now().toString(36)}`;
+
+describe('Ingreso con código al correo', () => {
+  let app: NestExpressApplication;
+  let prisma: PrismaService;
+  const buzon = new InMemoryMailTransport();
+  let ip = 0;
+
+  const post = (ruta: string, cuerpo: object) => request(app.getHttpServer()).post(`/api${ruta}`).set('x-forwarded-for', `10.9.${Math.floor(ip / 250)}.${(ip++ % 250) + 1}`).send(cuerpo);
+  const correosA = (email: string) => buzon.filter({ to: email });
+  const otro = (codigo: string) => (codigo === '000000' ? '111111' : '000000');
+  /** Crea una persona con su cuenta, sin contraseña (como quien se registró con Google). */
+  async function persona(nombre: string, extra: { isPlatformAdmin?: boolean } = {}) {
+    const email = `${marca}-${nombre}@codigo.test`;
+    const agency = await prisma.agency.findFirstOrThrow();
+    const account = await prisma.account.create({ data: { agencyId: agency.id, name: marca, slug: `${marca}-${nombre}` } });
+    const user = await prisma.user.create({ data: { email, name: nombre, passwordHash: null, isPlatformAdmin: extra.isPlatformAdmin ?? false, memberships: { create: { accountId: account.id, role: 'OWNER' } } } });
+    return { email, id: user.id };
+  }
+  async function pedir(email: string) {
+    const antes = correosA(email).length;
+    await post('/auth/codigo', { email }).expect(202);
+    await vi.waitFor(() => expect(correosA(email).length).toBeGreaterThan(antes), { timeout: 5000 });
+    return /Tu código: (\d{6})/.exec(correosA(email).at(-1)!.text ?? '')![1]!;
+  }
+
+  beforeAll(async () => {
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).overrideProvider(MailTransport).useValue(buzon).compile();
+    app = moduleRef.createNestApplication<NestExpressApplication>();
+    app.set('trust proxy', 1);
+    app.setGlobalPrefix('api');
+    app.use(cookieParser());
+    app.useGlobalPipes(new StandardSchemaValidationPipe());
+    await app.init();
+    prisma = moduleRef.get(PrismaService);
+  });
+
+  afterAll(async () => {
+    await prisma.user.deleteMany({ where: { email: { startsWith: marca } } });
+    await prisma.account.deleteMany({ where: { name: marca } });
+    await prisma.accessCode.deleteMany({ where: { email: { startsWith: marca } } });
+    await app.close();
+  });
+
+  it('el correo trae el código fuera del asunto y entrar con él abre sesión una sola vez', async () => {
+    const { email } = await persona('entra');
+    const codigo = await pedir(email.toUpperCase().toLowerCase());
+    expect(correosA(email).at(-1)!.subject).not.toContain(codigo);
+    const res = await post('/auth/codigo/entrar', { email: email.toUpperCase(), codigo }).expect(200);
+    expect(res.body.user.email).toBe(email);
+    expect(res.headers['set-cookie']).toBeDefined();
+    await post('/auth/codigo/entrar', { email, codigo }).expect(400);
+  });
+
+  it('un correo sin usuario recibe la misma respuesta y ningún mensaje', async () => {
+    const email = `${marca}-nadie@codigo.test`;
+    const res = await post('/auth/codigo', { email }).expect(202);
+    expect(res.body).toEqual({ ok: true });
+    await new Promise((r) => setTimeout(r, 300));
+    expect(correosA(email)).toHaveLength(0);
+    await post('/auth/codigo/entrar', { email, codigo: '123456' }).expect(400);
+  });
+
+  it('a los 5 fallos el código se anula, aunque lleguen a la vez', async () => {
+    const { email } = await persona('fallos');
+    const codigo = await pedir(email);
+    await Promise.all(Array.from({ length: 5 }, () => post('/auth/codigo/entrar', { email, codigo: otro(codigo) }).expect(400)));
+    await post('/auth/codigo/entrar', { email, codigo }).expect(400);
+  });
+
+  it('tras 4 fallos el correcto todavía entra', async () => {
+    const { email } = await persona('cuatro');
+    const codigo = await pedir(email);
+    for (let i = 0; i < 4; i++) await post('/auth/codigo/entrar', { email, codigo: otro(codigo) }).expect(400);
+    await post('/auth/codigo/entrar', { email, codigo }).expect(200);
+  });
+
+  it('el mismo código dos veces a la vez solo abre una sesión', async () => {
+    const { email } = await persona('a-la-vez');
+    const codigo = await pedir(email);
+    const dos = await Promise.all([post('/auth/codigo/entrar', { email, codigo }), post('/auth/codigo/entrar', { email, codigo })]);
+    expect(dos.map((r) => r.status).sort()).toEqual([200, 400]);
+  });
+
+  it('el código dura 10 minutos', async () => {
+    const { email } = await persona('dura');
+    await pedir(email);
+    const { expiresAt, createdAt } = await prisma.accessCode.findFirstOrThrow({ where: { email } });
+    expect(Math.round((expiresAt.getTime() - createdAt.getTime()) / 60_000)).toBe(10);
+  });
+
+  it('usado el código nuevo, el anterior tampoco sirve', async () => {
+    const { email } = await persona('anterior');
+    const primero = await pedir(email);
+    const segundo = await pedir(email);
+    await post('/auth/codigo/entrar', { email, codigo: segundo }).expect(200);
+    await post('/auth/codigo/entrar', { email, codigo: primero }).expect(400);
+  });
+
+  it('no más de 20 códigos de ingreso al día, y no le quitan los de invitación', async () => {
+    const { email } = await persona('diario');
+    const hace = new Date(Date.now() - 3_600_000);
+    await prisma.accessCode.createMany({ data: Array.from({ length: 20 }, () => ({ clave: `ingreso:${email}`, email, codeHash: 'x', expiresAt: hace, createdAt: hace })) });
+    await post('/auth/codigo', { email }).expect(202);
+    await new Promise((r) => setTimeout(r, 300));
+    expect(correosA(email)).toHaveLength(0);
+    expect(await app.get(CodigoService, { strict: false }).nuevo('invitacion:otra', email)).toMatch(/^\d{6}$/);
+  });
+
+  it('vence y pedir otro anula el anterior', async () => {
+    const { email } = await persona('vence');
+    const primero = await pedir(email);
+    const segundo = await pedir(email);
+    if (primero !== segundo) await post('/auth/codigo/entrar', { email, codigo: primero }).expect(400);
+    await prisma.accessCode.updateMany({ where: { email }, data: { expiresAt: new Date(Date.now() - 1000) } });
+    await post('/auth/codigo/entrar', { email, codigo: segundo }).expect(400);
+  });
+
+  it('el cuarto pedido en 15 minutos no envía nada', async () => {
+    const { email } = await persona('insiste');
+    for (let i = 0; i < 3; i++) await pedir(email);
+    await post('/auth/codigo', { email }).expect(202);
+    await new Promise((r) => setTimeout(r, 300));
+    expect(correosA(email)).toHaveLength(3);
+  });
+
+  it('el equipo de la plataforma solo entra con código si las audiencias están exigidas, y nunca al panel', async () => {
+    const { email, id } = await persona('operador', { isPlatformAdmin: true });
+    const original = env().ADMIN_AUDIENCE_ENFORCED;
+    try {
+      Object.assign(env(), { ADMIN_AUDIENCE_ENFORCED: false });
+      await post('/auth/codigo', { email }).expect(202);
+      await new Promise((r) => setTimeout(r, 300));
+      expect(correosA(email)).toHaveLength(0);
+      // Ni acertando el número: el servidor tampoco lo acepta.
+      const acertado = await app.get(CodigoService, { strict: false }).nuevo(`ingreso:${email}`, email);
+      await post('/auth/codigo/entrar', { email, codigo: acertado }).expect(400);
+      Object.assign(env(), { ADMIN_AUDIENCE_ENFORCED: true });
+      await post('/auth/codigo/entrar', { email, codigo: await pedir(email) }).expect(200);
+      expect(await prisma.refreshToken.count({ where: { userId: id, audience: 'admin' } })).toBe(0);
+    } finally {
+      Object.assign(env(), { ADMIN_AUDIENCE_ENFORCED: original });
+    }
+  });
+
+  it('sin correo en el servidor, la pantalla sabe que no hay código', async () => {
+    const original = env().NODE_ENV;
+    const credenciales = [env().SMTP_USER, env().SMTP_PASSWORD];
+    expect((await request(app.getHttpServer()).get('/api/auth/codigo').expect(200)).body).toEqual({ disponible: true });
+    try {
+      Object.assign(env(), { NODE_ENV: 'production', SMTP_USER: undefined, SMTP_PASSWORD: undefined });
+      expect((await request(app.getHttpServer()).get('/api/auth/codigo').expect(200)).body).toEqual({ disponible: false });
+      await post('/auth/codigo', { email: `${marca}-x@codigo.test` }).expect(503);
+    } finally {
+      Object.assign(env(), { NODE_ENV: original, SMTP_USER: credenciales[0], SMTP_PASSWORD: credenciales[1] });
+    }
+  });
+});

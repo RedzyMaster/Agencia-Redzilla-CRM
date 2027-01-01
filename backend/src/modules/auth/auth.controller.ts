@@ -6,9 +6,14 @@ import { SESIONES_CERRADAS } from '../../infrastructure/realtime/realtime.servic
 import type { Request, Response } from 'express';
 import { CurrentUser, Public, type AuthUser } from '../../common/decorators/auth.decorators.js';
 import { AuthService } from './auth.service.js';
+import { CodigoService } from './codigo.service.js';
 import { PasswordResetService } from './password-reset.service.js';
 import { REFRESH_COOKIE, setRefreshCookie } from './refresh-cookie.js';
 import {
+  entrarConCodigoSchema,
+  pedirCodigoSchema,
+  type EntrarConCodigoInput,
+  type PedirCodigoInput,
   acceptInvitationSchema,
   previewInvitationSchema,
   forgotPasswordSchema,
@@ -30,6 +35,7 @@ export class AuthController {
     private readonly auth: AuthService,
     private readonly resets: PasswordResetService,
     private readonly emitter: EventEmitter2,
+    private readonly codigos: CodigoService,
   ) {}
 
   @Public()
@@ -40,6 +46,42 @@ export class AuthController {
     const result = await this.auth.login(body);
     setRefreshCookie(res, result.refreshToken);
     return { accessToken: result.accessToken, expiresIn: result.expiresIn, user: result.user };
+  }
+
+  /** ¿Se puede entrar con código? Solo si el servidor puede enviar correos. */
+  @Public()
+  @Get('codigo')
+  codigoDisponible() {
+    return { disponible: this.codigos.disponible };
+  }
+
+  @Public()
+  // Cada petición puede enviar un correo: tope por hora.
+  @Throttle({ default: { limit: 20, ttl: 3_600_000 } })
+  @Post('codigo')
+  @HttpCode(202)
+  async pedirCodigo(@Body({ schema: pedirCodigoSchema }) body: PedirCodigoInput) {
+    await this.auth.pedirCodigoDeIngreso(body.email);
+    return { ok: true };
+  }
+
+  @Public()
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Post('codigo/entrar')
+  @HttpCode(200)
+  async entrarConCodigo(@Body({ schema: entrarConCodigoSchema }) body: EntrarConCodigoInput, @Res({ passthrough: true }) res: Response) {
+    const result = await this.auth.entrarConCodigo(body.email, body.codigo);
+    setRefreshCookie(res, result.refreshToken);
+    return { accessToken: result.accessToken, expiresIn: result.expiresIn, user: result.user };
+  }
+
+  @Public()
+  @Throttle({ default: { limit: 20, ttl: 3_600_000 } })
+  @Post('invitations/codigo')
+  @HttpCode(202)
+  async codigoDeInvitacion(@Body({ schema: previewInvitationSchema }) body: PreviewInvitationInput) {
+    await this.auth.pedirCodigoDeInvitacion(body.token);
+    return { ok: true };
   }
 
   @Public()
@@ -77,6 +119,7 @@ export class AuthController {
   }
 
   @Public()
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
   @Post('invitations/accept')
   @HttpCode(200)
   async accept(

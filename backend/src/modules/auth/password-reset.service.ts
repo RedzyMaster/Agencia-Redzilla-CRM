@@ -40,6 +40,9 @@ export class PasswordResetService {
 
   /** Alguien intentó registrarse con un correo que ya existe: se le avisa a su dueño, por correo y no en pantalla. */
   async sendAccountExists(user: { id: string; email: string }) {
+    // También sin contraseña: es lo que pone el tope de avisos por persona, aunque el enlace no se envíe.
+    const url = await this.newLink(user.id);
+    if (!url) return;
     if (!(await this.usaClave(user.id))) {
       this.mail.send({
         to: user.email,
@@ -49,8 +52,6 @@ export class PasswordResetService {
       });
       return;
     }
-    const url = await this.newLink(user.id);
-    if (!url) return;
     this.mail.send({
       to: user.email,
       subject: 'Ya tienes una cuenta en Redzy',

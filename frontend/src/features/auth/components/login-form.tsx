@@ -47,6 +47,25 @@ const DEMO_USERS = [
 /** J1 · El acceso «Correo» (entrar con un enlace) queda oculto en el plan Básico: todavía no envía nada. */
 const ACCESO_CON_ENLACE: boolean = false;
 
+/** La llave del pedido sobrevive a recargar o a «Usar otro correo»: si ya no se puede enviar otro, el código recibido sigue sirviendo. */
+const LLAVE = "redzy.solicitud:";
+const llaveGuardada = (email: string) => {
+  try {
+    return window.sessionStorage.getItem(LLAVE + email.trim().toLowerCase()) ?? undefined;
+  } catch {
+    return undefined;
+  }
+};
+async function pedirConLlave(email: string) {
+  const { solicitud } = await authService.pedirCodigo(email, llaveGuardada(email));
+  try {
+    window.sessionStorage.setItem(LLAVE + email.trim().toLowerCase(), solicitud);
+  } catch {
+    /* sin almacenamiento: vale mientras no se recargue */
+  }
+  return solicitud;
+}
+
 /** Amplía la zona táctil a 44 px sin cambiar cómo se ve. */
 const TOQUE = "relative after:absolute after:top-1/2 after:left-1/2 after:size-full after:min-h-11 after:min-w-11 after:-translate-x-1/2 after:-translate-y-1/2";
 
@@ -118,7 +137,6 @@ export function LoginForm() {
   const cambiarDePaso = (cambios: { conClave?: boolean }) => {
     setError(null);
     setPedido(false);
-    solicitud.current = undefined;
     setReenvio("listo");
     form.setValue("codigo", "");
     form.clearErrors();
@@ -129,7 +147,7 @@ export function LoginForm() {
     setError(null);
     setReenvio("enviando");
     try {
-      solicitud.current = (await authService.pedirCodigo(form.getValues("email"), solicitud.current)).solicitud;
+      solicitud.current = await pedirConLlave(form.getValues("email"));
       setReenvio("hecho");
     } catch (e) {
       setError(mensajeDeError(e));
@@ -153,7 +171,7 @@ export function LoginForm() {
       setError(null);
       try {
         if (paso === "correo") {
-          solicitud.current = (await authService.pedirCodigo(values.email)).solicitud;
+          solicitud.current = await pedirConLlave(values.email);
           setPedido(true);
           return;
         }

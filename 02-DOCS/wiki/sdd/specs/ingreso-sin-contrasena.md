@@ -58,7 +58,7 @@ Ingreso: correo → «Enviarme el código» → 6 números. Perfil sin tarjeta d
 4. La pantalla de ingreso, Perfil y crear empresa no muestran contraseña.
 5. Un código pedido por otra conexión no anula el propio ni sus intentos; una conexión no pasa de 3 cada 15 minutos.
 6. Un código de ingreso solo sirve junto con la llave que se entregó al pedirlo.
-7. Con `PASSWORD_LOGIN=true` todo lo de contraseña vuelve a funcionar.
+7. Con `PASSWORD_LOGIN=true`, o sin correo en el servidor, se vuelve a entrar con contraseña. El campo «Contraseña inicial» de crear empresa no vuelve.
 
 ## Assumptions
 - Las cuentas de operador tienen Google.

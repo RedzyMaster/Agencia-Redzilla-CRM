@@ -29,6 +29,9 @@ test.describe("en el ingreso", () => {
     await page.getByRole("button", { name: "Enviarme el código" }).click();
     await page.getByRole("button", { name: "Reenviar código" }).click();
     await expect(page.getByText("Te enviamos otro.")).toBeVisible();
+    // Con la respuesta del servidor ya aplicada sigue sin haber rastro de contraseña, y se puede cambiar de correo.
+    await expect(page.getByRole("button", { name: /contraseña/i })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Usar otro correo" })).toBeVisible();
     // El reenvío lleva la llave del primer pedido: así el código anterior sigue valiendo si ya no se puede enviar otro.
     expect(pedidos[1]).toMatchObject({ solicitud: "llave-de-prueba-123" });
     await page.getByLabel("Código de 6 números").fill("123456");
@@ -36,6 +39,11 @@ test.describe("en el ingreso", () => {
     await expect(page.getByText("Prueba: no entra")).toBeVisible();
     expect(entrada).toMatchObject({ solicitud: "llave-de-prueba-123", codigo: "123456" });
     await captura(page, "codigo", info.project.name);
+    // Volver a empezar con el mismo correo lleva la misma llave: el código ya recibido no se pierde.
+    await page.getByRole("button", { name: "Usar otro correo" }).click();
+    await page.getByRole("button", { name: "Enviarme el código" }).click();
+    await expect(page.getByLabel("Código de 6 números")).toBeVisible();
+    expect(pedidos.at(-1)).toMatchObject({ solicitud: "llave-de-prueba-123" });
   });
 });
 

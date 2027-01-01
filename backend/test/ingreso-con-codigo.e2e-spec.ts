@@ -10,6 +10,7 @@ import { AppModule } from '../src/app.module.js';
 import { PrismaService } from '../src/infrastructure/prisma/prisma.service.js';
 import { CodigoService } from '../src/modules/auth/codigo.service.js';
 import { env } from '../src/config/env.js';
+import { VERSION_TERMINOS } from '../src/modules/legal/version.js';
 
 const marca = `codigo-${Date.now().toString(36)}`;
 
@@ -179,6 +180,17 @@ describe('Ingreso con código al correo', () => {
     await entrar(email, primero, llave).expect(400);
   });
 
+  it('desde una conexión no pasan de 20 al día', async () => {
+    const { email } = await persona('veinte');
+    await pedir(email, '10.90.0.1');
+    const prefijo = llaveDe(email).split('.')[0];
+    const hace = new Date(Date.now() - 3_600_000);
+    await prisma.accessCode.createMany({ data: Array.from({ length: 19 }, () => ({ clave: `ingreso:${email}:${prefijo}.x`, email, codeHash: 'x', expiresAt: hace, createdAt: hace })) });
+    await desde('10.90.0.1', email).expect(202);
+    await esperar();
+    expect(correosA(email)).toHaveLength(1);
+  });
+
   it('sin la llave del pedido no se entra', async () => {
     const { email } = await persona('sin-llave');
     const codigo = await pedir(email);
@@ -253,6 +265,7 @@ describe('Ingreso con código al correo', () => {
       expect(await olvide(p.email)).toBeUndefined();
       Object.assign(env(), { PASSWORD_LOGIN: true });
       const viejo = await olvide(p.email);
+      expect(viejo).toBeDefined();
       Object.assign(env(), { PASSWORD_LOGIN: false });
       await post('/auth/password/reset', { token: viejo, password: 'OtraClave2026!' }).expect(400);
     });
@@ -263,6 +276,58 @@ describe('Ingreso con código al correo', () => {
       expect(res.body).toEqual({ accessToken: null });
       expect(res.headers['set-cookie']).toBeUndefined();
       await post('/admin-auth/login', { email: p.email, password: 'OtraClave2026!' }).expect(200);
+    });
+
+    it('sin correo en el servidor la contraseña vuelve sola', async () => {
+      const p = await conClaveGuardada('sin-correo');
+      const antes = [env().NODE_ENV, env().SMTP_USER, env().SMTP_PASSWORD] as const;
+      try {
+        Object.assign(env(), { NODE_ENV: 'production', SMTP_USER: undefined, SMTP_PASSWORD: undefined });
+        expect((await request(app.getHttpServer()).get('/api/auth/codigo').expect(200)).body).toEqual({ disponible: false, clave: true });
+        await post('/auth/login', { email: p.email, password: buena }).expect(200);
+      } finally {
+        Object.assign(env(), { NODE_ENV: antes[0], SMTP_USER: antes[1], SMTP_PASSWORD: antes[2] });
+      }
+    });
+
+    it('registrar un correo que ya existe avisa sin enlace de contraseña, y no más de 3 veces', async () => {
+      const p = await conClaveGuardada('ya-existe');
+      for (let i = 0; i < 5; i++) await post('/auth/register', { businessName: 'Otra', email: p.email, termsVersion: VERSION_TERMINOS }).expect(202);
+      await esperar();
+      expect(correosA(p.email)).toHaveLength(3);
+      for (const correo of correosA(p.email)) expect(correo.text).not.toContain('clave/nueva');
+    });
+
+    it('la sesión dice quién usa contraseña, y a un miembro no se le puede mandar el enlace', async () => {
+      const cliente = await persona('dice-cliente');
+      const operador = await persona('dice-operador', { isPlatformAdmin: true });
+      const exigidas = env().ADMIN_AUDIENCE_ENFORCED;
+      try {
+        Object.assign(env(), { ADMIN_AUDIENCE_ENFORCED: true });
+        const yo = async (email: string) => {
+          const res = await entrar(email, await pedir(email)).expect(200);
+          return { user: res.body.user, token: res.body.accessToken as string };
+        };
+        const uno = await yo(cliente.email);
+        expect(uno.user.usaClave).toBe(false);
+        expect((await yo(operador.email)).user.usaClave).toBe(true);
+        const miembro = await prisma.membership.findFirstOrThrow({ where: { userId: cliente.id } });
+        await post(`/members/${miembro.id}/password-reset`, {}).set('authorization', `Bearer ${uno.token}`).set('x-account-id', miembro.accountId).expect(400);
+      } finally {
+        Object.assign(env(), { ADMIN_AUDIENCE_ENFORCED: exigidas });
+      }
+    });
+
+    it('crear una empresa con contraseña inicial se rechaza', async () => {
+      const operador = await conClaveGuardada('crea', { isPlatformAdmin: true });
+      Object.assign(env(), { PASSWORD_LOGIN: true });
+      const token = (await post('/auth/login', { email: operador.email, password: buena }).expect(200)).body.accessToken as string;
+      Object.assign(env(), { PASSWORD_LOGIN: false });
+      const agency = await prisma.agency.findFirstOrThrow();
+      const res = await post('/admin/accounts', { agencyId: agency.id, name: marca, slug: `${marca}-con-clave`, ownerEmail: `${marca}-dueno@codigo.test`, ownerName: 'Dueño', ownerPassword: buena })
+        .set('authorization', `Bearer ${token}`)
+        .expect(400);
+      expect(res.body.message).toContain('Ya no se entra con contraseña');
     });
 
     it('con PASSWORD_LOGIN encendido vuelve a entrar', async () => {

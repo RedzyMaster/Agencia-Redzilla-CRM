@@ -115,7 +115,8 @@ test("crear la cuenta, verificar el correo y recuperar la contraseña", async ({
   await sinDesplazamientoLateral(page);
   await expect.poll(() => codigoDelCorreo(correo, 0)).not.toBe(primero);
 
-  await page.getByLabel("Código de 6 números").fill(await codigoDelCorreo(correo, 0));
+  const deRegistro = await codigoDelCorreo(correo, 0);
+  await page.getByLabel("Código de 6 números").fill(deRegistro);
   await page.getByRole("button", { name: "Verificar y entrar" }).click();
   // U10: una cuenta recién creada está vacía y entra al Resumen, donde están los primeros pasos.
   await expect(page).toHaveURL(/\/inicio/, { timeout: 30_000 });
@@ -126,6 +127,8 @@ test("crear la cuenta, verificar el correo y recuperar la contraseña", async ({
   await page.getByPlaceholder("Correo de Acceso").first().fill(correo);
   const desde = Date.now();
   await page.getByRole("button", { name: "Enviarme el código" }).click();
+  // El correo del registro salió hace un instante: se espera el del ingreso, que trae otro código.
+  await expect.poll(() => codigoDelCorreo(correo, desde)).not.toBe(deRegistro);
   await page.getByLabel("Código de 6 números").fill(await codigoDelCorreo(correo, desde));
   await page.getByRole("button", { name: "Ingresar" }).click();
   await expect(page).toHaveURL(/\/(inicio|bandeja)/, { timeout: 30_000 });

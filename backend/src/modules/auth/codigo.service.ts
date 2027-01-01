@@ -19,6 +19,20 @@ export const MAX_INGRESO_POR_VENTANA = 10;
 export const MAX_INGRESO_AL_DIA = 60;
 export const CODIGO_INVALIDO = 'El código no es válido o ya venció. Pide uno nuevo.';
 
+/**
+ * Con IPv6 un solo aparato tiene millones de direcciones dentro de su red (/64): se cuenta la red, no la dirección.
+ */
+export function conexionDe(ip: string): string {
+  if (!ip.includes(':') || ip.includes('.')) return ip;
+  const [antes = '', despues] = ip.split('::');
+  const grupos = antes.split(':').filter(Boolean);
+  if (despues !== undefined) {
+    const cola = despues.split(':').filter(Boolean);
+    grupos.push(...Array<string>(Math.max(0, 8 - grupos.length - cola.length)).fill('0'), ...cola);
+  }
+  return grupos.slice(0, 4).map((g) => parseInt(g, 16).toString(16)).join(':');
+}
+
 /** Códigos de 6 números enviados al correo: de un solo uso, vencen en 10 minutos y se anulan a los 5 fallos. */
 @Injectable()
 export class CodigoService {
@@ -41,7 +55,7 @@ export class CodigoService {
    * intentos. Empieza por la huella de la conexión, que es como se cuentan sus pedidos.
    */
   solicitud(origen: string, anterior?: string): string {
-    const prefijo = `${this.huella('origen', origen).slice(0, 16)}.`;
+    const prefijo = `${this.huella('origen', conexionDe(origen)).slice(0, 16)}.`;
     // Al reenviar se conserva (el código nuevo anula el anterior), solo si es de esta misma conexión: otra huella saltaría su tope.
     return anterior?.startsWith(prefijo) ? anterior : prefijo + this.crypto.randomToken();
   }
@@ -58,7 +72,7 @@ export class CodigoService {
         tx.accessCode.count({ where: { email, createdAt: { gt: new Date(ahora - ms) }, AND: [{ clave: { startsWith: uso } }, ...(desde ? [{ clave: { contains: desde } }] : [])] } });
       const lleno = async (porVentana: number, alDia: number, desde?: string) => (await pedidos(VENTANA_DE_CORREOS_MS, desde)) >= porVentana || (await pedidos(DIA_MS, desde)) >= alDia;
       // `:<huella>.` es el comienzo de la solicitud dentro de la clave.
-      const conexion = origen ? `:${this.huella('origen', origen).slice(0, 16)}.` : undefined;
+      const conexion = origen ? `:${this.huella('origen', conexionDe(origen)).slice(0, 16)}.` : undefined;
       if (await lleno(MAX_CORREOS_POR_VENTANA, MAX_CODIGOS_AL_DIA, conexion)) return false;
       if (conexion && (await lleno(MAX_INGRESO_POR_VENTANA, MAX_INGRESO_AL_DIA))) return false;
       await tx.accessCode.updateMany({ where: { clave, usedAt: null }, data: { usedAt: new Date() } });

@@ -7,6 +7,7 @@ import { AI_PROVIDERS, AiProviderError, type AiCallInput, type AiCallResult, typ
 import { computeCostUsd } from './cost.js';
 import { env } from '../../config/env.js';
 import { GeminiReader, type ArchivoParaLeer } from './providers/gemini-reader.js';
+import { MODELO_DE_AUDIO, openaiLee, OpenAiReader } from './providers/openai-reader.js';
 import { platformKeyStore, platformModelStore } from './providers/platform-key-store.js';
 import { startOfDayInZone } from '../../common/time/dia-en-zona.js';
 
@@ -69,6 +70,9 @@ export const DEFAULT_CHAIN: { provider: string; model: string }[] = [
 // La medianoche de la cuenta vive en `common/time`; se reexporta aquí para quienes ya la importaban de este archivo.
 export { startOfDayInZone };
 
+/** El modelo con el que lee OpenAI cuando solo hay su llave de plataforma. */
+const MODELO_QUE_LEE = 'gpt-4o-mini';
+
 const CIRCUIT_OPEN_MS = 3 * 60_000;
 
 /**
@@ -89,6 +93,7 @@ export class AiGatewayService {
     private readonly crypto: CryptoService,
     @Inject(AI_PROVIDERS) providers: AiProvider[],
     private readonly reader: GeminiReader = new GeminiReader(),
+    private readonly openaiReader: OpenAiReader = new OpenAiReader(),
   ) {
     this.providers = new Map(providers.map((p) => [p.name, p]));
   }
@@ -174,7 +179,22 @@ export class AiGatewayService {
   }
 
   /**
-   * Lee un archivo del cliente con Gemini (el único de la cadena que admite audio, imagen y PDF).
+   * Quiénes pueden leer un archivo, en orden: los pasos de la cuenta que saben leer y, detrás, las llaves de la plataforma que
+   * falten. Así la IA que contesta puede ser cualquiera. El video solo lo lee Gemini.
+   */
+  private async lectores(accountId: string, internal: boolean, file: ArchivoParaLeer) {
+    const saben = openaiLee(file) ? ['gemini', 'openai'] : ['gemini'];
+    const steps: ChainStep[] = (await this.resolveChain(accountId, 'ATENCION', internal)).filter((s) => saben.includes(s.provider));
+    for (const nombre of saben) {
+      if (steps.some((s) => s.provider === nombre && !s.key) || !this.providers.get(nombre)?.hasPlatformKey?.()) continue;
+      const deFabrica = DEFAULT_CHAIN.find((d) => d.provider === nombre)?.model ?? MODELO_QUE_LEE;
+      steps.push({ provider: nombre, model: platformModelStore.get(nombre) ?? deFabrica, key: null, isFallback: true });
+    }
+    return steps;
+  }
+
+  /**
+   * Lee un archivo del cliente con Gemini u OpenAI; si el primero falla, prueba el siguiente.
    * Usa la llave de la cuenta si la tiene y, si no, la incluida; cuenta para los mismos topes que una respuesta.
    */
   async readFile(ctx: { accountId: string; conversationId?: string }, file: ArchivoParaLeer): Promise<string> {
@@ -182,14 +202,15 @@ export class AiGatewayService {
     const cfg = await this.config(ctx.accountId);
     if (cfg.monthlyBudgetUsd && (await this.monthSpendUsd(ctx.accountId)) >= Number(cfg.monthlyBudgetUsd)) throw new AiBudgetExceededError();
     const acct = await this.accountAiContext(ctx.accountId);
-    const provider = this.providers.get('gemini');
-    const steps = (await this.resolveChain(ctx.accountId, 'ATENCION', acct.internal)).filter((s) => s.provider === 'gemini');
-    if (!provider || !steps.length) throw new AiUnavailableError(['no hay una llave de Gemini para leer archivos']);
+    const steps = await this.lectores(ctx.accountId, acct.internal, file);
+    if (!steps.length) throw new AiUnavailableError(['no hay una llave de Gemini ni de OpenAI para leer archivos']);
     const usedToday = steps.some((s) => this.usesPlatformKey(s)) ? await this.platformCallsToday(ctx.accountId, acct.timezone) : 0;
     const task = { ...ctx, task: 'READ' as const };
     const errors: string[] = [];
     let skippedByCap = 0;
     for (const step of steps) {
+      const provider = this.providers.get(step.provider)!;
+      const reader = step.provider === 'openai' ? this.openaiReader : this.reader;
       if (this.usesPlatformKey(step) && usedToday >= acct.dailyCap) {
         errors.push(`${step.model}: tope diario`);
         skippedByCap++;
@@ -198,14 +219,15 @@ export class AiGatewayService {
       for (const cand of this.keyCandidates(step, provider)) {
         const started = Date.now();
         try {
-          const result = await this.reader.read({ ...file, model: step.model, apiKey: cand.key() });
-          await this.record(task, step, result, Date.now() - started);
+          const result: { text: string; model?: string; inputTokens: number; outputTokens: number; cachedTokens: number } = await reader.read({ ...file, model: step.model, apiKey: cand.key() });
+          await this.record(task, { ...step, model: result.model ?? step.model }, result, Date.now() - started);
           return result.text;
         } catch (err) {
           const message = (err as Error).message;
           errors.push(`${step.model}${cand.label}: ${message}`);
-          await this.record(task, step, null, Date.now() - started, message);
-          this.logger.warn(`IA gemini/${step.model}${cand.label} falló (READ): ${message}`);
+          const usado = step.provider === 'openai' && file.kind === 'audio' ? MODELO_DE_AUDIO : step.model;
+          await this.record(task, { ...step, model: usado }, null, Date.now() - started, message);
+          this.logger.warn(`IA ${step.provider}/${step.model}${cand.label} falló (READ): ${message}`);
         }
       }
     }

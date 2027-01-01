@@ -49,11 +49,13 @@ export function InvitarPersonas({ cupos, onClose }: { cupos: number | null; onCl
   const [elegido, setRole] = useState<AccountRole | "CUSTOM">("ADVISOR");
   const role: AccountRole = elegido === "CUSTOM" ? "ADVISOR" : elegido;
   const [propios, setPropios] = useState(COMO_UN_ASESOR);
-  // Quien invita por permiso (no por ser propietario o administrador) solo suma asesores y observadores, sin ajustar nada.
-  const propiosDeQuienInvita = useActiveAccount()?.permisos;
-  const limitado = !!propiosDeQuienInvita;
+  // Quien invita por permiso o es gerente (no propietario ni administrador) no ajusta nada: el gerente suma asesores; por permiso,
+  // asesores y, si ve todos los chats, observadores.
+  const cuentaDeQuienInvita = useActiveAccount();
+  const propiosDeQuienInvita = cuentaDeQuienInvita?.permisos;
+  const limitado = !!propiosDeQuienInvita || cuentaDeQuienInvita?.role === "MANAGER";
   const opciones = limitado
-    ? ROLES_PARA_INVITAR.filter((r) => r.rol === "ADVISOR" || (r.rol === "VIEWER" && propiosDeQuienInvita.ve === "todos"))
+    ? ROLES_PARA_INVITAR.filter((r) => r.rol === "ADVISOR" || (r.rol === "VIEWER" && propiosDeQuienInvita?.ve === "todos"))
     : [...ROLES_PARA_INVITAR, { rol: "CUSTOM" as const, puede: "Tú eliges qué ve y qué puede hacer" }];
   // Gerente y asesor envían por defecto; aquí se puede quitar antes de invitar.
   const [plantillas, setPlantillas] = useState(true);
@@ -89,7 +91,7 @@ export function InvitarPersonas({ cupos, onClose }: { cupos: number | null; onCl
     <Dialog
       open
       onOpenChange={(v) => (v || enviando ? undefined : onClose())}
-      title="Invitar personas"
+      title="Invitar miembros"
       description={cupos === null ? "Cada persona confirma su correo con el enlace." : cupos === 0 ? "No te quedan cupos en tu plan." : `Te ${cupos === 1 ? "queda 1 cupo" : `quedan ${cupos} cupos`} en tu plan.`}
       className="max-w-2xl"
       footer={

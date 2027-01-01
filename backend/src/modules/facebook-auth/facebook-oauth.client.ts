@@ -1,4 +1,5 @@
 import { createHmac } from 'node:crypto';
+import { fotoSchema } from '../users/foto.js';
 import { Injectable } from '@nestjs/common';
 import { env } from '../../config/env.js';
 
@@ -73,12 +74,22 @@ export class FacebookOAuthClient {
 
     // El token viaja en el encabezado, no en la dirección; `appsecret_proof` prueba que lo pide el dueño de la aplicación.
     const proof = createHmac('sha256', secreto).update(token).digest('hex');
-    const perfil = await fetch(`${this.graph}/me?${new URLSearchParams({ fields: 'id,name,email', appsecret_proof: proof })}`, {
+    const perfil = await fetch(`${this.graph}/me?${new URLSearchParams({ fields: 'id,name,email,picture.width(200).height(200)', appsecret_proof: proof })}`, {
       headers: { authorization: `Bearer ${token}` },
       signal: AbortSignal.timeout(10_000),
     }).catch(() => null);
     if (!perfil?.ok) return null;
     const datos: unknown = await perfil.json().catch(() => null);
     return datos && typeof datos === 'object' && !Array.isArray(datos) ? (datos as Record<string, unknown>) : null;
+  }
+
+  /** Las direcciones de fotos de Facebook vencen: se guarda la imagen, como las que sube la persona. `null` si no sirve. */
+  async fetchPhoto(url: string): Promise<string | null> {
+    const res = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(5_000) }).catch(() => null);
+    if (!res?.ok) return null;
+    const bytes = await res.arrayBuffer().catch(() => null);
+    if (!bytes) return null;
+    const leida = fotoSchema.safeParse(`data:image/jpeg;base64,${Buffer.from(bytes).toString('base64')}`);
+    return leida.success ? leida.data : null;
   }
 }

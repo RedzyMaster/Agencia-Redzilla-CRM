@@ -181,7 +181,7 @@ export function Equipos({ personas, gestiona, elegido, onElegir, onReparto }: { 
                     <span className="min-w-0">
                       <b className="block text-sm break-words">{e.name}</b>
                       <small className="block text-[12px] text-muted">
-                        {e.userIds.length} {e.userIds.length === 1 ? "persona" : "personas"}
+                        {e.userIds.length} {e.userIds.length === 1 ? "miembro" : "miembros"}
                         {deEste(e.id) ? ` · ${deEste(e.id)!.abiertos} ${deEste(e.id)!.abiertos === 1 ? "chat" : "chats"}` : ""}
                       </small>
                     </span>

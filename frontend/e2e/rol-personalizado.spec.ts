@@ -25,15 +25,15 @@ test("se personaliza a un asesor, se ve como él y se le devuelve el rol", async
     expect(await app.evaluate(sinDesborde)).toBeLessThanOrEqual(1);
     await app.screenshot({ path: info.outputPath("permisos.png"), fullPage: true });
 
-    await main.getByRole("button", { name: "Personas", exact: true }).click();
+    await main.getByRole("button", { name: "Miembros", exact: true }).click();
     await main.getByRole("button", { name: "Ver la ficha de Camilo Rojas" }).click();
     await expect(main.getByLabel("Rol de Camilo Rojas")).toHaveValue("CUSTOM");
     await app.screenshot({ path: info.outputPath("ficha.png"), fullPage: true });
 
     // Invitar: la quinta opción abre los mismos interruptores. No se envía nada.
-    await main.getByRole("button", { name: "Personas", exact: true }).click();
-    await main.getByRole("button", { name: "Invitar persona" }).click();
-    const dialogo = app.getByRole("dialog", { name: "Invitar personas" });
+    await main.getByRole("button", { name: "Miembros", exact: true }).click();
+    await main.getByRole("button", { name: "Invitar miembro" }).click();
+    const dialogo = app.getByRole("dialog", { name: "Invitar miembros" });
     await dialogo.getByText("Personalizado", { exact: true }).click();
     await expect(dialogo.getByRole("switch", { name: "Responder clientes" })).toBeChecked();
     await app.screenshot({ path: info.outputPath("invitar.png") });

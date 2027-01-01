@@ -48,8 +48,8 @@ test("invitar varios correos con rol y permisos, y cancelar una invitación", as
   const main = app.getByRole("main");
   await expect(main.getByRole("heading", { level: 1, name: /Ajustes.*Tu equipo/ })).toBeVisible();
 
-  await main.getByRole("button", { name: "Invitar persona" }).click();
-  const ventana = app.getByRole("dialog", { name: "Invitar personas" });
+  await main.getByRole("button", { name: "Invitar miembro" }).click();
+  const ventana = app.getByRole("dialog", { name: "Invitar miembros" });
   await ventana.getByLabel("Correo").fill("uno@ejemplo.co, dos@ejemplo.co");
   await ventana.getByText("Ve todos los chats y ordena el trabajo").click();
   await expect(ventana.getByRole("radio", { name: /Gerente/ })).toBeChecked();
@@ -64,7 +64,7 @@ test("invitar varios correos con rol y permisos, y cancelar una invitación", as
   await ventana.getByRole("button", { name: "Listo" }).click();
 
   // Reenviar conserva el rol y los permisos.
-  await main.getByRole("button", { name: /^Invitadas/ }).click();
+  await main.getByRole("button", { name: /^Invitados/ }).click();
   await main.getByRole("button", { name: /Reenviar/ }).click();
   await expect.poll(() => enviadas.length).toBe(3);
   expect(enviadas[2]).toEqual({ email: "sofia@ejemplo.co", role: "ADVISOR", canManageTemplates: false, canSendBroadcasts: true });
@@ -81,11 +81,11 @@ test("el equipo se filtra por nombre y por estado", async ({ app }) => {
   const main = app.getByRole("main");
   await expect(main.getByText("Laura Martínez")).toBeVisible();
   await expect(main.getByText("Pedro Inactivo")).toHaveCount(0);
-  await main.getByLabel("Buscar persona").fill("gomez");
+  await main.getByLabel("Buscar miembros").fill("gomez");
   await expect(main.getByText("Daniel Gómez")).toBeVisible();
   await expect(main.getByText("Laura Martínez")).toHaveCount(0);
-  await main.getByLabel("Buscar persona").fill("");
-  await main.getByRole("button", { name: "Desactivadas 1" }).click();
+  await main.getByLabel("Buscar miembros").fill("");
+  await main.getByRole("button", { name: "Desactivados 1" }).click();
   await expect(main.getByText("Pedro Inactivo")).toBeVisible();
   // En el celular nada se sale de la pantalla.
   expect(await app.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
@@ -120,7 +120,7 @@ test("la ficha de una persona muestra su cuenta, sus cifras por fechas y lo que 
   await main.getByLabel("Hasta").fill("2026-01-01T08:00");
   await expect(main.getByText("La fecha inicial debe ser anterior a la final.")).toBeVisible();
   expect(await app.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
-  await main.getByRole("button", { name: "Todas las personas" }).click();
+  await main.getByRole("button", { name: "Todos los miembros" }).click();
   await main.getByRole("button", { name: "Permisos", exact: true }).click();
   await main.getByRole("button", { name: /^Observador/ }).click();
   await expect(main.getByText("Puede 0 de 6 cosas")).toBeVisible();
@@ -208,4 +208,15 @@ test("la descarga de la auditoría lleva los filtros, no ejecuta fórmulas y avi
   const descarga = pedidas.filter((u) => u.searchParams.get("take") === "100");
   expect(descarga).toHaveLength(10);
   expect(descarga.every((u) => u.searchParams.has("from") && u.searchParams.has("to"))).toBe(true);
+});
+
+test("Equipo dice «miembros», sus pestañas no sacan flechas y el perfil enseña los avisos del celular", async ({ app }) => {
+  await app.goto("/ajustes?tab=equipo");
+  const main = app.getByRole("main");
+  await expect(main.getByRole("button", { name: "Miembros", exact: true })).toBeVisible();
+  await expect(main.getByLabel("Buscar miembros")).toBeVisible();
+  const sobra = await main.getByRole("group", { name: "Secciones de Ajustes" }).evaluate((el) => el.scrollHeight - el.clientHeight);
+  expect(sobra).toBe(0);
+  await app.goto("/perfil");
+  await expect(app.getByRole("main").getByText("Avisos en tu celular")).toBeVisible();
 });

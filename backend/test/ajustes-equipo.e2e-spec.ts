@@ -84,7 +84,8 @@ describe('Ajustes: invitaciones y etiquetas', () => {
     await http().post('/api/auth/invitations/preview').send({ token: tokenDe(primera.body.inviteUrl) }).expect(400);
 
     const [{ id }] = await pendientes(email);
-    await como(gerente, 'delete', `/members/invitations/${id}`).expect(403);
+    // El gerente solo cancela las que hizo.
+    await como(gerente, 'delete', `/members/invitations/${id}`).expect(404);
     await como(ajeno, 'delete', `/members/invitations/${id}`).expect(404);
     await como(dueno, 'delete', `/members/invitations/${id}`).expect(204);
     expect(await pendientes(email)).toHaveLength(0);
@@ -92,6 +93,16 @@ describe('Ajustes: invitaciones y etiquetas', () => {
     await como(dueno, 'delete', `/members/invitations/${id}`).expect(404);
     // La fila se conserva: el tope de correos por hora la sigue contando.
     expect(await prisma.invitation.count({ where: { email } })).toBe(2);
+  });
+
+  it('el gerente invita asesores, y solo cancela sus invitaciones', async () => {
+    const email = correo('del-gerente');
+    await invitar(gerente, { email, role: 'ADVISOR' }).expect(201);
+    for (const role of ['ADMIN', 'MANAGER', 'VIEWER']) await invitar(gerente, { email: correo(`no-${role}`), role }).expect(403);
+    await invitar(gerente, { email: correo('no-propio'), role: 'ADVISOR', permisos: { acciones: ['invitar'], ve: 'todos' } }).expect(403);
+    const [{ id }] = await pendientes(email);
+    await como(gerente, 'delete', `/members/invitations/${id}`).expect(204);
+    expect(await pendientes(email)).toHaveLength(0);
   });
 
   it('quien acepta pasar a observador suelta sus chats', async () => {

@@ -24,14 +24,14 @@ export class UsersController {
     return this.users.listMembers();
   }
 
-  @AccountScoped('OWNER', 'ADMIN')
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
   @Permiso('invitar')
   @Post('invite')
   invite(@Body({ schema: inviteSchema }) body: z.infer<typeof inviteSchema>) {
     return this.users.invite(body.email, body.role, body);
   }
 
-  @AccountScoped('OWNER', 'ADMIN')
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
   @Permiso('invitar')
   @Delete('invitations/:id')
   @HttpCode(204)

@@ -236,3 +236,14 @@ test("al invitar se eligen los canales que podrá ver", async ({ app }) => {
   await expect.poll(() => enviadas).toMatchObject([{ email: "uno@ejemplo.co", channelIds: ["ch1"] }]);
   expect(await desplazamientoHorizontal(app)).toBe(0);
 });
+
+test("reenviar conserva los canales de la invitación", async ({ app }) => {
+  const enviadas = await equipoSimulado(app);
+  await app.route(/\/api\/members(\?.*)?$/, (ruta) =>
+    ruta.fulfill({ json: { members: [miembro("daniel", "Daniel Gómez", "OWNER")], invitations: [{ id: "inv2", email: "nora@ejemplo.co", role: "ADVISOR", expiresAt: new Date(Date.now() + 5 * 86_400_000).toISOString(), canManageTemplates: false, canSendBroadcasts: false, channelIds: ["ch1"] }] } }),
+  );
+  await app.goto("/ajustes?tab=equipo");
+  await app.getByRole("main").getByRole("button", { name: /^Invitados/ }).click();
+  await app.getByRole("main").getByRole("button", { name: /Reenviar/ }).click();
+  await expect.poll(() => enviadas).toMatchObject([{ email: "nora@ejemplo.co", channelIds: ["ch1"] }]);
+});

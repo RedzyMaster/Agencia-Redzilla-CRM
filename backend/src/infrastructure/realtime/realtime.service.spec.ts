@@ -105,3 +105,13 @@ describe('Canales por miembro en el tiempo real', () => {
     expect(s.emit).toHaveBeenCalledTimes(veces);
   });
 });
+
+describe('Canales por miembro: el aviso general', () => {
+  it('se saca de la sala de la cuenta a quien tiene canales limitados', () => {
+    const except = vi.fn(() => ({ emit: vi.fn() }));
+    const realtime = new RealtimeService();
+    realtime.attach({ to: () => ({ except }), in: () => ({ fetchSockets: async () => [] }) } as never);
+    realtime.toAccount('A', 'message.created', { conversationId: 'c1' });
+    expect(except).toHaveBeenCalledWith('limitados:A');
+  });
+});

@@ -1,4 +1,4 @@
-import { canalesDe, veElCanal } from '../../common/context/canales.js';
+import { veElCanal } from '../../common/context/canales.js';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { PRESENCIA_CAMBIADA } from '../../infrastructure/realtime/presencia.js';
 import { BadRequestException, ConflictException, HttpException, HttpStatus, Injectable, NotFoundException, ForbiddenException } from '@nestjs/common';
@@ -354,8 +354,7 @@ export class UsersService {
     }
     const updated = await this.prisma.membership.update({ where: { id: membershipId }, data });
     await this.audit.log('member.updated', 'Membership', membershipId, data);
-    if (input.channelIds || input.role !== undefined) await this.realtime.ponerCanales?.(member.userId, accountId, canalesDe(updated));
-    if (!updated.isActive || updated.role === 'VIEWER') await this.guards.memberLeft(accountId, member.userId);
+    if (!updated.isActive || updated.role === 'VIEWER' || input.channelIds || input.role !== undefined) await this.guards.memberLeft(accountId, member.userId);
     if (!updated.isActive) this.bus?.emit(SESIONES_CERRADAS, { userId: member.userId });
     return updated;
   }

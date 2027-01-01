@@ -9,6 +9,8 @@ import cookieParser from 'cookie-parser';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
+import { InboxService } from '../src/modules/inbox/inbox.service.js';
+import { RoutingService } from '../src/modules/routing/routing.service.js';
 import { PrismaService } from '../src/infrastructure/prisma/prisma.service.js';
 
 interface Session { token: string; accountId: string }
@@ -129,9 +131,40 @@ describe('Ajustes: invitaciones y etiquetas', () => {
       await invitar(sesion, { email: correo('de-limitado'), role: 'ADVISOR' }).expect(201);
       expect((await prisma.invitation.findFirstOrThrow({ where: { email: correo('de-limitado') } })).channelIds).toEqual([uno.id]);
 
+      // Abrir el chat desde la ficha, anotar, y pedirlo para un canal de otra cuenta.
+      await como(sesion, 'post', `/conversations/open`).send({ personId: persona.id, channelId: otro.id }).expect((r) => expect([403, 404]).toContain(r.status));
+      if (ajenoCanal) await como(dueno, 'patch', `/members/${miembro.id}`).send({ channelIds: [ajenoCanal.id] }).expect(400);
+      const nota = await prisma.message.create({ data: { accountId: dueno.accountId, conversationId: enOtro.id, direction: 'OUTBOUND', type: 'NOTE', senderType: 'USER', body: 'privada' } });
+      await como(sesion, 'patch', `/conversations/${enOtro.id}/messages/${nota.id}`).send({ body: 'cambiada' }).expect(404);
+      await como(sesion, 'delete', `/conversations/${enOtro.id}/messages/${nota.id}`).expect(404);
+
+      // Un cliente suyo escribe por la otra línea: el chat nuevo no se le hereda.
+      await prisma.conversation.update({ where: { id: enUno.id }, data: { assigneeId: miembro.userId } });
+      await prisma.conversation.delete({ where: { id: enOtro.id } });
+      const llega = await app.get(InboxService).ingestInbound({ accountId: dueno.accountId, channelId: otro.id, channelType: 'WHATSAPP', externalMessageId: `canales-in-${marca}`, from: { name: persona.name, identifiers: [{ type: 'PHONE', value: '573009990001' }] }, type: 'TEXT', body: 'hola', timestamp: new Date().toISOString() } as never, persona.id).catch((e: Error) => e);
+      expect(llega).not.toBeInstanceOf(Error);
+      const nuevo = await prisma.conversation.findFirstOrThrow({ where: { personId: persona.id, channelId: otro.id } });
+      expect(nuevo.assigneeId).not.toBe(miembro.userId);
+
+      // Al quitarle la línea donde tiene un chat, lo suelta.
+      await como(dueno, 'patch', `/members/${miembro.id}`).send({ channelIds: [otro.id] }).expect(200);
+      expect((await prisma.conversation.findUniqueOrThrow({ where: { id: enUno.id } })).assigneeId).not.toBe(miembro.userId);
+      // La IA pide a esa persona para un chat que no ve: se reparte sin romperse.
+      await app.get(RoutingService).handoff(dueno.accountId, enUno.id, { reason: 'pide a alguien', toUserId: miembro.userId });
+      const pasado = await prisma.conversation.findUniqueOrThrow({ where: { id: enUno.id } });
+      expect(pasado.assigneeId).not.toBe(miembro.userId);
+      expect(pasado.aiState).toBe('HANDED_OFF');
+
+      // Aceptar otra invitación con su cuenta ya creada también cambia sus canales.
+      const otra = await invitar(dueno, { email, role: 'MANAGER', channelIds: [uno.id] });
+      if (otra.status === 201) {
+        await http().post('/api/auth/invitations/accept').send({ token: tokenDe(otra.body.inviteUrl), name: 'Con Un Canal', password: 'Redzy2026!nueva' });
+        expect((await prisma.membership.findUniqueOrThrow({ where: { id: miembro.id } })).channelIds).toEqual([uno.id]);
+      }
+
       // El propietario le abre todos.
       await como(dueno, 'patch', `/members/${miembro.id}`).send({ channelIds: [] }).expect(200);
-      await como(sesion, 'get', `/conversations/${enOtro.id}`).expect(200);
+      await como(sesion, 'get', `/conversations/${nuevo.id}`).expect(200);
     } finally {
       await prisma.person.delete({ where: { id: persona.id } });
       await prisma.channelConnection.delete({ where: { id: otro.id } });

@@ -1,3 +1,4 @@
+import { TenantContext } from './tenant-context.js';
 /**
  * Canales que puede ver cada miembro. Lista vacía = todos. Propietario y administrador ven todos siempre.
  * Un canal borrado que quede en la lista no amplía nada: la persona sigue limitada a los que quedan.
@@ -16,4 +17,10 @@ export function canalesDe(m: MiembroConCanales): string[] | undefined {
 export function veElCanal(m: MiembroConCanales, channelId: string): boolean {
   const suyos = canalesDe(m);
   return !suyos || suyos.includes(channelId);
+}
+
+/** Para un filtro de conversaciones en la petición en curso: vacío si no hay límite. */
+export function soloMisCanales(): { channelId?: { in: string[] } } {
+  const canales = TenantContext.maybe()?.canales;
+  return canales ? { channelId: { in: canales } } : {};
 }

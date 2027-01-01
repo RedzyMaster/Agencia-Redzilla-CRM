@@ -36,10 +36,13 @@ export class RealtimeService {
   /** Lo pone el gateway: el canal de un chat, para quien solo ve algunos. */
   canalDelChat?: (accountId: string, conversationId: string) => Promise<string | null>;
 
+  private fila: Promise<void> = Promise.resolve();
+
   toAccount(accountId: string, event: RealtimeEvent, data: unknown) {
     const limitados = `limitados:${accountId}`;
     this.server?.to(`account:${accountId}`).except(limitados).emit(event, data);
-    void this.aLimitados(accountId, limitados, event, data).catch(() => undefined);
+    // En fila: sin esto, el «entregado» de un mensaje podría llegar antes que el mensaje.
+    this.fila = this.fila.then(() => this.aLimitados(accountId, limitados, event, data)).catch(() => undefined);
   }
 
   /** A quien tiene canales limitados, uno por uno: lo de un chat solo le llega si es de sus canales. */

@@ -1,3 +1,4 @@
+import { canalesDe } from '../../common/context/canales.js';
 import { TeamsService } from '../teams/teams.service.js';
 import { BadRequestException, ConflictException, ForbiddenException, HttpException, Injectable, Logger, NotFoundException, PayloadTooLargeException, UnprocessableEntityException } from '@nestjs/common';
 import { MAX_MENSAJES, partirEnMensajes, REACCIONES } from '../ai/conversacion-natural.js';
@@ -858,7 +859,7 @@ export class InboxService {
         : null;
     // ¿Ya escribió antes a otro número de la cuenta?
     const otherChannels = await this.prisma.conversation.findMany({
-      where: { accountId: scope.accountId, personId: conversation.personId, channelId: { not: conversation.channelId } },
+      where: { accountId: scope.accountId, personId: conversation.personId, channelId: { not: conversation.channelId, ...(scope.canales ? { in: scope.canales } : {}) } },
       select: { channel: { select: { id: true, name: true, type: true, displayIdentifier: true } } },
       distinct: ['channelId'],
     });
@@ -1512,7 +1513,7 @@ export class InboxService {
         hiddenAt: null,
         aiState: pausaLaIa ? 'PAUSED' : conversation.aiState,
         // Sin responsable ya quedó decidido arriba.
-        assigneeId: conversation.assigneeId ? ((await this.siAtiende(this.prisma, scope.accountId, conversation.assigneeId)) ?? scope.userId) : undefined,
+        assigneeId: conversation.assigneeId ? ((await this.siAtiende(this.prisma, scope.accountId, conversation.assigneeId, conversation.channelId)) ?? scope.userId) : undefined,
       },
       include: conversationInclude,
     });
@@ -1867,7 +1868,7 @@ export class InboxService {
           select: { assigneeId: true },
         });
         // …salvo que esa persona ya no atienda (desactivada u observadora): entonces el chat queda «Sin asignar».
-        const heredado = await this.siAtiende(tx, msg.accountId, previous?.assigneeId ?? null);
+        const heredado = await this.siAtiende(tx, msg.accountId, previous?.assigneeId ?? null, msg.channelId);
         // Responde a una difusión reciente: se reabre el chat silencioso donde se le envió, en vez de crear otro.
         const reabrible = await this.chatDeDifusionParaReabrir(tx, msg.accountId, personId, msg.channelId, now);
         if (!reabrible) {
@@ -2569,6 +2570,7 @@ export class InboxService {
   async deleteNote(conversationId: string, messageId: string) {
     const scope = TenantContext.current();
     if (scope.role === 'VIEWER') throw new ForbiddenException('El observador no puede borrar notas');
+    if (scope.canales && !(await this.visibleIds([conversationId])).length) throw new NotFoundException('Nota no encontrada');
     const nota = await this.prisma.message.findFirst({ where: { id: messageId, accountId: scope.accountId, conversationId, type: 'NOTE', senderType: 'USER' }, select: { id: true, senderUserId: true } });
     if (!nota) throw new NotFoundException('Nota no encontrada');
     const esGerencia = scope.role === 'OWNER' || scope.role === 'ADMIN' || scope.role === 'MANAGER';
@@ -2581,6 +2583,7 @@ export class InboxService {
   async editNote(conversationId: string, messageId: string, body: string) {
     const scope = TenantContext.current();
     if (scope.role === 'VIEWER') throw new ForbiddenException('El observador no puede cambiar notas');
+    if (scope.canales && !(await this.visibleIds([conversationId])).length) throw new NotFoundException('Nota no encontrada');
     const texto = body.trim();
     if (!texto) throw new BadRequestException('La nota está vacía');
     const nota = await this.prisma.message.findFirst({ where: { id: messageId, accountId: scope.accountId, conversationId, type: 'NOTE', senderType: 'USER' }, select: { id: true, senderUserId: true } });
@@ -2964,7 +2967,8 @@ export class InboxService {
    * (un asesor solo cuenta las suyas). Se usa fuera de una petición, para el número sobre el icono de la app.
    */
   async unreadConversationsFor(accountId: string, userId: string, role: AccountRole): Promise<number> {
-    const scope: TenantScope = { accountId, userId, role, isPlatformAdmin: false };
+    const miembro = await this.prisma.membership.findUnique({ where: { accountId_userId: { accountId, userId } }, select: { channelIds: true } });
+    const scope: TenantScope = { accountId, userId, role, isPlatformAdmin: false, canales: miembro ? canalesDe({ role, channelIds: miembro.channelIds }) : undefined };
     return this.prisma.conversation.count({ where: { AND: [this.visibleWhere(scope), await this.resolveView('unread', scope)] } });
   }
 
@@ -3030,15 +3034,19 @@ export class InboxService {
 
   /** Conversaciones abiertas por asesor (carga para el reparto). */
   /** La misma persona si sigue atendiendo; `null` si es del equipo y está desactivada u observadora (quien entra como agencia no es miembro y vale). */
-  private async siAtiende(db: Pick<Prisma.TransactionClient, 'membership'>, accountId: string, userId: string | null): Promise<string | null> {
+  private async siAtiende(db: Pick<Prisma.TransactionClient, 'membership'>, accountId: string, userId: string | null, channelId: string): Promise<string | null> {
     if (!userId) return null;
-    const fuera = await db.membership.findFirst({ where: { accountId, userId, OR: [{ isActive: false }, { role: 'VIEWER' }] }, select: { id: true } });
+    // Fuera: ya no atiende, o no ve el canal por el que llegó.
+    const fuera = await db.membership.findFirst({
+      where: { accountId, userId, OR: [{ isActive: false }, { role: 'VIEWER' }, { role: { notIn: ['OWNER', 'ADMIN'] }, NOT: [{ channelIds: { isEmpty: true } }, { channelIds: { has: channelId } }] }] },
+      select: { id: true },
+    });
     return fuera ? null : userId;
   }
 
   /** Los chats sin resolver que tiene una persona: los que hay que soltar cuando deja de atender. */
-  async sinResolverDe(accountId: string, userId: string): Promise<string[]> {
-    const rows = await this.prisma.conversation.findMany({ where: { accountId, assigneeId: userId, status: { not: 'RESOLVED' } }, select: { id: true } });
+  async sinResolverDe(accountId: string, userId: string, fueraDe?: string[]): Promise<string[]> {
+    const rows = await this.prisma.conversation.findMany({ where: { accountId, assigneeId: userId, status: { not: 'RESOLVED' }, ...(fueraDe ? { channelId: { notIn: fueraDe } } : {}) }, select: { id: true } });
     return rows.map((r) => r.id);
   }
 

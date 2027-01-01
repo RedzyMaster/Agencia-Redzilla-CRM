@@ -7,7 +7,7 @@ import type { Queue } from 'bullmq';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { USUARIO_DESCONECTADO } from '../../infrastructure/realtime/realtime.gateway.js';
 import { RealtimeService } from '../../infrastructure/realtime/realtime.service.js';
-import { MANAGE_ROLES, WRITE_ROLES, type TenantScope } from '../../common/context/tenant-context.js';
+import { MANAGE_ROLES, WRITE_ROLES, TenantContext, type TenantScope } from '../../common/context/tenant-context.js';
 import type { Call } from '../../generated/prisma/client.js';
 import { ChannelsService } from '../channels/channels.service.js';
 import { EventsService } from '../events/events.service.js';
@@ -298,7 +298,7 @@ export class CallsService {
   async listarDePersona(scope: TenantScope, personId: string) {
     // El asesor ve solo lo suyo: si no puede ver a la persona, tampoco sus llamadas (igual que su ficha).
     if (!(await this.identity.puedeVer(scope, personId))) return [];
-    const llamadas = await this.prisma.call.findMany({ where: { accountId: scope.accountId, personId }, orderBy: { startedAt: 'desc' }, take: 100 });
+    const llamadas = await this.prisma.call.findMany({ where: { accountId: scope.accountId, personId, ...(scope.canales ? { channelId: { in: scope.canales } } : {}) }, orderBy: { startedAt: 'desc' }, take: 100 });
     return llamadas.map(sinOferta);
   }
 
@@ -325,7 +325,8 @@ export class CallsService {
 
   private async buscar(accountId: string, id: string): Promise<Call> {
     const call = await this.prisma.call.findFirst({ where: { id, accountId } });
-    if (!call) throw new NotFoundException('Llamada no encontrada');
+    const canales = TenantContext.maybe()?.canales;
+    if (!call || (canales && !canales.includes(call.channelId))) throw new NotFoundException('Llamada no encontrada');
     return call;
   }
 

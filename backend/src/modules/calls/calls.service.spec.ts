@@ -796,3 +796,13 @@ describe('Parte 3: barrido de llamadas colgadas (4 h)', () => {
     expect(await r.service.barrerColgadas()).toBe(0);
   });
 });
+
+describe('Canales por miembro en las llamadas', () => {
+  it('solo suena a quien ve el canal de la llamada', async () => {
+    const miembros = [{ userId: 'asesor1', role: 'ADVISOR', channelIds: ['otro'] }, { userId: 'gerente', role: 'MANAGER', channelIds: ['ch-1'] }];
+    const r = montar({ miembros, asignada: null, conectados: ['asesor1', 'gerente'] });
+    (r.inbox as Record<string, unknown>).canalDe = vi.fn(async () => 'ch-1');
+    await r.service.registrarEntrante(connect());
+    expect(avisos(r)).toEqual(['gerente']);
+  });
+});

@@ -1,3 +1,4 @@
+import { soloMisCanales } from '../../common/context/canales.js';
 import { Injectable } from '@nestjs/common';
 import { z } from 'zod';
 import { TenantContext } from '../../common/context/tenant-context.js';
@@ -110,7 +111,7 @@ export class ContactsExportMediaService {
       const entrada: VisorContacto = { nombre: person.name ?? 'Sin nombre', telefono: person.phone, datos: datosHoja, mensajes: [] };
       visor.push(entrada);
       const messages = await this.prisma.message.findMany({
-        where: { accountId, conversation: { personId: person.id } },
+        where: { accountId, conversation: { personId: person.id, ...soloMisCanales() } },
         orderBy: { createdAt: 'asc' },
         take: MAX_MESSAGES_PER_PERSON,
         select: {

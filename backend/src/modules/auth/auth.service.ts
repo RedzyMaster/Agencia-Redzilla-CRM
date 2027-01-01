@@ -237,7 +237,7 @@ export class AuthService {
       return u;
     });
     // Aceptar como observador a quien ya atendía: sus chats no se quedan con esa persona.
-    if (invitation.role === 'VIEWER') await this.guards.memberLeft(invitation.accountId, user.id);
+    if (invitation.role === 'VIEWER' || invitation.channelIds?.length) await this.guards.memberLeft(invitation.accountId, user.id);
     return this.issueTokens(user.id);
   }
 

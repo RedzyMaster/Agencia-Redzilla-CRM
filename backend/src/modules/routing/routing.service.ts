@@ -1,4 +1,4 @@
-import { veElCanal } from '../../common/context/canales.js';
+import { canalesDe, veElCanal } from '../../common/context/canales.js';
 import { puede } from '../../common/context/permisos.js';
 import { TeamsService } from '../teams/teams.service.js';
 import { BadRequestException, Injectable, Logger, type OnModuleInit, ForbiddenException } from '@nestjs/common';
@@ -61,7 +61,15 @@ export class RoutingService implements OnModuleInit {
 
   /** Quien deja de atender no se queda con clientes esperando: sus chats sin resolver se reparten o quedan «Sin asignar». */
   async soltarChatsDe(accountId: string, userId: string) {
-    for (const id of await this.inbox.sinResolverDe(accountId, userId)) {
+    const m = await this.prisma.membership.findUnique({ where: { accountId_userId: { accountId, userId } }, select: { role: true, isActive: true, channelIds: true } });
+    // Quien sigue atendiendo pero con menos canales solo suelta los chats de los que ya no ve.
+    const sigue = !!m && m.isActive && m.role !== 'VIEWER';
+    const canales = sigue ? canalesDe(m) : undefined;
+    if (sigue) {
+      await this.realtime.ponerCanales(userId, accountId, canales);
+      if (!canales) return;
+    }
+    for (const id of await this.inbox.sinResolverDe(accountId, userId, canales)) {
       // Uno que falle no deja a los demás con quien ya no atiende.
       await this.pasarAOtro(accountId, id, userId).catch((e) => this.logger.error(`No se pudo soltar el chat ${id}: ${e instanceof Error ? e.message : 'error'}`));
     }
@@ -77,6 +85,11 @@ export class RoutingService implements OnModuleInit {
   private async vigente(accountId: string, conversationId: string, assigneeId: string | null) {
     if (!assigneeId || !(await this.users.yaNoAtiende(accountId, assigneeId))) return assigneeId;
     return this.pasarAOtro(accountId, conversationId, assigneeId);
+  }
+
+  private async atiendeElCanal(accountId: string, userId: string, canal: string) {
+    const m = await this.prisma.membership.findUnique({ where: { accountId_userId: { accountId, userId } }, select: { role: true, channelIds: true } });
+    return !m || veElCanal(m, canal);
   }
 
   /** Asignación manual desde la bandeja. */
@@ -111,10 +124,7 @@ export class RoutingService implements OnModuleInit {
       tenia = undefined;
     }
     // Nadie recibe un chat de un canal que no ve, venga de quien venga la asignación.
-    if (toUserId && canal) {
-      const destino = await this.prisma.membership.findUnique({ where: { accountId_userId: { accountId, userId: toUserId } }, select: { role: true, channelIds: true } });
-      if (destino && !veElCanal(destino, canal)) throw new BadRequestException('Esa persona no atiende este canal');
-    }
+    if (toUserId && canal && !(await this.atiendeElCanal(accountId, toUserId, canal))) throw new BadRequestException('Esa persona no atiende este canal');
     const fromPresence = extra.fromUserId
       ? (await this.prisma.membership.findUnique({ where: { accountId_userId: { accountId, userId: extra.fromUserId } }, select: { presence: true } }))?.presence
       : undefined;
@@ -220,9 +230,16 @@ export class RoutingService implements OnModuleInit {
         ? this.teams.deLaCuenta(accountId, teamId).then((e) => e?.lastAssignedUserId)
         : this.prisma.routingState.findUnique({ where: { accountId } }).then((s) => s?.lastAssignedUserId),
     ]);
-    return pickAdvisor(canal ? candidates.filter((m) => veElCanal(m, canal)) : candidates, {
+    const conCanal = canal ? candidates.filter((m) => veElCanal(m, canal)) : candidates;
+    // El turno es uno solo: si le tocó a alguien que no ve este canal, se sigue desde el último que sí para no saltarse a nadie.
+    let turno = ultimo;
+    if (canal && turno && !conCanal.some((m) => m.userId === turno)) {
+      const antes = await this.prisma.assignmentLog.findFirst({ where: { accountId, toUserId: { in: conCanal.map((m) => m.userId) } }, orderBy: { createdAt: 'desc' }, select: { toUserId: true } });
+      turno = antes?.toUserId ?? turno;
+    }
+    return pickAdvisor(conCanal, {
       load,
-      lastAssignedUserId: ultimo,
+      lastAssignedUserId: turno,
       exclude: [...exclude, ...reglas.noReciben],
       modo: reglas.modo,
       soloConectados: reglas.soloConectados,
@@ -297,8 +314,10 @@ export class RoutingService implements OnModuleInit {
       `🤝 Paso a asesor · Motivo: ${input.reason}${input.summary ? `\n\n${input.summary}` : ''}`,
       'AI',
     );
-    let assignee = input.toUserId ?? (await this.vigente(accountId, conversationId, conversation.assigneeId));
-    if (input.toUserId && input.toUserId !== conversation.assigneeId) await this.assign(accountId, conversationId, input.toUserId, 'HANDOFF', { fromUserId: conversation.assigneeId });
+    // Si piden a alguien que no ve este canal, el chat se reparte como si no se hubiera pedido a nadie.
+    const pedido = input.toUserId && (await this.atiendeElCanal(accountId, input.toUserId, conversation.channelId)) ? input.toUserId : undefined;
+    let assignee = pedido ?? (await this.vigente(accountId, conversationId, conversation.assigneeId));
+    if (pedido && pedido !== conversation.assigneeId) await this.assign(accountId, conversationId, pedido, 'HANDOFF', { fromUserId: conversation.assigneeId });
     if (!assignee) {
       assignee = await this.autoAssign(accountId, conversationId, 'HANDOFF');
       if (!assignee) await this.dejarEnEspera(accountId, conversationId);
@@ -346,9 +365,10 @@ export class RoutingService implements OnModuleInit {
         // Con equipo, se avisa a su gente; «a mano», además, a quienes asignan.
         ...(teamId && reglas.modo === 'primero' ? { teams: { some: { teamId } } } : {}),
       },
-      select: { userId: true },
+      select: { userId: true, role: true, channelIds: true },
     });
-    for (const m of equipo) {
+    const canal = (await this.inbox.findForSystem(accountId, conversationId))?.channelId;
+    for (const m of equipo.filter((x) => !canal || veElCanal(x, canal))) {
       this.realtime.toUser(m.userId, 'notification', { kind: 'unassigned', title: 'Chat sin responsable', body: 'Hay un cliente esperando a que alguien lo tome.', conversationId });
     }
   }
@@ -470,8 +490,8 @@ export class RoutingService implements OnModuleInit {
     } else {
       if (!previous) await this.inbox.addSystemNote(accountId, conversationId, '⏱️ Respuesta vencida y no hay nadie disponible: el chat sigue sin asignar.');
       // Nadie disponible: el aviso sube al gerente.
-      const managers = await this.prisma.membership.findMany({ where: { accountId, role: { in: ['MANAGER', 'ADMIN', 'OWNER'] }, isActive: true }, select: { userId: true } });
-      for (const m of managers) {
+      const managers = await this.prisma.membership.findMany({ where: { accountId, role: { in: ['MANAGER', 'ADMIN', 'OWNER'] }, isActive: true }, select: { userId: true, role: true, channelIds: true } });
+      for (const m of managers.filter((x) => veElCanal(x, conversation.channelId))) {
         this.realtime.toUser(m.userId, 'notification', {
           kind: 'sla_escalated',
           title: 'Conversación sin respuesta',

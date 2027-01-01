@@ -1,3 +1,4 @@
+import { soloMisCanales } from '../../common/context/canales.js';
 import { Injectable } from '@nestjs/common';
 import { TenantContext } from '../../common/context/tenant-context.js';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
@@ -46,7 +47,7 @@ export class ContactsMediaService {
     const messages = await this.prisma.message.findMany({
       where: {
         accountId,
-        conversation: { personId },
+        conversation: { personId, ...soloMisCanales() },
         OR: [{ attachment: { is: { status: { not: 'UNAVAILABLE' } } } }, { body: { contains: 'http' } }],
       },
       orderBy: { createdAt: 'desc' },

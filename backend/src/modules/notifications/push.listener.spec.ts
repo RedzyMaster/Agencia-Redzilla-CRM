@@ -298,3 +298,15 @@ describe('recordatorio personal', () => {
     expect(push.sendToUser).not.toHaveBeenCalled();
   });
 });
+
+describe('Canales por miembro en las notificaciones del celular', () => {
+  it.each([
+    ['de un canal que ve: le llega', 'ch1', 1],
+    ['de un canal que no ve: no le llega', 'ch2', 0],
+  ])('%s', async (_n, canal, veces) => {
+    const r = build({ members: [{ userId: 'u1', role: 'ADVISOR', channelIds: ['ch1'] } as Member], fallback: { assigned: 'ON' } });
+    (r.inbox as Record<string, unknown>).canalDe = vi.fn(async () => canal);
+    await r.listener.onAssigned(envelope('conversation.assigned', { conversationId: 'c1', toUserId: 'u1' }));
+    expect(r.push.sendToUser).toHaveBeenCalledTimes(veces);
+  });
+});

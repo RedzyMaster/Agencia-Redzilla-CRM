@@ -63,6 +63,8 @@ model Conversation {
   personId           String
   channelId          String
   assigneeId         String?
+  /// Equipo de asesores que lo atiende (por su canal o porque se lo pasaron). Sin equipo = todo el negocio.
+  teamId             String?
   status             ConversationStatus @default(BOT)
   unreadCount        Int                @default(0)
   lastMessageAt      DateTime           @default(now())
@@ -95,7 +97,9 @@ model Conversation {
   whatsappCalls Call[]
   aiSuggestions AiSuggestion[]
   insight       ConversationInsight?
+  team          Team?                   @relation(fields: [teamId], references: [id], onDelete: SetNull)
 
+  @@index([accountId, teamId])
   @@index([accountId, lastMessageAt])
   @@index([accountId, assigneeId])
   @@index([personId])

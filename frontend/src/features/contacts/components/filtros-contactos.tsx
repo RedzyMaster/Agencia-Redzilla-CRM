@@ -5,7 +5,7 @@ import { Search, Star, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Avatar, Input, Segmented } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
-import { useMembers } from "@/features/team";
+import { useEquipos, useMembers } from "@/features/team";
 import { EMPTY_FILTERS, NONE, SOURCE_LABEL, SOURCE_ORDER, STATUS_COLOR, STATUS_LABEL, STATUS_ORDER, countUserFilters, type ContactFilters, type PersonSource, type PersonStatus } from "../types";
 import { FiltroFecha } from "./filtro-fecha";
 import { MultiFiltro } from "./multi-filtro";
@@ -18,6 +18,7 @@ import { OrigenIcono } from "./origen-icono";
 export function FiltrosContactos({ filtros, onChange, etiquetas, puedeFiltrarResponsable }: { filtros: ContactFilters; onChange: (f: ContactFilters) => void; etiquetas: { id: string; name: string; color: string }[]; puedeFiltrarResponsable: boolean }) {
   const basico = useActiveAccount()?.basico;
   const { data } = useMembers();
+  const { data: equipos = [] } = useEquipos();
   const equipo = (data?.members ?? []).filter((m) => m.isActive && m.role !== "VIEWER");
   // La pestaña de número (canal) es una vista, no un filtro: no cuenta ni se quita con «Limpiar».
   const activos = countUserFilters(filtros);
@@ -69,6 +70,9 @@ export function FiltrosContactos({ filtros, onChange, etiquetas, puedeFiltrarRes
             elegidas={filtros.ownerIds}
             onChange={(v) => set("ownerIds", v)}
           />
+        ) : null}
+        {equipos.length ? (
+          <MultiFiltro titulo="Equipo" opciones={equipos.map((e) => ({ value: e.id, label: e.name, color: e.color }))} elegidas={filtros.teamIds} onChange={(v) => set("teamIds", v)} />
         ) : null}
         {activos > 0 || filtros.search ? (
           <Button variant="ghost" size="sm" onClick={() => onChange({ ...EMPTY_FILTERS, channelId: filtros.channelId })}>

@@ -556,6 +556,11 @@ export class IdentityService {
 
   // ───────────── Consultas para la UI ─────────────
 
+  /** Cuántos contactos cumplen el filtro, con las mismas reglas que la lista. */
+  contar(filtro: PersonFilter) {
+    return this.prisma.person.count({ where: personWhere(TenantContext.current(), filtro) });
+  }
+
   async list(params: PersonFilter & { cursor?: string; take?: number }) {
     const scope = TenantContext.current();
     const take = Math.min(params.take ?? 30, 100);

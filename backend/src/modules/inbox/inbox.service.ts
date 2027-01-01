@@ -1,3 +1,4 @@
+import { TeamsService } from '../teams/teams.service.js';
 import { BadRequestException, ConflictException, ForbiddenException, HttpException, Injectable, Logger, NotFoundException, PayloadTooLargeException, UnprocessableEntityException } from '@nestjs/common';
 import { MAX_MENSAJES, partirEnMensajes, REACCIONES } from '../ai/conversacion-natural.js';
 import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
@@ -121,6 +122,8 @@ export interface ListConversationsParams {
   channelId?: string;
   /** Uno o varios responsables separados por coma: pasa quien tenga cualquiera de ellos. */
   assigneeId?: string;
+  /** Uno o varios equipos separados por coma. */
+  teamId?: string;
   /** Una o varias etiquetas separadas por coma: pasa quien tenga cualquiera de ellas. */
   tagId?: string;
   /** Una o varias etapas de embudo separadas por coma: pasa el chat de quien tenga una oportunidad en cualquiera de ellas. */
@@ -248,6 +251,7 @@ export class InboxService {
     private readonly storage: MediaStorageService,
     // Con valor por defecto: las pruebas que arman el servicio a mano no necesitan pasarlo; Nest inyecta el de la app.
     private readonly emitter: EventEmitter2 = new EventEmitter2(),
+    private readonly teams: TeamsService = new TeamsService(prisma),
   ) {}
 
   /** C2 · ¿Alguien del equipo ya escribió un mensaje en esta cuenta? Solo cuenta lo que envía una persona; las notas internas no. */
@@ -440,8 +444,11 @@ export class InboxService {
     const where: Prisma.ConversationWhereInput = { accountId: scope.accountId };
     // El asesor ve solo lo suyo; con «el primero que responde», además los chats sin responsable que esperan a una persona (no los que lleva Redzy).
     if (isAdvisorScoped(scope)) {
-      if (scope.veSinAsignar) where.OR = [{ assigneeId: scope.userId }, { assigneeId: null, status: { not: 'RESOLVED' }, awaitingSince: { not: null } }];
-      else where.assigneeId = scope.userId;
+      const porTomar = scope.veSinAsignar;
+      if (porTomar) {
+        const deQuien: Prisma.ConversationWhereInput[] = [...(porTomar.sinEquipo ? [{ teamId: null }] : []), ...(porTomar.equipos.length ? [{ teamId: { in: porTomar.equipos } }] : [])];
+        where.OR = [{ assigneeId: scope.userId }, { assigneeId: null, status: { not: 'RESOLVED' }, awaitingSince: { not: null }, OR: deQuien }];
+      } else where.assigneeId = scope.userId;
     }
     return where;
   }
@@ -465,6 +472,32 @@ export class InboxService {
     const etiquetas = etiquetasDelFiltro(params.tagId);
     if (etiquetas.length) filtros.push({ person: { tags: { some: { tagId: { in: etiquetas } } } } });
     return filtros;
+  }
+
+  /**
+   * «Chats del equipo» (uno o varios, separados por coma): los que llevan ese equipo y los que no llevan ninguno y atiende
+   * alguien de él. Un equipo que no es de la cuenta no trae nada. Se cruza con el alcance, así que nunca lo amplía.
+   */
+  private async filtroDeEquipo(accountId: string, teamId: string | undefined): Promise<Prisma.ConversationWhereInput[]> {
+    const pedidos = etiquetasDelFiltro(teamId);
+    if (!pedidos.length) return [];
+    const { ids, userIds } = await this.teams.filtro(accountId, pedidos);
+    return [{ OR: [{ teamId: { in: ids } }, { teamId: null, assigneeId: { in: userIds } }] }];
+  }
+
+  /** Chats abiertos y sin responder de cada equipo. */
+  async cifrasDeEquipos(accountId: string, teamIds: string[]) {
+    return Promise.all(
+      teamIds.map(async (teamId) => {
+        const [delEquipo] = await this.filtroDeEquipo(accountId, teamId);
+        const base: Prisma.ConversationWhereInput[] = [this.visibleWhere(TenantContext.current()), delEquipo!];
+        const [abiertos, sinResponder] = await Promise.all([
+          this.prisma.conversation.count({ where: { AND: [...base, { status: 'OPEN' }] } }),
+          this.prisma.conversation.count({ where: { AND: [...base, { status: { not: 'RESOLVED' }, awaitingSince: { not: null } }] } }),
+        ]);
+        return { teamId, abiertos, sinResponder };
+      }),
+    );
   }
 
   /**
@@ -497,7 +530,7 @@ export class InboxService {
     else if (params.archived) and.push({ id: { in: archivedIds } });
     else if (archivedIds.length) and.push({ id: { notIn: archivedIds } });
     if (params.favorite) and.push({ id: { in: await this.favoriteIds(scope) } });
-    and.push(...this.filtrosPorIds(params));
+    and.push(...this.filtrosPorIds(params), ...(await this.filtroDeEquipo(scope.accountId, params.teamId)));
     // Etapas de embudo: un cliente puede estar en varios; basta con tener una oportunidad en cualquiera de las elegidas.
     const etapas = etiquetasDelFiltro(params.stageId);
     if (etapas.length) and.push({ person: { opportunities: { some: { stageId: { in: etapas } } } } });
@@ -2961,6 +2994,7 @@ export class InboxService {
       awaitingSince?: Date | null;
       slaDueAt?: Date | null;
       priority?: number;
+      teamId?: string | null;
     },
   ) {
     const updated = await this.prisma.conversation.update({

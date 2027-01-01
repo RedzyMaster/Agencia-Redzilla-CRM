@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useSession } from "@/features/auth/store/session.store";
 import type { AccountRole } from "@/features/auth/types";
-import type { Permisos } from "../types";
+import type { DatosDeEquipo, Permisos, ReglasDeReparto } from "../types";
 import { teamService } from "../api/team.service";
 
 export function useMembers() {
@@ -22,9 +22,9 @@ export function useFicha(id: string, from: string, to: string) {
   return useQuery({ queryKey: ["members", acc, "ficha", id, from, to], queryFn: () => teamService.profile(id, from, to), enabled: !!acc, placeholderData: (antes) => antes });
 }
 
-export function useReglas() {
+export function useReglas(activo = true) {
   const acc = useSession((s) => s.activeAccountId);
-  return useQuery({ queryKey: ["reparto", acc, "reglas"], queryFn: teamService.reglas, enabled: !!acc });
+  return useQuery({ queryKey: ["reparto", acc, "reglas"], queryFn: teamService.reglas, enabled: !!acc && activo });
 }
 
 export function useHistorialDeReparto(abierto: boolean) {
@@ -43,6 +43,39 @@ export function useGuardarReglas() {
     },
     onError: (e) => toast.error(e.message),
   });
+}
+
+export function useEquipos() {
+  const acc = useSession((s) => s.activeAccountId);
+  return useQuery({ queryKey: ["equipos", acc], queryFn: teamService.equipos, enabled: !!acc, staleTime: 30_000 });
+}
+
+export function useCifrasDeEquipos(activo: boolean) {
+  const acc = useSession((s) => s.activeAccountId);
+  return useQuery({ queryKey: ["equipos", acc, "cifras"], queryFn: teamService.cifrasDeEquipos, enabled: !!acc && activo, staleTime: 30_000 });
+}
+
+export function useMutacionesDeEquipos() {
+  const qc = useQueryClient();
+  const acc = useSession((s) => s.activeAccountId);
+  const listo = (mensaje: string) => () => {
+    qc.invalidateQueries({ queryKey: ["equipos", acc] });
+    toast.success(mensaje);
+  };
+  const onError = (e: Error) => toast.error(e.message);
+  return {
+    guardar: useMutation({ mutationFn: (v: { id: string | null; datos: DatosDeEquipo }) => (v.id ? teamService.editarEquipo(v.id, v.datos) : teamService.crearEquipo(v.datos)), onSuccess: listo("Equipo guardado"), onError }),
+    borrar: useMutation({
+      mutationFn: teamService.borrarEquipo,
+      onSuccess: () => {
+        // Si era el respaldo, las reglas guardadas en pantalla aún lo nombran: se vuelven a pedir.
+        qc.removeQueries({ queryKey: ["reparto", acc] });
+        listo("Equipo borrado")();
+      },
+      onError,
+    }),
+    reglas: useMutation({ mutationFn: (v: { id: string; reglas: ReglasDeReparto | null }) => teamService.guardarReglasDeEquipo(v.id, v.reglas), onSuccess: listo("Reparto guardado"), onError }),
+  };
 }
 
 /** Nombre por userId (asesores en la bandeja, el embudo y los informes). */

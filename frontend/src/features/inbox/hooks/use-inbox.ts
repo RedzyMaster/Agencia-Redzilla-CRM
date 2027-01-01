@@ -374,6 +374,14 @@ export function useConversationActions(conversationId: string) {
       },
       onError: (e) => toast.error(e.message),
     }),
+    pasarAEquipo: useMutation({
+      mutationFn: (teamId: string | null) => inboxService.pasarAEquipo(conversationId, teamId),
+      onSuccess: (_r, teamId) => {
+        refresh();
+        toast.success(teamId ? "Chat pasado al equipo" : "El chat ya no es de un equipo");
+      },
+      onError: (e) => toast.error(e.message),
+    }),
     markRead: useMutation({
       mutationFn: () => inboxService.markRead(conversationId),
       onSuccess: () => {

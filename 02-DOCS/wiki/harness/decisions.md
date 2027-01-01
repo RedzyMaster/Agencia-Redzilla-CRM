@@ -15,3 +15,4 @@
 - 2026-12-31 · Equipo: el registro de conexiones se escribe en el tiempo real (entrar y salir). El nombre de una persona lo cambia otro solo si no está en otra cuenta, agencia ni plataforma. Detalle: `../sdd/specs/equipo-ficha-asesor.md`.
 
 - 2026-12-31 · Reparto por cuenta (`Account.routingRules`). Con «el primero que responde» el asesor ve además los chats sin responsable que esperan a una persona; quien está fuera del reparto no.
+- 2026-12-31 · Equipos: un chat tiene equipo por su canal o porque lo pasan (`Conversation.teamId`); los chats sin equipo cuentan para el equipo de quien los atiende. Un canal es de un solo equipo. Las rutas viven en el módulo de reparto.

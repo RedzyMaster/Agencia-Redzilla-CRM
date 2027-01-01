@@ -16,6 +16,9 @@ export interface PersonFilter {
   ownerId?: string;
   /** Varios responsables a la vez (quien sea de alguno de ellos); `NONE` suma a los que no tienen. Se junta con `ownerId`. */
   ownerIds?: string[];
+  /** Equipos elegidos. Sin `equipo` resuelto no trae a nadie (así una acción masiva nunca se abre a todos). */
+  teamIds?: string[];
+  equipo?: { ids: string[]; userIds: string[] };
   /** Solo los marcados con la estrella «Seguimiento». */
   followUp?: boolean;
   /** Una línea (canal conectado): solo las personas que han tenido algún chat por ella. */
@@ -43,6 +46,13 @@ export function personWhere(scope: TenantScope, f: PersonFilter): Prisma.PersonW
     const de = owners.map((o): Prisma.PersonWhereInput => (o === NONE ? { ownerId: null, assignees: { none: {} } } : isOf(o)));
     if (de.length === 1) and.push(de[0]);
     else if (de.length > 1) and.push({ OR: de });
+  }
+
+  // «Clientes del equipo»: tienen un chat de ese equipo o su responsable está en él.
+  if (f.teamIds?.length) {
+    const ids = f.equipo?.ids ?? [];
+    const userIds = f.equipo?.userIds ?? [];
+    and.push({ OR: [{ conversations: { some: { teamId: { in: ids } } } }, { ownerId: { in: userIds } }, { assignees: { some: { userId: { in: userIds } } } }] });
   }
 
   if (f.from || f.to) {

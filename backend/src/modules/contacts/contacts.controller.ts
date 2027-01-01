@@ -1,3 +1,5 @@
+import { TeamsModule } from '../teams/teams.module.js';
+import { TeamsService } from '../teams/teams.service.js';
 import { Body, Controller, Delete, Get, HttpCode, Module, Param, Patch, Post, Put, Query, StreamableFile, UploadedFile, UseFilters, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { z } from 'zod';
@@ -89,12 +91,14 @@ export class ContactsController {
     private readonly billing: ContactsBillingService,
     private readonly audit: AuditService,
     private readonly exportAvance: ContactsExportProgressService,
+    private readonly teams: TeamsService,
   ) {}
 
   @AccountScoped()
   @Get()
-  list(@Query({ schema: listQuery }) query: z.infer<typeof listQuery>) {
-    return this.identity.list({ ...toPersonFilter(query), cursor: query.cursor, take: query.take });
+  async list(@Query({ schema: listQuery }) query: z.infer<typeof listQuery>) {
+    const filtro = await this.teams.resolver(TenantContext.current().accountId, toPersonFilter(query));
+    return this.identity.list({ ...filtro, cursor: query.cursor, take: query.take });
   }
 
   /** Cifras de la parte de arriba de la lista. Va antes de `:id` para que no se tome por un contacto. */
@@ -444,7 +448,7 @@ export class ContactsController {
 }
 
 @Module({
-  imports: [IdentityModule, InboxModule, PipelineModule, TasksModule],
+  imports: [IdentityModule, InboxModule, TeamsModule, PipelineModule, TasksModule],
   controllers: [ContactsController],
   providers: [ContactsImportBatchService, ContactsFilesService, ContactsExportMediaService, ContactsExportProgressService, ContactsBulkService, ContactsStatsService, ContactsSourcesService, ContactsMediaService, ContactsStarredService, ContactsRemindersService, ContactsCallsService, ContactsBillingService],
   exports: [ContactsBulkService],

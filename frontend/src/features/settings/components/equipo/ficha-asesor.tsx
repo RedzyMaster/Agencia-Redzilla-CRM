@@ -8,7 +8,7 @@ import { Aviso, Avatar, Badge, Card, Field, Input, Select, Skeleton, Switch } fr
 import { useAuditoria } from "@/features/audit/hooks/use-audit";
 import { useSession } from "@/features/auth/store/session.store";
 import { ROLE_LABEL, type AccountRole } from "@/features/auth/types";
-import { PRESENCE_COLOR, PRESENCE_LABEL, useFicha, useTeamMutations, type FichaDeMiembro } from "@/features/team";
+import { PRESENCE_COLOR, PRESENCE_LABEL, useEquipos, useFicha, useTeamMutations, type FichaDeMiembro } from "@/features/team";
 import { cn } from "@/lib/utils";
 import { conPermisosExtra, ROLES_PARA_INVITAR } from "../../lib/roles";
 import { ATAJOS, diasConectados, rangoDe, type Atajo, type Rango } from "./periodo";
@@ -17,6 +17,30 @@ const CANAL: Record<string, string> = { WHATSAPP: "WhatsApp", INSTAGRAM: "Instag
 const hora = (d: Date) => d.toLocaleTimeString("es-CO", { hour: "numeric", minute: "2-digit" });
 const nombreDelDia = (d: Date) => (d.toDateString() === new Date().toDateString() ? "Hoy" : d.toLocaleDateString("es-CO", { weekday: "short", day: "numeric" }).replace(".", ""));
 const cuando = (iso: string) => new Date(iso).toLocaleString("es-CO", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+
+/** En qué equipos está; se cambia en la pestaña «Equipos». */
+function SusEquipos({ userId }: { userId: string }) {
+  const { data = [] } = useEquipos();
+  const suyos = data.filter((e) => e.userIds.includes(userId));
+  if (!data.length) return null;
+  return (
+    <Card className="p-5">
+      <h3 className="mb-2 text-sm font-bold">Equipos</h3>
+      {suyos.length ? (
+        <ul aria-label="Sus equipos" className="flex flex-wrap gap-2">
+          {suyos.map((e) => (
+            <li key={e.id} className="flex items-center gap-2 rounded-full border border-border px-3 py-1 text-[13px] font-bold">
+              <span aria-hidden className="size-2.5 rounded-full" style={{ background: e.color }} />
+              {e.name}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-[13px] text-muted">No está en ningún equipo.</p>
+      )}
+    </Card>
+  );
+}
 
 function Dato({ icono, titulo, valor, children }: { icono: React.ReactNode; titulo: string; valor: React.ReactNode; children?: React.ReactNode }) {
   return (
@@ -219,6 +243,7 @@ export function FichaAsesor({ id, onVolver }: { id: string; onVolver: () => void
               {f.devices ? null : <Badge tone="warning">Revisar</Badge>}
             </Dato>
           </Card>
+          <SusEquipos userId={m.userId} />
           <Card className="p-5">
             <h3 className="mb-2 text-sm font-bold">Acceso</h3>
             {editable ? (

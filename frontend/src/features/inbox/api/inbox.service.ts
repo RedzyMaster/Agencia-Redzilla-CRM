@@ -109,6 +109,7 @@ export const inboxService = {
   deleteChat: (id: string) => api.delete<{ ok: boolean }>(`/conversations/${id}`),
   setAi: (id: string, enabled: boolean) => api.patch<ConversationListItem>(`/conversations/${id}/ai`, { enabled }),
   assign: (id: string, userId: string | null) => api.patch<ConversationListItem>(`/conversations/${id}/assignee`, { userId }),
+  pasarAEquipo: (id: string, teamId: string | null) => api.patch<{ teamId: string | null; assigneeId: string | null }>(`/conversations/${id}/team`, { teamId }),
   searchPlaces: (input: { address: string; city: string }) => api.post<CandidatoDeDireccion[]>("/places/search", input),
   savedPlaces: () => api.get<LugarGuardado[]>("/saved-places"),
   createSavedPlace: (input: { name: string; latitude: number; longitude: number; address?: string }) => api.post<LugarGuardado>("/saved-places", input),

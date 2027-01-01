@@ -40,6 +40,8 @@ describe('POST /redzy/consultar', () => {
       // Solo se es miembro de `acc-1`.
       membership: { findUnique: async ({ where }: { where: { accountId_userId: { accountId: string; userId: string } } }) => (where.accountId_userId.accountId === 'acc-1' ? { role: where.accountId_userId.userId, isActive: true, account: { status: 'ACTIVE' } } : null) },
       account: { findUnique: async () => ({ planVenceEl: null }), count: async () => 0 },
+      // El acceso mira los equipos del asesor.
+      team: { findMany: async () => [] },
     };
     const modulo = await Test.createTestingModule({
       imports: [ThrottlerModule.forRoot([{ ttl: 60_000, limit: 300 }])],

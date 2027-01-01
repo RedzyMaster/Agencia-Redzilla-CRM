@@ -74,16 +74,24 @@ export class AccountGuard implements CanActivate {
 
     const basico = await enVersionBasica(this.prisma, accountId);
     // Solo al asesor le cambia lo que ve: a los demás roles no hace falta preguntarlo.
-    const veSinAsignar = role === 'ADVISOR' && (await this.tomaSinResponsable(accountId, user.id));
+    const veSinAsignar = role === 'ADVISOR' ? await this.tomaSinResponsable(accountId, user.id) : undefined;
     TenantContext.set({ userId: user.id, accountId, role, isPlatformAdmin: user.isPlatformAdmin, bloqueada, basico, ...(veSinAsignar ? { veSinAsignar } : {}), ...(soporte ? { soporte: { escritura } } : {}) });
     return true;
   }
 
-  /** A quien se quitó del reparto no se le muestran los chats por tomar. */
-  private async tomaSinResponsable(accountId: string, userId: string): Promise<boolean> {
-    const cuenta = await this.prisma.account.findUnique({ where: { id: accountId }, select: { routingRules: true } });
-    const reglas = leerReglas(cuenta?.routingRules);
-    return reglas.modo === 'primero' && !reglas.noReciben.includes(userId);
+  /**
+   * «El primero que responde»: qué chats sin responsable puede tomar este asesor. Los de sus equipos, según las reglas de
+   * cada uno, y los que no tienen equipo según las del negocio. A quien se quitó del reparto no se le muestran.
+   */
+  private async tomaSinResponsable(accountId: string, userId: string): Promise<{ sinEquipo: boolean; equipos: string[] } | undefined> {
+    const [cuenta, suyos] = await Promise.all([
+      this.prisma.account.findUnique({ where: { id: accountId }, select: { routingRules: true } }),
+      this.prisma.team.findMany({ where: { accountId, members: { some: { membership: { userId } } } }, select: { id: true, routingRules: true } }),
+    ]);
+    const toma = (reglas: ReturnType<typeof leerReglas>) => reglas.modo === 'primero' && !reglas.noReciben.includes(userId);
+    const sinEquipo = toma(leerReglas(cuenta?.routingRules));
+    const equipos = suyos.filter((e) => toma(leerReglas(e.routingRules ?? cuenta?.routingRules))).map((e) => e.id);
+    return sinEquipo || equipos.length ? { sinEquipo, equipos } : undefined;
   }
 
   private async estaBloqueada(accountId: string): Promise<boolean> {

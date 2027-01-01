@@ -5,8 +5,8 @@ import { RoutingService } from './routing.service.js';
 describe('Asignación automática sin nadie conectado', () => {
   it('no asigna ni toca la prioridad del chat', async () => {
     const updateForSystem = vi.fn();
-    const prisma = { routingState: { findUnique: vi.fn(async () => null) }, account: { findUnique: vi.fn(async () => null) } };
-    const inbox = { openLoadByUser: vi.fn(async () => new Map()), updateForSystem };
+    const prisma = { routingState: { findUnique: vi.fn(async () => null) }, account: { findUnique: vi.fn(async () => null) }, team: { findFirst: vi.fn(async () => null) } };
+    const inbox = { openLoadByUser: vi.fn(async () => new Map()), updateForSystem, findForSystem: vi.fn(async () => ({ channelId: 'ch-1', teamId: null })) };
     const users = { advisorsForRouting: vi.fn(async () => []) };
     const service = new RoutingService(prisma as never, {} as never, {} as never, inbox as never, users as never, {} as never, {} as never, {} as never, {} as never);
     const r = await service.autoAssign('acc-1', 'c1', 'NEW' as never);

@@ -37,7 +37,8 @@ const POR_PAGINA = 50;
 export function ContactsPage() {
   const account = useActiveAccount();
   const params = useSearchParams();
-  const [filtros, setFiltros] = useState<ContactFilters>(EMPTY_FILTERS);
+  // `?equipo=<id>` llega desde Ajustes → Equipo → «Ver sus clientes».
+  const [filtros, setFiltros] = useState<ContactFilters>(() => (params.get("equipo") ? { ...EMPTY_FILTERS, teamIds: [params.get("equipo")!] } : EMPTY_FILTERS));
   // Si se eligió «todos los que coinciden», la acción llega a todo lo filtrado, no solo a lo cargado en pantalla.
   const [todoFiltrado, setTodoFiltrado] = useState(false);
   const [automatica, setAutomatica] = useState(false);

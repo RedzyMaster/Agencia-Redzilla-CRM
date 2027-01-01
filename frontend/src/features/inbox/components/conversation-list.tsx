@@ -24,8 +24,9 @@ import { alternarEtiqueta, alternarIdDelFiltro, etiquetasDelFiltro, idsDelFiltro
 import { AdministrarEtiquetas } from "./administrar-etiquetas";
 import { ColumnaDeFiltros, PanelDeFiltros, type Secciones } from "./panel-de-filtros";
 import { FiltrosRapidos } from "./filtros-rapidos";
-import { BotonAdministrarEtiquetas, FilaDeFavoritos, SeccionDeAsesores, SeccionDeCanales, SeccionDeEtapas, SeccionDeEtiquetas, SeccionDeEtiquetasDelSistema } from "./secciones-de-filtros";
+import { BotonAdministrarEtiquetas, FilaDeFavoritos, SeccionDeAsesores, SeccionDeCanales, SeccionDeEquipos, SeccionDeEtapas, SeccionDeEtiquetas, SeccionDeEtiquetasDelSistema } from "./secciones-de-filtros";
 import { BarraDeLote, BarraSuperiorDeLote } from "./barra-de-lote";
+import { useEquipos } from "@/features/team";
 import { useReacomodo } from "../hooks/use-reacomodo";
 import { useOcultos } from "../hooks/use-ocultos";
 import { MenuConfiguracion } from "./menu-configuracion";
@@ -103,7 +104,8 @@ export function ConversationList({ activeId }: { activeId?: string }) {
     window.addEventListener("keydown", alTeclear);
     return () => window.removeEventListener("keydown", alTeclear);
   });
-  const filtrosAvanzados = [filtros.channelId, filtros.assigneeId, filtros.tagId, filtros.stageId, filtros.favorite].filter(Boolean).length;
+  const { data: equipos = [] } = useEquipos();
+  const filtrosAvanzados = [filtros.channelId, filtros.assigneeId, filtros.teamId, filtros.tagId, filtros.stageId, filtros.favorite].filter(Boolean).length;
   const etiquetasElegidas = etiquetasDelFiltro(filtros.tagId);
   const nombreDeLaLista = filtros.favorite ? "Favoritos" : etiquetasElegidas.length > 1 ? `${etiquetasElegidas.length} etiquetas` : etiquetasElegidas.length === 1 ? tags?.find((t) => t.id === etiquetasElegidas[0])?.name : undefined;
   const hayFiltros = filtrosAvanzados > 0 || !!filtros.search;
@@ -157,7 +159,7 @@ export function ConversationList({ activeId }: { activeId?: string }) {
   const pantallaAmplia = useMediaQuery("(min-width: 1536px)");
   const conColumna = hayColumna && !(!!activeId && fichaAbierta && !pantallaAmplia);
   // «Todas» es volver al punto de partida: además de la vista, suelta asesores, etiquetas, favoritos y canales (la búsqueda se queda).
-  const soltarFiltros = { assigneeId: undefined, tagId: undefined, stageId: undefined, favorite: undefined, channelId: undefined };
+  const soltarFiltros = { assigneeId: undefined, teamId: undefined, tagId: undefined, stageId: undefined, favorite: undefined, channelId: undefined };
   const [administrandoEtiquetas, setAdministrandoEtiquetas] = useState(false);
   const [administrandoDelSistema, setAdministrandoDelSistema] = useState(false);
   const puedeAdministrarEtiquetas = !!account && ["OWNER", "ADMIN", "MANAGER"].includes(account.role);
@@ -183,6 +185,14 @@ export function ConversationList({ activeId }: { activeId?: string }) {
         elegidos={idsDelFiltro(filtros.assigneeId)}
         onAlternar={(id) => cambiar((actuales) => ({ assigneeId: alternarIdDelFiltro(actuales.assigneeId, id) }))}
         onQuitar={() => cambiar({ assigneeId: undefined })}
+      />
+    ),
+    equipos: (
+      <SeccionDeEquipos
+        equipos={equipos}
+        elegidos={idsDelFiltro(filtros.teamId)}
+        onAlternar={(id) => cambiar((actuales) => ({ teamId: alternarIdDelFiltro(actuales.teamId, id) }))}
+        onQuitar={() => cambiar({ teamId: undefined })}
       />
     ),
     etiquetas: (
@@ -229,7 +239,7 @@ export function ConversationList({ activeId }: { activeId?: string }) {
     setTexto("");
     cambiar({ view: vistaDePartida, archived: undefined, blocked: undefined, ...quitarFiltros });
   };
-  const quitarFiltros = { channelId: undefined, assigneeId: undefined, tagId: undefined, stageId: undefined, favorite: undefined, search: undefined };
+  const quitarFiltros = { channelId: undefined, assigneeId: undefined, teamId: undefined, tagId: undefined, stageId: undefined, favorite: undefined, search: undefined };
 
   const vacio = filtros.search
     ? { titulo: `Nada coincide con «${filtros.search}»`, descripcion: "Prueba con otra palabra del nombre, el teléfono o el mensaje." }

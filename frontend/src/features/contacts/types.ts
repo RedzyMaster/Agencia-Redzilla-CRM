@@ -53,6 +53,8 @@ export interface ContactFilters {
   /** Un responsable, `NONE` (sin responsable) o vacío (todos). */
   /** Los asesores elegidos (puede incluir `NONE` para «Sin asignar»). */
   ownerIds: string[];
+  /** Equipos elegidos. */
+  teamIds: string[];
   /** Una línea (canal conectado): vacío = todas. */
   channelId: string;
   /** Qué fecha mira el rango: cuándo entró el contacto o cuándo fue su último mensaje. */
@@ -61,10 +63,10 @@ export interface ContactFilters {
   from: string;
   to: string;
 }
-export const EMPTY_FILTERS: ContactFilters = { search: "", tagIds: [], tagMode: "any", statuses: [], sources: [], ownerIds: [], followUp: false, channelId: "", dateField: "created", from: "", to: "" };
+export const EMPTY_FILTERS: ContactFilters = { search: "", tagIds: [], tagMode: "any", statuses: [], sources: [], ownerIds: [], teamIds: [], followUp: false, channelId: "", dateField: "created", from: "", to: "" };
 /** Los filtros que la persona puso a mano: la pestaña de número (canal) es una vista, no cuenta. */
 export const countUserFilters = (f: ContactFilters) => countActiveFilters(f) - (f.channelId ? 1 : 0);
-export const countActiveFilters = (f: ContactFilters) => f.tagIds.length + f.statuses.length + f.sources.length + f.ownerIds.length + (f.from || f.to ? 1 : 0) + (f.channelId ? 1 : 0) + (f.followUp ? 1 : 0);
+export const countActiveFilters = (f: ContactFilters) => f.tagIds.length + f.statuses.length + f.sources.length + f.ownerIds.length + f.teamIds.length + (f.from || f.to ? 1 : 0) + (f.channelId ? 1 : 0) + (f.followUp ? 1 : 0);
 
 /** Cifras de la parte de arriba de la lista. */
 export interface ContactStats {

@@ -551,8 +551,8 @@ describe('Leer un archivo del cliente con Gemini', () => {
     expect(reader.read).not.toHaveBeenCalled();
   });
 
-  it('sin ninguna llave de Gemini lo dice', async () => {
-    const { leer } = lee({ withoutPlatformKey: ['gemini'] });
+  it('sin ninguna llave que lea lo dice', async () => {
+    const { leer } = lee({ withoutPlatformKey: ['gemini', 'openai'] });
     await expect(leer()).rejects.toBeInstanceOf(AiUnavailableError);
   });
 });
@@ -581,8 +581,63 @@ describe('Leer un archivo: cuenta bloqueada, llave propia y fallos', () => {
   });
 
   it('una lectura fallida queda registrada', async () => {
-    const m = montar({}, { read: vi.fn().mockRejectedValue(new AiProviderError('caído', 'gemini')) });
+    const m = montar({ withoutPlatformKey: ['openai'] }, { read: vi.fn().mockRejectedValue(new AiProviderError('caído', 'gemini')) });
     await expect(m.leer()).rejects.toBeInstanceOf(AiUnavailableError);
     expect(m.usage).toEqual([expect.objectContaining({ task: 'READ', success: false })]);
+  });
+});
+
+describe('Leer un archivo con OpenAI', () => {
+  const leido = (model: string) => ({ text: model, model, inputTokens: 1, outputTokens: 1, cachedTokens: 0 });
+  const montar = (opts: Parameters<typeof setup>[0], clase: 'audio' | 'video' = 'audio', gemini = vi.fn().mockResolvedValue(leido('g'))) => {
+    const s = setup(opts);
+    const by = s.by as Record<string, AiProvider & { serverKey?: () => string }>;
+    by.gemini.serverKey = () => 'llave-gemini';
+    by.openai.serverKey = () => 'llave-openai';
+    const openai = vi.fn().mockResolvedValue(leido('gpt-4o-mini-transcribe'));
+    const gateway = new AiGatewayService(s.prisma as never, { decrypt: (x: string) => x } as never, Object.values(by), { read: gemini } as never, { read: openai } as never);
+    const clip = { kind: clase, mimeType: clase === 'audio' ? 'audio/ogg' : 'video/mp4', data: new Uint8Array([1]) };
+    return { ...s, clip, gemini, openai, leer: () => gateway.readFile({ accountId: 'acc' }, clip) };
+  };
+
+  it('sin llave de Gemini lee OpenAI aunque ninguna respuesta vaya por él, y queda anotado con el modelo que leyó', async () => {
+    const m = montar({ withoutPlatformKey: ['gemini'] });
+    expect(await m.leer()).toBe('gpt-4o-mini-transcribe');
+    expect(m.openai).toHaveBeenCalledWith(expect.objectContaining({ model: 'gpt-4o-mini', apiKey: 'llave-openai' }));
+    expect(m.usage).toEqual([expect.objectContaining({ task: 'READ', provider: 'openai', model: 'gpt-4o-mini-transcribe', success: true })]);
+  });
+
+  it('si Gemini falla, lee OpenAI', async () => {
+    const m = montar({}, 'audio', vi.fn().mockRejectedValue(new AiProviderError('sin saldo', 'gemini')));
+    expect(await m.leer()).toBe('gpt-4o-mini-transcribe');
+    expect(m.usage.map((u) => [u.provider, u.success])).toEqual([['gemini', false], ['openai', true]]);
+  });
+
+  it('lee primero el que esté antes en la cadena de la cuenta', async () => {
+    const m = montar({ steps: [{ provider: 'openai', model: 'gpt-6-luna', apiKey: 'mia' }] });
+    await m.leer();
+    expect(m.openai).toHaveBeenCalledWith(expect.objectContaining({ model: 'gpt-6-luna', apiKey: 'mia' }));
+    expect(m.gemini).not.toHaveBeenCalled();
+  });
+
+  it('un audio en un formato que no admite no se le pide a OpenAI', async () => {
+    const m = montar({ withoutPlatformKey: ['gemini'] });
+    m.clip.mimeType = 'audio/aac';
+    await expect(m.leer()).rejects.toBeInstanceOf(AiUnavailableError);
+    expect(m.openai).not.toHaveBeenCalled();
+    expect(m.usage).toEqual([]);
+  });
+
+  it('un audio que falla queda anotado con el modelo de audio', async () => {
+    const m = montar({ withoutPlatformKey: ['gemini'] });
+    m.openai.mockRejectedValue(new AiProviderError('caído', 'openai'));
+    await expect(m.leer()).rejects.toBeInstanceOf(AiUnavailableError);
+    expect(m.usage).toEqual([expect.objectContaining({ model: 'gpt-4o-mini-transcribe', success: false })]);
+  });
+
+  it('un video no se le pide a OpenAI', async () => {
+    const m = montar({ withoutPlatformKey: ['gemini'] }, 'video');
+    await expect(m.leer()).rejects.toBeInstanceOf(AiUnavailableError);
+    expect(m.openai).not.toHaveBeenCalled();
   });
 });

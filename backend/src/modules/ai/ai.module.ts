@@ -23,6 +23,7 @@ import { PlatformAiKeysService } from './platform-ai-keys.service.js';
 import { FileReaderService } from './file-reader.service.js';
 import { DescargaDePaginas } from './web-site.js';
 import { GeminiReader } from './providers/gemini-reader.js';
+import { OpenAiReader } from './providers/openai-reader.js';
 import { AiProcessor } from './ai.processor.js';
 import { AI_PROVIDERS } from './providers/ai-provider.js';
 import { AnthropicProvider } from './providers/anthropic.provider.js';
@@ -52,6 +53,7 @@ const providers = [AnthropicProvider, OpenAiProvider, GeminiProvider, OpenRouter
     FileReaderService,
     DescargaDePaginas,
     GeminiReader,
+    OpenAiReader,
     AgentService,
     AiProcessor,
     AiInsightsService,

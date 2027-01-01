@@ -1082,3 +1082,12 @@ Opciones   — (a) un color por cuenta; (b) cada persona elige en su navegador.
 Decisión   — (b). «Por defecto» es verde suave; «Color de la marca» queda en la tuerca de la bandeja.
 Why        — Lo eligió la persona responsable (2026-12-31).
 También    — Solo el primer mensaje de cada tanda lleva punta y la hora repetida se muestra una vez. En la ficha, «Origen» reemplaza a «Etiquetas», que siguen en el encabezado del chat.
+
+## 2027-01-01 — Un solo encabezado para todas las páginas  (feature: encabezados-unificados)
+
+Contexto   — Había cuatro encabezados con tamaños y órdenes distintos, y varias páginas con el título antiguo.
+Opciones   — (a) bloque oscuro con Redzy en todas; (b) el título en todas y el bloque solo donde aporta.
+Decisión   — (b). El modelo es el Resumen. La Bandeja conserva su encabezado.
+Why        — Lo eligió la persona responsable (2027-01-01): identidad pareja sin empujar listas y tableros hacia abajo.
+Regla      — Toda página nueva usa `Encabezado` de `features/shell/components/encabezado.tsx`.
+También    — El Embudo vuelve a mostrar su título, que estaba oculto.

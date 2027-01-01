@@ -5,7 +5,7 @@ import { Bot, CalendarPlus, MessageSquarePlus, Plus, Sparkles, UserPlus } from "
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, Skeleton } from "@/components/ui/primitives";
 import { PageContainer } from "@/components/layout/page-header";
-import { Mascot } from "@/components/brand/brand";
+import { Encabezado, Heroe } from "@/features/shell/components/encabezado";
 import { useActiveAccount, useSession } from "@/features/auth/store/session.store";
 import { useTasks } from "@/features/tasks";
 import { formatMoney } from "@/lib/format";
@@ -48,51 +48,46 @@ function ResumenCompleto() {
 
   return (
     <PageContainer className="space-y-6">
+      <Encabezado seccion="Resumen" titulo="Tu negocio," resalte="de un vistazo" />
       {isAdvisor ? null : <PrimerosPasos />}
 
-      <div data-testid="saludo" data-compacto={conPasos} className={cn("relative overflow-hidden rounded-2xl bg-[#141414] px-6 py-6 text-white md:px-8", conPasos && "max-md:px-4 max-md:py-3")}>
-        <div className="pointer-events-none absolute -top-24 -right-10 size-72 rounded-full bg-brand opacity-30 blur-[90px]" />
-        <div className="relative flex items-center justify-between gap-6">
-          <div>
-            <p className="text-sm text-zinc-400">{greeting()},</p>
-            <h1 className={cn("font-display text-3xl font-extrabold tracking-tight", conPasos && "max-md:text-xl")}>{firstName} 👋</h1>
-            <p className={cn("mt-2 max-w-xl text-sm text-zinc-300", conPasos && "max-md:hidden")}>
-              {isAdvisor && basico
-                ? "Empieza por los chats que están esperando respuesta."
-                : isAdvisor
-                ? `Hoy tienes ${today?.length ?? 0} seguimientos. Empieza por lo vencido y deja programada la siguiente acción en cada chat.`
-                : (insight ?? "Aquí tienes cómo va la cuenta y lo que necesita tu atención.")}
-            </p>
-            <div className={cn("mt-4 flex flex-wrap gap-2", conPasos && "max-md:hidden")}>
-              <Button size="sm" variant="primary" asChild>
-                <Link href="/bandeja">
-                  <MessageSquarePlus /> Ir a la bandeja
-                </Link>
-              </Button>
-              <Button size="sm" className="border-white/10 bg-white/10 text-white hover:bg-white/15" asChild>
-                <Link href="/contactos?nuevo=1">
-                  <UserPlus /> Nuevo contacto
-                </Link>
-              </Button>
-              {basico ? null : (
-                <Button size="sm" className="border-white/10 bg-white/10 text-white hover:bg-white/15" asChild>
-                  <Link href="/pipeline?nueva=1">
-                    <Plus /> Nueva oportunidad
-                  </Link>
-                </Button>
-              )}
-              {basico ? null : (
-                <Button size="sm" className="border-white/10 bg-white/10 text-white hover:bg-white/15" asChild>
-                  <Link href="/seguimientos">
-                    <CalendarPlus /> Programar seguimiento
-                  </Link>
-                </Button>
-              )}
-            </div>
-          </div>
-          <Mascot pose="trabajando" size={136} className="hidden shadow-2xl ring-1 ring-white/10 md:block" />
+      <Heroe imagen="/redzy/resumen/surf.webp" ocultarImagenEnCelular data-testid="saludo" data-compacto={conPasos} className={cn(conPasos && "max-md:p-3")}>
+        <p className="text-sm text-[#f3c6c8]">{greeting()},</p>
+        <h2 className={cn("font-display text-[19px] font-extrabold tracking-tight md:text-3xl", conPasos && "max-md:text-base")}>{firstName} 👋</h2>
+        <p className={cn("mt-2 max-w-xl text-sm text-zinc-300", conPasos && "max-md:hidden")}>
+          {isAdvisor && basico
+            ? "Empieza por los chats que están esperando respuesta."
+            : isAdvisor
+            ? `Hoy tienes ${today?.length ?? 0} seguimientos. Empieza por lo vencido y deja programada la siguiente acción en cada chat.`
+            : (insight ?? "Aquí tienes cómo va la cuenta y lo que necesita tu atención.")}
+        </p>
+        <div className={cn("mt-4 flex flex-wrap gap-2", conPasos && "max-md:hidden")}>
+          <Button size="sm" variant="primary" asChild>
+            <Link href="/bandeja">
+              <MessageSquarePlus /> Ir a la bandeja
+            </Link>
+          </Button>
+          <Button size="sm" className="border-white/10 bg-white/10 text-white hover:bg-white/15" asChild>
+            <Link href="/contactos?nuevo=1">
+              <UserPlus /> Nuevo contacto
+            </Link>
+          </Button>
+          {basico ? null : (
+            <Button size="sm" className="border-white/10 bg-white/10 text-white hover:bg-white/15" asChild>
+              <Link href="/pipeline?nueva=1">
+                <Plus /> Nueva oportunidad
+              </Link>
+            </Button>
+          )}
+          {basico ? null : (
+            <Button size="sm" className="border-white/10 bg-white/10 text-white hover:bg-white/15" asChild>
+              <Link href="/seguimientos">
+                <CalendarPlus /> Programar seguimiento
+              </Link>
+            </Button>
+          )}
         </div>
-      </div>
+      </Heroe>
 
       {isAdvisor ? (
         <div className={cn("grid grid-cols-1 gap-6", !basico && "lg:grid-cols-[1.4fr_1fr]")}>

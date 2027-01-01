@@ -6,11 +6,12 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useState } from "react";
-import { Activity, AlertTriangle, ArrowLeft, AtSign, CreditCard, History, Paperclip, User, CalendarClock, Fingerprint, Mail, Maximize2, MessageCircle, Phone, Radio, Star, StickyNote, Trophy } from "lucide-react";
+import { Activity, AlertTriangle, AtSign, CreditCard, History, Paperclip, User, CalendarClock, Fingerprint, Mail, Maximize2, MessageCircle, Phone, Radio, Star, StickyNote, Trophy } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useRaya } from "./raya-pestana";
 import { Avatar, Badge, Card, CardHeader, Skeleton } from "@/components/ui/primitives";
 import { PageContainer } from "@/components/layout/page-header";
+import { Encabezado } from "@/features/shell/components/encabezado";
 import { puede } from "@/features/auth/permisos";
 import { useActiveAccount, useSession } from "@/features/auth/store/session.store";
 import { ChannelIcon } from "@/features/inbox/components/channel-icon";
@@ -141,9 +142,7 @@ export function ContactProfilePage({ personId, variant = "page", onChat, canalId
           <Maximize2 className="size-3.5" /> Abrir en página completa
         </Link>
       ) : (
-        <Link href={volver?.href ?? "/contactos"} className="inline-flex items-center gap-1 text-sm text-muted hover:text-foreground">
-          <ArrowLeft className="size-4" /> {volver?.nombre ?? "Contactos"}
-        </Link>
+        <Encabezado seccion="Ficha" titulo="Todo sobre" resalte="tu cliente" volver={{ href: volver?.href ?? "/contactos", nombre: volver?.nombre ?? "Contactos" }} />
       )}
 
       {/* Encabezado: nombre grande, etapa, dueño, puntaje y accesos directos */}
@@ -153,7 +152,7 @@ export function ContactProfilePage({ personId, variant = "page", onChat, canalId
           <Avatar name={person.name} size={68} />
         </span>
         <div className="min-w-0 flex-1">
-          <h1 className="font-display text-xl font-bold tracking-tight sm:text-[26px]">{person.name ?? "Sin nombre"}</h1>
+          <h2 className="font-display text-xl font-bold tracking-tight sm:text-[26px]">{person.name ?? "Sin nombre"}</h2>
           <div className="mt-1 flex flex-wrap items-center gap-2 text-[13px] text-muted">
             {person.source ? (
               <span className="inline-flex items-center gap-1.5 font-medium text-foreground" title="De dónde llegó la primera vez">

@@ -8,7 +8,8 @@ import { ChevronLeft, ChevronRight, History, Plus, Star } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Avatar, Skeleton } from "@/components/ui/primitives";
 import { Dialog } from "@/components/ui/overlays";
-import { PageContainer, PageHeader } from "@/components/layout/page-header";
+import { PageContainer } from "@/components/layout/page-header";
+import { Encabezado } from "@/features/shell/components/encabezado";
 import { EmptyState } from "@/components/brand/brand";
 import { useActiveAccount } from "@/features/auth/store/session.store";
 import { formatPhone, timeAgo } from "@/lib/format";
@@ -102,10 +103,11 @@ export function ContactsPage() {
 
   return (
     <PageContainer className="space-y-5">
-      <PageHeader
-        title="Contactos"
-        description="Tu base de datos en un solo lugar, gestiona a tus clientes de la mejor manera."
-        actions={
+      <Encabezado 
+        seccion="Contactos"
+        titulo="Tus clientes,"
+        resalte="en un solo lugar"
+        acciones={
           <div className="flex flex-wrap items-center gap-2">
             {gestiona ? (
               <Button variant="secondary" onClick={() => setHistorial(true)}>

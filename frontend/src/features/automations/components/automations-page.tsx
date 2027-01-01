@@ -6,7 +6,8 @@ import { useState } from "react";
 import { Plus, Workflow, Zap } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge, Card, Skeleton, Switch } from "@/components/ui/primitives";
-import { PageContainer, PageHeader } from "@/components/layout/page-header";
+import { PageContainer } from "@/components/layout/page-header";
+import { Encabezado } from "@/features/shell/components/encabezado";
 import { EmptyState } from "@/components/brand/brand";
 import { timeAgo } from "@/lib/format";
 import { useAutomationMutations, useAutomations } from "../hooks/use-automations";
@@ -22,10 +23,12 @@ export function AutomationsPage() {
 
   return (
     <PageContainer className="space-y-6">
-      <PageHeader
-        title="Automatizaciones"
-        description="Reglas «cuando pase esto, haz esto»: palabras clave, condiciones, esperas, acciones y webhooks."
-        actions={
+      <Encabezado 
+        seccion="Automatizaciones"
+        titulo="Tu negocio,"
+        resalte="en automático"
+        detalle="Reglas «cuando pase esto, haz esto»."
+        acciones={
           <Button variant="primary" className="max-md:h-11" asChild>
             <Link href="/automatizaciones/nueva">
               <Plus /> Nueva automatización

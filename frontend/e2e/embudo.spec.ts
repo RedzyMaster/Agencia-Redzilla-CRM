@@ -415,9 +415,9 @@ test.describe("Embudo de ventas", () => {
     expect(Math.abs(cajaCompacta.y + cajaCompacta.height / 2 - fila)).toBeLessThan(8);
     const cajaBuscar = (await app.locator("#buscar-embudo").boundingBox())!;
     expect(cajaCompacta.x).toBeGreaterThan(cajaBuscar.x + cajaBuscar.width);
-    // Ya no hay selector de línea ni título grande: arriba van las pestañas, el buscador y los botones.
+    // Ya no hay selector de línea: arriba van el título, las pestañas, el buscador y los botones.
     await expect(app.getByLabel("Línea", { exact: true })).toHaveCount(0);
-    await expect(app.getByRole("heading", { name: "Embudo de ventas" })).toHaveClass(/sr-only/); // existe para lectores de pantalla, no se ve
+    await expect(app.getByRole("heading", { name: /Embudo de ventas/, level: 1 })).toBeVisible();
   });
 
   test("la tarjeta no trae valor en dinero ni franja lateral; la elegida se pinta de color y el resumen del cliente va en la tarjeta", async ({ app, isMobile }) => {

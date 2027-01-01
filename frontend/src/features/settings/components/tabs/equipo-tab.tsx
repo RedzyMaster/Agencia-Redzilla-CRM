@@ -8,7 +8,7 @@ import { Dialog } from "@/components/ui/overlays";
 import { Aviso, Avatar, Badge, Input, Skeleton } from "@/components/ui/primitives";
 import { nombreDeRol, puede } from "@/features/auth/permisos";
 import { useActiveAccount, useSession } from "@/features/auth/store/session.store";
-import { BOTON_DEL_HEROE, Heroe } from "@/features/shell/components/piezas-cuenta";
+import { BOTON_DEL_HEROE, Heroe } from "@/features/shell/components/encabezado";
 import { useUsoDelPlan } from "@/features/shell/hooks/use-cobro";
 import { PRESENCE_COLOR, PRESENCE_LABEL, useCarga, useMembers, useTeamMutations, type Carga, type Invitacion, type Member } from "@/features/team";
 import { cn } from "@/lib/utils";

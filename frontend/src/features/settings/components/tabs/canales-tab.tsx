@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/overlays";
 import { Aviso, Badge, Card, CardHeader, Skeleton, Switch, Tip } from "@/components/ui/primitives";
 import { EmptyState } from "@/components/brand/brand";
-import { BOTON_DEL_HEROE, Heroe } from "@/features/shell/components/piezas-cuenta";
+import { BOTON_DEL_HEROE, Heroe } from "@/features/shell/components/encabezado";
 import { useNumeroSoporte } from "@/features/shell/hooks/use-numero-soporte";
 import { enlaceDeAyuda } from "@/features/shell/soporte";
 import { useActiveAccount } from "@/features/auth/store/session.store";

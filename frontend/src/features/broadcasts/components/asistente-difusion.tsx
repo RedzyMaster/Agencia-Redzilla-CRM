@@ -23,7 +23,8 @@ import { PasoAudiencia } from "./paso-audiencia";
 import { PasoDatos } from "./paso-datos";
 import { PasoPlantilla } from "./paso-plantilla";
 import { impedimento, PasoRevisar, type Cuando } from "./paso-revisar";
-import { entero, personas, tarjeta, Titulo } from "./piezas";
+import { Encabezado } from "@/features/shell/components/encabezado";
+import { entero, personas, tarjeta } from "./piezas";
 
 const PASOS = ["Plantilla", "Contenido", "Personas", "Enviar"] as const;
 
@@ -208,10 +209,11 @@ function Asistente({ inicial, aviso }: { inicial: Borrador; aviso: string | null
 
   return (
     <div className="space-y-4">
-      <Titulo
-        inicio="Nueva"
-        rojo="difusión"
-        volver="/difusiones"
+      <Encabezado
+        seccion="Crear"
+        titulo="Nueva"
+        resalte="difusión"
+        volver={{ href: "/difusiones", nombre: "Difusiones" }}
         acciones={
           <Button type="button" variant="secondary" onClick={salir} disabled={crear.isPending}>
             Cancelar

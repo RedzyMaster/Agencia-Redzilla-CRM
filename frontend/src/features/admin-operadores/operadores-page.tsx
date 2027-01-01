@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { PageContainer } from "@/components/layout/page-header";
+import { Encabezado } from "@/features/shell/components/encabezado";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Textarea } from "@/components/ui/primitives";
 import { Dialog } from "@/components/ui/overlays";
@@ -61,11 +63,8 @@ export function OperadoresPage() {
   const sinSesionDeAdmin = lista.error instanceof ApiError && lista.error.status === 403;
 
   return (
-    <div className="mx-auto w-full max-w-3xl space-y-4 p-4 md:p-6">
-      <header>
-        <h1 className="font-display text-xl font-bold">Operadores</h1>
-        <p className="text-sm text-muted">Quienes administran la plataforma entran con contraseña y un código de su teléfono.</p>
-      </header>
+    <PageContainer className="space-y-4">
+      <Encabezado plataforma seccion="Operadores" titulo="Quién administra" resalte="la plataforma" detalle="Entran con contraseña y un código de su teléfono." />
       {lista.isLoading ? <p role="status" className="text-sm text-muted">Cargando…</p> : null}
       {lista.error ? (
         <p role="alert" className="rounded-xl border border-border bg-surface p-4 text-sm">
@@ -146,6 +145,6 @@ export function OperadoresPage() {
           </form>
         </Dialog>
       ) : null}
-    </div>
+    </PageContainer>
   );
 }

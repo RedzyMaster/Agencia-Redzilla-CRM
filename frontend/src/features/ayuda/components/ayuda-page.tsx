@@ -10,7 +10,8 @@ import { useActiveAccount, useSession } from "@/features/auth/store/session.stor
 import { VentanaDeBienvenida } from "@/features/bienvenida/components/ventana-de-bienvenida";
 import { useTour } from "@/features/bienvenida/store/tour.store";
 import { esPlanDemo } from "@/features/shell/planes";
-import { BOTON_DEL_HEROE, Cabecera, Fila, Heroe, PestanasDeCuenta, Titulo } from "@/features/shell/components/piezas-cuenta";
+import { BOTON_DEL_HEROE, Encabezado, Heroe } from "@/features/shell/components/encabezado";
+import { Cabecera, Fila, PestanasDeCuenta } from "@/features/shell/components/piezas-cuenta";
 import { useNumeroSoporte } from "@/features/shell/hooks/use-numero-soporte";
 import { enlaceDeAyuda, enlaceDeSoporte } from "@/features/shell/soporte";
 import { cn } from "@/lib/utils";
@@ -153,8 +154,8 @@ export function AyudaPage() {
 
   return (
     <PageContainer className="space-y-4">
+      <Encabezado seccion="Centro de ayuda" titulo="¿En qué te" resalte="ayudamos?" />
       <PestanasDeCuenta />
-      <Titulo sobre={cuenta ? `${cuenta.name} · Centro de ayuda` : "Centro de ayuda"} titulo="¿En qué te" resalte="ayudamos?" />
 
       <Heroe
         imagen="/redzy/informes/inventor.webp"

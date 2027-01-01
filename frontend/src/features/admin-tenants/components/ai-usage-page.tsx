@@ -7,7 +7,8 @@ import { es } from "date-fns/locale";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge, Card, CardHeader, Input, Select, Skeleton } from "@/components/ui/primitives";
-import { PageContainer, PageHeader } from "@/components/layout/page-header";
+import { PageContainer } from "@/components/layout/page-header";
+import { Encabezado } from "@/features/shell/components/encabezado";
 import { formatNumber, formatUsd } from "@/lib/format";
 import { useAdminAccounts, useAdminMutations, useModelPrices, usePlatformUsage } from "../hooks/use-admin";
 
@@ -24,10 +25,11 @@ export function AiUsagePage() {
 
   return (
     <PageContainer className="space-y-6">
-      <PageHeader
-        title="Consumo de IA"
-        description="Cada llamada registra cuenta, conversación, tarea, modelo, tokens y el precio vigente. Base para cobrar a cada empresa lo que consumió."
-        actions={
+      <Encabezado plataforma
+        seccion="Consumo de IA"
+        titulo="Lo que gasta"
+        resalte="la IA"
+        acciones={
           <Select value={accountId} onChange={(e) => setAccountId(e.target.value)} className="h-11 w-full text-base sm:h-10 sm:w-60 sm:text-sm">
             <option value="">Todas las empresas</option>
             {accounts?.map((a) => (

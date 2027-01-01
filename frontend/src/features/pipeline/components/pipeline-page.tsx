@@ -9,6 +9,7 @@ import { Badge, Segmented, Skeleton } from "@/components/ui/primitives";
 import { useActiveAccount } from "@/features/auth/store/session.store";
 import { useMemberMap } from "@/features/team";
 import { formatMoney, timeAgo } from "@/lib/format";
+import { Encabezado } from "@/features/shell/components/encabezado";
 import { cn } from "@/lib/utils";
 import { pipelineService } from "../api/pipeline.service";
 import { useAjusteLocal } from "../hooks/use-ajuste-local";
@@ -114,7 +115,7 @@ export function PipelinePage() {
     <div className={cn("flex h-full flex-col transition-[padding] duration-300 ease-out", conChat && conFicha && "lg:pr-[min(700px,50vw)]", conChat && !conFicha && "lg:pr-[min(760px,56vw)]", !conChat && conFicha && "lg:pr-[min(600px,42vw)]")}>
       {/* La parte de arriba (título, embudos, búsqueda y filtros) va en blanco, separada del tablero gris. */}
       <div className="border-b border-border bg-surface px-4 pt-5 pb-4 shadow-[0_6px_14px_-12px_rgb(0_0_0/0.25)] md:px-8 md:pt-6">
-        <h1 className="sr-only">Embudo de ventas</h1>
+        <Encabezado seccion="Embudo de ventas" titulo="Tus ventas," resalte="paso a paso" className="mb-3" />
         <div className="space-y-3">
           {pipelines ? <SelectorDeEmbudos pipelines={pipelines} activoId={embudoActivo?.id ?? ""} onElegir={setEmbudoElegido} crearPedido={crearPedido} /> : null}
           <BarraDeFiltros

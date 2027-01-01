@@ -1,14 +1,14 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { ArrowLeft, Clock, Plus, Trash2, UserPlus } from "lucide-react";
+import { Clock, Plus, Trash2, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { HojaInferior } from "@/components/ui/hoja-inferior";
 import { Badge, Card, Field, Input, Select, Skeleton, Textarea } from "@/components/ui/primitives";
 import { PageContainer } from "@/components/layout/page-header";
+import { Encabezado, partirNombre } from "@/features/shell/components/encabezado";
 import { plantillaYaNoDisponible, plantillasAutomaticas } from "@/features/automations/lib/plantillas-automaticas";
 import { useContacts, useTags } from "@/features/contacts/hooks/use-contacts";
 import { useTemplates } from "@/features/inbox/hooks/use-inbox";
@@ -65,14 +65,12 @@ function Editor({ id, data }: { id: string; data?: Sequence }) {
 
   return (
     <PageContainer className="space-y-5">
-      <div className="flex flex-wrap items-center gap-2">
-        <Button variant="ghost" size="lg" asChild>
-          <Link href="/secuencias" aria-label="Volver a las secuencias">
-            <ArrowLeft /> Secuencias
-          </Link>
-        </Button>
-        {data ? <Badge tone={data.isActive ? "success" : "neutral"}>{data.isActive ? "Encendida" : "Apagada"}</Badge> : null}
-      </div>
+      <Encabezado
+        seccion={data ? "Editar" : "Crear"}
+        {...partirNombre(data?.name ?? "Nueva secuencia")}
+        volver={{ href: "/secuencias", nombre: "Secuencias" }}
+        acciones={data ? <Badge tone={data.isActive ? "success" : "neutral"}>{data.isActive ? "Encendida" : "Apagada"}</Badge> : null}
+      />
 
       <Card className="space-y-4 p-4">
         <Field label="Nombre">

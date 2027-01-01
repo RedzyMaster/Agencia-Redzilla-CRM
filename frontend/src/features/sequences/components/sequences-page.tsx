@@ -4,7 +4,8 @@ import Link from "next/link";
 import { ListOrdered, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge, Card, Skeleton } from "@/components/ui/primitives";
-import { PageContainer, PageHeader } from "@/components/layout/page-header";
+import { PageContainer } from "@/components/layout/page-header";
+import { Encabezado } from "@/features/shell/components/encabezado";
 import { EmptyState } from "@/components/brand/brand";
 import { useSequenceMutations, useSequences } from "../hooks/use-sequences";
 
@@ -14,10 +15,12 @@ export function SequencesPage() {
 
   return (
     <PageContainer className="space-y-6">
-      <PageHeader
-        title="Secuencias"
-        description="Una serie de mensajes con esperas por días. Se detiene sola si el contacto responde."
-        actions={
+      <Encabezado 
+        seccion="Secuencias"
+        titulo="Mensajes que"
+        resalte="salen solos"
+        detalle="Una serie con esperas por días. Se detiene si el contacto responde."
+        acciones={
           <Button variant="primary" size="lg" asChild>
             <Link href="/secuencias/nueva">
               <Plus /> Nueva secuencia

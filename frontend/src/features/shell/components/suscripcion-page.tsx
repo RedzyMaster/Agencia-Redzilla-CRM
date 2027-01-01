@@ -8,7 +8,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Aviso, Card } from "@/components/ui/primitives";
 import { PageContainer } from "@/components/layout/page-header";
-import { BOTON_DEL_HEROE, Cabecera, Dato, Heroe, PestanasDeCuenta, Titulo } from "./piezas-cuenta";
+import { BOTON_DEL_HEROE, Encabezado, Heroe } from "./encabezado";
+import { Cabecera, Dato, PestanasDeCuenta } from "./piezas-cuenta";
 import { aCsv } from "@/lib/csv";
 import { descargarArchivo } from "@/features/contacts/descargar-archivo";
 import { useNumeroSoporte } from "../hooks/use-numero-soporte";
@@ -236,8 +237,8 @@ export function SuscripcionPage() {
 
   return (
     <PageContainer className="space-y-4">
+      <Encabezado seccion="Suscripción" titulo="Tu plan," resalte={comoVa} />
       <PestanasDeCuenta />
-      <Titulo sobre={cuenta?.name ? `${cuenta.name} · Suscripción` : "Suscripción"} titulo="Tu plan," resalte={comoVa} />
       {vuelta ? <VueltaDeBold id={vuelta} /> : null}
       {avisoVisible ? <Aviso tone={estado === "activo" ? "info" : estado === "vence" ? "warning" : "danger"}>{aviso}</Aviso> : null}
       {ultimoFallo ? <Aviso tone="danger">Tu último cobro no se pudo completar. Vuelve a intentarlo con «Pagar»; si el problema sigue, escríbenos.</Aviso> : null}

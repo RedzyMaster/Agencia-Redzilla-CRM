@@ -20,8 +20,9 @@ import {
   type Node,
   type NodeProps,
 } from "@xyflow/react";
-import { ArrowLeft, Clock, CornerDownRight, GitBranch, MessageSquareMore, Play, Plus, Trash2, Zap } from "lucide-react";
+import { Clock, CornerDownRight, GitBranch, MessageSquareMore, Play, Plus, Trash2, Zap } from "lucide-react";
 import { toast } from "sonner";
+import { Encabezado } from "@/features/shell/components/encabezado";
 import { Button } from "@/components/ui/button";
 import { HojaInferior } from "@/components/ui/hoja-inferior";
 import { Badge, Card, Field, Input, Select, Switch, Textarea } from "@/components/ui/primitives";
@@ -461,24 +462,31 @@ function Builder({ id, automation }: { id: string; automation?: Automation }) {
 
   return (
     <div className="flex h-full flex-col">
-      <header className="flex flex-wrap items-center gap-3 border-b border-border bg-surface px-4 py-3">
-        <Link href="/automatizaciones" className="rounded-md p-1.5 text-muted hover:bg-surface-2 max-md:grid max-md:size-11 max-md:place-items-center" aria-label="Volver">
-          <ArrowLeft className="size-5" />
-        </Link>
+      <div className="space-y-3 border-b border-border bg-surface px-4 pt-5 pb-4 md:px-8 md:pt-6">
+        <Encabezado
+          seccion={isNew ? "Crear" : "Editar"}
+          titulo="Diseña tu"
+          resalte="automatización"
+          volver={{ href: "/automatizaciones", nombre: "Automatizaciones" }}
+          acciones={
+            <>
+              <label className="flex items-center gap-2 text-sm max-md:min-h-11">
+                {isActive ? <Badge tone="success">Activa</Badge> : <Badge>Apagada</Badge>}
+                <Switch checked={isActive} onCheckedChange={setIsActive} label="Activa" />
+              </label>
+              {!isNew ? (
+                <Button variant="ghost" size="icon" className="max-md:size-11" onClick={() => remove.mutate(id, { onSuccess: () => router.replace("/automatizaciones") })} aria-label="Eliminar">
+                  <Trash2 />
+                </Button>
+              ) : null}
+              <Button variant="primary" onClick={save} loading={guardando} className="max-md:h-11">
+                Guardar
+              </Button>
+            </>
+          }
+        />
         <Input value={name} onChange={(e) => setName(e.target.value)} className="h-9 max-w-md font-semibold max-md:h-11 max-md:min-w-0 max-md:flex-1 max-md:text-base" />
-        <label className="ml-auto flex items-center gap-2 text-sm max-md:min-h-11">
-          {isActive ? <Badge tone="success">Activa</Badge> : <Badge>Apagada</Badge>}
-          <Switch checked={isActive} onCheckedChange={setIsActive} label="Activa" />
-        </label>
-        {!isNew ? (
-          <Button variant="ghost" size="icon" className="max-md:size-11" onClick={() => remove.mutate(id, { onSuccess: () => router.replace("/automatizaciones") })} aria-label="Eliminar">
-            <Trash2 />
-          </Button>
-        ) : null}
-        <Button variant="primary" onClick={save} loading={guardando} className="max-md:h-11">
-          Guardar
-        </Button>
-      </header>
+      </div>
       {escritorio ? (
         <div className="flex min-h-0 flex-1">
           <aside className="scroll-thin w-52 shrink-0 space-y-1 overflow-y-auto border-r border-border bg-surface p-3">

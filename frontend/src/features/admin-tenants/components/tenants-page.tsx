@@ -7,7 +7,8 @@ import { Button } from "@/components/ui/button";
 import { Aviso, Card, CardHeader, Field, Input, Select, Skeleton } from "@/components/ui/primitives";
 import { Dialog } from "@/components/ui/overlays";
 import { PERIODOS, valorConCatalogo } from "@/features/shell/planes";
-import { PageContainer, PageHeader } from "@/components/layout/page-header";
+import { PageContainer } from "@/components/layout/page-header";
+import { Encabezado } from "@/features/shell/components/encabezado";
 import { origenClientes } from "@/lib/modo-admin";
 import { formatNumber, formatUsd, timeAgo } from "@/lib/format";
 import type { AdminAccount } from "../api/admin.service";
@@ -58,10 +59,11 @@ export function TenantsPage() {
 
   return (
     <PageContainer className="space-y-6">
-      <PageHeader
-        title="Empresas"
-        description="Plataforma → agencias (marca blanca) → cuentas de clientes, cada una con sus datos aislados."
-        actions={
+      <Encabezado plataforma
+        seccion="Empresas"
+        titulo="Tus empresas,"
+        resalte="al día"
+        acciones={
           <>
             <Button className="h-11 sm:h-10" onClick={() => setNewAgency(true)}>
               <Building2 /> Nueva agencia

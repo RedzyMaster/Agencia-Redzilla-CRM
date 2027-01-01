@@ -1,6 +1,7 @@
 "use client";
 
-import { PageContainer, PageHeader } from "@/components/layout/page-header";
+import { PageContainer } from "@/components/layout/page-header";
+import { Encabezado } from "@/features/shell/components/encabezado";
 import { GruposDeSoporte } from "./grupos-de-soporte";
 import { NumeroDeAsistencia } from "./numero-de-asistencia";
 import { VideosDeCapacitacion } from "./videos-de-capacitacion";
@@ -9,7 +10,7 @@ import { VideosDeCapacitacion } from "./videos-de-capacitacion";
 export function SoportePage() {
   return (
     <PageContainer className="space-y-6">
-      <PageHeader title="Soporte" description="El grupo de WhatsApp de cada cuenta que paga, el número de asistencia y los videos de capacitación." />
+      <Encabezado plataforma seccion="Soporte" titulo="Ayuda para" resalte="cada cuenta" />
       <GruposDeSoporte />
       <NumeroDeAsistencia />
       <VideosDeCapacitacion />

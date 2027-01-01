@@ -29,7 +29,7 @@ const agente = (id: string, name: string, x: Partial<Agente> = {}): Agente => ({
   tone: null,
   knowledgeBase: "",
   qualificationCriteria: [],
-  replyDelaySeconds: 8,
+  replyDelaySeconds: 0,
   actions: [],
   ...x,
 });
@@ -171,6 +171,45 @@ test.describe("Agentes (dueño)", () => {
         { role: "assistant", content: "Respuesta a: Hola" },
       ],
     });
+  });
+
+  test("el chat de prueba muestra el mensaje al instante y junta los seguidos antes de responder", async ({ app }) => {
+    const estado = await simular(app);
+    estado.agentes[0].replyDelaySeconds = 3;
+    await abrir(app, "/agente-ia?agente=a1");
+    const chat = app.getByTestId("chat-de-prueba");
+    const caja = chat.getByLabel("Mensaje de prueba");
+    for (const texto of ["hola", "quiero precios"]) {
+      await caja.fill(texto);
+      await caja.press("Enter");
+      await expect(chat.getByText(texto, { exact: true })).toBeVisible();
+      await expect(caja).toHaveValue("");
+    }
+    await expect(chat.getByRole("status")).toContainText("espera");
+    expect(estado.enviados).toEqual([]);
+    await expect(chat).toContainText("Respuesta a: hola", { timeout: 10_000 });
+    expect(estado.enviados.map((x) => x.cuerpo)).toEqual([{ message: "hola\nquiero precios", history: [] }]);
+  });
+
+  test("si una respuesta falla, lo escrito mientras tanto también se contesta", async ({ app }) => {
+    await simular(app);
+    await abrir(app, "/agente-ia?agente=a1");
+    let intentos = 0;
+    await app.route(/\/api\/ai\/agents\/a1\/preview$/, async (route) => {
+      if (++intentos > 1) return route.fallback();
+      await new Promise((r) => setTimeout(r, 1500));
+      return route.fulfill({ status: 500, json: { message: "sin cupo" } });
+    });
+    const chat = app.getByTestId("chat-de-prueba");
+    const caja = chat.getByLabel("Mensaje de prueba");
+    await caja.fill("hola");
+    await caja.press("Enter");
+    await expect(chat.getByRole("status")).toContainText("respondiendo");
+    await caja.fill("precios");
+    await caja.press("Enter");
+    await expect(chat).toContainText("Respuesta a: hola", { timeout: 10_000 });
+    await expect(chat).toContainText("precios");
+    expect(intentos).toBe(2);
   });
 
   test("un paso completo llega plegado y se abre al tocarlo", async ({ app }) => {

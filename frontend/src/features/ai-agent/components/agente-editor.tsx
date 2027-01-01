@@ -325,7 +325,7 @@ function Formulario({ agente, agentes, canEdit, volver, abrir }: Props & { agent
           </Avanzado>
         </div>
 
-        <ChatDePrueba agenteId={agente.id} sinGuardar={sucio} />
+        <ChatDePrueba agenteId={agente.id} sinGuardar={sucio} espera={agente.replyDelaySeconds} />
       </div>
 
       <Dialog

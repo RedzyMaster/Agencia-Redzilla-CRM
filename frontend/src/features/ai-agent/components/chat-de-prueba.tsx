@@ -26,13 +26,14 @@ export function ChatDePrueba({ agenteId, sinGuardar, espera }: { agenteId: strin
   const [turnos, setTurnos] = useState<Turno[]>([]);
   const [texto, setTexto] = useState("");
   const [punto, setPunto] = useState<string | null>(null);
-  const [fallo, setFallo] = useState(false);
+  /** El último mensaje del lote que falló: ese no se reintenta solo, lo que llegue después sí. */
+  const [falloEn, setFalloEn] = useState<number | null>(null);
+  const lista = useRef<HTMLDivElement>(null);
   const archivo = useRef<HTMLInputElement>(null);
   const siguiente = useRef(0);
 
   const agregar = (turno: Omit<Turno, "id">) => {
     const id = ++siguiente.current;
-    setFallo(false);
     setTurnos((t) => [...t, { ...turno, id }]);
     return id;
   };
@@ -67,15 +68,15 @@ export function ChatDePrueba({ agenteId, sinGuardar, espera }: { agenteId: strin
         return [...puestos.slice(0, detras), respuesta, ...puestos.slice(detras)];
       });
     },
-    onError: (e) => {
-      setFallo(true);
+    onError: (e, lote) => {
+      setFalloEn(lote.at(-1)!.id);
       toast.error(e.message);
     },
   });
 
   // La cuenta vuelve a empezar con cada mensaje nuevo, como en un chat real.
   const ultimoPendiente = pendientes.at(-1)?.id;
-  const listo = !!ultimoPendiente && !leyendo && !probar.isPending && !fallo;
+  const listo = !!ultimoPendiente && !leyendo && !probar.isPending && ultimoPendiente !== falloEn;
   const responder = useRef(() => {});
   useEffect(() => {
     responder.current = () => probar.mutate(pendientes);
@@ -85,6 +86,11 @@ export function ChatDePrueba({ agenteId, sinGuardar, espera }: { agenteId: strin
     const reloj = setTimeout(() => responder.current(), espera * 1000);
     return () => clearTimeout(reloj);
   }, [listo, ultimoPendiente, espera]);
+
+  // Lo último siempre a la vista, como en un chat.
+  useEffect(() => {
+    lista.current?.scrollTo({ top: lista.current.scrollHeight });
+  }, [turnos.length]);
 
   const enviarTexto = () => {
     const escrito = texto.trim();
@@ -117,7 +123,7 @@ export function ChatDePrueba({ agenteId, sinGuardar, espera }: { agenteId: strin
       <CardHeader title="Chat de prueba" description={sinGuardar ? "Guarda para probar tus cambios" : "No le llega a ningún cliente"} />
       <div className="space-y-3 p-5">
         {turnos.length ? (
-          <div className="scroll-thin max-h-80 space-y-2 overflow-y-auto" aria-live="polite">
+          <div ref={lista} className="scroll-thin max-h-80 space-y-2 overflow-y-auto" aria-live="polite">
             {turnos.map((t) => (
               <div key={t.id} className={cn("flex flex-col", t.role === "user" ? "items-end" : "items-start")}>
                 {/* Varios mensajes de Redzy se ven como burbujas aparte, igual que llegarían. */}

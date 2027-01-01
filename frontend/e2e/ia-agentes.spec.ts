@@ -191,6 +191,27 @@ test.describe("Agentes (dueño)", () => {
     expect(estado.enviados.map((x) => x.cuerpo)).toEqual([{ message: "hola\nquiero precios", history: [] }]);
   });
 
+  test("si una respuesta falla, lo escrito mientras tanto también se contesta", async ({ app }) => {
+    await simular(app);
+    await abrir(app, "/agente-ia?agente=a1");
+    let intentos = 0;
+    await app.route(/\/api\/ai\/agents\/a1\/preview$/, async (route) => {
+      if (++intentos > 1) return route.fallback();
+      await new Promise((r) => setTimeout(r, 1500));
+      return route.fulfill({ status: 500, json: { message: "sin cupo" } });
+    });
+    const chat = app.getByTestId("chat-de-prueba");
+    const caja = chat.getByLabel("Mensaje de prueba");
+    await caja.fill("hola");
+    await caja.press("Enter");
+    await expect(chat.getByRole("status")).toContainText("respondiendo");
+    await caja.fill("precios");
+    await caja.press("Enter");
+    await expect(chat).toContainText("Respuesta a: hola", { timeout: 10_000 });
+    await expect(chat).toContainText("precios");
+    expect(intentos).toBe(2);
+  });
+
   test("un paso completo llega plegado y se abre al tocarlo", async ({ app }) => {
     await simular(app);
     await abrir(app, "/agente-ia?agente=a1");

@@ -20,7 +20,7 @@ export const agentTurnSchema = z.object({
   summary: z.string().describe('Quién es, qué necesita, qué datos dio, objeciones y siguiente paso, en pocas líneas'),
   nextAction: z.string().nullable(),
 });
-export type AgentTurn = z.infer<typeof agentTurnSchema> & { actions?: z.infer<typeof accionPedidaSchema> | null; more?: string[] | null; reaction?: string | null };
+export type AgentTurn = z.infer<typeof agentTurnSchema> & { actions?: z.infer<typeof accionPedidaSchema> | null; more?: string[] | null; reaction?: string | null; again?: { code: string; quote: string }[] | null };
 
 /** Sin acciones encendidas, el turno es el de siempre. */
 // Lo de la conversación natural, mal formado, tampoco puede tumbar la respuesta.
@@ -28,8 +28,13 @@ const naturales = {
   more: z.array(z.string()).nullish().catch(null).describe('Mensajes que siguen a `reply`, como mucho dos, o null'),
   reaction: z.string().nullish().catch(null).describe('Emoji para reaccionar al último mensaje del cliente, o null'),
 };
-export const schemaDelTurno = (conAcciones: boolean, natural = false) => {
-  const base = natural ? agentTurnSchema.extend(naturales) : agentTurnSchema;
+/** Solo cuando ya se envió algo en el chat: para repetirlo hay que señalar dónde lo volvió a pedir. */
+export const otraVez = {
+  again: z.array(z.object({ code: z.string(), quote: z.string() })).nullish().catch(null).describe('Solo para reenviar algo ya enviado que el cliente vuelve a pedir: su código y la frase exacta del cliente. Si no, null'),
+};
+export const schemaDelTurno = (conAcciones: boolean, natural = false, conEnviados = false) => {
+  const conversado = natural ? agentTurnSchema.extend(naturales) : agentTurnSchema;
+  const base = conEnviados ? conversado.extend(otraVez) : conversado;
   return conAcciones ? base.extend({
   // Un `actions` mal formado no puede tumbar la respuesta al cliente.
   actions: accionPedidaSchema.nullish().catch(null),
@@ -62,7 +67,7 @@ function seccionDeEnvios(lista: PromptContext['sendables']): string[] {
   return [
     '',
     '## Archivos que puedes enviar',
-    `Cuando lo que pide la persona coincide con el «cuándo», pon su código en \`files\` (máximo ${MAX_ENVIOS_POR_RESPUESTA}) y escribe en \`reply\` una frase corta que lo acompañe. Solo estos códigos. No repitas lo que ya aparece como «[Enviaste: …]» salvo que lo pida otra vez. Nunca digas que envías algo que no está en esta lista.`,
+    `Cuando lo que pide la persona coincide con el «cuándo», pon su código en \`files\` (máximo ${MAX_ENVIOS_POR_RESPUESTA}) y escribe en \`reply\` una frase corta que lo acompañe. Solo estos códigos. No repitas lo que ya aparece como «[Enviaste: …]»: solo si el cliente lo vuelve a pedir después, y entonces pon en \`again\` su código y la frase exacta con la que lo pide. Nunca digas que envías algo que no está en esta lista.`,
     ...lista.map((f) => `- ${f.code} · ${comoDato(f.name)} (${QUE_ES[f.kind] ?? 'archivo'}). Cuándo: ${comoDato(f.whenToSend ?? '')}`),
   ];
 }
@@ -123,7 +128,7 @@ export function buildAgentSystem(ctx: PromptContext): string {
     ...(ctx.natural ? SECCION_NATURAL : []),
     '',
     '## Precalificación',
-    'Averigua estos criterios dentro de la conversación, en este orden, sin formularios, solo los que falten:',
+    'Son datos que le sirven al equipo, no un cuestionario ni un guion. Si el cliente los dice, anótalos. Pregunta uno solo cuando la respuesta sirva para lo que él pide ahora (por ejemplo, para cotizar o recomendar), enlazado con lo que acaba de decir. No la pegues al final de una respuesta que ya está completa, ni cuando se despide, dice que no o solo pide que le envíes algo: casi ninguna respuesta necesita pregunta. El orden no importa. Los que pueden interesar:',
     ...criteria.map((c, i) => `${i + 1}. [${c.key}] ${c.question}`),
     '',
     '## Catálogo cerrado de etiquetas (usa solo estos nombres)',

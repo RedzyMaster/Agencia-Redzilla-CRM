@@ -27,6 +27,8 @@ describe('Archivos que el agente envía (e2e)', () => {
   let lugar = '';
   let copia: Record<string, unknown> | null = null;
   let pide: string[] = [];
+  /** Lo que la IA dice que el cliente volvió a pedir. */
+  let otraVez: { code: string; quote: string }[] = [];
   let pedidos: { system: string; messages: { content: string }[] }[] = [];
   const telefono = `57312${String(Date.now()).slice(-7)}`;
 
@@ -70,7 +72,7 @@ describe('Archivos que el agente envía (e2e)', () => {
     canalId = (await prisma.channelConnection.findFirstOrThrow({ where: { accountId, type: 'WHATSAPP' }, orderBy: { createdAt: 'asc' } })).id;
     vi.spyOn(app.get(AiGatewayService), 'run').mockImplementation((async (_ctx: unknown, pedido: { system: string; messages: { content: string }[] }) => {
       pedidos.push(pedido);
-      return { data: { reply: 'Claro, mira', handoff: false, handoffReason: null, summary: '', score: 0, qualification: [], tags: [], files: pide }, text: 'Claro, mira', model: 'mock' };
+      return { data: { reply: 'Claro, mira', handoff: false, handoffReason: null, summary: '', score: 0, qualification: [], tags: [], files: pide, again: otraVez }, text: 'Claro, mira', model: 'mock' };
     }) as never);
     await pedir(duena, 'post', '/dev/simulate/inbound').send({ channelId: canalId, phone: telefono, text: 'Hola' }).expect(202);
     for (let i = 0; i < 80 && !conversationId; i++) {
@@ -83,6 +85,7 @@ describe('Archivos que el agente envía (e2e)', () => {
 
   beforeEach(() => {
     pide = [];
+    otraVez = [];
     pedidos = [];
   });
 
@@ -257,5 +260,53 @@ describe('Archivos que el agente envía (e2e)', () => {
     const enviado = (await conArchivo()).find((m) => m.type === 'IMAGE')!;
     await pedir(duena, 'delete', `/ai/agents/${agente}/files/${foto}`).expect(200);
     await expect(app.get(MediaStorageService, { strict: false }).read(duena.accountId, enviado.attachment!.storageRef!)).resolves.toBeTruthy();
+  });
+
+  it('lo ya enviado no se repite si el cliente no lo vuelve a pedir', async () => {
+    await estado('ACTIVE');
+    const nueva = await subir(duena, 'Catalogo de tareas.pdf', 'application/pdf', Buffer.from('%PDF-1.4 tareas')).expect(201);
+    await pedir(duena, 'patch', `/ai/agents/${agente}/files/${nueva.body.id}`).send({ whenToSend: 'cuando pidan el catalogo de tareas' }).expect(200);
+    await prisma.message.deleteMany({ where: { conversationId } });
+    await delCliente('me mandas el cat de tareas');
+    const codigo = `A${await prisma.aiAgentFile.count({ where: { agentId: agente, use: 'SEND', status: 'READY', whenToSend: { not: null } } })}`;
+    pide = [codigo];
+    await turno();
+    expect(await conArchivo()).toHaveLength(1);
+    expect(pedidos.at(-1)!.system).toContain('`again`');
+
+    // Lo que pasó de verdad: preguntó otra cosa y el modelo lo volvió a elegir.
+    await delCliente('cual es el plan mas barato?');
+    await turno();
+    expect(await conArchivo()).toHaveLength(1);
+    // Ni con la frase de antes del envío, ni con una inventada.
+    for (const quote of ['me mandas el cat de tareas', 'mándalo otra vez']) {
+      await delCliente('y cuanto demora?');
+      otraVez = [{ code: codigo, quote }];
+      await turno();
+      expect(await conArchivo()).toHaveLength(1);
+    }
+
+    await delCliente('no me llegó, me lo reenvías porfa');
+    otraVez = [{ code: codigo, quote: 'me lo reenvías' }];
+    await turno();
+    expect(await conArchivo()).toHaveLength(2);
+    // Si lo nombra, vale aunque el modelo no llene la frase.
+    otraVez = [];
+    await delCliente('pásame otra vez el catálogo');
+    await turno();
+    expect(await conArchivo()).toHaveLength(3);
+  });
+
+  it('Con revisión y al pedir una propuesta tampoco se cuela lo ya enviado', async () => {
+    const codigo = `A${await prisma.aiAgentFile.count({ where: { agentId: agente, use: 'SEND', status: 'READY', whenToSend: { not: null } } })}`;
+    await estado('REVIEW');
+    await delCliente('cual es el plan mas barato?');
+    pide = [codigo];
+    await turno();
+    const pendiente = async () => prisma.aiSuggestion.findFirstOrThrow({ where: { conversationId, status: 'PENDING' }, orderBy: { createdAt: 'desc' } });
+    expect((await pendiente()).fileIds).toEqual([]);
+    await pedir(duena, 'post', `/ai/conversations/${conversationId}/suggest`).expect(200);
+    expect((await pendiente()).fileIds).toEqual([]);
+    await estado('ACTIVE');
   });
 });

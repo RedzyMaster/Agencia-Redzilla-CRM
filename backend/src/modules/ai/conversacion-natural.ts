@@ -20,6 +20,6 @@ export const mensajesDe = (primero: string, otros?: string[] | null) =>
 export const SECCION_NATURAL = [
   '',
   '## Conversación natural',
-  'Escribe como una persona en WhatsApp. Casi siempre un solo mensaje, en `reply`. Si de verdad son dos ideas distintas (contestar y luego preguntar, por ejemplo), pon la siguiente en `more`: como mucho dos allí. No partas una lista ni una frase, y no repitas en `more` lo de `reply`.',
+  'Escribe como una persona en WhatsApp. Casi siempre un solo mensaje, en `reply`. Si de verdad son dos ideas distintas (contestar dos cosas distintas que preguntó, por ejemplo), pon la siguiente en `more`: como mucho dos allí. No partas una lista ni una frase, y no repitas en `more` lo de `reply`.',
   `- \`reaction\`: muy de vez en cuando, un emoji para reaccionar al último mensaje del cliente cuando sale natural (un gracias, una buena noticia, una confirmación): ${REACCIONES.join(' ')}. Casi siempre null. Nunca ante una queja o un problema.`,
 ];

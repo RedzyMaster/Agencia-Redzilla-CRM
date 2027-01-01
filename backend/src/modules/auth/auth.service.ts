@@ -1,3 +1,4 @@
+import { Prisma } from '../../generated/prisma/client.js';
 import { BadRequestException, ConflictException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
@@ -218,8 +219,14 @@ export class AuthService {
       const limpiar = invitation.role === 'VIEWER' || current?.isActive === false;
       await tx.membership.upsert({
         where: { accountId_userId: { accountId: invitation.accountId, userId: u.id } },
-        create: { accountId: invitation.accountId, userId: u.id, role: invitation.role, ...permisos },
-        update: { role: invitation.role, isActive: true, ...(limpiar ? { canManageTemplates: false, canSendBroadcasts: false } : {}), ...permisos },
+        create: { accountId: invitation.accountId, userId: u.id, role: invitation.role, ...permisos, permisos: invitation.permisos ?? Prisma.DbNull },
+        update: {
+          role: invitation.role,
+          isActive: true,
+          ...(limpiar || invitation.permisos ? { canManageTemplates: false, canSendBroadcasts: false } : {}),
+          ...permisos,
+          permisos: invitation.permisos ?? Prisma.DbNull,
+        },
       });
       // Se vuelve a mirar aquí: entre abrir el enlace y este punto la pudieron cancelar.
       const usada = await tx.invitation.updateMany({ where: { id: invitation.id, acceptedAt: null, expiresAt: { gt: new Date() } }, data: { acceptedAt: new Date() } });

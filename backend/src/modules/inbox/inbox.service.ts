@@ -11,7 +11,8 @@ import { ChannelsService } from '../channels/channels.service.js';
 import type { UploadedMedia } from '../channels/template-draft.js';
 import { TemplatesService, type PreparedTemplate, type SentMedia } from './templates.service.js';
 import { IDENTITY_MERGING, type IdentityMergingEvent } from '../identity/identity.service.js';
-import { TenantContext, isAdvisorScoped, type TenantScope } from '../../common/context/tenant-context.js';
+import { puede } from '../../common/context/permisos.js';
+import { TenantContext, alcanceDeClientes, type TenantScope } from '../../common/context/tenant-context.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import type { AccountRole, AiState, ChannelType, ConversationStatus, Message, SenderType } from '../../generated/prisma/client.js';
 import { codigoDeError, type InboundMessage, type PhoneMessage } from '../channels/channel-adapter.js';
@@ -443,12 +444,18 @@ export class InboxService {
   private baseWhere(scope: TenantScope): Prisma.ConversationWhereInput {
     const where: Prisma.ConversationWhereInput = { accountId: scope.accountId };
     // El asesor ve solo lo suyo; con «el primero que responde», además los chats sin responsable que esperan a una persona (no los que lleva Redzy).
-    if (isAdvisorScoped(scope)) {
+    const alcance = alcanceDeClientes(scope);
+    if (alcance !== 'todos') {
       const porTomar = scope.veSinAsignar;
+      const suyos: Prisma.ConversationWhereInput[] = [{ assigneeId: scope.userId }];
       if (porTomar) {
         const deQuien: Prisma.ConversationWhereInput[] = [...(porTomar.sinEquipo ? [{ teamId: null }] : []), ...(porTomar.equipos.length ? [{ teamId: { in: porTomar.equipos } }] : [])];
-        where.OR = [{ assigneeId: scope.userId }, { assigneeId: null, status: { not: 'RESOLVED' }, awaitingSince: { not: null }, OR: deQuien }];
-      } else where.assigneeId = scope.userId;
+        suyos.push({ assigneeId: null, status: { not: 'RESOLVED' }, awaitingSince: { not: null }, OR: deQuien });
+      }
+      // Los chats de sus equipos: los que llevan ese equipo, y los que no llevan ninguno y atiende su gente.
+      if (alcance !== 'suyos') suyos.push({ teamId: { in: alcance.teamIds } }, { teamId: null, assigneeId: { in: alcance.userIds } });
+      if (suyos.length === 1) where.assigneeId = scope.userId;
+      else where.OR = suyos;
     }
     return where;
   }
@@ -936,6 +943,11 @@ export class InboxService {
 
   // ───────────── Acciones del asesor ─────────────
 
+  /** Rol «Personalizado» sin «responder clientes»: nada sale hacia el cliente (las notas internas sí). */
+  private exigirResponder() {
+    if (!puede(TenantContext.current(), 'responder', true)) throw new ForbiddenException('No tienes permiso para responder a clientes');
+  }
+
   async sendFromUser(
     conversationId: string,
     input: { type: 'TEXT' | 'NOTE' | 'TEMPLATE' | 'LOCATION'; body?: string; templateId?: string; values?: Record<string, string>; clientId?: string; replyToMessageId?: string; suggestionId?: string; latitude?: number; longitude?: number; name?: string; address?: string },
@@ -944,6 +956,7 @@ export class InboxService {
   ) {
     const scope = TenantContext.current();
     if (scope.role === 'VIEWER') throw new ForbiddenException('El observador no puede escribir');
+    if (input.type !== 'NOTE') this.exigirResponder();
     // Mismo envío repetido (conexión cortada, doble clic, reintento): se devuelve el mensaje que ya existe.
     if (input.clientId) {
       const ya = await this.prisma.message.findFirst({ where: { accountId: scope.accountId, conversationId, clientId: input.clientId } });

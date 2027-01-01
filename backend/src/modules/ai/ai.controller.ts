@@ -1,10 +1,10 @@
-import { BadRequestException, Body, Controller, Delete, Get, Headers, HttpCode, Param, Patch, PayloadTooLargeException, Post, Put, Query, Req } from '@nestjs/common';
+import { ForbiddenException, BadRequestException, Body, Controller, Delete, Get, Headers, HttpCode, Param, Patch, PayloadTooLargeException, Post, Put, Query, Req } from '@nestjs/common';
 import type { Request } from 'express';
 import { UploadGate } from '../inbox/upload-gate.js';
 import { readLimitedBody } from '../inbox/read-limited-body.js';
 import { z } from 'zod';
 import { Throttle } from '@nestjs/throttler';
-import { AccountScoped, PlatformAdmin } from '../../common/decorators/auth.decorators.js';
+import { AccountScoped, Permiso, PlatformAdmin } from '../../common/decorators/auth.decorators.js';
 import { TenantContext } from '../../common/context/tenant-context.js';
 import { AgentService } from './agent.service.js';
 import { AiUsageService } from './ai-usage.service.js';
@@ -125,6 +125,7 @@ export class AiController {
   ) {}
 
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
+  @Permiso('bot')
   @Get('agents/:id/files')
   listFiles(@Param('id') id: string) {
     return this.agentFiles.list(id);
@@ -132,6 +133,7 @@ export class AiController {
 
   /** El cuerpo es el archivo tal cual, con su `Content-Type` y su nombre, codificado, en `X-File-Name`. */
   @AccountScoped('OWNER', 'ADMIN')
+  @Permiso('bot')
   @Post('agents/:id/files')
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
   uploadFile(@Param('id') id: string, @Req() req: Request, @Headers('content-type') tipo = '', @Headers('x-file-name') fileName?: string, @Query('use') use?: string) {
@@ -152,6 +154,7 @@ export class AiController {
   }
 
   @AccountScoped('OWNER', 'ADMIN')
+  @Permiso('bot')
   @Post('agents/:id/files/website')
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   addSite(@Param('id') id: string, @Body({ schema: sitioSchema }) body: z.infer<typeof sitioSchema>) {
@@ -159,18 +162,21 @@ export class AiController {
   }
 
   @AccountScoped('OWNER', 'ADMIN')
+  @Permiso('bot')
   @Post('agents/:id/files/location')
   addLocation(@Param('id') id: string, @Body({ schema: ubicacionSchema }) body: z.infer<typeof ubicacionSchema>) {
     return this.agentFiles.addLocation(id, body);
   }
 
   @AccountScoped('OWNER', 'ADMIN')
+  @Permiso('bot')
   @Patch('agents/:id/files/:fileId')
   editFile(@Param('id') id: string, @Param('fileId') fileId: string, @Body({ schema: edicionSchema }) body: z.infer<typeof edicionSchema>) {
     return this.agentFiles.edit(id, fileId, body);
   }
 
   @AccountScoped('OWNER', 'ADMIN')
+  @Permiso('bot')
   @Post('agents/:id/files/:fileId/retry')
   @HttpCode(200)
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
@@ -179,36 +185,42 @@ export class AiController {
   }
 
   @AccountScoped('OWNER', 'ADMIN')
+  @Permiso('bot')
   @Delete('agents/:id/files/:fileId')
   removeFile(@Param('id') id: string, @Param('fileId') fileId: string) {
     return this.agentFiles.remove(id, fileId);
   }
 
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
+  @Permiso('bot')
   @Get('agents')
   listAgents() {
     return this.agents.list();
   }
 
   @AccountScoped('OWNER', 'ADMIN')
+  @Permiso('bot')
   @Post('agents')
   createAgent(@Body({ schema: z.object({ name: nombreAgente }) }) body: { name: string }) {
     return this.agents.create(body.name);
   }
 
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
+  @Permiso('bot')
   @Get('agents/:id')
   getAgent(@Param('id') id: string) {
     return this.agents.get(id);
   }
 
   @AccountScoped('OWNER', 'ADMIN')
+  @Permiso('bot')
   @Put('agents/:id')
   updateAgent(@Param('id') id: string, @Body({ schema: agentSchema }) body: z.infer<typeof agentSchema>) {
     return this.agents.update(id, body);
   }
 
   @AccountScoped('OWNER', 'ADMIN')
+  @Permiso('bot')
   @Put('agents/:id/channels')
   agentChannels(@Param('id') id: string, @Body({ schema: z.object({ channelIds: z.array(z.string().min(1).max(60)).max(50) }) }) body: { channelIds: string[] }) {
     return this.agents.setChannels(id, body.channelIds);
@@ -216,6 +228,7 @@ export class AiController {
 
   /** Chat de prueba de un agente: no le escribe a nadie ni toca fichas. */
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
+  @Permiso('bot')
   @Post('agents/:id/preview')
   @HttpCode(200)
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
@@ -225,6 +238,7 @@ export class AiController {
 
   /** Un archivo para el chat de prueba: el cuerpo es el archivo tal cual, con su `Content-Type`. No se guarda. */
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
+  @Permiso('bot')
   @Post('agents/:id/preview/file')
   @HttpCode(200)
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
@@ -236,26 +250,32 @@ export class AiController {
   }
 
   @AccountScoped('OWNER', 'ADMIN')
+  @Permiso('bot')
   @Post('agents/:id/duplicate')
   duplicateAgent(@Param('id') id: string) {
     return this.agents.duplicate(id);
   }
 
   @AccountScoped('OWNER', 'ADMIN')
+  @Permiso('bot')
   @Delete('agents/:id')
   removeAgent(@Param('id') id: string) {
     return this.agents.remove(id);
   }
 
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
+  @Permiso('bot')
   @Get('config')
   config() {
     return this.agent.getConfig();
   }
 
   @AccountScoped('OWNER', 'ADMIN')
+  @Permiso('bot')
   @Put('config')
   updateConfig(@Body({ schema: configSchema }) body: z.infer<typeof configSchema>) {
+    // El presupuesto es consumo: no entra en «modificar el bot».
+    if (TenantContext.current().permisos && body.monthlyBudgetUsd !== undefined) throw new ForbiddenException('El presupuesto de IA lo cambia el propietario o un administrador');
     return this.agent.updateConfig(body);
   }
 
@@ -281,6 +301,7 @@ export class AiController {
   }
 
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
+  @Permiso('bot')
   @Post('preview')
   @HttpCode(200)
   preview(@Body({ schema: z.object({ message: z.string().min(1).max(2000) }) }) body: { message: string }) {
@@ -346,6 +367,7 @@ export class AiController {
 
   /** Lecciones de la cuenta: por aprobar, activas y apagadas. */
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
+  @Permiso('bot')
   @Get('lessons')
   listLessons() {
     return this.lessons.list();
@@ -353,6 +375,7 @@ export class AiController {
 
   /** Pide a la IA de trabajo interno que proponga lecciones con las correcciones nuevas. */
   @AccountScoped('OWNER', 'ADMIN')
+  @Permiso('bot')
   @Post('lessons/propose')
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @HttpCode(200)
@@ -362,6 +385,7 @@ export class AiController {
 
   /** Aprobar (con el texto editado si se quiere), descartar o desactivar una lección. */
   @AccountScoped('OWNER', 'ADMIN')
+  @Permiso('bot')
   @Patch('lessons/:id')
   decideLesson(@Param('id') id: string, @Body({ schema: decideSchema }) body: { action: 'approve' | 'discard' | 'disable'; text?: string }) {
     return this.lessons.decide(id, body.action, body.text);
@@ -369,6 +393,7 @@ export class AiController {
 
   /** Preguntas que la IA no supo responder: pendientes y las últimas resueltas. */
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
+  @Permiso('bot')
   @Get('questions')
   listQuestions() {
     return this.questions.list();
@@ -376,6 +401,7 @@ export class AiController {
 
   /** Escribir la respuesta: queda como lección por aprobar. */
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
+  @Permiso('bot')
   @Post('questions/:id/answer')
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
   @HttpCode(200)
@@ -385,6 +411,7 @@ export class AiController {
 
   /** Quitar una pregunta de la lista sin crear lección. */
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
+  @Permiso('bot')
   @Post('questions/:id/discard')
   @HttpCode(200)
   discardQuestion(@Param('id') id: string) {
@@ -415,6 +442,7 @@ export class AiController {
   }
 
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
+  @Permiso('bot')
   @Get('daily-use')
   dailyUse() {
     return this.agent.dailyUse();

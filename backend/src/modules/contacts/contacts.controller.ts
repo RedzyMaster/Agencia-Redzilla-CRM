@@ -3,7 +3,7 @@ import { TeamsService } from '../teams/teams.service.js';
 import { Body, Controller, Delete, Get, HttpCode, Module, Param, Patch, Post, Put, Query, StreamableFile, UploadedFile, UseFilters, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { z } from 'zod';
-import { AccountScoped } from '../../common/decorators/auth.decorators.js';
+import { AccountScoped, Permiso } from '../../common/decorators/auth.decorators.js';
 import { TenantContext } from '../../common/context/tenant-context.js';
 import { IMPORT_LIMITS } from '../broadcasts/import-reader.js';
 import { FileTooLargeFilter } from '../broadcasts/imports.controller.js';
@@ -315,6 +315,7 @@ export class ContactsController {
 
   /** Elimina contactos elegidos en la lista, con todo lo suyo (definitivo). Solo quien gestiona el equipo. */
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
+  @Permiso('eliminarContactos')
   @Post('delete')
   removeMany(@Body({ schema: z.object({ ids: z.array(z.string().min(1)).min(1).max(200) }) }) body: { ids: string[] }) {
     return this.identity.removeMany(body.ids);

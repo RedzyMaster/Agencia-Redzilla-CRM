@@ -1,6 +1,6 @@
 import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put } from '@nestjs/common';
 import { z } from 'zod';
-import { AccountScoped } from '../../common/decorators/auth.decorators.js';
+import { AccountScoped, Permiso } from '../../common/decorators/auth.decorators.js';
 import { TenantContext } from '../../common/context/tenant-context.js';
 import { ChannelsService } from '../channels/channels.service.js';
 import { IdentityService } from '../identity/identity.service.js';
@@ -27,6 +27,7 @@ export class TeamsController {
   }
 
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
+  @Permiso('verAsesores')
   @Get('stats')
   async stats() {
     const { accountId } = TenantContext.current();

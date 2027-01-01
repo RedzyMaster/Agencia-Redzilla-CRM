@@ -1,4 +1,4 @@
-import { isAdvisorScoped, type TenantScope } from '../../common/context/tenant-context.js';
+import { alcanceDeClientes, type TenantScope } from '../../common/context/tenant-context.js';
 import type { Prisma, PersonSource, PersonStatus } from '../../generated/prisma/client.js';
 import { normalizePhone } from './phone.js';
 
@@ -40,8 +40,14 @@ export function personWhere(scope: TenantScope, f: PersonFilter): Prisma.PersonW
 
   // «Es de» una persona si es su responsable principal o está entre los asignados adicionales.
   const isOf = (userId: string): Prisma.PersonWhereInput => ({ OR: [{ ownerId: userId }, { assignees: { some: { userId } } }] });
-  if (isAdvisorScoped(scope)) and.push(isOf(scope.userId));
-  else {
+  const alcance = alcanceDeClientes(scope);
+  if (alcance === 'suyos') and.push(isOf(scope.userId));
+  else if (alcance !== 'todos') {
+    // Lo suyo y lo de sus equipos, con la misma idea de «clientes del equipo» de abajo.
+    and.push({ OR: [isOf(scope.userId), { conversations: { some: { teamId: { in: alcance.teamIds } } } }, { ownerId: { in: alcance.userIds } }, { assignees: { some: { userId: { in: alcance.userIds } } } }] });
+  }
+  // Elegir por responsable es de quien ve a más gente que a sí mismo.
+  if (alcance !== 'suyos') {
     const owners = [...new Set([...(f.ownerIds ?? []), ...(f.ownerId ? [f.ownerId] : [])])];
     const de = owners.map((o): Prisma.PersonWhereInput => (o === NONE ? { ownerId: null, assignees: { none: {} } } : isOf(o)));
     if (de.length === 1) and.push(de[0]);

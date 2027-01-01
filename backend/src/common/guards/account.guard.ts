@@ -4,7 +4,8 @@ import { Reflector } from '@nestjs/core';
 import type { AccountRole } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { TenantContext } from '../context/tenant-context.js';
-import { LECTURA_DE_SOPORTE, PERMITIDO_BLOQUEADA, ROLES, type AuthUser } from '../decorators/auth.decorators.js';
+import { leerPermisos, type Permiso, type PermisosPropios } from '../context/permisos.js';
+import { LECTURA_DE_SOPORTE, PERMISO, PERMITIDO_BLOQUEADA, ROLES, type AuthUser } from '../decorators/auth.decorators.js';
 import {
   ENTRADA_SIN_MOTIVO,
   MENSAJE_ENTRADA_SIN_MOTIVO,
@@ -22,6 +23,7 @@ const METODOS_DE_LECTURA = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 interface Acceso {
   role: AccountRole;
+  permisos?: PermisosPropios | null;
   /** X5 · Solo cuando entra un operador que no es miembro: su sesión de soporte. */
   soporte?: SesionDeSoporte;
 }
@@ -46,11 +48,14 @@ export class AccountGuard implements CanActivate {
 
     const acceso = await this.resolveRole(user, accountId);
     if (!acceso) throw new ForbiddenException('No tienes acceso a esta cuenta');
-    const { role, soporte } = acceso;
+    const { role, soporte, permisos } = acceso;
 
     const targets = [context.getHandler(), context.getClass()];
     const required = this.reflector.getAllAndOverride<AccountRole[]>(ROLES, targets);
-    if (required?.length && !required.includes(role)) {
+    const permiso = this.reflector.getAllAndOverride<Permiso | undefined>(PERMISO, targets);
+    if (permisos && permiso) {
+      if (!permisos.acciones.includes(permiso)) throw new ForbiddenException('No tienes ese permiso');
+    } else if (required?.length && !required.includes(role)) {
       throw new ForbiddenException('Tu rol no permite esta acción');
     }
 
@@ -74,8 +79,10 @@ export class AccountGuard implements CanActivate {
 
     const basico = await enVersionBasica(this.prisma, accountId);
     // Solo al asesor le cambia lo que ve: a los demás roles no hace falta preguntarlo.
-    const veSinAsignar = role === 'ADVISOR' ? await this.tomaSinResponsable(accountId, user.id) : undefined;
-    TenantContext.set({ userId: user.id, accountId, role, isPlatformAdmin: user.isPlatformAdmin, bloqueada, basico, ...(veSinAsignar ? { veSinAsignar } : {}), ...(soporte ? { soporte: { escritura } } : {}) });
+    // Quien no puede responder no toma chats.
+    const veSinAsignar = role === 'ADVISOR' && (!permisos || permisos.acciones.includes('responder')) ? await this.tomaSinResponsable(accountId, user.id) : undefined;
+    const deSusEquipos = permisos?.ve === 'equipos' ? await this.susEquipos(accountId, user.id) : undefined;
+    TenantContext.set({ userId: user.id, accountId, role, isPlatformAdmin: user.isPlatformAdmin, bloqueada, basico, ...(veSinAsignar ? { veSinAsignar } : {}), ...(permisos ? { permisos } : {}), ...(deSusEquipos ? { deSusEquipos } : {}), ...(soporte ? { soporte: { escritura } } : {}) });
     return true;
   }
 
@@ -94,6 +101,14 @@ export class AccountGuard implements CanActivate {
     return sinEquipo || equipos.length ? { sinEquipo, equipos } : undefined;
   }
 
+  private async susEquipos(accountId: string, userId: string): Promise<{ teamIds: string[]; userIds: string[] }> {
+    const equipos = await this.prisma.team.findMany({
+      where: { accountId, members: { some: { membership: { userId } } } },
+      select: { id: true, members: { select: { membership: { select: { userId: true } } } } },
+    });
+    return { teamIds: equipos.map((e) => e.id), userIds: [...new Set(equipos.flatMap((e) => e.members.map((m) => m.membership.userId)))] };
+  }
+
   private async estaBloqueada(accountId: string): Promise<boolean> {
     return estaBloqueada(this.prisma, accountId);
   }
@@ -101,13 +116,13 @@ export class AccountGuard implements CanActivate {
   private async resolveRole(user: AuthUser, accountId: string): Promise<Acceso | null> {
     const membership = await this.prisma.membership.findUnique({
       where: { accountId_userId: { accountId, userId: user.id } },
-      select: { role: true, isActive: true, account: { select: { status: true } } },
+      select: { role: true, permisos: true, isActive: true, account: { select: { status: true } } },
     });
     if (membership?.isActive) {
       if (membership.account.status === 'SUSPENDED' && !user.isPlatformAdmin) {
         throw new ForbiddenException('Esta cuenta está suspendida. Contacta a tu agencia.');
       }
-      return { role: membership.role };
+      return { role: membership.role, permisos: membership.role === 'ADVISOR' ? leerPermisos(membership.permisos) : null };
     }
     if (user.isPlatformAdmin) {
       const exists = await this.prisma.account.count({ where: { id: accountId } });

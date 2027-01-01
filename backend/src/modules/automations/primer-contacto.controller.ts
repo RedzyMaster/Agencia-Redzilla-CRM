@@ -1,5 +1,5 @@
 import { Controller, Get, HttpCode, Param, Post } from '@nestjs/common';
-import { AccountScoped } from '../../common/decorators/auth.decorators.js';
+import { AccountScoped, Permiso } from '../../common/decorators/auth.decorators.js';
 import { PrimerContactoService } from './primer-contacto.service.js';
 
 /** Iniciar con un flujo un chat en el que la persona aún no ha escrito. También los asesores; el observador no. */
@@ -14,6 +14,7 @@ export class PrimerContactoController {
   }
 
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
+  @Permiso('responder')
   @Post(':flowId')
   @HttpCode(200)
   run(@Param('id') id: string, @Param('flowId') flowId: string) {

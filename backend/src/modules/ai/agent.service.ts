@@ -11,6 +11,7 @@ import { TagsService } from '../tags/tags.service.js';
 import { PipelineService } from '../pipeline/pipeline.service.js';
 import { RoutingService } from '../routing/routing.service.js';
 import { EventsService } from '../events/events.service.js';
+import { puede } from '../../common/context/permisos.js';
 import { TenantContext } from '../../common/context/tenant-context.js';
 import { onDomain, type DomainEventEnvelope } from '../events/domain-events.js';
 import type { Prisma } from '../../generated/prisma/client.js';
@@ -651,7 +652,7 @@ export class AgentService {
    */
   async setTrainingMode(enabled: boolean) {
     const { accountId, role } = TenantContext.current();
-    const decideElDueno = role === 'OWNER' || role === 'ADMIN';
+    const decideElDueno = puede(TenantContext.current(), 'bot', role === 'OWNER' || role === 'ADMIN');
     await this.prisma.aiAgentConfig.upsert({ where: { accountId }, create: { accountId }, update: {} });
     const agentes = await this.prisma.aiAgent.findMany({ where: { accountId }, select: { enabled: true, autoReply: true, trainingMode: true, testOnly: true } });
     if (!enabled && !decideElDueno) {

@@ -3,7 +3,8 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { EventsService } from '../events/events.service.js';
 import { AuditService } from '../audit/audit.service.js';
-import { TenantContext, isAdvisorScoped, type TenantScope } from '../../common/context/tenant-context.js';
+import { puede } from '../../common/context/permisos.js';
+import { TenantContext, alcanceDeClientes, isAdvisorScoped, type TenantScope } from '../../common/context/tenant-context.js';
 import type { IdentifierType, LinkMethod, PersonGender, PersonSource, PersonStatus, Prisma } from '../../generated/prisma/client.js';
 import { chunk } from '../../common/chunk.js';
 import { classifyImportedPhone, normalizePhone } from './phone.js';
@@ -588,8 +589,15 @@ export class IdentityService {
   async puedeVer(scope: TenantScope, personId: string): Promise<boolean> {
     const person = await this.prisma.person.findFirst({ where: { id: personId, accountId: scope.accountId }, select: { ownerId: true, assignees: { select: { userId: true } } } });
     if (!person) return false;
-    if (!isAdvisorScoped(scope) || !person.ownerId) return true;
-    return person.ownerId === scope.userId || person.assignees.some((a) => a.userId === scope.userId);
+    return this.enSuAlcance(scope, personId, person);
+  }
+
+  /** Quien ve solo lo suyo: lo suyo y lo que no tiene dueño. Con «los de sus equipos», además lo de esos equipos. */
+  private async enSuAlcance(scope: TenantScope, personId: string, person: { ownerId: string | null; assignees: { userId: string }[] }): Promise<boolean> {
+    const alcance = alcanceDeClientes(scope);
+    if (alcance === 'todos' || !person.ownerId) return true;
+    if (person.ownerId === scope.userId || person.assignees.some((a) => a.userId === scope.userId)) return true;
+    return alcance !== 'suyos' && (await this.prisma.person.count({ where: { AND: [personWhere(scope, {}), { id: personId }] } })) > 0;
   }
 
   async get(personId: string) {
@@ -604,7 +612,7 @@ export class IdentityService {
       },
     });
     if (!person) throw new NotFoundException('Contacto no encontrado');
-    if (isAdvisorScoped(scope) && person.ownerId && person.ownerId !== scope.userId && !person.assignees.some((a) => a.userId === scope.userId)) {
+    if (!(await this.enSuAlcance(scope, personId, person))) {
       throw new NotFoundException('Contacto no encontrado');
     }
     const suggestions = await this.prisma.identitySuggestion.findMany({
@@ -825,9 +833,12 @@ export class IdentityService {
    * sugerencias de unión). Definitivo. Solo cuentan los de esta cuenta; devuelve cuántos se eliminaron.
    */
   async removeMany(ids: string[]) {
-    const { accountId, role, userId } = TenantContext.current();
-    if (!['OWNER', 'ADMIN', 'MANAGER'].includes(role)) throw new ForbiddenException('Solo quien gestiona el equipo puede eliminar contactos');
-    const mine = await this.prisma.person.findMany({ where: { accountId, id: { in: ids } }, select: { id: true } });
+    const scope = TenantContext.current();
+    const { accountId, role, userId } = scope;
+    if (!puede(scope, 'eliminarContactos', ['OWNER', 'ADMIN', 'MANAGER'].includes(role))) throw new ForbiddenException('No tienes permiso para eliminar contactos');
+    // Con permisos propios solo se borra lo que esa persona ve.
+    const loQueVe = scope.permisos ? { AND: [personWhere(scope, {})] } : {};
+    const mine = await this.prisma.person.findMany({ where: { accountId, id: { in: ids }, ...loQueVe }, select: { id: true } });
     const found = mine.map((p) => p.id);
     if (found.length === 0) return { deleted: 0 };
     await this.prisma.$transaction([

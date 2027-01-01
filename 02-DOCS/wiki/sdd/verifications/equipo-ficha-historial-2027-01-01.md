@@ -28,3 +28,7 @@ Batería e2e completa del servidor y de pantalla; `auditoria-admin.spec.ts` de p
 ## Rollback
 
 Revertir el merge. Sin migración.
+
+## Revisión
+
+Un revisor (seguridad), dos pasadas. Corregido: chats resueltos que volvían a quien se eliminó, pestañas abiertas, invitaciones hechas por esa persona (se vencen, no se borran), nombres en el historial viejo y reintento del historial. Queda: un segundo corte de conexión antes de 30 s no reintenta hasta recargar.

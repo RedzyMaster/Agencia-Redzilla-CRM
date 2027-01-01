@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { MapPin, Paperclip, Send } from "lucide-react";
 import { toast } from "sonner";
@@ -13,57 +13,102 @@ import { ICONO } from "./archivos-del-agente";
 import { coordenadas } from "./coordenadas";
 
 /** `ver`: lo que se muestra en lugar del texto (un archivo o un mapa); `entendio`: lo que la IA leyó de él. */
-type Turno = TurnoDePrueba & { ver?: string; entendio?: string; aviso?: string; enviaria?: Pick<ArchivoDelAgente, "name" | "kind">[]; haria?: string[] };
-type Envio = { texto: string } | { file: File } | { location: { lat: number; lng: number } };
+type Turno = TurnoDePrueba & { id: number; ver?: string; entendio?: string; aviso?: string; enviaria?: Pick<ArchivoDelAgente, "name" | "kind">[]; haria?: string[]; /** Del cliente y sin contestar. */ pendiente?: boolean; leyendo?: boolean; location?: { lat: number; lng: number } };
 
 /** El mismo tope que en un chat real. */
 const MAX_ARCHIVO = 14 * 1024 * 1024;
 
-/** Conversación de prueba con un agente: nada sale a un cliente ni se guarda. */
-export function ChatDePrueba({ agenteId, sinGuardar }: { agenteId: string; sinGuardar: boolean }) {
+/**
+ * Conversación de prueba con un agente: nada sale a un cliente ni se guarda. Como en WhatsApp: lo escrito aparece al
+ * instante y el agente espera su tiempo desde el último mensaje, así contesta varios seguidos de una vez.
+ */
+export function ChatDePrueba({ agenteId, sinGuardar, espera }: { agenteId: string; sinGuardar: boolean; espera: number }) {
   const [turnos, setTurnos] = useState<Turno[]>([]);
   const [texto, setTexto] = useState("");
   const [punto, setPunto] = useState<string | null>(null);
+  const [fallo, setFallo] = useState(false);
   const archivo = useRef<HTMLInputElement>(null);
+  const siguiente = useRef(0);
+
+  const agregar = (turno: Omit<Turno, "id">) => {
+    const id = ++siguiente.current;
+    setFallo(false);
+    setTurnos((t) => [...t, { ...turno, id }]);
+    return id;
+  };
+  const cambiar = (id: number, cambios: Partial<Turno>) => setTurnos((t) => t.map((x) => (x.id === id ? { ...x, ...cambios } : x)));
+
+  const pendientes = turnos.filter((t) => t.pendiente);
+  const leyendo = turnos.some((t) => t.leyendo);
 
   const probar = useMutation({
-    mutationFn: async (envio: Envio) => {
-      // Lo que no se pudo leer no llegó a la IA: no hace parte de su memoria.
-      const historia = turnos.filter((t) => t.content).slice(-20).map(({ role, content }) => ({ role, content: content.slice(0, 8000) }));
-      let entrada: EntradaDePrueba;
-      let mostrado: Pick<Turno, "ver" | "entendio"> = {};
-      if ("file" in envio) {
-        // Como en un chat real: no se sube; pasa a una persona con el mismo motivo.
-        const leido = envio.file.size > MAX_ARCHIVO ? { ok: false as const, reason: "El archivo pesa demasiado para leerlo" } : await agentesService.previewFile(agenteId, envio.file);
-        if (!leido.ok) return [{ role: "user", content: "", ver: envio.file.name, aviso: `Pasaría a una persona: ${leido.reason}` }] satisfies Turno[];
-        entrada = { message: leido.content };
-        mostrado = { ver: envio.file.name, entendio: leido.content };
-      } else if ("location" in envio) {
-        entrada = { location: envio.location };
-        mostrado = { ver: `Ubicación ${envio.location.lat}, ${envio.location.lng}` };
-      } else entrada = { message: envio.texto };
-      const r = await agentesService.preview(agenteId, entrada, historia);
-      const aviso = r.handoff ? `Pasaría a una persona${r.handoffReason ? `: ${r.handoffReason}` : ""}` : undefined;
-      return [
-        { role: "user", content: r.sent, ...mostrado },
-        { role: "assistant", content: r.reply || (r.files?.length ? "Te lo envío." : "(sin texto)"), aviso, enviaria: r.files, haria: r.actions },
-      ] satisfies Turno[];
+    mutationFn: async (lote: Turno[]) => {
+      // Lo que no se pudo leer no llegó a la IA: no hace parte de su memoria. Los seguidos cuentan como uno.
+      const historia: TurnoDePrueba[] = [];
+      for (const { role, content, pendiente } of turnos) {
+        if (!content || pendiente) continue;
+        const ultimo = historia.at(-1);
+        if (ultimo?.role === role) ultimo.content = `${ultimo.content}\n${content}`.slice(-8000);
+        else historia.push({ role, content: content.slice(0, 8000) });
+      }
+      const [primero] = lote;
+      const entrada: EntradaDePrueba = lote.length === 1 && primero.location ? { location: primero.location } : { message: lote.map((t) => t.content).join("\n").slice(-8000) };
+      return agentesService.preview(agenteId, entrada, historia.slice(-20));
     },
-    onSuccess: (nuevos, envio) => {
-      // Lo que se haya escrito mientras contestaba se conserva.
-      if ("texto" in envio) setTexto((t) => (t.trim() === envio.texto ? "" : t));
-      setTurnos((t) => [...t, ...nuevos]);
+    onSuccess: (r, lote) => {
+      const ids = new Set(lote.map((t) => t.id));
+      const id = ++siguiente.current;
+      setTurnos((t) => {
+        // Una sola ubicación vuelve escrita como la lee la IA.
+        const puestos = t.map((x) => (ids.has(x.id) ? { ...x, pendiente: false, content: lote.length === 1 ? r.sent : x.content } : x));
+        const detras = puestos.findLastIndex((x) => ids.has(x.id)) + 1;
+        const aviso = r.handoff ? `Pasaría a una persona${r.handoffReason ? `: ${r.handoffReason}` : ""}` : undefined;
+        const respuesta: Turno = { id, role: "assistant", content: r.reply || (r.files?.length ? "Te lo envío." : "(sin texto)"), aviso, enviaria: r.files, haria: r.actions };
+        return [...puestos.slice(0, detras), respuesta, ...puestos.slice(detras)];
+      });
     },
-    onError: (e) => toast.error(e.message),
+    onError: (e) => {
+      setFallo(true);
+      toast.error(e.message);
+    },
   });
 
-  const enviar = (envio: Envio) => {
-    if (!probar.isPending) probar.mutate(envio);
+  // La cuenta vuelve a empezar con cada mensaje nuevo, como en un chat real.
+  const ultimoPendiente = pendientes.at(-1)?.id;
+  const listo = !!ultimoPendiente && !leyendo && !probar.isPending && !fallo;
+  const responder = useRef(() => {});
+  useEffect(() => {
+    responder.current = () => probar.mutate(pendientes);
+  });
+  useEffect(() => {
+    if (!listo) return;
+    const reloj = setTimeout(() => responder.current(), espera * 1000);
+    return () => clearTimeout(reloj);
+  }, [listo, ultimoPendiente, espera]);
+
+  const enviarTexto = () => {
+    const escrito = texto.trim();
+    if (!escrito) return;
+    setTexto("");
+    agregar({ role: "user", content: escrito, pendiente: true });
   };
+
+  const enviarArchivo = async (file: File) => {
+    const id = agregar({ role: "user", content: "", ver: file.name, leyendo: true });
+    try {
+      // Como en un chat real: no se sube; pasa a una persona con el mismo motivo.
+      const leido = file.size > MAX_ARCHIVO ? { ok: false as const, reason: "El archivo pesa demasiado para leerlo" } : await agentesService.previewFile(agenteId, file);
+      cambiar(id, leido.ok ? { content: leido.content, entendio: leido.content, pendiente: true, leyendo: false } : { aviso: `Pasaría a una persona: ${leido.reason}`, leyendo: false });
+    } catch (e) {
+      cambiar(id, { aviso: "No se pudo leer", leyendo: false });
+      toast.error((e as Error).message);
+    }
+  };
+
   const lugar = coordenadas(punto ?? "");
   const enviarLugar = () => {
     if (!lugar) return;
-    enviar({ location: lugar });
+    agregar({ role: "user", content: `[El cliente envió una ubicación: ${lugar.lat}, ${lugar.lng}]`, ver: `Ubicación ${lugar.lat}, ${lugar.lng}`, location: lugar, pendiente: true });
     setPunto(null);
   };
 
@@ -73,8 +118,8 @@ export function ChatDePrueba({ agenteId, sinGuardar }: { agenteId: string; sinGu
       <div className="space-y-3 p-5">
         {turnos.length ? (
           <div className="scroll-thin max-h-80 space-y-2 overflow-y-auto" aria-live="polite">
-            {turnos.map((t, i) => (
-              <div key={i} className={cn("flex flex-col", t.role === "user" ? "items-end" : "items-start")}>
+            {turnos.map((t) => (
+              <div key={t.id} className={cn("flex flex-col", t.role === "user" ? "items-end" : "items-start")}>
                 {/* Varios mensajes de Redzy se ven como burbujas aparte, igual que llegarían. */}
                 {(t.role === "assistant" ? t.content.split("\n\n---\n\n") : [t.ver ?? t.content]).map((parte, k) => (
                   <p key={k} className={cn("max-w-[85%] rounded-xl px-3 py-2 text-[13px] break-words whitespace-pre-wrap", t.role === "user" ? "bg-bubble-out" : "bg-surface-2", k > 0 && "mt-1")}>
@@ -101,16 +146,16 @@ export function ChatDePrueba({ agenteId, sinGuardar }: { agenteId: string; sinGu
             ))}
           </div>
         ) : null}
-        {probar.isPending ? (
+        {probar.isPending || leyendo || (listo && espera > 0) ? (
           <p role="status" className="text-xs text-muted">
-            Redzy está respondiendo…
+            {probar.isPending ? "Redzy está respondiendo…" : leyendo ? "Redzy está leyendo el archivo…" : `Redzy espera ${espera} s por si escribes algo más…`}
           </p>
         ) : null}
         <form
           className="flex gap-1.5"
           onSubmit={(e) => {
             e.preventDefault();
-            if (texto.trim()) enviar({ texto: texto.trim() });
+            enviarTexto();
           }}
         >
           <input
@@ -122,17 +167,17 @@ export function ChatDePrueba({ agenteId, sinGuardar }: { agenteId: string; sinGu
               const file = e.target.files?.[0];
               // Se vacía para poder elegir el mismo archivo otra vez.
               e.target.value = "";
-              if (file) enviar({ file });
+              if (file) void enviarArchivo(file);
             }}
           />
-          <Button type="button" variant="ghost" size="icon" aria-label="Adjuntar un archivo" onClick={() => archivo.current?.click()} disabled={probar.isPending}>
+          <Button type="button" variant="ghost" size="icon" aria-label="Adjuntar un archivo" onClick={() => archivo.current?.click()}>
             <Paperclip />
           </Button>
-          <Button type="button" variant="ghost" size="icon" aria-label="Enviar una ubicación" onClick={() => setPunto("")} disabled={probar.isPending}>
+          <Button type="button" variant="ghost" size="icon" aria-label="Enviar una ubicación" onClick={() => setPunto("")}>
             <MapPin />
           </Button>
           <Input aria-label="Mensaje de prueba" value={texto} maxLength={2000} onChange={(e) => setTexto(e.target.value)} placeholder="Escribe como un cliente…" className="min-w-0" />
-          <Button type="submit" size="icon" aria-label="Enviar" loading={probar.isPending} disabled={!texto.trim()}>
+          <Button type="submit" size="icon" aria-label="Enviar" disabled={!texto.trim()}>
             <Send />
           </Button>
         </form>

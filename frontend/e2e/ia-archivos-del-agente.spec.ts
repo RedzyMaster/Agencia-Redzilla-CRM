@@ -5,7 +5,7 @@ test.describe("Archivos del agente", () => {
   test.use({ rol: "propietario" });
 
   test("dice por qué no se pudo leer, qué no cabe, y un archivo leído cuenta como «qué debe saber»", async ({ app }) => {
-    const agente = { id: "a1", name: "Ventas", state: "OFF", channelIds: [], testPhones: [], instructions: "Vende", tone: null, knowledgeBase: "", qualificationCriteria: [], replyDelaySeconds: 8, readFiles: 1 };
+    const agente = { id: "a1", name: "Ventas", state: "OFF", channelIds: [], testPhones: [], instructions: "Vende", tone: null, knowledgeBase: "", qualificationCriteria: [], replyDelaySeconds: 0, readFiles: 1 };
     const archivo = (id: string, extra: Record<string, unknown>) => ({ id, name: `${id}.pdf`, kind: "DOCUMENT", sizeBytes: 10, status: "READY", readError: null, left: null, ...extra });
     await app.route(/\/api\/ai\/agents$/, (r) => r.fulfill({ json: [agente] }));
     await app.route(/\/api\/ai\/agents\/a1\/files$/, (r) => r.fulfill({ json: [archivo("roto", { status: "FAILED", readError: "Redzy agotó su tope de hoy" }), archivo("sobra", { left: "OUT" })] }));
@@ -143,7 +143,7 @@ test.describe("Qué puede enviar", () => {
   });
 
   test("el chat de prueba muestra lo que enviaría", async ({ app }) => {
-    const agente = { id: "a1", name: "Ventas", state: "OFF", channelIds: [], testPhones: [], instructions: "Vende", tone: null, knowledgeBase: "x", qualificationCriteria: [], replyDelaySeconds: 8, readFiles: 0 };
+    const agente = { id: "a1", name: "Ventas", state: "OFF", channelIds: [], testPhones: [], instructions: "Vende", tone: null, knowledgeBase: "x", qualificationCriteria: [], replyDelaySeconds: 0, readFiles: 0 };
     await app.route(/\/api\/ai\/agents$/, (r) => r.fulfill({ json: [agente] }));
     await app.route(/\/api\/ai\/agents\/a1\/files$/, (r) => r.fulfill({ json: [] }));
     await app.route(/\/api\/ai\/agents\/a1\/preview$/, (r) => r.fulfill({ json: { reply: "Aquí va", sent: "el catálogo", handoff: false, handoffReason: null, files: [{ name: "catalogo.pdf", kind: "DOCUMENT" }] } }));

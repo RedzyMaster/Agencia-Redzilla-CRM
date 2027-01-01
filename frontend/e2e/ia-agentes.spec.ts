@@ -29,7 +29,7 @@ const agente = (id: string, name: string, x: Partial<Agente> = {}): Agente => ({
   tone: null,
   knowledgeBase: "",
   qualificationCriteria: [],
-  replyDelaySeconds: 8,
+  replyDelaySeconds: 0,
   actions: [],
   ...x,
 });
@@ -171,6 +171,24 @@ test.describe("Agentes (dueño)", () => {
         { role: "assistant", content: "Respuesta a: Hola" },
       ],
     });
+  });
+
+  test("el chat de prueba muestra el mensaje al instante y junta los seguidos antes de responder", async ({ app }) => {
+    const estado = await simular(app);
+    estado.agentes[0].replyDelaySeconds = 3;
+    await abrir(app, "/agente-ia?agente=a1");
+    const chat = app.getByTestId("chat-de-prueba");
+    const caja = chat.getByLabel("Mensaje de prueba");
+    for (const texto of ["hola", "quiero precios"]) {
+      await caja.fill(texto);
+      await caja.press("Enter");
+      await expect(chat.getByText(texto, { exact: true })).toBeVisible();
+      await expect(caja).toHaveValue("");
+    }
+    await expect(chat.getByRole("status")).toContainText("espera");
+    expect(estado.enviados).toEqual([]);
+    await expect(chat).toContainText("Respuesta a: hola", { timeout: 10_000 });
+    expect(estado.enviados.map((x) => x.cuerpo)).toEqual([{ message: "hola\nquiero precios", history: [] }]);
   });
 
   test("un paso completo llega plegado y se abre al tocarlo", async ({ app }) => {

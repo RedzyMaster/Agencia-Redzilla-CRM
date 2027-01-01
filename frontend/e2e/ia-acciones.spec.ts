@@ -42,7 +42,7 @@ test.describe("Acciones del agente", () => {
     await app.route(/\/api\/ai\/agents\/[^/]+\/preview$/, (r) => r.fulfill({ json: { reply: "Claro", sent: "Llámame mañana", handoff: false, handoffReason: null, actions: ["Crear un recordatorio para el 2027-01-06 a las 09:00: Llamar"] } }));
     await app.getByRole("textbox", { name: "Mensaje de prueba" }).fill("Llámame mañana");
     await app.getByTestId("chat-de-prueba").getByRole("button", { name: "Enviar", exact: true }).click();
-    await expect(app.getByTestId("haria")).toHaveText("Haría: Crear un recordatorio para el 2027-01-06 a las 09:00: Llamar");
+    await expect(app.getByTestId("haria")).toHaveText("Haría: Crear un recordatorio para el 2027-01-06 a las 09:00: Llamar", { timeout: 20_000 });
   });
 
   test("la propuesta dice qué hará si se envía", async ({ app }, info) => {

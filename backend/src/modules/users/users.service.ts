@@ -328,6 +328,28 @@ export class UsersService {
     return updated;
   }
 
+  /**
+   * Saca a una persona de esta cuenta. Su usuario y lo que hizo se conservan (puede estar en otra cuenta o volver con una
+   * invitación); sus chats sin resolver se sueltan como al desactivarla.
+   */
+  async removeMember(membershipId: string) {
+    const { accountId, userId } = TenantContext.current();
+    const member = await this.prisma.membership.findFirst({ where: { id: membershipId, accountId }, include: { user: { select: { name: true, email: true } } } });
+    if (!member) throw new NotFoundException('Esa persona no es de este equipo');
+    if (member.role === 'OWNER') throw new BadRequestException('No se puede eliminar al propietario');
+    if (member.userId === userId) throw new BadRequestException('No puedes eliminarte a ti mismo');
+    // Primero deja de atender: así el reparto que suelta sus chats ya no cuenta con ella.
+    await this.prisma.membership.update({ where: { id: membershipId }, data: { isActive: false } });
+    await this.guards.memberLeft(accountId, member.userId);
+    await this.prisma.$transaction([
+      this.prisma.pushSubscription.deleteMany({ where: { accountId, userId: member.userId } }),
+      // Una invitación que siguiera abierta la volvería a meter.
+      this.prisma.invitation.deleteMany({ where: { accountId, email: member.user.email.toLowerCase(), acceptedAt: null } }),
+      this.prisma.membership.delete({ where: { id: membershipId } }),
+    ]);
+    await this.audit.log('member.removed', 'Membership', membershipId, { name: member.user.name });
+  }
+
   /** ¿Este miembro activo tiene el permiso de difusiones? Lo consulta el módulo de difusiones en cada acción. */
   async canSendBroadcasts(accountId: string, userId: string): Promise<boolean> {
     const member = await this.prisma.membership.findFirst({ where: { accountId, userId, isActive: true }, select: { canSendBroadcasts: true } });

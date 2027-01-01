@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { useSession } from "@/features/auth/store/session.store";
 import type { AccountRole } from "@/features/auth/types";
 import type { PermisosPropios } from "@/features/auth/permisos";
-import type { DatosDeEquipo, PermisosDeInvitado, ReglasDeReparto } from "../types";
+import type { DatosDeEquipo, FiltroDeCanal, PermisosDeInvitado, ReglasDeReparto } from "../types";
 import { teamService } from "../api/team.service";
 
 export function useMembers() {
@@ -18,9 +18,9 @@ export function useCarga(activo: boolean) {
   return useQuery({ queryKey: ["members", acc, "carga"], queryFn: teamService.workload, enabled: !!acc && activo, staleTime: 30_000 });
 }
 
-export function useFicha(id: string, from: string, to: string) {
+export function useFicha(id: string, from: string, to: string, filtro: FiltroDeCanal = {}) {
   const acc = useSession((s) => s.activeAccountId);
-  return useQuery({ queryKey: ["members", acc, "ficha", id, from, to], queryFn: () => teamService.profile(id, from, to), enabled: !!acc, placeholderData: (antes) => antes });
+  return useQuery({ queryKey: ["members", acc, "ficha", id, from, to, filtro], queryFn: () => teamService.profile(id, from, to, filtro), enabled: !!acc, placeholderData: (antes) => antes });
 }
 
 export function useReglas(activo = true) {
@@ -114,7 +114,7 @@ export function useTeamMutations() {
         refresh();
         toast.success("Nombre actualizado");
       }, onError: (e) => toast.error(e.message) }),
-    enviarClave: useMutation({ mutationFn: teamService.passwordReset, onSuccess: () => toast.success("Le enviamos el enlace a su correo"), onError: (e) => toast.error(e.message) }),
+    eliminar: useMutation({ mutationFn: teamService.eliminar, onSuccess: () => (refresh(), qc.invalidateQueries({ queryKey: ["equipos", acc] }), toast.success("Persona eliminada del equipo")), onError: (e) => toast.error(e.message) }),
     presence: useMutation({ mutationFn: teamService.setPresence, onSuccess: refresh }),
   };
 }

@@ -1,11 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowLeft, Bell, History, KeyRound, LogIn, Mail, Pencil, Power } from "lucide-react";
+import { ArrowLeft, Bell, History, LogIn, Mail, Pencil, Power, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/overlays";
 import { Aviso, Avatar, Badge, Card, Field, Input, Select, Skeleton, Switch } from "@/components/ui/primitives";
-import { useAuditoria } from "@/features/audit/hooks/use-audit";
+import type { AccionAuditada } from "@/features/audit/api/audit.service";
+import { usePaginaDeAuditoria } from "@/features/audit/hooks/use-audit";
 import { useSession } from "@/features/auth/store/session.store";
 import { COMO_UN_ASESOR, nombreDeRol, puede } from "@/features/auth/permisos";
 import { useActiveAccount } from "@/features/auth/store/session.store";
@@ -15,7 +16,7 @@ import { cn } from "@/lib/utils";
 import { conPermisosExtra, ROLES_PARA_INVITAR } from "../../lib/roles";
 import { ATAJOS, diasConectados, rangoDe, type Atajo, type Rango } from "./periodo";
 
-const CANAL: Record<string, string> = { WHATSAPP: "WhatsApp", INSTAGRAM: "Instagram", MESSENGER: "Messenger", TELEGRAM: "Telegram", WEB: "Web" };
+const CANAL: Record<string, string> = { WHATSAPP: "WhatsApp", INSTAGRAM: "Instagram", MESSENGER: "Messenger", TELEGRAM: "Telegram", WEBCHAT: "Chat web", TIKTOK: "TikTok" };
 const hora = (d: Date) => d.toLocaleTimeString("es-CO", { hour: "numeric", minute: "2-digit" });
 const nombreDelDia = (d: Date) => (d.toDateString() === new Date().toDateString() ? "Hoy" : d.toLocaleDateString("es-CO", { weekday: "short", day: "numeric" }).replace(".", ""));
 const cuando = (iso: string) => new Date(iso).toLocaleString("es-CO", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
@@ -44,6 +45,29 @@ function SusEquipos({ userId }: { userId: string }) {
   );
 }
 
+/** Acota las cifras a todo un tipo de canal o a un canal (número) concreto. */
+function FiltroCanal({ canales, valor, onCambio }: { canales: FichaDeMiembro["canales"]; valor: string; onCambio: (v: string) => void }) {
+  if (!canales.length) return null;
+  const tipos = [...new Set(canales.map((c) => c.type))];
+  return (
+    <Select aria-label="Canal" value={valor} onChange={(e) => onCambio(e.target.value)} className="w-full max-md:min-h-11 sm:w-64">
+      <option value="">Todos los canales</option>
+      {tipos.map((t) => (
+        <optgroup key={t} label={CANAL[t] ?? "Otro"}>
+          <option value={`t:${t}`}>Todo {CANAL[t] ?? "Otro"}</option>
+          {canales
+            .filter((c) => c.type === t)
+            .map((c) => (
+              <option key={c.id} value={`c:${c.id}`}>
+                {c.number ? `${c.name} · ${c.number}` : c.name}
+              </option>
+            ))}
+        </optgroup>
+      ))}
+    </Select>
+  );
+}
+
 function Dato({ icono, titulo, valor, children }: { icono: React.ReactNode; titulo: string; valor: React.ReactNode; children?: React.ReactNode }) {
   return (
     <div className="flex flex-wrap items-center gap-3 border-t border-border py-3 [&>svg]:size-5 [&>svg]:shrink-0 [&>svg]:text-muted">
@@ -58,11 +82,23 @@ function Dato({ icono, titulo, valor, children }: { icono: React.ReactNode; titu
 }
 
 const conQueEntra = ({ password, google, facebook }: FichaDeMiembro["access"]) =>
-  [password ? "Correo y contraseña" : null, google ? `Google (${google})` : null, facebook ? `Facebook (${facebook})` : null].filter(Boolean).join(" · ") || "Todavía no ha entrado";
+  [password ? "Correo" : null, google ? `Google (${google})` : null, facebook ? `Facebook (${facebook})` : null].filter(Boolean).join(" · ") || "Todavía no ha entrado";
+
+const POR_PAGINA = 20;
+
+/** Lo que la frase no dice ya. */
+function Detalle({ accion }: { accion: AccionAuditada }) {
+  const texto = accion.text.toLowerCase();
+  const nuevos = accion.detail.filter((d) => !texto.includes(d.valor.toLowerCase()));
+  if (!nuevos.length) return null;
+  return <p className="text-[12px] text-muted">{nuevos.map((d) => `${d.etiqueta}: ${d.valor}`).join(" · ")}</p>;
+}
 
 function Actividad({ userId, rango }: { userId: string; rango: Rango }) {
-  const { data, isPending, isError, hasNextPage, fetchNextPage, isFetchingNextPage } = useAuditoria({ actorId: userId, from: rango.from, to: rango.to });
-  const items = data?.pages.flatMap((p) => p.items) ?? [];
+  const [pagina, setPagina] = useState(1);
+  const { data, isPending, isError, isPlaceholderData } = usePaginaDeAuditoria({ actorId: userId, from: rango.from, to: rango.to }, pagina, POR_PAGINA);
+  const total = data?.total ?? 0;
+  const paginas = Math.max(1, Math.ceil(total / POR_PAGINA));
   return (
     <Card className="p-5">
       <h3 className="mb-2 text-sm font-bold">Lo que ha hecho</h3>
@@ -70,25 +106,36 @@ function Actividad({ userId, rango }: { userId: string; rango: Rango }) {
         <Skeleton className="h-16 w-full rounded-xl" />
       ) : isError ? (
         <p className="text-[13px] text-muted">No se pudo cargar el historial.</p>
-      ) : !items.length ? (
+      ) : !total ? (
         <p className="text-[13px] text-muted">Nada en estas fechas.</p>
       ) : (
-        <ul>
-          {items.map((i) => (
+        <ul aria-busy={isPlaceholderData}>
+          {data.items.map((i) => (
             <li key={i.id} className="flex items-center gap-3 border-t border-border py-3">
               <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-xl bg-brand/10 text-brand">
                 <History className="size-4" />
               </span>
-              <p className="min-w-0 flex-1 text-sm font-semibold break-words first-letter:uppercase">{i.text}</p>
+              <div className="min-w-0 flex-1 break-words">
+                <p className="text-sm font-semibold first-letter:uppercase">{i.text}</p>
+                <Detalle accion={i} />
+              </div>
               <span className="shrink-0 text-[12px] text-muted">{cuando(i.at)}</span>
             </li>
           ))}
         </ul>
       )}
-      {hasNextPage ? (
-        <Button size="sm" variant="ghost" className="mt-2 min-h-11" loading={isFetchingNextPage} onClick={() => fetchNextPage()}>
-          Ver más
-        </Button>
+      {paginas > 1 ? (
+        <nav aria-label="Páginas del historial" className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+          <Button size="sm" variant="secondary" className="min-h-11" disabled={pagina <= 1} onClick={() => setPagina((p) => p - 1)}>
+            Anterior
+          </Button>
+          <p className="text-[13px] text-muted">
+            Página {pagina} de {paginas} · {total} acciones
+          </p>
+          <Button size="sm" variant="secondary" className="min-h-11" disabled={pagina >= paginas || isPlaceholderData} onClick={() => setPagina((p) => p + 1)}>
+            Siguiente
+          </Button>
+        </nav>
       ) : null}
     </Card>
   );
@@ -97,24 +144,25 @@ function Actividad({ userId, rango }: { userId: string; rango: Rango }) {
 function Cifras({ f, rango }: { f: FichaDeMiembro; rango: Rango }) {
   const dias = diasConectados(f.connections, rango);
   const mayor = Math.max(1, ...f.channels.map((c) => c.count));
-  const kpis: [React.ReactNode, string, boolean?][] = [
-    [f.figures.open, "chats abiertos"],
-    [f.figures.waiting, "sin responder", f.figures.waiting > 0],
-    [f.figures.answered, "respondidos"],
-    [f.figures.responseMinutes === null ? "—" : `${f.figures.responseMinutes} min`, "en responder"],
+  const kpis: [React.ReactNode, string, string, boolean?][] = [
+    [f.figures.open, "chats sin cerrar", "A su cargo ahora y sin marcar como resueltos"],
+    [f.figures.waiting, "esperan respuesta", "Ahora: el cliente escribió y nadie le ha contestado", f.figures.waiting > 0],
+    [f.figures.answered, "chats respondidos", "En los que escribió en las fechas elegidas"],
+    [f.figures.responseMinutes === null ? "—" : `${f.figures.responseMinutes} min`, "primera respuesta", "Cuánto tarda, en promedio, el primer mensaje de vuelta"],
   ];
   return (
     <>
       <Card className="grid grid-cols-2 gap-4 p-5 sm:grid-cols-4">
-        {kpis.map(([valor, nombre, alerta]) => (
+        {kpis.map(([valor, nombre, ayuda, alerta]) => (
           <div key={nombre} data-testid={`cifra-${nombre}`} className="min-w-0 sm:border-l sm:border-border sm:pl-4 sm:first:border-0 sm:first:pl-0">
             <p className={cn("text-3xl font-extrabold", alerta && "text-brand")}>{valor}</p>
-            <p className="text-[13px] text-muted">{nombre}</p>
+            <p className="text-[13px] font-bold">{nombre}</p>
+            <p className="text-[11.5px] leading-snug text-muted">{ayuda}</p>
           </div>
         ))}
       </Card>
       <Card className="p-5">
-        <h3 className="text-sm font-bold">Chats abiertos por canal</h3>
+        <h3 className="text-sm font-bold">Chats sin cerrar por canal</h3>
         {f.channels.length ? (
           f.channels.map((c) => (
             <div key={c.type} className="mt-3 grid grid-cols-[6.5rem_1fr_2rem] items-center gap-3 text-sm">
@@ -126,7 +174,7 @@ function Cifras({ f, rango }: { f: FichaDeMiembro; rango: Rango }) {
             </div>
           ))
         ) : (
-          <p className="mt-2 text-[13px] text-muted">No tiene chats abiertos.</p>
+          <p className="mt-2 text-[13px] text-muted">No tiene chats sin cerrar.</p>
         )}
       </Card>
       <Card className="p-5">
@@ -160,14 +208,17 @@ export function FichaAsesor({ id, onVolver }: { id: string; onVolver: () => void
   const veAuditoria = puede(useActiveAccount(), "auditoria", gestiona);
   const yo = useSession((s) => s.user?.id);
   const setNombreDeSesion = useSession((s) => s.setNombre);
-  const { update, renombrar, enviarClave } = useTeamMutations();
+  const { update, renombrar, eliminar } = useTeamMutations();
   const [atajo, setAtajo] = useState<Atajo | null>("7 días");
   const [rango, setRango] = useState<Rango>(() => rangoDe("7 días"));
   const [desde, setDesde] = useState("");
   const [hasta, setHasta] = useState("");
   const [nombre, setNombre] = useState<string | null>(null);
   const [desactivando, setDesactivando] = useState(false);
-  const { data: f, isError, refetch } = useFicha(id, rango.from, rango.to);
+  const [eliminando, setEliminando] = useState(false);
+  const [canal, setCanal] = useState("");
+  const filtro = canal.startsWith("t:") ? { channelType: canal.slice(2) } : canal ? { channelId: canal.slice(2) } : {};
+  const { data: f, isError, refetch } = useFicha(id, rango.from, rango.to, filtro);
 
   const volver = (
     <button type="button" onClick={onVolver} className="flex min-h-11 cursor-pointer items-center gap-1.5 text-sm font-bold text-muted hover:text-foreground">
@@ -231,6 +282,11 @@ export function FichaAsesor({ id, onVolver }: { id: string; onVolver: () => void
                 </Button>
               )
             ) : null}
+            {editable && !soyYo ? (
+              <Button variant="secondary" className="min-h-11 text-danger" onClick={() => setEliminando(true)}>
+                <Trash2 /> Eliminar del equipo
+              </Button>
+            ) : null}
           </div>
         </div>
       </Card>
@@ -241,13 +297,6 @@ export function FichaAsesor({ id, onVolver }: { id: string; onVolver: () => void
             <h3 className="mb-2 text-sm font-bold">Cuenta</h3>
             <Dato icono={<Mail />} titulo="Correo" valor={m.email} />
             <Dato icono={<LogIn />} titulo="Entra con" valor={conQueEntra(f.access)} />
-            <Dato icono={<KeyRound />} titulo="Contraseña" valor={f.access.password ? "••••••••" : "Sin contraseña"}>
-              {gestiona ? (
-              <Button size="sm" variant="ghost" className="min-h-11 font-bold text-brand sm:min-h-0" loading={enviarClave.isPending} onClick={() => enviarClave.mutate(m.id)}>
-                Enviar cambio
-              </Button>
-              ) : null}
-            </Dato>
             <Dato icono={<Bell />} titulo="Avisos en el celular" valor={f.devices ? `Activados en ${f.devices} ${f.devices === 1 ? "dispositivo" : "dispositivos"}` : "Apagados"}>
               {f.devices ? null : <Badge tone="warning">Revisar</Badge>}
             </Dato>
@@ -284,6 +333,7 @@ export function FichaAsesor({ id, onVolver }: { id: string; onVolver: () => void
         </div>
 
         <div className="min-w-0 space-y-4">
+          <div className="flex flex-wrap items-center gap-2">
           <div role="group" aria-label="Fechas" className="flex w-fit max-w-full gap-0.5 overflow-x-auto rounded-2xl bg-surface-2 p-1">
             {ATAJOS.map((a) => (
               <button key={a} type="button" aria-pressed={atajo === a} className={boton(atajo === a)} onClick={() => (setAtajo(a), setRango(rangoDe(a)))}>
@@ -293,6 +343,8 @@ export function FichaAsesor({ id, onVolver }: { id: string; onVolver: () => void
             <button type="button" aria-pressed={atajo === null} className={boton(atajo === null)} onClick={() => setAtajo(null)}>
               Elegir…
             </button>
+          </div>
+          <FiltroCanal canales={f.canales} valor={canal} onCambio={setCanal} />
           </div>
           {atajo === null ? (
             <div className="flex flex-wrap gap-2">
@@ -306,7 +358,7 @@ export function FichaAsesor({ id, onVolver }: { id: string; onVolver: () => void
             </div>
           ) : null}
           <Cifras f={f} rango={rango} />
-          {veAuditoria ? <Actividad userId={m.userId} rango={rango} /> : null}
+          {veAuditoria ? <Actividad key={`${rango.from}|${rango.to}`} userId={m.userId} rango={rango} /> : null}
         </div>
       </div>
 
@@ -346,6 +398,24 @@ export function FichaAsesor({ id, onVolver }: { id: string; onVolver: () => void
         }
       >
         <p className="text-sm">Sus chats sin resolver pasan a quien esté conectado. Si no hay nadie, quedan «Sin asignar».</p>
+      </Dialog>
+      <Dialog
+        open={eliminando}
+        onOpenChange={setEliminando}
+        title={`Eliminar a ${m.name} del equipo`}
+        description="Deja de entrar a esta cuenta y libera un cupo. Para que vuelva habrá que invitarla de nuevo."
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setEliminando(false)}>
+              Volver
+            </Button>
+            <Button variant="danger" loading={eliminar.isPending} onClick={() => eliminar.mutate(m.id, { onSuccess: () => (setEliminando(false), onVolver()) })}>
+              Eliminar
+            </Button>
+          </>
+        }
+      >
+        <p className="text-sm">Sus chats sin resolver pasan a quien esté conectado. Lo que hizo queda en el historial.</p>
       </Dialog>
     </div>
   );

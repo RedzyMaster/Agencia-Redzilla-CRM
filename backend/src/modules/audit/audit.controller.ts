@@ -16,6 +16,8 @@ export const auditQuery = z.object({
   to: fecha.optional(),
   cursor: z.string().max(120).optional(),
   take: z.coerce.number().int().min(1).max(100).optional(),
+  /** Página numerada (desde 1): con ella la respuesta trae también el total. */
+  page: z.coerce.number().int().min(1).max(10_000).optional(),
 });
 
 /** G2 · Auditoría de la cuenta: quién hizo qué y cuándo. Solo propietario y administrador; no se edita ni se borra desde aquí. */

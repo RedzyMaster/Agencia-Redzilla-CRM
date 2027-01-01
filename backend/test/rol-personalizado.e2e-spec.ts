@@ -8,6 +8,7 @@ import { JwtService } from '@nestjs/jwt';
 import { env } from '../src/config/env.js';
 import { AppModule } from '../src/app.module.js';
 import { PrismaService } from '../src/infrastructure/prisma/prisma.service.js';
+import { PasswordService } from '../src/modules/auth/password.service.js';
 import { RoutingService } from '../src/modules/routing/routing.service.js';
 import { PERMISOS, type Permiso, type PermisosPropios } from '../src/common/context/permisos.js';
 import type { AccountRole } from '../src/generated/prisma/client.js';
@@ -261,5 +262,17 @@ describe('Rol Personalizado (e2e)', () => {
     // Volver a «Asesor» le devuelve lo que un asesor trae.
     await (await c.como('Olga'))('patch', `/members/${c.miembro.Ana}`).send({ role: 'ADVISOR' }).expect(200);
     expect(await prisma.membership.findUniqueOrThrow({ where: { id: c.miembro.Ana } })).toMatchObject({ permisos: null, canManageTemplates: true, canSendBroadcasts: true });
+  });
+
+  it('quien ya fue del equipo y vuelve con una invitación personalizada entra con esos permisos', async () => {
+    const c = await cuenta();
+    const clave = `Clave-${randomUUID()}`;
+    await prisma.user.update({ where: { id: c.ids.Caro }, data: { passwordHash: await app.get(PasswordService).hash(clave) } });
+    await prisma.membership.updateMany({ where: { accountId: c.accountId, userId: { in: [c.ids.Ada!, c.ids.Beto!, c.ids.Caro!] } }, data: { isActive: false } });
+    const dados = { acciones: [], ve: 'suyos' };
+    const url = (await (await c.como('Olga'))('post', '/members/invite').send({ email: c.correo.Caro, role: 'ADVISOR', permisos: dados }).expect((r) => expect(r.status, JSON.stringify(r.body)).toBeLessThan(300))).body.inviteUrl as string;
+    const token = new URL(url).searchParams.get('token') ?? url.split('/').pop()!;
+    await request(app.getHttpServer()).post('/auth/invitations/accept').send({ token, name: 'Caro', password: clave }).expect((r) => expect(r.status, JSON.stringify(r.body)).toBeLessThan(300));
+    expect(await prisma.membership.findUniqueOrThrow({ where: { id: c.miembro.Caro } })).toMatchObject({ isActive: true, permisos: dados, canManageTemplates: false, canSendBroadcasts: false });
   });
 });

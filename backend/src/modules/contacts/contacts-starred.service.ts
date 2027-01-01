@@ -1,3 +1,4 @@
+import { soloMisCanales } from '../../common/context/canales.js';
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { TenantContext } from '../../common/context/tenant-context.js';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
@@ -28,7 +29,7 @@ export class ContactsStarredService {
   async forPerson(personId: string): Promise<StarredMessage[]> {
     const { accountId } = TenantContext.current();
     const rows = await this.prisma.message.findMany({
-      where: { accountId, starredAt: { not: null }, conversation: { personId } },
+      where: { accountId, starredAt: { not: null }, conversation: { personId, ...soloMisCanales() } },
       orderBy: { starredAt: 'desc' },
       take: MAX,
       select: { id: true, conversationId: true, direction: true, type: true, body: true, createdAt: true, starredAt: true, conversation: { select: { channel: { select: { name: true } } } } },

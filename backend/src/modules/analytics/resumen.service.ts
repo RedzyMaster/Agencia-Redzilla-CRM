@@ -1,3 +1,4 @@
+import { soloMisCanales } from '../../common/context/canales.js';
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { TenantContext } from '../../common/context/tenant-context.js';
@@ -53,7 +54,7 @@ export class ResumenService {
 
   private mios(): Prisma.ConversationWhereInput {
     const scope = TenantContext.current();
-    return scope.role === 'ADVISOR' ? { assigneeId: scope.userId } : {};
+    return { ...(scope.role === 'ADVISOR' ? { assigneeId: scope.userId } : {}), ...soloMisCanales() };
   }
 
   /** El mismo filtro de `mios` para las consultas con SQL, sobre el alias `c` de "Conversation". */

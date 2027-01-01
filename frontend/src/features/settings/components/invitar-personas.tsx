@@ -13,6 +13,7 @@ import { useTeamMutations } from "@/features/team";
 import { cn } from "@/lib/utils";
 import { conPermisosExtra, ROLES_PARA_INVITAR } from "../lib/roles";
 import { EditorDePermisos } from "./equipo/editor-permisos";
+import { SelectorDeCanales } from "./equipo/selector-de-canales";
 
 /** Separa lo que se escribió o pegó en correos sueltos, sin repetidos. */
 const separar = (texto: string) => [...new Set(texto.split(/[\s,;]+/).map((c) => c.trim().toLowerCase()).filter(Boolean))];
@@ -43,7 +44,7 @@ export function EnlacesDeInvitacion({ enlaces }: { enlaces: { correo: string; en
 }
 
 /** Invitar uno o varios correos eligiendo el rol (con lo que puede hacer a la vista) y, si aplica, permisos extra. */
-export function InvitarPersonas({ cupos, onClose }: { cupos: number | null; onClose: () => void }) {
+export function InvitarPersonas({ cupos, misCanales, onClose }: { cupos: number | null; misCanales?: string[]; onClose: () => void }) {
   const { invite } = useTeamMutations();
   const [texto, setTexto] = useState("");
   const [elegido, setRole] = useState<AccountRole | "CUSTOM">("ADVISOR");
@@ -62,6 +63,7 @@ export function InvitarPersonas({ cupos, onClose }: { cupos: number | null; onCl
   const [difusiones, setDifusiones] = useState(true);
   const [enlaces, setEnlaces] = useState<{ correo: string; enlace: string }[]>([]);
   const [fallos, setFallos] = useState<string[]>([]);
+  const [canales, setCanales] = useState<string[]>([]);
   const [enviando, setEnviando] = useState(false);
   const correos = separar(texto);
   const malos = correos.filter((c) => !ES_CORREO.test(c));
@@ -74,7 +76,7 @@ export function InvitarPersonas({ cupos, onClose }: { cupos: number | null; onCl
     // Uno por uno: así cada correo respeta el cupo del plan y se sabe cuál falló.
     for (const correo of correos) {
       try {
-        const r = await invite.mutateAsync({ email: correo, role, permisos: limitado ? undefined : elegido === "CUSTOM" ? { permisos: propios } : { canManageTemplates: plantillas, canSendBroadcasts: difusiones } });
+        const r = await invite.mutateAsync({ email: correo, role, permisos: { ...(limitado ? {} : elegido === "CUSTOM" ? { permisos: propios } : { canManageTemplates: plantillas, canSendBroadcasts: difusiones }), ...(role !== "ADMIN" && canales.length ? { channelIds: canales } : {}) } });
         if (r.inviteUrl) setEnlaces((l) => [...l.filter((x) => x.correo !== correo), { correo, enlace: r.inviteUrl! }]);
         else toast.success(`Le enviamos la invitación a ${correo}`);
       } catch (e) {
@@ -126,6 +128,7 @@ export function InvitarPersonas({ cupos, onClose }: { cupos: number | null; onCl
             ))}
           </div>
         </fieldset>
+        {role !== "ADMIN" ? <SelectorDeCanales value={canales} onChange={setCanales} permitidos={misCanales} /> : null}
         {elegido === "CUSTOM" ? <EditorDePermisos value={propios} onChange={setPropios} /> : null}
         {!limitado && elegido !== "CUSTOM" && conPermisosExtra(role) ? (
           <fieldset className="space-y-2">

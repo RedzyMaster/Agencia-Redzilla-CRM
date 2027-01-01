@@ -1,3 +1,4 @@
+import { veElCanal } from '../../common/context/canales.js';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { PRESENCIA_CAMBIADA } from '../../infrastructure/realtime/presencia.js';
 import { BadRequestException, ConflictException, HttpException, HttpStatus, Injectable, NotFoundException, ForbiddenException } from '@nestjs/common';
@@ -61,8 +62,8 @@ export class UsersService {
   }
 
   /** Las personas activas de una cuenta con su rol (para repartir avisos, como el de una llamada que entra). */
-  miembrosActivos(accountId: string): Promise<{ userId: string; role: AccountRole }[]> {
-    return this.prisma.membership.findMany({ where: { accountId, isActive: true }, select: { userId: true, role: true } });
+  miembrosActivos(accountId: string): Promise<{ userId: string; role: AccountRole; channelIds: string[] }[]> {
+    return this.prisma.membership.findMany({ where: { accountId, isActive: true }, select: { userId: true, role: true, channelIds: true } });
   }
 
   /** C2 · ¿Ya hay equipo? Otra persona activa además del dueño, o una invitación enviada que sigue vigente. */
@@ -142,7 +143,7 @@ export class UsersService {
     });
     const invitations = await this.prisma.invitation.findMany({
       where: { accountId, acceptedAt: null, expiresAt: { gt: new Date() } },
-      select: { id: true, email: true, role: true, expiresAt: true, canManageTemplates: true, canSendBroadcasts: true, permisos: true, invitedById: true },
+      select: { id: true, email: true, role: true, expiresAt: true, channelIds: true, canManageTemplates: true, canSendBroadcasts: true, permisos: true, invitedById: true },
     });
     return {
       members: members.map((m) => ({
@@ -158,6 +159,7 @@ export class UsersService {
         canManageTemplates: m.canManageTemplates,
         canSendBroadcasts: m.canSendBroadcasts,
         permisos: m.role === 'ADVISOR' && (vePermisos || m.user.id === yo) ? leerPermisos(m.permisos) : null,
+        channelIds: m.channelIds,
         lastSeenAt: m.lastSeenAt,
       })),
       invitations: invitations.map(({ permisos, invitedById, ...i }) => ({ ...i, propia: invitedById === yo, permisos: vePermisos ? leerPermisos(permisos) : null })),
@@ -169,7 +171,7 @@ export class UsersService {
    * llega únicamente por correo a la persona invitada: con el registro abierto, quien invita puede ser cualquiera,
    * y con el enlace en la mano crearía un usuario con un correo que no es suyo.
    */
-  async invite(email: string, role: AccountRole, pedidos: { canManageTemplates?: boolean; canSendBroadcasts?: boolean; permisos?: PermisosPropios } = {}) {
+  async invite(email: string, role: AccountRole, pedidos: { canManageTemplates?: boolean; canSendBroadcasts?: boolean; permisos?: PermisosPropios; channelIds?: string[] } = {}) {
     const yo = TenantContext.current();
     const { accountId, userId } = yo;
     let { permisos: propios } = pedidos;
@@ -213,6 +215,10 @@ export class UsersService {
     // pendiente no suma a nadie, así que no pide cupo.
     const yaInvitado = await this.prisma.invitation.count({ where: { accountId, email: destino, acceptedAt: null, expiresAt: { gt: new Date() } } });
     if (!yaInvitado) await this.limits?.asegurarCupo(accountId, 'users');
+    // Quien tiene canales limitados reparte solo de los suyos; sin decir cuáles, los mismos.
+    const pedidosDeCanal = role === 'ADMIN' ? [] : [...new Set(pedidos.channelIds?.length ? pedidos.channelIds : (yo.canales ?? []))];
+    if (yo.canales && (role === 'ADMIN' || pedidosDeCanal.some((c) => !yo.canales!.includes(c)))) throw new ForbiddenException('Solo puedes dar acceso a tus canales');
+    const channelIds = await this.canalesDeLaCuenta(accountId, pedidosDeCanal);
     const porCorreo = await this.tenancy!.isSelfService(accountId);
     if (porCorreo) this.mail!.assertEnabled();
     const token = this.crypto.randomToken();
@@ -227,6 +233,7 @@ export class UsersService {
       tokenHash: this.crypto.sha256(token),
       invitedById: userId,
       permisos: propios ?? Prisma.DbNull,
+      channelIds,
       expiresAt: new Date(Date.now() + 7 * 86_400_000),
     };
     if (porCorreo) {
@@ -262,6 +269,13 @@ export class UsersService {
     return { inviteUrl: null, sentTo: destino };
   }
 
+  /** Solo valen canales de esta cuenta. */
+  private async canalesDeLaCuenta(accountId: string, ids: string[]): Promise<string[]> {
+    const unicos = [...new Set(ids)];
+    if (unicos.length && (await this.prisma.channelConnection.count({ where: { accountId, id: { in: unicos } } })) !== unicos.length) throw new BadRequestException('Ese canal no es de esta cuenta');
+    return unicos;
+  }
+
   /**
    * Cancela una invitación pendiente: se vence (no se borra, para que el tope de correos por hora la siga contando).
    * La del propietario la maneja el equipo de la plataforma, no se toca desde aquí.
@@ -284,7 +298,7 @@ export class UsersService {
     return count;
   }
 
-  async updateMember(membershipId: string, pedido: { role?: AccountRole; isActive?: boolean; canManageTemplates?: boolean; canSendBroadcasts?: boolean; permisos?: PermisosPropios }) {
+  async updateMember(membershipId: string, pedido: { role?: AccountRole; isActive?: boolean; canManageTemplates?: boolean; canSendBroadcasts?: boolean; permisos?: PermisosPropios; channelIds?: string[] }) {
     const { permisos: propios, ...input } = pedido;
     if (propios) {
       if (input.role !== undefined && input.role !== 'ADVISOR') throw new BadRequestException('El rol Personalizado parte de un asesor');
@@ -318,6 +332,9 @@ export class UsersService {
       data.canManageTemplates ??= true;
       data.canSendBroadcasts ??= true;
     }
+    if (input.channelIds) data.channelIds = await this.canalesDeLaCuenta(accountId, input.channelIds);
+    // El administrador lo ve todo: no le queda una lista que vuelva a limitarlo sin que nadie la vea.
+    if (role === 'ADMIN') data.channelIds = [];
     const antes = leerPermisos(member.permisos);
     if (propios) data.permisos = propios;
     // Elegir un rol fijo quita el Personalizado.
@@ -337,7 +354,7 @@ export class UsersService {
     }
     const updated = await this.prisma.membership.update({ where: { id: membershipId }, data });
     await this.audit.log('member.updated', 'Membership', membershipId, data);
-    if (!updated.isActive || updated.role === 'VIEWER') await this.guards.memberLeft(accountId, member.userId);
+    if (!updated.isActive || updated.role === 'VIEWER' || input.channelIds || input.role !== undefined) await this.guards.memberLeft(accountId, member.userId);
     if (!updated.isActive) this.bus?.emit(SESIONES_CERRADAS, { userId: member.userId });
     return updated;
   }
@@ -440,14 +457,14 @@ export class UsersService {
    * Quiénes entran en el reparto: asesores y gerentes. J3 · Solo si la cuenta no tiene ninguno, reciben el dueño y el
    * administrador, para que un negocio de una sola persona no quede con chats sin dueño.
    */
-  async advisorsForRouting(accountId: string) {
+  async advisorsForRouting(accountId: string, channelId?: string) {
     const conRol = (roles: AccountRole[]) =>
       this.prisma.membership.findMany({
         where: { accountId, isActive: true, role: { in: roles } },
-        select: { userId: true, presence: true, attentionScore: true, role: true, permisos: true },
+        select: { userId: true, presence: true, attentionScore: true, role: true, permisos: true, channelIds: true },
       });
     const equipo = await conRol(['ADVISOR', 'MANAGER']);
-    const atienden = equipo.filter(atiendeChats);
+    const atienden = equipo.filter((m) => atiendeChats(m) && (!channelId || veElCanal(m, channelId)));
     return atienden.length ? atienden : conRol(['OWNER', 'ADMIN']);
   }
 
@@ -462,7 +479,7 @@ export class UsersService {
    * necesita saber a quién avisar fuera de una petición (recibe la cuenta, no usa el contexto).
    */
   activeMembers(accountId: string, filter: { userIds?: string[]; roles?: AccountRole[] } = {}) {
-    if (filter.userIds && filter.userIds.length === 0) return Promise.resolve([] as { userId: string; role: AccountRole }[]);
+    if (filter.userIds && filter.userIds.length === 0) return Promise.resolve([] as { userId: string; role: AccountRole; channelIds: string[] }[]);
     return this.prisma.membership.findMany({
       where: {
         accountId,
@@ -470,7 +487,7 @@ export class UsersService {
         ...(filter.userIds ? { userId: { in: filter.userIds } } : {}),
         ...(filter.roles ? { role: { in: filter.roles } } : {}),
       },
-      select: { userId: true, role: true },
+      select: { userId: true, role: true, channelIds: true },
     });
   }
 

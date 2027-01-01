@@ -220,10 +220,11 @@ export class AuthService {
       const limpiar = invitation.role === 'VIEWER' || current?.isActive === false;
       await tx.membership.upsert({
         where: { accountId_userId: { accountId: invitation.accountId, userId: u.id } },
-        create: { accountId: invitation.accountId, userId: u.id, role: invitation.role, ...permisos, permisos: invitation.permisos ?? Prisma.DbNull },
+        create: { accountId: invitation.accountId, userId: u.id, role: invitation.role, channelIds: invitation.channelIds, ...permisos, permisos: invitation.permisos ?? Prisma.DbNull },
         update: {
           role: invitation.role,
           isActive: true,
+          channelIds: invitation.channelIds,
           ...(limpiar || invitation.permisos ? { canManageTemplates: false, canSendBroadcasts: false } : {}),
           ...permisos,
           permisos: invitation.permisos ?? Prisma.DbNull,
@@ -236,7 +237,7 @@ export class AuthService {
       return u;
     });
     // Aceptar como observador a quien ya atendía: sus chats no se quedan con esa persona.
-    if (invitation.role === 'VIEWER') await this.guards.memberLeft(invitation.accountId, user.id);
+    if (invitation.role === 'VIEWER' || invitation.channelIds?.length) await this.guards.memberLeft(invitation.accountId, user.id);
     return this.issueTokens(user.id);
   }
 

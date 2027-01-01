@@ -84,6 +84,8 @@ model Membership {
   canSendBroadcasts  Boolean     @default(false)
   /// Rol «Personalizado» ({acciones, ve}); sin valor manda el rol.
   permisos           Json?
+  /// Canales que puede ver. Vacío = todos.
+  channelIds         String[]    @default([])
   lastSeenAt         DateTime?
   createdAt          DateTime    @default(now())
 
@@ -133,6 +135,7 @@ model Invitation {
   canManageTemplates Boolean @default(false)
   canSendBroadcasts  Boolean @default(false)
   permisos           Json?
+  channelIds         String[]    @default([])
   tokenHash   String      @unique
   invitedById String
   expiresAt   DateTime

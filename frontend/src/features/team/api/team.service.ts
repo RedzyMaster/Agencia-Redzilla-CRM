@@ -7,7 +7,7 @@ export const teamService = {
   list: () => api.get<{ members: Member[]; invitations: Invitacion[] }>("/members"),
   invite: (email: string, role: AccountRole, permisos?: PermisosDeInvitado) => api.post<{ inviteUrl: string | null; sentTo: string | null }>("/members/invite", { email, role, ...permisos }),
   cancelInvitation: (id: string) => api.delete<void>(`/members/invitations/${id}`),
-  update: (id: string, data: { role?: AccountRole; isActive?: boolean; canManageTemplates?: boolean; canSendBroadcasts?: boolean; permisos?: PermisosPropios }) => api.patch(`/members/${id}`, data),
+  update: (id: string, data: { role?: AccountRole; isActive?: boolean; canManageTemplates?: boolean; canSendBroadcasts?: boolean; permisos?: PermisosPropios; channelIds?: string[] }) => api.patch(`/members/${id}`, data),
   eliminar: (id: string) => api.delete<void>(`/members/${id}`),
   workload: () => api.get<Carga[]>("/members/workload"),
   profile: (id: string, from: string, to: string, filtro: FiltroDeCanal = {}) => api.get<FichaDeMiembro>(`/members/${id}/profile`, { query: { from, to, ...filtro } }),

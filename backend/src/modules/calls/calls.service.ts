@@ -1,3 +1,4 @@
+import { canalesDe, veElCanal } from '../../common/context/canales.js';
 import { BadGatewayException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectQueue } from '@nestjs/bullmq';
 import { OnEvent } from '@nestjs/event-emitter';
@@ -6,7 +7,7 @@ import type { Queue } from 'bullmq';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { USUARIO_DESCONECTADO } from '../../infrastructure/realtime/realtime.gateway.js';
 import { RealtimeService } from '../../infrastructure/realtime/realtime.service.js';
-import { MANAGE_ROLES, WRITE_ROLES, type TenantScope } from '../../common/context/tenant-context.js';
+import { MANAGE_ROLES, WRITE_ROLES, TenantContext, type TenantScope } from '../../common/context/tenant-context.js';
 import type { Call } from '../../generated/prisma/client.js';
 import { ChannelsService } from '../channels/channels.service.js';
 import { EventsService } from '../events/events.service.js';
@@ -104,7 +105,12 @@ export class CallsService {
     // Primero el cierre: si avisar falla en todos los intentos, la llamada igual se cierra sola (el id fijo lo hace repetible).
     await this.queue.add('vence', { vence: { accountId: ev.accountId, callId: call.id, fase: 'sonando' } }, { delay: Math.max(RECIERRE_TRAS_FALLO_MIN_MS, ESPERA_DE_LLAMADA_MS - (Date.now() - call.startedAt.getTime())), jobId: `vence_${call.id}`, removeOnComplete: true, removeOnFail: 100 });
     const asignada = await this.inbox.asignadaDe(ev.accountId, call.conversationId);
-    const miembros = await this.users.miembrosActivos(ev.accountId);
+    let miembros = await this.users.miembrosActivos(ev.accountId);
+    // Una llamada solo suena a quien ve su canal.
+    if (miembros.some((m) => canalesDe(m))) {
+      const canal = await this.inbox.canalDe(ev.accountId, call.conversationId);
+      miembros = miembros.filter((m) => !canal || veElCanal(m, canal));
+    }
     // Conectado EN ESTA cuenta: una pestaña abierta en otra cuenta no cuenta (el aviso no le llegaría).
     const conEstado = await Promise.all(miembros.map(async (m) => ({ userId: m.userId, rol: m.role, conectado: await this.realtime.estaConectado(m.userId, ev.accountId) })));
     const { aviso, pushA } = destinatarios({ asignadaId: asignada, miembros: conEstado });
@@ -292,7 +298,7 @@ export class CallsService {
   async listarDePersona(scope: TenantScope, personId: string) {
     // El asesor ve solo lo suyo: si no puede ver a la persona, tampoco sus llamadas (igual que su ficha).
     if (!(await this.identity.puedeVer(scope, personId))) return [];
-    const llamadas = await this.prisma.call.findMany({ where: { accountId: scope.accountId, personId }, orderBy: { startedAt: 'desc' }, take: 100 });
+    const llamadas = await this.prisma.call.findMany({ where: { accountId: scope.accountId, personId, ...(scope.canales ? { channelId: { in: scope.canales } } : {}) }, orderBy: { startedAt: 'desc' }, take: 100 });
     return llamadas.map(sinOferta);
   }
 
@@ -319,7 +325,8 @@ export class CallsService {
 
   private async buscar(accountId: string, id: string): Promise<Call> {
     const call = await this.prisma.call.findFirst({ where: { id, accountId } });
-    if (!call) throw new NotFoundException('Llamada no encontrada');
+    const canales = TenantContext.maybe()?.canales;
+    if (!call || (canales && !canales.includes(call.channelId))) throw new NotFoundException('Llamada no encontrada');
     return call;
   }
 

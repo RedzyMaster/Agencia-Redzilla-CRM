@@ -33,8 +33,36 @@ export class RealtimeService {
     this.server = server;
   }
 
+  /** Lo pone el gateway: el canal de un chat, para quien solo ve algunos. */
+  canalDelChat?: (accountId: string, conversationId: string) => Promise<string | null>;
+
+  private fila: Promise<void> = Promise.resolve();
+
   toAccount(accountId: string, event: RealtimeEvent, data: unknown) {
-    this.server?.to(`account:${accountId}`).emit(event, data);
+    const limitados = `limitados:${accountId}`;
+    this.server?.to(`account:${accountId}`).except(limitados).emit(event, data);
+    // En fila: sin esto, el «entregado» de un mensaje podría llegar antes que el mensaje.
+    this.fila = this.fila.then(() => this.aLimitados(accountId, limitados, event, data)).catch(() => undefined);
+  }
+
+  /** A quien tiene canales limitados, uno por uno: lo de un chat solo le llega si es de sus canales. */
+  private async aLimitados(accountId: string, sala: string, event: RealtimeEvent, data: unknown) {
+    const sockets = (await this.server?.in(sala).fetchSockets()) ?? [];
+    if (!sockets.length) return;
+    const d = (data ?? {}) as { id?: string; conversationId?: string };
+    const chat = d.conversationId ?? (event.startsWith('conversation.') ? d.id : undefined);
+    const canal = chat ? await this.canalDelChat?.(accountId, chat) : undefined;
+    // Con un chat cuyo canal no se puede saber, no se manda.
+    for (const s of sockets) if (!chat || (canal && (s.data as { canales?: string[] }).canales?.includes(canal))) s.emit(event, data);
+  }
+
+  /** Cambiaron sus canales: las pestañas abiertas los toman sin volver a entrar. */
+  async ponerCanales(userId: string, accountId: string, canales: string[] | undefined) {
+    for (const s of await this.socketsEnCuenta(userId, accountId)) {
+      (s.data as { canales?: string[] }).canales = canales;
+      if (canales) s.join(`limitados:${accountId}`);
+      else s.leave(`limitados:${accountId}`);
+    }
   }
 
   /** ¿Tiene la persona al menos una pestaña conectada ahora mismo EN ESA CUENTA? (una pestaña de otra cuenta no cuenta). */

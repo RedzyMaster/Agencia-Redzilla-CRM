@@ -7,8 +7,9 @@ import { UsersService } from './users.service.js';
 import { whatsappDuenoSchema, type WhatsappDuenoInput } from './whatsapp-dueno.js';
 
 const roleEnum = z.enum(['OWNER', 'ADMIN', 'MANAGER', 'ADVISOR', 'VIEWER']);
-const inviteSchema = z.object({ email: z.string().trim().toLowerCase().email(), role: roleEnum, canManageTemplates: z.boolean().optional(), canSendBroadcasts: z.boolean().optional(), permisos: permisosSchema.optional() });
-const updateMemberSchema = z.object({ role: roleEnum.optional(), isActive: z.boolean().optional(), canManageTemplates: z.boolean().optional(), canSendBroadcasts: z.boolean().optional(), permisos: permisosSchema.optional() });
+const canales = z.array(z.string().max(40)).max(50);
+const inviteSchema = z.object({ email: z.string().trim().toLowerCase().email(), role: roleEnum, canManageTemplates: z.boolean().optional(), canSendBroadcasts: z.boolean().optional(), permisos: permisosSchema.optional(), channelIds: canales.optional() });
+const updateMemberSchema = z.object({ role: roleEnum.optional(), isActive: z.boolean().optional(), canManageTemplates: z.boolean().optional(), canSendBroadcasts: z.boolean().optional(), permisos: permisosSchema.optional(), channelIds: canales.optional() });
 const viewSchema = z.object({ ficha: z.boolean().nullable().optional(), menuCompacto: z.boolean().nullable().optional() });
 const nombreSchema = z.object({ name: z.string().trim().min(2).max(80) });
 const fotoBody = z.object({ photo: fotoSchema.nullable() });

@@ -1,5 +1,6 @@
 "use client";
 
+import { SelectorDeCanales } from "./selector-de-canales";
 import { useState } from "react";
 import { ArrowLeft, Bell, History, LogIn, Mail, Pencil, Power, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -328,6 +329,11 @@ export function FichaAsesor({ id, onVolver }: { id: string; onVolver: () => void
             ) : (
               <p className="text-[13px] text-muted">{m.role === "OWNER" ? "El propietario puede todo y su acceso no se cambia." : "El acceso lo cambia el propietario o un administrador."}</p>
             )}
+            {editable && m.role !== "ADMIN" ? (
+              <div className="mt-4">
+                <SelectorDeCanales value={m.channelIds ?? []} disabled={update.isPending} onChange={(channelIds) => update.mutate({ id: m.id, channelIds })} />
+              </div>
+            ) : null}
             {m.permisos ? <p className="mt-3 text-[13px] text-muted">Sus interruptores se cambian en la pestaña Permisos.</p> : null}
             {editable && !m.permisos && conPermisosExtra(m.role) ? (
               <div className="mt-4 space-y-3">

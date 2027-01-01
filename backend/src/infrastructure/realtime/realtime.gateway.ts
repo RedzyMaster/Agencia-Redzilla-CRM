@@ -1,3 +1,4 @@
+import { canalesDe } from '../../common/context/canales.js';
 import { Logger } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { JwtService } from '@nestjs/jwt';
@@ -48,6 +49,8 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection {
 
   afterInit(server: Server) {
     this.realtime.attach(server);
+    this.realtime.canalDelChat = async (accountId, conversationId) =>
+      (await this.prisma.conversation.findFirst({ where: { id: conversationId, accountId }, select: { channelId: true } }))?.channelId ?? null;
   }
 
   /** El navegador puede avisar algo apenas conecta: la autenticación queda guardada para que los avisos la esperen. */
@@ -90,6 +93,11 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection {
         if (permitido) {
           await client.join(`account:${accountId}`);
           client.data.accountId = accountId;
+          const canales = member && !porOperador ? canalesDe(member) : undefined;
+          if (canales) {
+            client.data.canales = canales;
+            await client.join(`limitados:${accountId}`);
+          }
           // X5 · Sesión de soporte: recibe lo de la cuenta en vivo, pero no publica nada en ella (ni «viendo» ni «escribiendo»).
           client.data.soporte = porOperador;
           if (porOperador) this.vigilarEntradaDelOperador(client, user.id, accountId);

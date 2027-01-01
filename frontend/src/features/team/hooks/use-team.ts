@@ -99,7 +99,7 @@ export function useTeamMutations() {
     invite: useMutation({ mutationFn: (v: { email: string; role: AccountRole; permisos?: PermisosDeInvitado }) => teamService.invite(v.email, v.role, v.permisos), onSuccess: refresh }),
     cancelar: useMutation({ mutationFn: teamService.cancelInvitation, onSuccess: () => (refresh(), toast.success("Invitación cancelada")), onError: (e) => toast.error(e.message) }),
     update: useMutation({
-      mutationFn: (v: { id: string; role?: AccountRole; isActive?: boolean; canManageTemplates?: boolean; canSendBroadcasts?: boolean; permisos?: PermisosPropios }) => teamService.update(v.id, v),
+      mutationFn: (v: { id: string; role?: AccountRole; isActive?: boolean; canManageTemplates?: boolean; canSendBroadcasts?: boolean; permisos?: PermisosPropios; channelIds?: string[] }) => teamService.update(v.id, v),
       onSuccess: () => {
         refresh();
         // El permiso de plantillas cambia lo que esa persona ve en Ajustes.

@@ -18,6 +18,8 @@ export interface TenantScope {
   permisos?: PermisosPropios;
   /** Alcance «los de sus equipos»: sus equipos y la gente que hay en ellos. Lo llena AccountGuard. */
   deSusEquipos?: { teamIds: string[]; userIds: string[] };
+  /** Canales a los que está limitado; sin valor ve todos. Lo llena AccountGuard. */
+  canales?: string[];
   /** X5 · El operador está en una cuenta ajena (sesión de soporte): `escritura` dice si tiene el permiso vigente. Lo llena AccountGuard. */
   soporte?: { escritura: boolean };
 }

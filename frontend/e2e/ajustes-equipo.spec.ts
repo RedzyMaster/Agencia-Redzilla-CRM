@@ -4,7 +4,7 @@
  */
 import { readFile } from "node:fs/promises";
 import type { Page } from "@playwright/test";
-import { expect, test } from "./fixtures";
+import { desplazamientoHorizontal, expect, test } from "./fixtures";
 
 test.use({ rol: "propietario" });
 
@@ -219,4 +219,31 @@ test("Equipo dice «miembros», sus pestañas no sacan flechas y el perfil ense�
   expect(sobra).toBe(0);
   await app.goto("/perfil");
   await expect(app.getByRole("main").getByText("Avisos en tu celular")).toBeVisible();
+});
+
+test("al invitar se eligen los canales que podrá ver", async ({ app }) => {
+  const enviadas = await equipoSimulado(app);
+  await app.route(/\/api\/channels(\?.*)?$/, (ruta) =>
+    ruta.fulfill({ json: [{ id: "ch1", type: "WHATSAPP", name: "Ventas", displayIdentifier: "+57 300 000 0001", status: "CONNECTED", settings: {} }, { id: "ch2", type: "WHATSAPP", name: "Soporte", displayIdentifier: "+57 300 000 0002", status: "CONNECTED", settings: {} }] }),
+  );
+  await app.goto("/ajustes?tab=equipo");
+  await app.getByRole("main").getByRole("button", { name: "Invitar miembro" }).click();
+  const ventana = app.getByRole("dialog", { name: "Invitar miembros" });
+  await ventana.getByLabel("Correo").fill("uno@ejemplo.co");
+  await expect(ventana.getByText("Todos, también los que conectes después.")).toBeVisible();
+  await ventana.getByRole("checkbox", { name: /Soporte/ }).uncheck();
+  await ventana.getByRole("button", { name: "Enviar invitación" }).click();
+  await expect.poll(() => enviadas).toMatchObject([{ email: "uno@ejemplo.co", channelIds: ["ch1"] }]);
+  expect(await desplazamientoHorizontal(app)).toBe(0);
+});
+
+test("reenviar conserva los canales de la invitación", async ({ app }) => {
+  const enviadas = await equipoSimulado(app);
+  await app.route(/\/api\/members(\?.*)?$/, (ruta) =>
+    ruta.fulfill({ json: { members: [miembro("daniel", "Daniel Gómez", "OWNER")], invitations: [{ id: "inv2", email: "nora@ejemplo.co", role: "ADVISOR", expiresAt: new Date(Date.now() + 5 * 86_400_000).toISOString(), canManageTemplates: false, canSendBroadcasts: false, channelIds: ["ch1"] }] } }),
+  );
+  await app.goto("/ajustes?tab=equipo");
+  await app.getByRole("main").getByRole("button", { name: /^Invitados/ }).click();
+  await app.getByRole("main").getByRole("button", { name: /Reenviar/ }).click();
+  await expect.poll(() => enviadas).toMatchObject([{ email: "nora@ejemplo.co", channelIds: ["ch1"] }]);
 });

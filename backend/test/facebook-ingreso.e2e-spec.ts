@@ -29,6 +29,7 @@ class FacebookFalso {
     return `https://facebook.test/dialog/oauth?${new URLSearchParams({ ...p, client_id: this.clientId, redirect_uri: this.redirectUri, scope: 'public_profile,email', response_type: 'code' })}`;
   }
   async fetchProfile(code: string) { return this.perfiles.get(code) ?? null; }
+  async fetchPhoto() { return 'data:image/jpeg;base64,/9j/Zm90bw=='; }
 }
 
 describe('Ingreso con Facebook (A9)', () => {
@@ -86,6 +87,22 @@ describe('Ingreso con Facebook (A9)', () => {
     const res = await post('/auth/facebook/confirm', { token, code, termsVersion: VERSION_TERMINOS }).expect(200);
     return { perfil, email, token: res.body.accessToken as string, user: res.body.user, cookie: res.headers['set-cookie'] as unknown as string[] };
   }
+
+  it('quien ya entró con Facebook recibe su foto solo si no tiene una', async () => {
+    const id = String(idFb++);
+    const usuario = await prisma.user.create({ data: { email: `foto-${id}@example.com`, name: 'Con Foto' } });
+    await prisma.authIdentity.create({ data: { provider: 'facebook', subject: id, userId: usuario.id, email: usuario.email } });
+    const perfil = { id, name: 'Con Foto', picture: { data: { url: 'https://scontent.xx.fbcdn.net/a.jpg', is_silhouette: false } } };
+    const leer = async () => (await prisma.user.findUniqueOrThrow({ where: { id: usuario.id } })).avatarUrl;
+    await volver(perfil);
+    expect(await leer()).toBe('data:image/jpeg;base64,/9j/Zm90bw==');
+    await prisma.user.update({ where: { id: usuario.id }, data: { avatarUrl: 'data:image/jpeg;base64,/9j/bWlh' } });
+    await volver(perfil);
+    expect(await leer()).toBe('data:image/jpeg;base64,/9j/bWlh');
+    await prisma.refreshToken.deleteMany({ where: { userId: usuario.id } });
+    await prisma.authIdentity.deleteMany({ where: { userId: usuario.id } });
+    await prisma.user.delete({ where: { id: usuario.id } });
+  });
 
   it('S8 · sin aceptar los términos no se crea la cuenta; al aceptar queda guardado', async () => {
     const email = correoDe('s8-terminos');

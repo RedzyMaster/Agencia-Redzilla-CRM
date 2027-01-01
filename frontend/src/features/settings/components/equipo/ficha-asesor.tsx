@@ -119,7 +119,7 @@ function Actividad({ userId, rango }: { userId: string; rango: Rango }) {
       ) : !total ? (
         <p className="text-[13px] text-muted">Nada en estas fechas.</p>
       ) : (
-        <ul aria-busy={isPlaceholderData}>
+        <ul aria-busy={isPlaceholderData} aria-label="Historial" tabIndex={0} className="max-h-96 overflow-y-auto overscroll-contain pr-1">
           {data.items.map((i) => (
             <li key={i.id} className="flex items-center gap-3 border-t border-border py-3">
               <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-xl bg-brand/10 text-brand">
@@ -232,7 +232,7 @@ export function FichaAsesor({ id, onVolver }: { id: string; onVolver: () => void
 
   const volver = (
     <button type="button" onClick={onVolver} className="flex min-h-11 cursor-pointer items-center gap-1.5 text-sm font-bold text-muted hover:text-foreground">
-      <ArrowLeft className="size-4" /> Todas las personas
+      <ArrowLeft className="size-4" /> Todos los miembros
     </button>
   );
   if (!f)

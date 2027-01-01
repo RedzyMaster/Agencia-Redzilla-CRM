@@ -23,7 +23,7 @@ export function PestanasDeCuenta() {
           key={p.href}
           href={p.href}
           aria-current={ruta === p.href ? "page" : undefined}
-          className={cn("-mb-px flex min-h-11 shrink-0 items-center border-b-4 px-3 text-sm font-bold whitespace-nowrap", ruta === p.href ? "border-brand text-foreground" : "border-transparent text-muted hover:text-foreground")}
+          className={cn("flex min-h-11 shrink-0 items-center border-b-4 px-3 text-sm font-bold whitespace-nowrap", ruta === p.href ? "border-brand text-foreground" : "border-transparent text-muted hover:text-foreground")}
         >
           {p.nombre}
         </Link>

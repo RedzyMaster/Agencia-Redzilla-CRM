@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { useState, useSyncExternalStore } from "react";
-import { Bell, Check, Circle, KeyRound, ListChecks, Laptop, Mail, MessageCircle, ShieldCheck, SlidersHorizontal, SunMoon, UserRound } from "lucide-react";
+import { Bell, Check, Circle, KeyRound, ListChecks, Laptop, Mail, MessageCircle, ShieldCheck, SlidersHorizontal, Smartphone, SunMoon, UserRound } from "lucide-react";
 import { useTheme } from "next-themes";
 import { Button } from "@/components/ui/button";
 import { ElegirFoto } from "@/components/ui/elegir-foto";
 import { Aviso, Card, Input } from "@/components/ui/primitives";
+import { PushSettingsBody } from "@/features/push";
 import { useSettingsMutations } from "@/features/settings/hooks/use-settings";
 import { PageContainer } from "@/components/layout/page-header";
 import { authService } from "@/features/auth/api/auth.service";
@@ -269,6 +270,12 @@ export function PerfilPage() {
         </div>
 
         <div className="space-y-4">
+          <Card id="avisos-celular" className="scroll-mt-4">
+            <Cabecera icono={<Smartphone />} titulo="Avisos en tu celular" detalle="Abre Redzy en el celular, entra a tu Perfil y actívalos ahí." />
+            <div className="px-5 pt-4 pb-5">
+              <PushSettingsBody />
+            </div>
+          </Card>
           {esDueno ? (
             <Card id="whatsapp-avisos" className="scroll-mt-4">
               <Cabecera icono={<MessageCircle />} titulo="WhatsApp para avisos" detalle="El número al que te avisamos del cobro de tu plan." />

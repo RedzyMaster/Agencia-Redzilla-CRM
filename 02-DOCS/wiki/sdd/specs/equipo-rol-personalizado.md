@@ -55,7 +55,9 @@ Esa persona puede exactamente lo encendido y ve exactamente su alcance.
 - El alcance vale para chats y contactos. Embudo, seguimientos, difusiones e informes siguen siendo solo los suyos.
 - «Los de sus equipos»: lo suyo, más los chats y contactos de los equipos donde está.
 - Sin «responder clientes» no recibe chats en el reparto.
-- Con «invitar personas» solo invita asesores u observadores, con correos que no sean ya del equipo, y sin dar más de lo que tiene.
+- Con «invitar personas» solo invita asesores u observadores, con correos que no sean ya del equipo, y sin dar más de lo que tiene. Al observador (lee todo) solo lo invita quien ya ve todos los chats.
+- Sin «asignar chats» toma chats libres, pero no se los quita a un compañero ni cambia el responsable de un contacto.
+- Nada de un contacto fuera de su alcance se lee ni se cambia.
 - Con «modificar el bot» cambia la IA y su entrenamiento, no las llaves ni el consumo.
 
 ## What it must respect

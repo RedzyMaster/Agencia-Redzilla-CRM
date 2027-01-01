@@ -81,7 +81,7 @@ export class SignupService {
     const pending = await this.prisma.pendingSignup.findFirst({ where: { tokenHash: this.crypto.sha256(input.token), expiresAt: { gt: new Date() } } });
     // Sin aceptación guardada (registro de antes de S8) no se crea la cuenta: hay que registrarse otra vez.
     // Sin registro se responde lo mismo que con un código malo: así no se sabe si el correo ya tenía cuenta.
-    if (!pending?.termsVersion || !pending.termsAcceptedAt) throw new BadRequestException(input.codigo ? CODIGO_INVALIDO : ENLACE_INVALIDO);
+    if (!pending?.termsVersion || !pending.termsAcceptedAt) throw new BadRequestException(input.password ? ENLACE_INVALIDO : CODIGO_INVALIDO);
     if (pending.passwordHash) {
       // Enlaces enviados antes del código.
       if (!input.password || !(await this.passwords.verify(input.password, pending.passwordHash))) {
@@ -91,7 +91,7 @@ export class SignupService {
       if (!input.codigo) throw new BadRequestException(CODIGO_INVALIDO);
       await this.codigos.gastar(`registro:${pending.id}`, input.codigo);
     }
-    if (await this.resets.findByEmail(pending.email)) throw new BadRequestException('Ya tienes una cuenta con este correo. Entra con tu contraseña.');
+    if (await this.resets.findByEmail(pending.email)) throw new BadRequestException('Ya tienes una cuenta con este correo. Entra como siempre.');
 
     const userId = await this.tenancy.createSelfServiceAccount(
       {

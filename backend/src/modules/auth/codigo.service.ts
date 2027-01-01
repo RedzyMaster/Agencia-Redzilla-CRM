@@ -35,8 +35,10 @@ export class CodigoService {
     const codigo = String(randomInt(0, 1_000_000)).padStart(6, '0');
     const ahora = Date.now();
     await this.prisma.accessCode.deleteMany({ where: { createdAt: { lt: new Date(ahora - DIA_MS) } } });
-    const creado = await deAUno(this.prisma, `codigo:${email}`, async (tx) => {
-      const pedidos = (ms: number) => tx.accessCode.count({ where: { email, createdAt: { gt: new Date(ahora - ms) } } });
+    // Los topes van por uso (entrar, invitación, registro): pedir muchos códigos de ingreso con el correo de otra persona no le quita la invitación.
+    const uso = clave.slice(0, clave.indexOf(':') + 1);
+    const creado = await deAUno(this.prisma, `codigo:${uso}${email}`, async (tx) => {
+      const pedidos = (ms: number) => tx.accessCode.count({ where: { email, clave: { startsWith: uso }, createdAt: { gt: new Date(ahora - ms) } } });
       if ((await pedidos(VENTANA_DE_CORREOS_MS)) >= MAX_CORREOS_POR_VENTANA || (await pedidos(DIA_MS)) >= MAX_CODIGOS_AL_DIA) return false;
       await tx.accessCode.updateMany({ where: { clave, usedAt: null }, data: { usedAt: new Date() } });
       await tx.accessCode.create({ data: { clave, email, codeHash: this.huella(clave, codigo), expiresAt: new Date(ahora + VIGENCIA_MS) } });

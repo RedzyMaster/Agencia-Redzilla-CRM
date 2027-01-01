@@ -1,3 +1,4 @@
+import { codigoDelCorreo } from "./correo";
 import type { APIRequestContext, Page } from "@playwright/test";
 import { abrir, desplazamientoHorizontal, expect, sesionDe, test, USUARIOS } from "./fixtures";
 
@@ -6,7 +7,6 @@ import { abrir, desplazamientoHorizontal, expect, sesionDe, test, USUARIOS } fro
  * invitación de verdad y se le retira al terminar, así las demás pruebas siguen viéndolo con una sola.
  * Se revisa en celular (375 px) y computador (1366 px).
  */
-const CLAVE = process.env.E2E_PASSWORD ?? "Redzy2026!";
 const PROPIA = "Redzilla Demo";
 const OTRA = "Clínica Sonrisa";
 const NOMBRE_LARGO = "Comercializadora de Productos Odontológicos del Suroccidente Colombiano S.A.S.";

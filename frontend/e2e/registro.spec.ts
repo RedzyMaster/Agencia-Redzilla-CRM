@@ -109,17 +109,28 @@ test("crear la cuenta, verificar el correo y recuperar la contraseña", async ({
   await page.getByRole("checkbox", { name: /Acepto los términos/ }).check();
   await page.getByRole("button", { name: "Crear cuenta" }).click();
   await expect(page.getByRole("heading", { name: "Revisa tu correo" })).toBeVisible();
-  const desde = Date.now();
+  const primero = await codigoDelCorreo(correo, 0);
   await page.getByRole("button", { name: "Reenviar código" }).click();
   await expect(page.getByText("Te enviamos otro. Vale el más reciente.")).toBeVisible();
   await sinDesplazamientoLateral(page);
+  await expect.poll(() => codigoDelCorreo(correo, 0)).not.toBe(primero);
 
-  await page.getByLabel("Código de 6 números").fill(await codigoDelCorreo(correo, desde));
+  await page.getByLabel("Código de 6 números").fill(await codigoDelCorreo(correo, 0));
   await page.getByRole("button", { name: "Verificar y entrar" }).click();
   // U10: una cuenta recién creada está vacía y entra al Resumen, donde están los primeros pasos.
   await expect(page).toHaveURL(/\/inicio/, { timeout: 30_000 });
 
-  // Otro día, desde un navegador sin sesión: olvidó la contraseña.
+  // Otro día, desde un navegador sin sesión: entra con el código de su correo.
+  await page.context().clearCookies();
+  await page.goto("/login");
+  await page.getByPlaceholder("Correo de Acceso").first().fill(correo);
+  const desde = Date.now();
+  await page.getByRole("button", { name: "Enviarme el código" }).click();
+  await page.getByLabel("Código de 6 números").fill(await codigoDelCorreo(correo, desde));
+  await page.getByRole("button", { name: "Ingresar" }).click();
+  await expect(page).toHaveURL(/\/(inicio|bandeja)/, { timeout: 30_000 });
+
+  // Y quien quiere una contraseña la crea desde «¿Olvidaste tu contraseña?».
   await page.context().clearCookies();
   await page.goto("/login");
   await page.getByRole("button", { name: "Entrar con contraseña" }).click();

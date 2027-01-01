@@ -105,7 +105,7 @@ export function RegistroForm() {
           </Button>
         </form>
         <div className="mt-2 flex flex-wrap justify-center gap-x-4">
-          <button type="button" className={ENLACE_ACCESO} disabled={reenvio !== "listo"} onClick={() => void reenviar()}>
+          <button type="button" className={ENLACE_ACCESO} disabled={reenvio === "enviando"} onClick={() => void reenviar()}>
             Reenviar código
           </button>
           <button

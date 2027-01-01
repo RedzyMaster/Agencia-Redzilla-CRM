@@ -54,6 +54,8 @@ export default function InvitationPage() {
   }, [token]);
 
   async function pedirCodigo() {
+    // Si el reenvío falla, la casilla sigue ahí: el código que ya llegó todavía sirve.
+    const antes = envio;
     setError(null);
     setEnvio("enviando");
     try {
@@ -61,7 +63,7 @@ export default function InvitationPage() {
       setEnvio("enviado");
     } catch (e) {
       setError(mensajeDeError(e));
-      setEnvio("sin-pedir");
+      setEnvio(antes);
     }
   }
 

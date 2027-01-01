@@ -62,14 +62,23 @@ export class AuthService {
   async pedirCodigoDeIngreso(email: string) {
     this.codigos!.exigirCorreo();
     const codigo = await this.codigos!.nuevo(`ingreso:${email}`, email);
-    if (codigo && (await findUserByEmail(this.prisma, email))) this.codigos!.enviar(email, codigo, 'Para entrar a Redzy');
+    const user = await findUserByEmail(this.prisma, email);
+    if (codigo && user && !this.sinIngresoConCodigo(user)) this.codigos!.enviar(email, codigo, 'Para entrar a Redzy');
+  }
+
+  /**
+   * Con las audiencias sin exigir, una sesión de la app de un operador lleva poderes sobre todas las cuentas: no se abre con un
+   * número de 6 cifras. Entra con Google o con su contraseña.
+   */
+  private sinIngresoConCodigo(user: { isPlatformAdmin: boolean }) {
+    return user.isPlatformAdmin && !env().ADMIN_AUDIENCE_ENFORCED;
   }
 
   /** El código prueba que el buzón es suyo. Abre una sesión de la app de clientes, nunca la del administrador. */
   async entrarConCodigo(email: string, codigo: string) {
     await this.codigos!.gastar(`ingreso:${email}`, codigo);
     const user = await findUserByEmail(this.prisma, email);
-    if (!user) throw new BadRequestException(CODIGO_INVALIDO);
+    if (!user || this.sinIngresoConCodigo(user)) throw new BadRequestException(CODIGO_INVALIDO);
     await this.prisma.user.update({ where: { id: user.id }, data: { failedLoginAttempts: 0, lockedUntil: null, lastLoginAt: new Date() } });
     return this.issueTokens(user.id);
   }

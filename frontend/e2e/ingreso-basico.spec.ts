@@ -26,6 +26,34 @@ test("el ingreso empieza por el correo: pide un código y la contraseña queda c
   await expect(page.getByPlaceholder("Tu contraseña")).toBeVisible();
 });
 
+test("sin correo en el servidor se muestra la contraseña y no se ofrece código", async ({ page }) => {
+  await page.route("**/api/auth/codigo", (r) => r.fulfill({ json: { disponible: false } }));
+  await page.goto("/login");
+  await expect(page.getByPlaceholder("Tu contraseña")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Ingresar" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /código/ })).toHaveCount(0);
+});
+
+test("la invitación se acepta con el código que llega al correo, sin contraseña", async ({ page }) => {
+  let enviado: Record<string, unknown> = {};
+  await page.route("**/api/auth/invitations/preview", (r) => r.fulfill({ json: { pideTerminos: false, conCodigo: true, correo: "pe•••@negocio.test" } }));
+  await page.route("**/api/auth/invitations/codigo", (r) => r.fulfill({ status: 202, json: { ok: true } }));
+  await page.route("**/api/auth/invitations/accept", (r) => {
+    enviado = r.request().postDataJSON() as Record<string, unknown>;
+    return r.fulfill({ status: 400, json: { message: "Prueba: no se crea nada" } });
+  });
+  await page.goto("/invitacion/enlace-de-prueba-123");
+  await expect(page.getByLabel("Contraseña")).toHaveCount(0);
+  await page.getByLabel("Tu nombre").fill("Persona Nueva");
+  await page.getByRole("button", { name: "Enviarme el código" }).click();
+  await expect(page.getByText("pe•••@negocio.test")).toBeVisible();
+  await page.getByLabel("Código de 6 números").fill("123456");
+  await page.getByRole("button", { name: "Crear mi cuenta" }).click();
+  await expect(page.getByText("Prueba: no se crea nada")).toBeVisible();
+  expect(enviado).toMatchObject({ codigo: "123456" });
+  expect(enviado).not.toHaveProperty("password");
+});
+
 test("no se ofrece entrar por enlace al correo", async ({ page }) => {
   await page.goto("/login");
   await expect(page.getByRole("link", { name: "Continuar con Facebook" })).toBeVisible();

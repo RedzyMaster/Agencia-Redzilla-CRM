@@ -321,7 +321,7 @@ export function LoginForm() {
             ¿Olvidaste tu contraseña?
           </button>
         ) : paso === "codigo" ? (
-          <button type="button" disabled={reenvio !== "listo"} onClick={() => void reenviarCodigo()} className={cn("shrink-0 pt-1 text-xs font-medium text-zinc-500 underline-offset-2 hover:text-(--acento) hover:underline disabled:opacity-50", TOQUE)}>
+          <button type="button" disabled={reenvio === "enviando"} onClick={() => void reenviarCodigo()} className={cn("shrink-0 pt-1 text-xs font-medium text-zinc-500 underline-offset-2 hover:text-(--acento) hover:underline disabled:opacity-50", TOQUE)}>
             Reenviar código
           </button>
         ) : null}

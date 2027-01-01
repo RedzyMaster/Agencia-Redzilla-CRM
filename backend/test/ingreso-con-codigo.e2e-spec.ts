@@ -7,6 +7,7 @@ import cookieParser from 'cookie-parser';
 import request from 'supertest';
 import { AppModule } from '../src/app.module.js';
 import { PrismaService } from '../src/infrastructure/prisma/prisma.service.js';
+import { CodigoService } from '../src/modules/auth/codigo.service.js';
 import { env } from '../src/config/env.js';
 
 const marca = `codigo-${Date.now().toString(36)}`;
@@ -79,7 +80,40 @@ describe('Ingreso con código al correo', () => {
     await post('/auth/codigo/entrar', { email, codigo }).expect(400);
   });
 
-  it('vence a los 10 minutos y pedir otro anula el anterior', async () => {
+  it('tras 4 fallos el correcto todavía entra, una sola vez aunque llegue dos veces a la vez', async () => {
+    const { email } = await persona('cuatro');
+    const codigo = await pedir(email);
+    for (let i = 0; i < 4; i++) await post('/auth/codigo/entrar', { email, codigo: otro(codigo) }).expect(400);
+    const dos = await Promise.all([post('/auth/codigo/entrar', { email, codigo }), post('/auth/codigo/entrar', { email, codigo })]);
+    expect(dos.map((r) => r.status).sort()).toEqual([200, 400]);
+  });
+
+  it('el código dura 10 minutos', async () => {
+    const { email } = await persona('dura');
+    await pedir(email);
+    const { expiresAt, createdAt } = await prisma.accessCode.findFirstOrThrow({ where: { email } });
+    expect(Math.round((expiresAt.getTime() - createdAt.getTime()) / 60_000)).toBe(10);
+  });
+
+  it('usado el código nuevo, el anterior tampoco sirve', async () => {
+    const { email } = await persona('anterior');
+    const primero = await pedir(email);
+    const segundo = await pedir(email);
+    await post('/auth/codigo/entrar', { email, codigo: segundo }).expect(200);
+    await post('/auth/codigo/entrar', { email, codigo: primero }).expect(400);
+  });
+
+  it('no más de 20 códigos de ingreso al día, y no le quitan los de invitación', async () => {
+    const { email } = await persona('diario');
+    const hace = new Date(Date.now() - 3_600_000);
+    await prisma.accessCode.createMany({ data: Array.from({ length: 20 }, () => ({ clave: `ingreso:${email}`, email, codeHash: 'x', expiresAt: hace, createdAt: hace })) });
+    await post('/auth/codigo', { email }).expect(202);
+    await new Promise((r) => setTimeout(r, 300));
+    expect(correosA(email)).toHaveLength(0);
+    expect(await app.get(CodigoService, { strict: false }).nuevo('invitacion:otra', email)).toMatch(/^\d{6}$/);
+  });
+
+  it('vence y pedir otro anula el anterior', async () => {
     const { email } = await persona('vence');
     const primero = await pedir(email);
     const segundo = await pedir(email);
@@ -96,10 +130,20 @@ describe('Ingreso con código al correo', () => {
     expect(correosA(email)).toHaveLength(3);
   });
 
-  it('el código no abre el panel del administrador', async () => {
+  it('el equipo de la plataforma solo entra con código si las audiencias están exigidas, y nunca al panel', async () => {
     const { email, id } = await persona('operador', { isPlatformAdmin: true });
-    await post('/auth/codigo/entrar', { email, codigo: await pedir(email) }).expect(200);
-    expect(await prisma.refreshToken.count({ where: { userId: id, audience: 'admin' } })).toBe(0);
+    const original = env().ADMIN_AUDIENCE_ENFORCED;
+    try {
+      Object.assign(env(), { ADMIN_AUDIENCE_ENFORCED: false });
+      await post('/auth/codigo', { email }).expect(202);
+      await new Promise((r) => setTimeout(r, 300));
+      expect(correosA(email)).toHaveLength(0);
+      Object.assign(env(), { ADMIN_AUDIENCE_ENFORCED: true });
+      await post('/auth/codigo/entrar', { email, codigo: await pedir(email) }).expect(200);
+      expect(await prisma.refreshToken.count({ where: { userId: id, audience: 'admin' } })).toBe(0);
+    } finally {
+      Object.assign(env(), { ADMIN_AUDIENCE_ENFORCED: original });
+    }
   });
 
   it('sin correo en el servidor, la pantalla sabe que no hay código', async () => {

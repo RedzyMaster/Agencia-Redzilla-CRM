@@ -64,7 +64,7 @@ export class FacebookAuthService {
 
     // Ya entró antes con esta cuenta de Facebook: es esa persona, aunque su correo haya cambiado.
     const conocida = await this.prisma.authIdentity.findUnique({ where: { provider_subject: { provider: PROVEEDOR, subject: perfil.subject } }, select: { userId: true } });
-    if (conocida) return this.enter(conocida.userId);
+    if (conocida) return this.enter(conocida.userId, perfil.picture);
 
     // Primera vez: no se crea ni se une nada todavía. Se guarda lo que Facebook dijo y se pide demostrar el correo.
     const token = this.crypto.randomToken();
@@ -76,8 +76,11 @@ export class FacebookAuthService {
     return { tipo: 'nueva', token };
   }
 
-  private async enter(userId: string): Promise<Vuelta> {
-    await this.prisma.user.update({ where: { id: userId }, data: { failedLoginAttempts: 0, lockedUntil: null, lastLoginAt: new Date() } });
+  private async enter(userId: string, picture: string | null = null): Promise<Vuelta> {
+    const actual = picture ? await this.prisma.user.findUnique({ where: { id: userId }, select: { avatarUrl: true } }) : null;
+    // La de Facebook solo llena el hueco: nunca pisa una que la persona ya tenga.
+    const avatarUrl = picture && actual && !actual.avatarUrl ? await this.facebook.fetchPhoto(picture) : null;
+    await this.prisma.user.update({ where: { id: userId }, data: { failedLoginAttempts: 0, lockedUntil: null, lastLoginAt: new Date(), ...(avatarUrl ? { avatarUrl } : {}) } });
     const { refreshToken } = await this.auth.openSession(userId);
     return { tipo: 'sesion', refreshToken };
   }

@@ -61,7 +61,7 @@ export function SettingsPage({ tabInicial }: { tabInicial?: string }) {
                 window.history.replaceState(null, "", `/ajustes?tab=${t}`);
               }}
               className={cn(
-                "-mb-px flex min-h-11 shrink-0 cursor-pointer items-center gap-2 border-b-4 px-3 text-sm font-bold whitespace-nowrap",
+                "flex min-h-11 shrink-0 cursor-pointer items-center gap-2 border-b-4 px-3 text-sm font-bold whitespace-nowrap",
                 tabVisible === t ? "border-brand text-foreground" : "border-transparent text-muted hover:text-foreground",
               )}
             >

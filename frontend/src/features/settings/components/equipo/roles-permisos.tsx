@@ -63,7 +63,7 @@ export function RolesPermisos({ cuantos, personas }: { cuantos: (rol: AccountRol
               </span>
               <span className="mt-2 block text-sm font-bold">{rol === "CUSTOM" ? "Personalizado" : ROLE_LABEL[rol]}</span>
               <span className="block text-[13px] text-muted">
-                {cuantos(rol)} {cuantos(rol) === 1 ? "persona" : "personas"}
+                {cuantos(rol)} {cuantos(rol) === 1 ? "miembro" : "miembros"}
               </span>
             </button>
           );

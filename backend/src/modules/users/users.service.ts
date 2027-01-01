@@ -174,18 +174,29 @@ export class UsersService {
     const { accountId, userId } = yo;
     let { permisos: propios } = pedidos;
     let permisos: { canManageTemplates?: boolean; canSendBroadcasts?: boolean } = pedidos;
-    // Invita con el permiso de «invitar personas», no por su rol: no da más de lo que tiene ni toca a quien ya está.
-    if (yo.permisos) {
-      if ((role !== 'ADVISOR' && role !== 'VIEWER') || propios) throw new ForbiddenException('Solo puedes invitar asesores u observadores');
-      // El observador lee todos los chats: solo lo invita quien ya los ve todos.
-      if (role === 'VIEWER' && yo.permisos.ve !== 'todos') throw new ForbiddenException('Solo puedes invitar asesores');
+    // El gerente, y quien invita por el permiso de «invitar personas», no dan más de lo que tienen ni tocan a quien ya está.
+    const esGerente = !yo.permisos && yo.role === 'MANAGER';
+    if (yo.permisos || esGerente) {
+      if (esGerente) {
+        if (role !== 'ADVISOR' || propios) throw new ForbiddenException('Solo puedes invitar asesores');
+      } else {
+        if ((role !== 'ADVISOR' && role !== 'VIEWER') || propios) throw new ForbiddenException('Solo puedes invitar asesores u observadores');
+        // El observador lee todos los chats: solo lo invita quien ya los ve todos.
+        if (role === 'VIEWER' && yo.permisos!.ve !== 'todos') throw new ForbiddenException('Solo puedes invitar asesores');
+      }
       const correo = email.toLowerCase();
       const delEquipo = await this.prisma.membership.findMany({ where: { accountId }, select: { user: { select: { email: true } } } });
       if (delEquipo.some((m) => m.user.email.toLowerCase() === correo)) throw new ForbiddenException('Ese correo ya es del equipo');
       const deOtro = await this.prisma.invitation.count({ where: { accountId, email: correo, acceptedAt: null, expiresAt: { gt: new Date() }, invitedById: { not: userId } } });
       if (deOtro) throw new ForbiddenException('Esa persona ya tiene una invitación pendiente');
-      propios = role === 'ADVISOR' ? (permisosDeInvitadoDe(yo.permisos) ?? undefined) : undefined;
-      permisos = { canManageTemplates: yo.permisos.acciones.includes('plantillas'), canSendBroadcasts: yo.permisos.acciones.includes('difusiones') };
+      if (yo.permisos) {
+        propios = role === 'ADVISOR' ? (permisosDeInvitadoDe(yo.permisos) ?? undefined) : undefined;
+        permisos = { canManageTemplates: yo.permisos.acciones.includes('plantillas'), canSendBroadcasts: yo.permisos.acciones.includes('difusiones') };
+      } else {
+        const mio = await this.prisma.membership.findFirstOrThrow({ where: { accountId, userId }, select: { canManageTemplates: true, canSendBroadcasts: true } });
+        propios = undefined;
+        permisos = mio;
+      }
     } else if (propios) {
       if (role !== 'ADVISOR') throw new BadRequestException('El rol Personalizado parte de un asesor');
       permisos = { canManageTemplates: propios.acciones.includes('plantillas'), canSendBroadcasts: propios.acciones.includes('difusiones') };
@@ -258,7 +269,7 @@ export class UsersService {
   async cancelInvitation(invitationId: string) {
     const { accountId } = TenantContext.current();
     const invitacion = await this.prisma.invitation.findFirst({
-      where: { id: invitationId, accountId, role: { not: 'OWNER' }, acceptedAt: null, expiresAt: { gt: new Date() }, ...(TenantContext.current().permisos ? { invitedById: TenantContext.current().userId } : {}) },
+      where: { id: invitationId, accountId, role: { not: 'OWNER' }, acceptedAt: null, expiresAt: { gt: new Date() }, ...(TenantContext.current().permisos || TenantContext.current().role === 'MANAGER' ? { invitedById: TenantContext.current().userId } : {}) },
       select: { email: true, role: true },
     });
     if (!invitacion) throw new NotFoundException('Invitación no encontrada');

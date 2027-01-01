@@ -105,7 +105,8 @@ export function TeamTab() {
   const rol = cuenta?.role;
   const yo = useSession((s) => s.user?.id);
   const gestiona = rol === "OWNER" || rol === "ADMIN";
-  const invita = puede(cuenta, "invitar", gestiona);
+  // El gerente también invita, solo asesores.
+  const invita = puede(cuenta, "invitar", gestiona || rol === "MANAGER");
   const veFichas = puede(cuenta, "verAsesores", gestiona);
   const [invitando, setInvitando] = useState(false);
   const [seccion, setSeccion] = useState<Seccion>("personas");
@@ -147,7 +148,7 @@ export function TeamTab() {
         accion={
           invita ? (
             <Button variant="primary" className={BOTON_DEL_HEROE} onClick={() => setInvitando(true)}>
-              <Plus /> Invitar persona
+              <Plus /> Invitar miembro
             </Button>
           ) : null
         }
@@ -171,7 +172,7 @@ export function TeamTab() {
       <div role="group" aria-label="Partes del equipo" className="flex w-full max-w-full gap-1 overflow-x-auto rounded-full border border-border bg-surface p-1 sm:w-fit">
         {(
           [
-            ["personas", "Personas", Users],
+            ["personas", "Miembros", Users],
             ["equipos", "Equipos", UsersRound],
             ["reparto", "Reparto", Repeat],
             ["permisos", "Permisos", ShieldCheck],
@@ -208,12 +209,12 @@ export function TeamTab() {
         <>
           <h2 className="sr-only">Miembros</h2>
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div role="group" aria-label="Qué personas ver" className="flex max-w-full gap-0.5 overflow-x-auto rounded-2xl bg-surface-2 p-1">
+            <div role="group" aria-label="Qué miembros ver" className="flex max-w-full gap-0.5 overflow-x-auto rounded-2xl bg-surface-2 p-1">
               {(
                 [
-                  ["activas", "Activas", activos.length],
-                  ["invitadas", "Invitadas", invitaciones.length],
-                  ["desactivadas", "Desactivadas", desactivados.length],
+                  ["activas", "Activos", activos.length],
+                  ["invitadas", "Invitados", invitaciones.length],
+                  ["desactivadas", "Desactivados", desactivados.length],
                 ] as const
               ).map(([valor, nombre, cuantos]) => (
                 <button
@@ -229,7 +230,7 @@ export function TeamTab() {
             </div>
             <div className="relative w-full sm:w-64">
               <Search aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted" />
-              <Input type="search" aria-label="Buscar persona" placeholder="Buscar persona" value={texto} onChange={(e) => setTexto(e.target.value)} className="pl-9 max-md:min-h-11 max-md:text-base" />
+              <Input type="search" aria-label="Buscar miembros" placeholder="Buscar miembros" value={texto} onChange={(e) => setTexto(e.target.value)} className="pl-9 max-md:min-h-11 max-md:text-base" />
             </div>
           </div>
           {isPending ? (

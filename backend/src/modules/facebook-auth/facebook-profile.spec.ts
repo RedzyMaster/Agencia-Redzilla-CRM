@@ -3,11 +3,11 @@ import { newFlow, parseFlow } from './facebook-state.js';
 
 describe('Perfil de Facebook (A9)', () => {
   it('acepta un perfil bueno y deja el correo en minúsculas y sin espacios', () => {
-    expect(readFacebookProfile({ id: '1234567890', name: 'Ana Pérez', email: ' Ana.Perez@Gmail.com ' })).toEqual({ subject: '1234567890', name: 'Ana Pérez', email: 'ana.perez@gmail.com' });
+    expect(readFacebookProfile({ id: '1234567890', name: 'Ana Pérez', email: ' Ana.Perez@Gmail.com ' })).toEqual({ subject: '1234567890', name: 'Ana Pérez', email: 'ana.perez@gmail.com', picture: null });
   });
 
   it('si Facebook no entrega correo, queda sin correo (la pantalla lo pide)', () => {
-    expect(readFacebookProfile({ id: '1', name: 'Ana' })).toEqual({ subject: '1', name: 'Ana', email: null });
+    expect(readFacebookProfile({ id: '1', name: 'Ana' })).toEqual({ subject: '1', name: 'Ana', email: null, picture: null });
     expect(readFacebookProfile({ id: '1', name: 'Ana', email: 'no-es-correo' })).toMatchObject({ email: null });
     expect(readFacebookProfile({ id: '1', name: 'Ana', email: 42 })).toMatchObject({ email: null });
   });
@@ -26,6 +26,16 @@ describe('Perfil de Facebook (A9)', () => {
     ['nada', null],
   ])('rechaza: %s', (_n, cuerpo) => {
     expect(readFacebookProfile(cuerpo)).toBeNull();
+  });
+
+  it('la foto solo vale si es de Facebook, por https y no es la silueta', () => {
+    const foto = (url: string, is_silhouette = false) => readFacebookProfile({ id: '1', picture: { data: { url, is_silhouette } } })!.picture;
+    expect(foto('https://platform-lookaside.fbsbx.com/platform/profilepic/?asid=1')).toBe('https://platform-lookaside.fbsbx.com/platform/profilepic/?asid=1');
+    expect(foto('https://scontent.xx.fbcdn.net/a.jpg')).toBe('https://scontent.xx.fbcdn.net/a.jpg');
+    expect(foto('https://platform-lookaside.fbsbx.com/a.jpg', true)).toBeNull();
+    expect(foto('http://scontent.xx.fbcdn.net/a.jpg')).toBeNull();
+    expect(foto('https://fbcdn.net.malo.com/a.jpg')).toBeNull();
+    expect(foto('no es una dirección')).toBeNull();
   });
 
   it('el nombre no pasa de 80 letras', () => {

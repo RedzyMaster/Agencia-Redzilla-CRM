@@ -57,8 +57,8 @@ function PreferencesSection() {
   );
 }
 
-/** Solo se monta con la ventana abierta: así no consulta al servidor mientras nadie la mira. */
-function PushSettingsBody() {
+/** En la ventana solo se monta abierta; en el Perfil va a la vista. */
+export function PushSettingsBody() {
   const { status, busy, enable, disable } = usePushNotifications();
   const canToggle = status === "off" || status === "on";
 

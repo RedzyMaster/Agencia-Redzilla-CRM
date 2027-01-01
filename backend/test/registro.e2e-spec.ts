@@ -327,7 +327,7 @@ describe('Registro público y recuperación de contraseña (A1)', () => {
     const { email } = await crearCuenta('delata');
     const conocido = (await registrar(email).expect(202)).body.registro as string;
     const nuevo = await pedirCuenta(correoDe('delata-nuevo'));
-    for (const extra of [{}, { codigo: nuevo.codigo === '000000' ? '111111' : '000000' }]) {
+    for (const extra of [{}, { password: 'cualquiera' }, { codigo: nuevo.codigo === '000000' ? '111111' : '000000' }]) {
       const a = await post('/auth/register/verify', { token: conocido, ...extra }).expect(400);
       const b = await post('/auth/register/verify', { token: nuevo.token, ...extra }).expect(400);
       expect(a.body.message).toBe(b.body.message);

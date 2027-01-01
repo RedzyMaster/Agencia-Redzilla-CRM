@@ -80,10 +80,16 @@ describe('Ingreso con código al correo', () => {
     await post('/auth/codigo/entrar', { email, codigo }).expect(400);
   });
 
-  it('tras 4 fallos el correcto todavía entra, una sola vez aunque llegue dos veces a la vez', async () => {
+  it('tras 4 fallos el correcto todavía entra', async () => {
     const { email } = await persona('cuatro');
     const codigo = await pedir(email);
     for (let i = 0; i < 4; i++) await post('/auth/codigo/entrar', { email, codigo: otro(codigo) }).expect(400);
+    await post('/auth/codigo/entrar', { email, codigo }).expect(200);
+  });
+
+  it('el mismo código dos veces a la vez solo abre una sesión', async () => {
+    const { email } = await persona('a-la-vez');
+    const codigo = await pedir(email);
     const dos = await Promise.all([post('/auth/codigo/entrar', { email, codigo }), post('/auth/codigo/entrar', { email, codigo })]);
     expect(dos.map((r) => r.status).sort()).toEqual([200, 400]);
   });
@@ -138,6 +144,9 @@ describe('Ingreso con código al correo', () => {
       await post('/auth/codigo', { email }).expect(202);
       await new Promise((r) => setTimeout(r, 300));
       expect(correosA(email)).toHaveLength(0);
+      // Ni acertando el número: el servidor tampoco lo acepta.
+      const acertado = await app.get(CodigoService, { strict: false }).nuevo(`ingreso:${email}`, email);
+      await post('/auth/codigo/entrar', { email, codigo: acertado }).expect(400);
       Object.assign(env(), { ADMIN_AUDIENCE_ENFORCED: true });
       await post('/auth/codigo/entrar', { email, codigo: await pedir(email) }).expect(200);
       expect(await prisma.refreshToken.count({ where: { userId: id, audience: 'admin' } })).toBe(0);

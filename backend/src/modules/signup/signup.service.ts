@@ -88,6 +88,8 @@ export class SignupService {
         throw new BadRequestException('Esa no es la contraseña que elegiste al crear la cuenta. Si no la recuerdas, pide otro enlace.');
       }
     } else {
+      // Igual que con un correo que ya tenía cuenta: una contraseña solo la traen los enlaces antiguos.
+      if (input.password) throw new BadRequestException(ENLACE_INVALIDO);
       if (!input.codigo) throw new BadRequestException(CODIGO_INVALIDO);
       await this.codigos.gastar(`registro:${pending.id}`, input.codigo);
     }

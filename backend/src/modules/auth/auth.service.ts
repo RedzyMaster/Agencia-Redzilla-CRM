@@ -228,6 +228,8 @@ export class AuthService {
     const conocido = await findUserByEmail(this.prisma, invitation.email);
     let passwordHash: string | null = null;
     if (this.codigos?.disponible) {
+      // La misma regla que en el ingreso: a un operador no se le abre sesión con un número de 6 cifras.
+      if (conocido && this.sinIngresoConCodigo(conocido)) throw new BadRequestException('Este correo es del equipo de la plataforma: pide que inviten otro correo.');
       // El enlace lo conoce también quien invita: solo el código prueba que el buzón es de quien acepta.
       if (!input.codigo) throw new BadRequestException('Pide el código que enviamos al correo invitado y escríbelo');
       await this.codigos.gastar(`invitacion:${invitation.id}`, input.codigo);

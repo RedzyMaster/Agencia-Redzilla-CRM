@@ -1,3 +1,4 @@
+import { canalesDe, veElCanal } from '../../common/context/canales.js';
 import { Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { MANAGE_ROLES } from '../../common/context/tenant-context.js';
@@ -249,9 +250,14 @@ export class PushListener {
    */
   private async deliver(accountId: string, conversationId: string, userIds: string[], notice: PushPayload) {
     if (userIds.length === 0) return;
-    const members = await this.users.activeMembers(accountId, { userIds });
+    let members = await this.users.activeMembers(accountId, { userIds });
+    // Quien no ve el canal del chat no recibe su aviso.
+    if (members.some((m) => canalesDe(m))) {
+      const canal = await this.inbox.canalDe(accountId, conversationId);
+      members = members.filter((m) => !canal || veElCanal(m, canal));
+    }
     const [general, chat] = await Promise.all([this.preferences.valuesFor(accountId, members, 'silencio'), this.inbox.silencedUsers(accountId, conversationId, userIds)]);
-    for (const userId of userIds) {
+    for (const { userId } of members) {
       if (general.get(userId) === 'ON' || chat.has(userId)) continue;
       await this.push.sendToUser(accountId, userId, notice);
     }

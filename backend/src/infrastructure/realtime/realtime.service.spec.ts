@@ -8,7 +8,10 @@ function servidorCon(sockets: Socket[]) {
   const emitSala = vi.fn();
   const server = {
     in: (sala: string) => ({ fetchSockets: async () => sockets.filter((s) => s.rooms.has(sala)) }),
-    to: (sala: string) => ({ emit: (...args: unknown[]) => emitSala(sala, ...args) }),
+    to: (sala: string) => {
+      const emit = (...args: unknown[]) => emitSala(sala, ...args);
+      return { emit, except: () => ({ emit }) };
+    },
   };
   return { server, emitSala };
 }
@@ -80,5 +83,25 @@ describe('RealtimeService.cortarSoporte (X5)', () => {
 
   it('sin servidor de tiempo real todavía, no falla', async () => {
     await expect(new RealtimeService().cortarSoporte({ userId: 'op1', accountId: 'A' })).resolves.toBeUndefined();
+  });
+});
+
+describe('Canales por miembro en el tiempo real', () => {
+  const limitado = () => ({ rooms: new Set(['limitados:A']), emit: vi.fn(), data: { canales: ['ch-1'] } });
+  const pasar = () => new Promise((r) => setImmediate(r));
+
+  it.each([
+    ['un mensaje de su canal le llega', 'message.created', { conversationId: 'c1' }, 'ch-1', 1],
+    ['uno de otro canal no', 'message.created', { conversationId: 'c1' }, 'ch-2', 0],
+    ['un chat de otro canal tampoco', 'conversation.updated', { id: 'c1' }, 'ch-2', 0],
+    ['si no se sabe el canal del chat, no se manda', 'message.created', { conversationId: 'c1' }, null, 0],
+    ['lo que no es de un chat le llega', 'presence.updated', { userId: 'u9' }, null, 1],
+  ] as const)('%s', async (_n, evento, datos, canal, veces) => {
+    const s = limitado();
+    const { realtime } = servicio([s as never]);
+    realtime.canalDelChat = async () => canal;
+    realtime.toAccount('A', evento, datos);
+    await pasar();
+    expect(s.emit).toHaveBeenCalledTimes(veces);
   });
 });

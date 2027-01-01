@@ -119,7 +119,7 @@ export class TeamsService {
   async candidatos(accountId: string, teamId: string) {
     const gente = await this.prisma.membership.findMany({
       where: { accountId, isActive: true, role: { not: 'VIEWER' }, teams: { some: { teamId } } },
-      select: { userId: true, presence: true, attentionScore: true, role: true, permisos: true },
+      select: { userId: true, presence: true, attentionScore: true, role: true, permisos: true, channelIds: true },
     });
     return gente.filter(atiendeChats);
   }

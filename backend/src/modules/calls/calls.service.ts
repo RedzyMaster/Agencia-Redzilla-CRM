@@ -1,3 +1,4 @@
+import { canalesDe, veElCanal } from '../../common/context/canales.js';
 import { BadGatewayException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectQueue } from '@nestjs/bullmq';
 import { OnEvent } from '@nestjs/event-emitter';
@@ -104,7 +105,12 @@ export class CallsService {
     // Primero el cierre: si avisar falla en todos los intentos, la llamada igual se cierra sola (el id fijo lo hace repetible).
     await this.queue.add('vence', { vence: { accountId: ev.accountId, callId: call.id, fase: 'sonando' } }, { delay: Math.max(RECIERRE_TRAS_FALLO_MIN_MS, ESPERA_DE_LLAMADA_MS - (Date.now() - call.startedAt.getTime())), jobId: `vence_${call.id}`, removeOnComplete: true, removeOnFail: 100 });
     const asignada = await this.inbox.asignadaDe(ev.accountId, call.conversationId);
-    const miembros = await this.users.miembrosActivos(ev.accountId);
+    let miembros = await this.users.miembrosActivos(ev.accountId);
+    // Una llamada solo suena a quien ve su canal.
+    if (miembros.some((m) => canalesDe(m))) {
+      const canal = await this.inbox.canalDe(ev.accountId, call.conversationId);
+      miembros = miembros.filter((m) => !canal || veElCanal(m, canal));
+    }
     // Conectado EN ESTA cuenta: una pestaña abierta en otra cuenta no cuenta (el aviso no le llegaría).
     const conEstado = await Promise.all(miembros.map(async (m) => ({ userId: m.userId, rol: m.role, conectado: await this.realtime.estaConectado(m.userId, ev.accountId) })));
     const { aviso, pushA } = destinatarios({ asignadaId: asignada, miembros: conEstado });

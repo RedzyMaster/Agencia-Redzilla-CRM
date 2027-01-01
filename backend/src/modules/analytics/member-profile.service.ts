@@ -78,6 +78,7 @@ export class MemberProfileService {
         lastSeenAt: member.lastSeenAt,
         canManageTemplates: member.canManageTemplates,
         canSendBroadcasts: member.canSendBroadcasts,
+        channelIds: member.channelIds,
         // La ficha la ve quien puede «ver asesores»; los interruptores, solo quien los cambia o la propia persona.
         permisos: member.role === 'ADVISOR' && (yo.role === 'OWNER' || yo.role === 'ADMIN' || yo.userId === member.userId) ? leerPermisos(member.permisos) : null,
       },

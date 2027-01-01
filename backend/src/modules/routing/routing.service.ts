@@ -1,3 +1,4 @@
+import { veElCanal } from '../../common/context/canales.js';
 import { puede } from '../../common/context/permisos.js';
 import { TeamsService } from '../teams/teams.service.js';
 import { BadRequestException, Injectable, Logger, type OnModuleInit, ForbiddenException } from '@nestjs/common';
@@ -101,10 +102,18 @@ export class RoutingService implements OnModuleInit {
     // Quién lo tenía de verdad antes de este cambio (para la nota del chat).
     // Si esta lectura falla no se inventa la nota (undefined = se desconoce), pero la asignación sigue.
     let tenia: string | null | undefined;
+    let canal: string | undefined;
     try {
-      tenia = (await this.inbox.findForSystem(accountId, conversationId))?.assigneeId ?? null;
+      const antes = await this.inbox.findForSystem(accountId, conversationId);
+      tenia = antes?.assigneeId ?? null;
+      canal = antes?.channelId;
     } catch {
       tenia = undefined;
+    }
+    // Nadie recibe un chat de un canal que no ve, venga de quien venga la asignación.
+    if (toUserId && canal) {
+      const destino = await this.prisma.membership.findUnique({ where: { accountId_userId: { accountId, userId: toUserId } }, select: { role: true, channelIds: true } });
+      if (destino && !veElCanal(destino, canal)) throw new BadRequestException('Esa persona no atiende este canal');
     }
     const fromPresence = extra.fromUserId
       ? (await this.prisma.membership.findUnique({ where: { accountId_userId: { accountId, userId: extra.fromUserId } }, select: { presence: true } }))?.presence
@@ -201,17 +210,17 @@ export class RoutingService implements OnModuleInit {
   }
 
   /** A quién de un equipo (o del negocio) le tocaría ahora mismo, con esas reglas. */
-  private async aQuienLeToca(accountId: string, teamId: string | null, reglas: ReglasDeReparto, zona: string, exclude: string[]) {
+  private async aQuienLeToca(accountId: string, teamId: string | null, reglas: ReglasDeReparto, zona: string, exclude: string[], canal?: string | null) {
     // «El primero que responde» y «a mano» no reparten solos; fuera de horario el chat espera.
     if (reglas.modo === 'primero' || reglas.modo === 'mano' || !enHorario(reglas.horario, new Date(), zona)) return null;
     const [candidates, load, ultimo] = await Promise.all([
-      teamId ? this.teams.candidatos(accountId, teamId) : this.users.advisorsForRouting(accountId),
+      teamId ? this.teams.candidatos(accountId, teamId) : this.users.advisorsForRouting(accountId, canal ?? undefined),
       this.inbox.openLoadByUser(accountId),
       teamId
         ? this.teams.deLaCuenta(accountId, teamId).then((e) => e?.lastAssignedUserId)
         : this.prisma.routingState.findUnique({ where: { accountId } }).then((s) => s?.lastAssignedUserId),
     ]);
-    return pickAdvisor(candidates, {
+    return pickAdvisor(canal ? candidates.filter((m) => veElCanal(m, canal)) : candidates, {
       load,
       lastAssignedUserId: ultimo,
       exclude: [...exclude, ...reglas.noReciben],
@@ -225,12 +234,13 @@ export class RoutingService implements OnModuleInit {
   async autoAssign(accountId: string, conversationId: string, reason: AssignmentReason, exclude: string[] = [], fromUserId?: string | null, overdueSeconds?: number) {
     let teamId = await this.equipoDelChat(accountId, conversationId);
     const { reglas, zona } = await this.reglasDe(accountId, teamId);
-    let userId = await this.aQuienLeToca(accountId, teamId, reglas, zona, exclude);
+    const canal = (await this.inbox.findForSystem(accountId, conversationId))?.channelId;
+    let userId = await this.aQuienLeToca(accountId, teamId, reglas, zona, exclude, canal);
     // Sin nadie disponible, las reglas pueden pasar el chat a un equipo de respaldo (un solo salto).
     const respaldo = !userId && reglas.siNadie && reglas.siNadie !== teamId && (reglas.modo === 'turnos' || reglas.modo === 'menos') ? await this.teams.deLaCuenta(accountId, reglas.siNadie) : null;
     if (respaldo) {
       const del = await this.reglasDe(accountId, respaldo.id);
-      userId = await this.aQuienLeToca(accountId, respaldo.id, del.reglas, del.zona, exclude);
+      userId = await this.aQuienLeToca(accountId, respaldo.id, del.reglas, del.zona, exclude, canal);
       if (userId) {
         teamId = respaldo.id;
         await this.inbox.updateForSystem(accountId, conversationId, { teamId });

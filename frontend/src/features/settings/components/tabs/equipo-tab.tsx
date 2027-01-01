@@ -134,7 +134,7 @@ export function TeamTab() {
 
   const reenviar = (i: Invitacion) =>
     invite.mutate(
-      { email: i.email, role: i.role, permisos: !gestiona ? undefined : i.permisos ? { permisos: i.permisos } : { canManageTemplates: i.canManageTemplates, canSendBroadcasts: i.canSendBroadcasts } },
+      { email: i.email, role: i.role, permisos: { ...(!gestiona ? {} : i.permisos ? { permisos: i.permisos } : { canManageTemplates: i.canManageTemplates, canSendBroadcasts: i.canSendBroadcasts }), ...(i.channelIds?.length ? { channelIds: i.channelIds } : {}) } },
       {
         onSuccess: (r) => (r.inviteUrl ? setEnlaces([{ correo: i.email, enlace: r.inviteUrl }]) : toast.success(`Le enviamos la invitación a ${i.email}`)),
         onError: (e) => toast.error(e.message),
@@ -262,7 +262,7 @@ export function TeamTab() {
         </>
       )}
 
-      {invitando ? <InvitarPersonas cupos={limite ? Math.max(0, limite.max - limite.used) : null} onClose={() => setInvitando(false)} /> : null}
+      {invitando ? <InvitarPersonas cupos={limite ? Math.max(0, limite.max - limite.used) : null} misCanales={miembros.find((m) => m.userId === yo)?.channelIds} onClose={() => setInvitando(false)} /> : null}
       <Dialog
         open={!!porCancelar}
         onOpenChange={(v) => (v ? undefined : setPorCancelar(null))}

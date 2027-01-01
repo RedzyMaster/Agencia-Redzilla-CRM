@@ -457,6 +457,8 @@ export class InboxService {
       if (suyos.length === 1) where.assigneeId = scope.userId;
       else where.OR = suyos;
     }
+    // Canales permitidos: vale para cualquier alcance y rol, así que va aparte y solo estrecha.
+    if (scope.canales) where.channelId = { in: scope.canales };
     return where;
   }
 
@@ -1611,6 +1613,11 @@ export class InboxService {
    * De estas personas, quiénes tienen la conversación silenciada ahora. Lo usan los avisos push para no avisar a quien la
    * silenció. Va por cuenta y conversación (nunca mira otra cuenta).
    */
+  /** El canal de un chat, sin contexto de petición: para decidir a quién se le puede avisar. */
+  async canalDe(accountId: string, conversationId: string): Promise<string | null> {
+    return (await this.prisma.conversation.findFirst({ where: { id: conversationId, accountId }, select: { channelId: true } }))?.channelId ?? null;
+  }
+
   async silencedUsers(accountId: string, conversationId: string, userIds: string[]): Promise<Set<string>> {
     if (userIds.length === 0) return new Set();
     const states = await this.prisma.conversationUserState.findMany({
@@ -2046,11 +2053,13 @@ export class InboxService {
     const { accountId } = TenantContext.current();
     const persona = await this.prisma.person.findFirst({ where: { id: personId, accountId }, select: { id: true, identifiers: { where: { retiredAt: null }, select: { type: true } } } });
     if (!persona) throw new NotFoundException('Contacto no encontrado');
-    const ultimo = await this.prisma.conversation.findFirst({ where: { accountId, personId, ...(channelId ? { channelId } : {}) }, orderBy: { lastMessageAt: 'desc' }, select: { id: true } });
+    const limite = TenantContext.maybe()?.canales;
+    if (limite && channelId && !limite.includes(channelId)) throw new ForbiddenException('No tienes acceso a ese canal');
+    const ultimo = await this.prisma.conversation.findFirst({ where: { accountId, personId, ...(channelId ? { channelId } : limite ? { channelId: { in: limite } } : {}) }, orderBy: { lastMessageAt: 'desc' }, select: { id: true } });
     if (ultimo) return { conversationId: ultimo.id };
     let canal = channelId;
     if (!canal) {
-      const conectados = await this.prisma.channelConnection.findMany({ where: { accountId, status: 'CONNECTED' }, orderBy: { createdAt: 'asc' }, select: { id: true, type: true } });
+      const conectados = await this.prisma.channelConnection.findMany({ where: { accountId, status: 'CONNECTED', ...(limite ? { id: { in: limite } } : {}) }, orderBy: { createdAt: 'asc' }, select: { id: true, type: true } });
       const conTelefono = persona.identifiers.some((i) => i.type === 'PHONE');
       canal = (conTelefono ? conectados.find((c) => c.type === 'WHATSAPP') : undefined)?.id ?? conectados[0]?.id;
     }

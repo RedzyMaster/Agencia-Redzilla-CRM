@@ -20,6 +20,8 @@ export interface Member {
   canSendBroadcasts: boolean;
   /** Rol «Personalizado»: solo lo ven propietario, administrador y la propia persona. */
   permisos?: PermisosPropios | null;
+  /** Canales que puede ver; vacío = todos. */
+  channelIds?: string[];
   lastSeenAt: string | null;
 }
 
@@ -30,7 +32,7 @@ export interface Permisos {
   canSendBroadcasts: boolean;
 }
 
-export type PermisosDeInvitado = Partial<Permisos> & { permisos?: PermisosPropios };
+export type PermisosDeInvitado = Partial<Permisos> & { permisos?: PermisosPropios; channelIds?: string[] };
 
 export interface Invitacion extends Permisos {
   id: string;
@@ -38,6 +40,7 @@ export interface Invitacion extends Permisos {
   role: AccountRole;
   expiresAt: string;
   permisos?: PermisosPropios | null;
+  channelIds?: string[];
   /** La envió quien está mirando. */
   propia?: boolean;
 }
@@ -49,7 +52,7 @@ export interface Carga {
 }
 
 export interface FichaDeMiembro {
-  member: Pick<Member, "id" | "userId" | "name" | "email" | "avatarUrl" | "role" | "isActive" | "presence" | "lastSeenAt" | "canManageTemplates" | "canSendBroadcasts" | "permisos">;
+  member: Pick<Member, "id" | "userId" | "name" | "email" | "avatarUrl" | "role" | "isActive" | "presence" | "lastSeenAt" | "canManageTemplates" | "canSendBroadcasts" | "permisos" | "channelIds">;
   /** Con qué entra. Nunca trae la contraseña. */
   access: { password: boolean; google: string | null; facebook: string | null };
   devices: number;

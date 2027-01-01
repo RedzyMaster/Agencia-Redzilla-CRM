@@ -32,7 +32,7 @@ describe('Ajustes: invitaciones y etiquetas', () => {
     const yo = await http().get('/api/auth/me').set('authorization', `Bearer ${token}`).expect(200);
     return { token, accountId: (yo.body.accounts ?? yo.body.memberships)[0].accountId ?? (yo.body.accounts ?? yo.body.memberships)[0].id };
   }
-  const como = (s: Session, m: 'get' | 'post' | 'delete', ruta: string) => http()[m](`/api${ruta}`).set('authorization', `Bearer ${s.token}`).set('x-account-id', s.accountId);
+  const como = (s: Session, m: 'get' | 'post' | 'patch' | 'delete', ruta: string) => http()[m](`/api${ruta}`).set('authorization', `Bearer ${s.token}`).set('x-account-id', s.accountId);
   const invitar = (s: Session, body: Record<string, unknown>) => como(s, 'post', '/members/invite').send(body);
   const pendientes = async (email: string) => ((await como(dueno, 'get', '/members').expect(200)).body.invitations as { id: string; email: string; canManageTemplates: boolean; canSendBroadcasts: boolean }[]).filter((i) => i.email === email);
   const tokenDe = (url: string) => url.split('/').pop()!;
@@ -101,6 +101,41 @@ describe('Ajustes: invitaciones y etiquetas', () => {
     const [{ id }] = await pendientes(email);
     await como(gerente, 'delete', `/members/invitations/${id}`).expect(204);
     expect(await pendientes(email)).toHaveLength(0);
+  });
+
+  it('canales por miembro: solo ve y recibe los chats de sus canales', async () => {
+    const email = correo('canales');
+    const uno = await prisma.channelConnection.findFirstOrThrow({ where: { accountId: dueno.accountId }, orderBy: { createdAt: 'asc' } });
+    const otro = await prisma.channelConnection.create({ data: { accountId: dueno.accountId, type: 'WHATSAPP', name: 'Segunda línea', externalId: `canales-${marca}` } });
+    const ajenoCanal = await prisma.channelConnection.findFirst({ where: { accountId: ajeno.accountId } });
+    const persona = await prisma.person.create({ data: { accountId: dueno.accountId, name: `Canales ${marca}` } });
+    const chat = (channelId: string) => prisma.conversation.create({ data: { accountId: dueno.accountId, personId: persona.id, channelId, status: 'OPEN' } });
+    const [enUno, enOtro] = [await chat(uno.id), await chat(otro.id)];
+    try {
+      if (ajenoCanal) await invitar(dueno, { email, role: 'MANAGER', channelIds: [ajenoCanal.id] }).expect(400);
+      const res = await invitar(dueno, { email, role: 'MANAGER', channelIds: [uno.id] }).expect(201);
+      await http().post('/api/auth/invitations/accept').send({ token: tokenDe(res.body.inviteUrl), name: 'Con Un Canal', password: 'Redzy2026!nueva' }).expect((r) => expect(r.status).toBeLessThan(300));
+      const miembro = await prisma.membership.findFirstOrThrow({ where: { accountId: dueno.accountId, user: { email } } });
+      expect(miembro.channelIds).toEqual([uno.id]);
+      const sesion = { accountId: dueno.accountId, token: (await http().post('/api/auth/login').send({ email, password: 'Redzy2026!nueva' }).expect(200)).body.accessToken as string };
+
+      const lista = (await como(sesion, 'get', `/conversations?personId=${persona.id}`).expect(200)).body;
+      expect((lista.items as { id: string }[]).map((c) => c.id)).toEqual([enUno.id]);
+      await como(sesion, 'get', `/conversations/${enOtro.id}`).expect(404);
+      // Nadie le puede pasar un chat de un canal que no ve.
+      await como(dueno, 'patch', `/conversations/${enOtro.id}/assignee`).send({ userId: miembro.userId }).expect(400);
+      // Quien tiene canales limitados solo reparte los suyos.
+      await invitar(sesion, { email: correo('de-limitado'), role: 'ADVISOR', channelIds: [otro.id] }).expect(403);
+      await invitar(sesion, { email: correo('de-limitado'), role: 'ADVISOR' }).expect(201);
+      expect((await prisma.invitation.findFirstOrThrow({ where: { email: correo('de-limitado') } })).channelIds).toEqual([uno.id]);
+
+      // El propietario le abre todos.
+      await como(dueno, 'patch', `/members/${miembro.id}`).send({ channelIds: [] }).expect(200);
+      await como(sesion, 'get', `/conversations/${enOtro.id}`).expect(200);
+    } finally {
+      await prisma.person.delete({ where: { id: persona.id } });
+      await prisma.channelConnection.delete({ where: { id: otro.id } });
+    }
   });
 
   it('quien acepta pasar a observador suelta sus chats', async () => {

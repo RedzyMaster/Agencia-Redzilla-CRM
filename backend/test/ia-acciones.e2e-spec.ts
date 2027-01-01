@@ -451,6 +451,24 @@ describe('Acciones del agente', () => {
       expect(await chatDe(c.conversationId)).toMatchObject({ assigneeId: antes.assigneeId, aiState: 'ATTENDING', status: 'BOT' });
     });
 
+    it('si le anuncia a alguien por su nombre y no pide la asignación, el chat queda con esa persona, con el motivo', async () => {
+      const equipo = await prisma.membership.findMany({ where: { accountId: duena.accountId, user: { email: { in: ['asesor1@redzilla.co', 'asesor2@redzilla.co'] } } }, include: { user: true } });
+      // Los dos, uno tras otro: el reparto no puede acertar a ambos por casualidad en este orden.
+      for (const { user } of [...equipo, ...equipo]) {
+        const c = await chatNuevo('Me cobraron dos veces');
+        acciones = null;
+        turnoExtra = { handoff: true, handoffReason: 'Cobro duplicado', reply: `Te voy a pasar con ${user.name}.` };
+        try {
+          await turno(c.conversationId);
+        } finally {
+          turnoExtra = {};
+        }
+        expect(await chatDe(c.conversationId)).toMatchObject({ assigneeId: user.id, aiState: 'HANDED_OFF' });
+        const todas = await prisma.message.findMany({ where: { conversationId: c.conversationId, type: 'NOTE' } });
+        expect(todas.map((n) => n.body).join('\n')).toContain('Cobro duplicado');
+      }
+    });
+
     it('con un nombre que no existe no asigna por nombre: pasa a una persona y lo dice', async () => {
       const c = await chatNuevo('Quiero hablar con Wilfredo');
       acciones = { assignTo: 'Wilfredo' };

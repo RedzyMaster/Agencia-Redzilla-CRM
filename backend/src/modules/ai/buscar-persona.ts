@@ -26,6 +26,23 @@ const otroGenero = (a: string, b: string) => a === `${b}a` || b === `${a}a` || (
 const parecida = (dicha: string, real: string, acompanada: boolean) =>
   dicha === real || (!otroGenero(dicha, real) && ((real.startsWith(dicha) && dicha.length >= (acompanada ? 3 : 4)) || (dicha.length >= 6 && casi(dicha, real))));
 
+/**
+ * A quién del equipo le anunció la respuesta al cliente («te paso con Camilo»): nombre completo, o el de pila detrás de «con» o
+ * «a», para no confundirlo con el saludo a un cliente que se llame igual. Si pueden ser varias, ninguna.
+ */
+export function asesorNombrado<T extends { name: string }>(respuesta: string, equipo: T[]): T | null {
+  const llano = (t: string) => ` ${t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).join(' ')} `;
+  const texto = llano(respuesta);
+  const tras = (nombre: string) => ['con', 'a', 'asesor', 'asesora'].some((antes) => texto.includes(` ${antes} ${nombre} `));
+  const nombrados = equipo.filter((p) => {
+    const completo = llano(p.name).trim();
+    const pila = completo.split(' ')[0];
+    // Un nombre completo de varias palabras no se confunde con un saludo al cliente.
+    return (completo !== pila && texto.includes(` ${completo} `)) || tras(completo) || tras(pila);
+  });
+  return nombrados.length === 1 ? nombrados[0]! : null;
+}
+
 /** La única persona a la que puede referirse; `null` si no es ninguna o pueden ser varias: no se adivina. */
 export function buscarPersona<T extends { name: string }>(dicho: string, equipo: T[]): T | null {
   const buscadas = palabras(dicho);

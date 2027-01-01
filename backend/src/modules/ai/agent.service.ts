@@ -18,6 +18,8 @@ import { claseDeArchivo, FileReaderService } from './file-reader.service.js';
 import { agenteDelCanal, agenteDelChat, agentePrincipal } from '../agents/agent-resolve.js';
 import { AiBudgetExceededError, AiDailyCapExceededError, AiGatewayService, AiUnavailableError } from './ai-gateway.service.js';
 import { agentTurnSchema, otraVez, schemaDelTurno, MAX_ENVIOS_POR_RESPUESTA, buildAgentSystem, buildPersonContext, toChatHistory, textoParaLaIa, type AgentTurn } from './agent.prompts.js';
+import { asesorNombrado } from './buscar-persona.js';
+import type { ContextoDeAcciones } from './agent-actions.js';
 import { motivoDeFallo } from './motivo-de-fallo.js';
 import { SUGGESTED_MODELS } from './providers/ai-provider.js';
 import { AiSuggestionsService } from './ai-suggestions.service.js';
@@ -97,6 +99,15 @@ export const INSTRUCCION_DEL_RESUMEN = [
   'Siguiente paso: qué debería hacer el asesor ahora.',
   'Si la conversación no dice nada de un renglón, omítelo. No inventes.',
 ].join('\n');
+
+/**
+ * A quién anunció por su nombre sin pedir la asignación: el chat es de esa persona y no de la que toque por reparto.
+ * Conserva el motivo y el resumen del paso a asesor.
+ */
+function anunciado(turn: AgentTurn, dicho: string, ctx: ContextoDeAcciones | undefined) {
+  if (!turn.handoff || turn.actions?.assignTo || !ctx?.activas.includes('ASSIGN')) return null;
+  return asesorNombrado(dicho, ctx.equipo ?? []);
+}
 
 /** Agente de IA por cuenta: responde, etiqueta, precalifica, califica y pasa a un asesor. */
 @Injectable()
@@ -442,6 +453,7 @@ export class AgentService {
         await this.routing.handoff(accountId, conversationId, {
           reason: turn.handoffReason ?? 'Listo para atención personalizada',
           summary: turn.summary,
+          toUserId: anunciado(turn, mensajes.join(' '), promptCtx.actions)?.userId,
         });
       }
       // En entrenamiento van dentro de la propuesta y se hacen solo si alguien la envía.
@@ -730,12 +742,13 @@ export class AgentService {
     );
     const files = this.elegidos(result.data?.files, enviables).map((f) => ({ name: f.name, kind: f.kind }));
     // En la prueba solo se dice lo que haría. No hay cliente: se toma como recién llegado a la primera etapa.
-    const pedida = (result.data as AgentTurn | undefined)?.actions;
+    const probado = result.data as AgentTurn | undefined;
+    const nombrado = probado && anunciado(probado, [probado.reply, ...(probado.more ?? [])].join(' '), acciones);
+    const pedida = nombrado ? { ...probado.actions, assignTo: nombrado.name } : probado?.actions;
     const simulado = acciones?.embudo ? { ...acciones, embudo: { ...acciones.embudo, opportunityId: 'prueba', actual: acciones.embudo.etapas[0] ?? null } } : acciones;
     const dicho = [...history.filter((h) => h.role === 'user').map((h) => h.content), message];
     const haria = simulado ? (await this.actions.planear(accountId, 'prueba', pedida, simulado, dicho)).map((a) => describir(a, false)) : [];
-    const turno = result.data as AgentTurn | undefined;
-    return { ...result.data, reply: natural && turno?.reply ? mensajesDe(turno.reply, turno.more).join(SEPARADOR) : result.data?.reply, actions: haria, files, sent: message, model: result.model, isFallback: result.isFallback, costUsd: result.costUsd };
+    return { ...result.data, reply: natural && probado?.reply ? mensajesDe(probado.reply, probado.more).join(SEPARADOR) : result.data?.reply, actions: haria, files, sent: message, model: result.model, isFallback: result.isFallback, costUsd: result.costUsd };
   }
 }
 

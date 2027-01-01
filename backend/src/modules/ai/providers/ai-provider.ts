@@ -50,7 +50,7 @@ export const AI_PROVIDERS = Symbol('AI_PROVIDERS');
 /** Modelos sugeridos en la UI por proveedor (la cuenta puede escribir otro). */
 export const SUGGESTED_MODELS: Record<string, string[]> = {
   anthropic: ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'],
-  openai: [],
+  openai: ['gpt-4o-mini', 'gpt-6-luna'],
   groq: ['openai/gpt-oss-120b', 'openai/gpt-oss-20b'],
   gemini: ['gemini-3.6-flash', 'gemini-3.8-flash'],
   openrouter: ['nvidia/nemotron-3-ultra-550b-a55b:free', 'nvidia/nemotron-3.5-super-vl:free', 'nvidia/nemotron-3.5-lightning:free', 'google/gemma-4-31b-it:free'],

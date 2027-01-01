@@ -3,7 +3,7 @@ import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { CryptoService } from '../../infrastructure/crypto/crypto.service.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { env } from '../../config/env.js';
-import { AiGatewayService, DEFAULT_CHAIN, startOfDayInZone } from './ai-gateway.service.js';
+import { AiGatewayService, DE_PAGO, DEFAULT_CHAIN, startOfDayInZone } from './ai-gateway.service.js';
 import { AI_PROVIDERS, PROVIDER_CATALOG, SUGGESTED_MODELS, type AiProvider } from './providers/ai-provider.js';
 import { KEY_SLOTS, platformKeyStore, platformModelStore, type KeySlot } from './providers/platform-key-store.js';
 
@@ -61,7 +61,7 @@ export class PlatformAiKeysService implements OnModuleInit {
 
   /** El modelo que usa hoy la IA de arranque con ese proveedor, o nada si no forma parte de ella. */
   private modelFor(provider: string) {
-    const deFabrica = DEFAULT_CHAIN.find((d) => d.provider === provider)?.model;
+    const deFabrica = [...DEFAULT_CHAIN, DE_PAGO].find((d) => d.provider === provider)?.model;
     return deFabrica ? (platformModelStore.get(provider) ?? deFabrica) : null;
   }
 

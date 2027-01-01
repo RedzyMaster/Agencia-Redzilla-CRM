@@ -347,7 +347,8 @@ export class UsersService {
     await this.prisma.$transaction([
       this.prisma.pushSubscription.deleteMany({ where: { accountId, userId: member.userId } }),
       // Una invitación abierta a su correo, o hecha por ella, la dejaría volver a entrar. La de propietario la maneja la plataforma.
-      this.prisma.invitation.deleteMany({ where: { accountId, acceptedAt: null, role: { not: 'OWNER' }, OR: [{ email: member.user.email.toLowerCase() }, { invitedById: member.userId }] } }),
+      // Se vencen, no se borran: siguen contando para el tope de correos.
+      this.prisma.invitation.updateMany({ where: { accountId, acceptedAt: null, expiresAt: { gt: new Date() }, role: { not: 'OWNER' }, OR: [{ email: member.user.email.toLowerCase() }, { invitedById: member.userId }] }, data: { expiresAt: new Date() } }),
       this.prisma.membership.delete({ where: { id: membershipId } }),
     ]);
     // Sus pestañas abiertas salen de las salas de la cuenta; al reconectar ya no entran.

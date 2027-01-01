@@ -6,7 +6,7 @@ tags: [sdd, spec, ingreso, seguridad]
 timestamp: 2027-01-01T20:00:00Z
 topic: sdd
 slug: ingreso-con-codigo
-status: draft
+status: approved
 branch: feat/ingreso-con-codigo
 ---
 
@@ -56,7 +56,7 @@ La misma sesión que hoy, con los mismos permisos.
 - El diseño del ingreso se conserva: misma tarjeta, mismo estilo, sumando lo mínimo (capturas antes y después).
 - La respuesta al pedir un código es igual exista o no el correo.
 - El código es de 6 números, vence en 10 minutos, sirve una vez y se anula a los 5 intentos fallidos. Se guarda solo su huella.
-- Topes: 3 códigos por correo cada 15 minutos (como los demás correos) y tope por conexión en pedir y en escribir.
+- Topes: 3 códigos por correo cada 15 minutos y 20 al día, y tope por conexión en pedir y en escribir.
 - El código nunca abre una sesión del panel del administrador.
 - Un código nunca se escribe en los registros.
 
@@ -66,7 +66,7 @@ Vitest, pruebas de punta a punta contra base de pruebas (los correos se leen de 
 
 ## Behaviour
 
-Pantalla de ingreso: correo → «Enviarme el código» → 6 casillas → entra. Debajo, pequeño: «Entrar con contraseña», que muestra el formulario de hoy. «Usar otro correo» y «Reenviar código» disponibles.
+Pantalla de ingreso: correo → «Enviarme el código» → una casilla para los 6 números → entra. Debajo, pequeño: «Entrar con contraseña», que muestra el formulario de hoy. «Usar otro correo» y «Reenviar código» disponibles.
 
 Invitación: abrir el enlace → nombre y foto opcional → código al correo invitado → entra. El enlace solo ya no basta: hace falta el buzón.
 
@@ -80,7 +80,7 @@ Quien quedó sin contraseña puede crear una con «¿Olvidaste tu contraseña?»
 2. El código correcto abre sesión una sola vez; vencido, usado o tras 5 fallos se rechaza, y pedir uno nuevo anula el anterior.
 3. El cuarto pedido en 15 minutos para el mismo correo no envía.
 4. Una cuenta que entraba solo con Google puede entrar con código a su mismo correo.
-5. Un usuario sin ninguna cuenta activa recibe el mismo aviso que hoy y no queda con sesión.
+5. Un usuario sin ninguna cuenta activa recibe en la pantalla el mismo aviso que hoy (la pantalla cierra la sesión, como con contraseña).
 6. Una invitación se acepta con código, sin contraseña; sin el código del correo invitado no se acepta.
 7. Un registro nuevo se completa con código, sin contraseña.
 8. El ingreso con contraseña, el de Google, el de Facebook y el del panel del administrador siguen igual.
@@ -98,3 +98,7 @@ Revertir el merge. Quien se creó sin contraseña la crea con «¿Olvidaste tu c
 ## Points to clarify
 
 Ninguno que bloquee.
+
+## Riesgo aceptado
+
+Quien conozca un correo puede gastar sus códigos del día y dejarlo sin recibir más hasta mañana; entra con Google, Facebook o contraseña. El paso 2 debe resolverlo antes de quitar la contraseña.

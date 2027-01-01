@@ -96,7 +96,7 @@ function Detalle({ accion }: { accion: AccionAuditada }) {
 
 function Actividad({ userId, rango }: { userId: string; rango: Rango }) {
   const [pagina, setPagina] = useState(1);
-  const { data, isPending, isError, isPlaceholderData } = usePaginaDeAuditoria({ actorId: userId, from: rango.from, to: rango.to }, pagina, POR_PAGINA);
+  const { data, isPending, isError, isPlaceholderData, refetch } = usePaginaDeAuditoria({ actorId: userId, from: rango.from, to: rango.to }, pagina, POR_PAGINA);
   const total = data?.total ?? 0;
   const paginas = Math.max(1, Math.ceil(total / POR_PAGINA));
   return (
@@ -105,7 +105,17 @@ function Actividad({ userId, rango }: { userId: string; rango: Rango }) {
       {isPending ? (
         <Skeleton className="h-16 w-full rounded-xl" />
       ) : isError ? (
-        <p className="text-[13px] text-muted">No se pudo cargar el historial.</p>
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="text-[13px] text-muted">No se pudo cargar el historial.</p>
+          <Button size="sm" variant="secondary" className="min-h-11" onClick={() => refetch()}>
+            Reintentar
+          </Button>
+          {pagina > 1 ? (
+            <Button size="sm" variant="ghost" className="min-h-11" onClick={() => setPagina(1)}>
+              Volver a la primera página
+            </Button>
+          ) : null}
+        </div>
       ) : !total ? (
         <p className="text-[13px] text-muted">Nada en estas fechas.</p>
       ) : (

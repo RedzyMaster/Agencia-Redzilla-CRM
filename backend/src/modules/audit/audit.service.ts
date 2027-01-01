@@ -141,6 +141,15 @@ export class AuditService {
     ]);
     const contacto = new Map(contactos.map((p) => [p.id, p.name] as const));
     const persona = new Map(equipo.map((m) => [m.id, m.user.name] as const));
+    // A quien ya se eliminó del equipo se le sigue nombrando con lo que quedó anotado al sacarlo.
+    const fuera = miembros.filter((id) => !persona.has(id));
+    if (fuera.length) {
+      const bajas = await this.prisma.auditLog.findMany({ where: { accountId, action: 'member.removed', entityId: { in: fuera } }, select: { entityId: true, diff: true } });
+      for (const b of bajas) {
+        const nombre = (b.diff as { name?: unknown } | null)?.name;
+        if (b.entityId && typeof nombre === 'string') persona.set(b.entityId, nombre);
+      }
+    }
     return (r: { entity: string; entityId: string | null }) => ({
       contacto: r.entity === 'Person' ? (contacto.get(r.entityId ?? '') ?? undefined) : undefined,
       persona: r.entity === 'Membership' ? persona.get(r.entityId ?? '') : undefined,

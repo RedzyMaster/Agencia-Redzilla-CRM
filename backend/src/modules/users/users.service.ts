@@ -3,7 +3,7 @@ import { PRESENCIA_CAMBIADA } from '../../infrastructure/realtime/presencia.js';
 import { BadRequestException, ConflictException, HttpException, HttpStatus, Injectable, NotFoundException, ForbiddenException } from '@nestjs/common';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { CryptoService } from '../../infrastructure/crypto/crypto.service.js';
-import { RealtimeService } from '../../infrastructure/realtime/realtime.service.js';
+import { RealtimeService, SESIONES_CERRADAS } from '../../infrastructure/realtime/realtime.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { TenantContext } from '../../common/context/tenant-context.js';
 import { Prisma } from '../../generated/prisma/client.js';
@@ -89,10 +89,12 @@ export class UsersService {
     return filas.map((m) => ({ userId: m.userId, name: m.user.name }));
   }
 
-  /** ¿Es del equipo de esta cuenta y ya no atiende (desactivada u observadora)? Quien no es miembro (entra como agencia) no cuenta. */
+  /** ¿Ya no atiende esta cuenta (desactivada, observadora o eliminada del equipo)? Quien entra como agencia o plataforma sin ser miembro sí. */
   async yaNoAtiende(accountId: string, userId: string): Promise<boolean> {
-    const fuera = await this.prisma.membership.findFirst({ where: { accountId, userId, OR: [{ isActive: false }, { role: 'VIEWER' }] }, select: { id: true } });
-    return !!fuera;
+    const member = await this.prisma.membership.findFirst({ where: { accountId, userId }, select: { isActive: true, role: true } });
+    if (member) return !member.isActive || member.role === 'VIEWER';
+    const deFuera = await this.prisma.user.count({ where: { id: userId, OR: [{ isPlatformAdmin: true }, { agencyMemberships: { some: { agency: { accounts: { some: { id: accountId } } } } } }] } });
+    return deFuera === 0;
   }
 
   /** El correo de un miembro de esa cuenta, o `null`. */
@@ -325,6 +327,7 @@ export class UsersService {
     const updated = await this.prisma.membership.update({ where: { id: membershipId }, data });
     await this.audit.log('member.updated', 'Membership', membershipId, data);
     if (!updated.isActive || updated.role === 'VIEWER') await this.guards.memberLeft(accountId, member.userId);
+    if (!updated.isActive) this.bus?.emit(SESIONES_CERRADAS, { userId: member.userId });
     return updated;
   }
 
@@ -343,10 +346,12 @@ export class UsersService {
     await this.guards.memberLeft(accountId, member.userId);
     await this.prisma.$transaction([
       this.prisma.pushSubscription.deleteMany({ where: { accountId, userId: member.userId } }),
-      // Una invitación que siguiera abierta la volvería a meter.
-      this.prisma.invitation.deleteMany({ where: { accountId, email: member.user.email.toLowerCase(), acceptedAt: null } }),
+      // Una invitación abierta a su correo, o hecha por ella, la dejaría volver a entrar. La de propietario la maneja la plataforma.
+      this.prisma.invitation.deleteMany({ where: { accountId, acceptedAt: null, role: { not: 'OWNER' }, OR: [{ email: member.user.email.toLowerCase() }, { invitedById: member.userId }] } }),
       this.prisma.membership.delete({ where: { id: membershipId } }),
     ]);
+    // Sus pestañas abiertas salen de las salas de la cuenta; al reconectar ya no entran.
+    this.bus?.emit(SESIONES_CERRADAS, { userId: member.userId });
     await this.audit.log('member.removed', 'Membership', membershipId, { name: member.user.name });
   }
 

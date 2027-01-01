@@ -5,6 +5,7 @@ import cookieParser from 'cookie-parser';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
+import { UsersService } from '../src/modules/users/users.service.js';
 import { PrismaService } from '../src/infrastructure/prisma/prisma.service.js';
 
 interface Session { token: string; accountId: string; userId: string }
@@ -179,6 +180,9 @@ describe('Equipo: la ficha de una persona', () => {
     const p = await prisma.person.create({ data: { accountId: dueno.accountId, name: `Cliente ficha ${marca}` } });
     const chat = await prisma.conversation.create({ data: { accountId: dueno.accountId, personId: p.id, channelId: canal.id, assigneeId: user.id, status: 'OPEN' } });
     await prisma.invitation.create({ data: { accountId: dueno.accountId, email, role: 'ADVISOR', tokenHash: `t-${marca}`, invitedById: dueno.userId, expiresAt: new Date(Date.now() + 86_400_000) } });
+    // La que ella hizo para otro correo suyo, y un chat que ya había resuelto.
+    await prisma.invitation.create({ data: { accountId: dueno.accountId, email: `otro-${email}`, role: 'ADMIN', tokenHash: `h-${marca}`, invitedById: user.id, expiresAt: new Date(Date.now() + 86_400_000) } });
+    await como(dueno, 'patch', `/members/${m.id}`).send({ isActive: false }).expect(200);
     const propietario = await prisma.membership.findFirstOrThrow({ where: { accountId: dueno.accountId, role: 'OWNER' } });
     try {
       await borrar(gerente, m.id).expect(403);
@@ -186,15 +190,19 @@ describe('Equipo: la ficha de una persona', () => {
       await borrar(dueno, propietario.id).expect(400);
       await borrar(dueno, m.id).expect(204);
       expect(await prisma.membership.findUnique({ where: { id: m.id } })).toBeNull();
-      expect(await prisma.invitation.count({ where: { email, acceptedAt: null } })).toBe(0);
+      expect(await prisma.invitation.count({ where: { accountId: dueno.accountId, tokenHash: { in: [`t-${marca}`, `h-${marca}`] } } })).toBe(0);
+      expect(await app.get(UsersService).yaNoAtiende(dueno.accountId, user.id)).toBe(true);
+      expect(await app.get(UsersService).yaNoAtiende(dueno.accountId, dueno.userId)).toBe(false);
       expect((await prisma.conversation.findUniqueOrThrow({ where: { id: chat.id } })).assigneeId).not.toBe(user.id);
       expect(await prisma.user.findUnique({ where: { id: user.id } })).not.toBeNull();
       const historial = await como(dueno, 'get', '/audit?page=1&take=20').expect(200);
       expect(historial.body.total).toBeGreaterThan(0);
-      expect(historial.body.items.map((i: { text: string }) => i.text)).toContain('eliminó a «Persona Que Sale» del equipo');
+      const textos = historial.body.items.map((i: { text: string }) => i.text);
+      expect(textos).toContain('eliminó a «Persona Que Sale» del equipo');
+      expect(textos).toContain('desactivó a «Persona Que Sale»');
       await borrar(dueno, m.id).expect(404);
     } finally {
-      await prisma.invitation.deleteMany({ where: { email } });
+      await prisma.invitation.deleteMany({ where: { tokenHash: { in: [`t-${marca}`, `h-${marca}`] } } });
       await prisma.membership.deleteMany({ where: { userId: user.id } });
       await prisma.person.delete({ where: { id: p.id } });
       await prisma.user.delete({ where: { id: user.id } });

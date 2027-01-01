@@ -298,6 +298,8 @@ describe('Reparto de chats (e2e)', () => {
       const c = await cuenta(EQUIPO);
       const agencia = await prisma.user.create({ data: { email: `agencia-${randomUUID().slice(0, 8)}@reparto.test`, name: 'Agencia', passwordHash: 'x' } });
       usuarios.push(agencia.id);
+      const { agencyId } = await prisma.account.findUniqueOrThrow({ where: { id: c.accountId }, select: { agencyId: true } });
+      await prisma.agencyMember.create({ data: { agencyId, userId: agencia.id } });
       const id = await c.chat();
       await TenantContext.run({ accountId: c.accountId, userId: agencia.id, role: 'ADMIN', isPlatformAdmin: false }, async () => await routing.assignManual(id, agencia.id));
       await routing.handoff(c.accountId, id, { reason: 'Quiere hablar con alguien' });

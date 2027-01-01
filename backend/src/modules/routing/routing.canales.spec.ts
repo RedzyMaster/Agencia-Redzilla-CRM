@@ -41,3 +41,20 @@ describe('Avisos directos de un chat sin atender', () => {
     expect(realtime.toUser.mock.calls.map((c) => c[0])).toEqual(['ve']);
   });
 });
+
+describe('Aviso de chat vencido', () => {
+  it('«sin respuesta» solo le llega a la gerencia que ve el canal', async () => {
+    const desde = new Date(Date.now() - 60_000);
+    const prisma = {
+      account: { findUnique: vi.fn(async () => ({ slaEnabled: true })) },
+      membership: { findMany: vi.fn(async () => [{ userId: 've', role: 'MANAGER', channelIds: ['ch1'] }, { userId: 'noVe', role: 'MANAGER', channelIds: ['otro'] }]) },
+    };
+    const realtime = { toUser: vi.fn() };
+    const inbox = { findForSystem: vi.fn(async () => ({ channelId: 'ch1', status: 'OPEN', awaitingSince: desde, slaDueAt: desde, assigneeId: null, person: { name: 'Ana' } })), addSystemNote: vi.fn() };
+    const guards = { registerLeaveHandler: vi.fn(), registerRoleGuard: vi.fn() };
+    const service = new RoutingService(prisma as never, {} as never, {} as never, inbox as never, {} as never, {} as never, realtime as never, {} as never, guards as never);
+    Object.assign(service, { prisma, inbox, realtime, events: { publish: vi.fn() }, autoAssign: async () => null });
+    await service.checkSla('acc', 'c1', desde.toISOString());
+    expect(realtime.toUser.mock.calls.map((c) => c[0])).toEqual(['ve']);
+  });
+});

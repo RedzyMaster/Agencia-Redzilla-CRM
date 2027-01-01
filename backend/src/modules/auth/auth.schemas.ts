@@ -35,9 +35,9 @@ export const previewInvitationSchema = z.object({ token: z.string().min(10).max(
 export type PreviewInvitationInput = z.infer<typeof previewInvitationSchema>;
 
 export const seisNumeros = z.string().trim().regex(/^\d{6}$/, 'El código son 6 números');
-export const pedirCodigoSchema = z.object({ email: emailField });
+export const pedirCodigoSchema = z.object({ email: emailField, solicitud: tokenField.optional() });
 export type PedirCodigoInput = z.infer<typeof pedirCodigoSchema>;
-export const entrarConCodigoSchema = z.object({ email: emailField, codigo: seisNumeros });
+export const entrarConCodigoSchema = z.object({ email: emailField, codigo: seisNumeros, solicitud: tokenField });
 export type EntrarConCodigoInput = z.infer<typeof entrarConCodigoSchema>;
 
 /** X7 · Segundo factor. El código es de 6 cifras o uno de recuperación (XXXXX-XXXXX). */

@@ -2,6 +2,7 @@ import { leerPermisos } from '../../common/context/permisos.js';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import type { ChannelType } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
+import { claveEnUso } from '../auth/clave-en-uso.js';
 import { TenantContext } from '../../common/context/tenant-context.js';
 import { UsersService } from '../users/users.service.js';
 
@@ -83,7 +84,7 @@ export class MemberProfileService {
         permisos: member.role === 'ADVISOR' && (yo.role === 'OWNER' || yo.role === 'ADMIN' || yo.userId === member.userId) ? leerPermisos(member.permisos) : null,
       },
       // Solo «con qué entra»: la contraseña y su huella nunca salen del servidor.
-      access: { password: Boolean(member.user.passwordHash), google: identidad('google'), facebook: identidad('facebook') },
+      access: { password: claveEnUso() && Boolean(member.user.passwordHash), google: identidad('google'), facebook: identidad('facebook') },
       devices,
       nameEditable,
       figures: {

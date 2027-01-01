@@ -11,6 +11,8 @@ export default defineConfig({
     // Cola de difusiones propia y única por archivo (C1).
     setupFiles: ['./test/support/queue-name.setup.ts'],
     // El reloj de difusiones no corre solo en ninguna prueba: solo cuando la prueba llama a `runDue`.
-    env: { BROADCASTS_CLOCK_ENABLED: 'false', SEQUENCES_CLOCK_ENABLED: 'false', ADMIN_LOGIN_PER_MINUTE: '1000' },
+    env: { BROADCASTS_CLOCK_ENABLED: 'false', SEQUENCES_CLOCK_ENABLED: 'false', ADMIN_LOGIN_PER_MINUTE: '1000',
+      // Las demás pruebas entran con contraseña para no depender del buzón; `ingreso-con-codigo` la apaga y prueba lo de producción.
+      PASSWORD_LOGIN: 'true' },
   },
 });

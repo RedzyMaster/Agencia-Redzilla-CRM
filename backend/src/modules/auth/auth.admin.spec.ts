@@ -1,7 +1,7 @@
 import { UnauthorizedException } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../config/env.js', () => ({ env: () => ({ JWT_ACCESS_SECRET: 'x'.repeat(32) }) }));
+vi.mock('../../config/env.js', () => ({ env: () => ({ JWT_ACCESS_SECRET: 'x'.repeat(32), PASSWORD_LOGIN: true }) }));
 const { AuthService } = await import('./auth.service.js');
 
 /** X3 · El ingreso del administrador solo abre para operadores y anota su propia audiencia. */

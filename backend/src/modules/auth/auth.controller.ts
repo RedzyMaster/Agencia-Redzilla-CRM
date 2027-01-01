@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { SESIONES_CERRADAS } from '../../infrastructure/realtime/realtime.service.js';
 import type { Request, Response } from 'express';
 import { CurrentUser, Public, type AuthUser } from '../../common/decorators/auth.decorators.js';
+import { claveEnUso } from './clave-en-uso.js';
 import { AuthService } from './auth.service.js';
 import { CodigoService } from './codigo.service.js';
 import { PasswordResetService } from './password-reset.service.js';
@@ -48,11 +49,11 @@ export class AuthController {
     return { accessToken: result.accessToken, expiresIn: result.expiresIn, user: result.user };
   }
 
-  /** ¿Se puede entrar con código? Solo si el servidor puede enviar correos. */
+  /** Cómo se entra: `disponible` es el código (pide correo en el servidor) y `clave`, la contraseña. */
   @Public()
   @Get('codigo')
   codigoDisponible() {
-    return { disponible: this.codigos.disponible };
+    return { disponible: this.codigos.disponible, clave: claveEnUso() };
   }
 
   @Public()
@@ -60,9 +61,8 @@ export class AuthController {
   @Throttle({ default: { limit: 20, ttl: 3_600_000 } })
   @Post('codigo')
   @HttpCode(202)
-  async pedirCodigo(@Body({ schema: pedirCodigoSchema }) body: PedirCodigoInput) {
-    await this.auth.pedirCodigoDeIngreso(body.email);
-    return { ok: true };
+  async pedirCodigo(@Body({ schema: pedirCodigoSchema }) body: PedirCodigoInput, @Req() req: Request) {
+    return { ok: true, solicitud: await this.auth.pedirCodigoDeIngreso(body.email, req.ip ?? '', body.solicitud) };
   }
 
   @Public()
@@ -70,7 +70,7 @@ export class AuthController {
   @Post('codigo/entrar')
   @HttpCode(200)
   async entrarConCodigo(@Body({ schema: entrarConCodigoSchema }) body: EntrarConCodigoInput, @Res({ passthrough: true }) res: Response) {
-    const result = await this.auth.entrarConCodigo(body.email, body.codigo);
+    const result = await this.auth.entrarConCodigo(body.email, body.codigo, body.solicitud);
     setRefreshCookie(res, result.refreshToken);
     return { accessToken: result.accessToken, expiresIn: result.expiresIn, user: result.user };
   }
@@ -152,6 +152,7 @@ export class AuthController {
   @HttpCode(200)
   async reset(@Body({ schema: resetPasswordSchema }) body: ResetPasswordInput, @Res({ passthrough: true }) res: Response) {
     const result = await this.resets.reset(body);
+    if (!result) return { accessToken: null };
     setRefreshCookie(res, result.refreshToken);
     return { accessToken: result.accessToken, expiresIn: result.expiresIn, user: result.user };
   }

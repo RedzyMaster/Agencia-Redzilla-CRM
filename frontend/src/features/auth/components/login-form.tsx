@@ -75,9 +75,12 @@ export function LoginForm() {
   const [enviandoRec, setEnviandoRec] = useState(false);
   const avisoGoogle = useAvisoDeGoogle(); // A8 · si Google devolvió un problema (negó el permiso, falló…)
   const avisoFacebook = useAvisoDeFacebook(); // A9 · lo mismo con Facebook
-  /** La contraseña es el respaldo: se usa si la persona la pide o si el servidor no puede enviar correos. */
+  /** La contraseña solo aparece si el servidor la tiene encendida (o no puede enviar correos). */
   const [conClave, setConClave] = useState(false);
   const [hayCodigo, setHayCodigo] = useState(true);
+  const [hayClave, setHayClave] = useState(false);
+  /** La llave del pedido: el código solo sirve junto con ella. */
+  const solicitud = useRef<string | undefined>(undefined);
   const [pedido, setPedido] = useState(false); // ya se envió el código
   const [reenvio, setReenvio] = useState<"listo" | "enviando" | "hecho">("listo");
   const paso = conClave ? "clave" : pedido ? "codigo" : "correo";
@@ -96,11 +99,13 @@ export function LoginForm() {
 
   useEffect(() => {
     let vigente = true;
-    // Si no se puede preguntar, se queda el código: pedirlo dirá qué pasa.
+    // Si no se puede preguntar, se queda solo el código: pedirlo dirá qué pasa.
     authService
       .codigoDisponible()
       .then((r) => {
-        if (!vigente || r.disponible) return;
+        if (!vigente) return;
+        setHayClave(r.clave);
+        if (r.disponible) return;
         setHayCodigo(false);
         setConClave(true);
       })
@@ -113,6 +118,7 @@ export function LoginForm() {
   const cambiarDePaso = (cambios: { conClave?: boolean }) => {
     setError(null);
     setPedido(false);
+    solicitud.current = undefined;
     setReenvio("listo");
     form.setValue("codigo", "");
     form.clearErrors();
@@ -123,7 +129,7 @@ export function LoginForm() {
     setError(null);
     setReenvio("enviando");
     try {
-      await authService.pedirCodigo(form.getValues("email"));
+      solicitud.current = (await authService.pedirCodigo(form.getValues("email"), solicitud.current)).solicitud;
       setReenvio("hecho");
     } catch (e) {
       setError(mensajeDeError(e));
@@ -147,11 +153,11 @@ export function LoginForm() {
       setError(null);
       try {
         if (paso === "correo") {
-          await authService.pedirCodigo(values.email);
+          solicitud.current = (await authService.pedirCodigo(values.email)).solicitud;
           setPedido(true);
           return;
         }
-        const res = paso === "clave" ? await authService.login(values.email, values.password) : await authService.entrarConCodigo(values.email, values.codigo);
+        const res = paso === "clave" ? await authService.login(values.email, values.password) : await authService.entrarConCodigo(values.email, values.codigo, solicitud.current ?? "");
         setOk(true);
         // Todo lo que tarda se adelanta mientras corren las animaciones (unos 2,6 s), para que al abrirse las puertas la Bandeja ya esté lista:
         // la sesión se guarda ya, la sección se precarga (en desarrollo, pidiéndola para que se compile) y se piden los chats sin responder.
@@ -349,16 +355,18 @@ export function LoginForm() {
             "Ingresar"
           )}
         </Button>
-        {hayCodigo ? (
+        {hayCodigo && (hayClave || paso === "codigo") ? (
           <div className="flex flex-wrap justify-center gap-x-4">
             {paso === "codigo" ? (
               <button type="button" onClick={() => cambiarDePaso({})} className={SECUNDARIO}>
                 Usar otro correo
               </button>
             ) : null}
-            <button type="button" onClick={() => cambiarDePaso({ conClave: !conClave })} className={SECUNDARIO}>
-              {conClave ? "Entrar con un código al correo" : "Entrar con contraseña"}
-            </button>
+            {hayClave ? (
+              <button type="button" onClick={() => cambiarDePaso({ conClave: !conClave })} className={SECUNDARIO}>
+                {conClave ? "Entrar con un código al correo" : "Entrar con contraseña"}
+              </button>
+            ) : null}
           </div>
         ) : null}
       </div>
@@ -398,7 +406,7 @@ export function LoginForm() {
           Crear cuenta
         </Link>
       </p>
-      {process.env.NODE_ENV !== "production" ? (
+      {process.env.NODE_ENV !== "production" && hayClave ? (
         <div data-solo-desarrollo className="login-chat rounded-xl border border-dashed border-zinc-300 p-2.5" style={{ animationDelay: "520ms" }}>
           <p className="text-center text-xs text-zinc-500">Demo · contraseña <code className="font-mono">Redzy2026!</code></p>
           <div className="mt-2 flex flex-wrap justify-center gap-1.5">

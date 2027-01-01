@@ -131,6 +131,15 @@ const envSchema = z.object({
    * X3 · «true»: las rutas de operador exigen un token con audiencia «admin» (el ingreso propio del administrador).
    * Apagado (por defecto) los operadores siguen entrando como antes; es la vuelta atrás.
    */
+  /**
+   * La app entra con código al correo, Google o Facebook. `true` devuelve la contraseña (pantalla y servidor) sin tocar el código:
+   * es la vuelta atrás. El panel del administrador siempre la usa.
+   */
+  PASSWORD_LOGIN: z
+    .string()
+    .optional()
+    .default('false')
+    .transform((v) => v === 'true'),
   ADMIN_AUDIENCE_ENFORCED: z
     .string()
     .optional()

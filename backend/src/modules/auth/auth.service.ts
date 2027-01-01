@@ -11,6 +11,7 @@ import { SoporteService } from '../soporte/soporte.service.js';
 import { PasswordService } from './password.service.js';
 import { CodigoService, CODIGO_INVALIDO } from './codigo.service.js';
 import { findUserByEmail } from './find-user-by-email.js';
+import { claveEnUso, SIN_CLAVE } from './clave-en-uso.js';
 import { FALTA_ACEPTAR, guardarAceptacion } from '../legal/aceptacion.js';
 import { VERSION_TERMINOS } from '../legal/version.js';
 import type { Audiencia } from '../../common/guards/jwt-auth.guard.js';
@@ -49,6 +50,7 @@ export class AuthService {
   ) {}
 
   async login(input: LoginInput) {
+    if (!claveEnUso()) throw new UnauthorizedException(SIN_CLAVE);
     const user = await findUserByEmail(this.prisma, input.email);
     await this.checkPassword(user, input.password, 'Correo o contraseña incorrectos');
     await this.prisma.user.update({
@@ -59,24 +61,26 @@ export class AuthService {
   }
 
   /** La respuesta es la misma exista o no el correo: el código se genera igual y solo sale si hay a quién. */
-  async pedirCodigoDeIngreso(email: string) {
+  async pedirCodigoDeIngreso(email: string, origen: string, anterior?: string) {
     this.codigos!.exigirCorreo();
-    const codigo = await this.codigos!.nuevo(`ingreso:${email}`, email);
+    const solicitud = this.codigos!.solicitud(origen, anterior);
+    const codigo = await this.codigos!.nuevo(`ingreso:${email}:${solicitud}`, email, origen);
     const user = await findUserByEmail(this.prisma, email);
     if (codigo && user && !this.sinIngresoConCodigo(user)) this.codigos!.enviar(email, codigo, 'Para entrar a Redzy');
+    return solicitud;
   }
 
   /**
    * Con las audiencias sin exigir, una sesión de la app de un operador lleva poderes sobre todas las cuentas: no se abre con un
-   * número de 6 cifras. Entra con Google o con su contraseña.
+   * número de 6 cifras. Entra con Google.
    */
   private sinIngresoConCodigo(user: { isPlatformAdmin: boolean }) {
     return user.isPlatformAdmin && !env().ADMIN_AUDIENCE_ENFORCED;
   }
 
   /** El código prueba que el buzón es suyo. Abre una sesión de la app de clientes, nunca la del administrador. */
-  async entrarConCodigo(email: string, codigo: string) {
-    await this.codigos!.gastar(`ingreso:${email}`, codigo);
+  async entrarConCodigo(email: string, codigo: string, solicitud: string) {
+    await this.codigos!.gastar(`ingreso:${email}:${solicitud}`, codigo);
     const user = await findUserByEmail(this.prisma, email);
     if (!user || this.sinIngresoConCodigo(user)) throw new BadRequestException(CODIGO_INVALIDO);
     await this.prisma.user.update({ where: { id: user.id }, data: { failedLoginAttempts: 0, lockedUntil: null, lastLoginAt: new Date() } });
@@ -349,6 +353,8 @@ export class AuthService {
       tourVisto: user.tourVistoAt !== null,
       whatsapp: user.whatsapp,
       tienePassword: user.passwordHash !== null,
+      // Los operadores la conservan para el panel del administrador.
+      usaClave: claveEnUso() || user.isPlatformAdmin,
       conGoogle: user.identities.some((i) => i.provider === 'google'),
       // R1 · `basico`: la web esconde lo que el plan no incluye.
       accounts: conTelefono(accounts, lineas).map((a) => ({ ...a, grupoSoporteUrl: grupos.get(a.id) ?? null, basico: esVersionBasica(a.plan) })),

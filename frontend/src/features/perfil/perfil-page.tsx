@@ -310,8 +310,9 @@ export function PerfilPage() {
 
       <Card id="seguridad" className="scroll-mt-4">
         <Cabecera icono={<ShieldCheck />} titulo="Seguridad" detalle="Con qué puedes entrar a tu cuenta." />
-        <ul className="grid gap-3 px-5 py-4 lg:grid-cols-3">
+        <ul className={`grid gap-3 px-5 py-4 ${user.usaClave ? "lg:grid-cols-3" : "lg:grid-cols-2"}`}>
           <Acceso icono={<IconoGoogle className="size-5" />} titulo="Google" sello={user.conGoogle ? "Conectado" : "Sin usar"} listo={user.conGoogle} texto={user.conGoogle ? "Entras con tu cuenta de Google." : "No usas Google para entrar."} />
+          {user.usaClave ? (
           <Acceso
             icono={<KeyRound />}
             titulo="Contraseña"
@@ -323,6 +324,7 @@ export function PerfilPage() {
               <Mail className="size-4" /> {verbo}
             </Button>
           </Acceso>
+          ) : null}
           <Acceso icono={<Laptop />} titulo="Otros dispositivos" texto="¿Entraste en un computador ajeno? Ciérralo desde aquí.">
             <Button type="button" variant="secondary" className="min-h-11 w-full" loading={sesiones.estado === "cerrando"} disabled={sesiones.estado === "cerradas"} onClick={cerrarOtras}>
               Cerrar las demás sesiones
@@ -332,7 +334,9 @@ export function PerfilPage() {
         <div className="space-y-2 px-5 pb-5">
           {sesiones.estado === "cerradas" ? <Aviso tone="info">Listo. Los demás dispositivos se salen en unos minutos; aquí sigues dentro.</Aviso> : null}
           {sesiones.error ? <Aviso tone="danger">{sesiones.error}</Aviso> : null}
-          {estado === "enviado" ? (
+          {!user.usaClave ? (
+            <p className="text-[13px] text-muted">Entras con un código que llega a <strong className="break-all">{user.email}</strong>, o con Google o Facebook. No hay contraseña.</p>
+          ) : estado === "enviado" ? (
             <Aviso tone="info">
               <ShieldCheck className="mr-1 inline size-4" /> Te enviamos un enlace a <strong className="break-all">{user.email}</strong>. Sirve una sola vez y vence en 1 hora. Revisa también el spam.
             </Aviso>

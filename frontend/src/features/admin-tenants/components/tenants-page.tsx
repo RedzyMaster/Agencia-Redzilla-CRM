@@ -42,7 +42,7 @@ export function TenantsPage() {
   const [newAgency, setNewAgency] = useState(false);
   const [newAccount, setNewAccount] = useState(false);
   const [agencyForm, setAgencyForm] = useState({ name: "", color: "#e52228" });
-  const [form, setForm] = useState({ agencyId: "", name: "", niche: "", ownerName: "", ownerEmail: "", ownerPassword: "" });
+  const [form, setForm] = useState({ agencyId: "", name: "", niche: "", ownerName: "", ownerEmail: "" });
   const [invite, setInvite] = useState<string | null>(null);
   // A6 · La acción en curso (extender, activar, suspender) y la empresa de la que se abrió el historial de pagos.
   const [accion, setAccion] = useState<{ tipo: TipoDeAccion; cuenta: AdminAccount } | null>(null);
@@ -314,7 +314,7 @@ export function TenantsPage() {
               loading={createAccount.isPending}
               onClick={() =>
                 createAccount.mutate(
-                  { ...form, slug: slugify(form.name), niche: form.niche || undefined, ownerPassword: form.ownerPassword || undefined },
+                  { ...form, slug: slugify(form.name), niche: form.niche || undefined },
                   {
                     onSuccess: (r) => {
                       if (r.invitationToken) setInvite(`${origenClientes(window.location.origin)}/invitacion/${r.invitationToken}`);
@@ -357,9 +357,6 @@ export function TenantsPage() {
             </Field>
             <Field label="Correo del propietario">
               <Input type="email" inputMode="email" autoComplete="off" className="h-11 text-base" value={form.ownerEmail} onChange={(e) => setForm({ ...form, ownerEmail: e.target.value })} />
-            </Field>
-            <Field label="Contraseña inicial (opcional)" hint="Vacío = se genera un enlace de invitación" className="sm:col-span-2">
-              <Input type="password" autoComplete="new-password" className="h-11 text-base" value={form.ownerPassword} onChange={(e) => setForm({ ...form, ownerPassword: e.target.value })} />
             </Field>
           </div>
         )}

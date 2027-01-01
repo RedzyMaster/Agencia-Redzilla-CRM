@@ -10,7 +10,7 @@ describe('Canales por miembro al exportar contactos con mensajes', () => {
     const findMany = vi.fn(async (_q: { where: { conversation: unknown } }) => []);
     const service = new ContactsExportMediaService({ message: { findMany } } as never, {} as never);
     const scope = { accountId: 'a1', userId: 'u1', role: 'MANAGER', isPlatformAdmin: false, canales } as TenantScope;
-    await TenantContext.run(scope, () => service.armar([{ id: 'p1', name: 'Ana', phone: null }], { messages: true } as never));
+    await TenantContext.run(scope, () => service.armar([{ id: 'p1', name: 'Ana', phone: '' }], { messages: true } as never));
     expect(findMany.mock.calls[0][0].where.conversation).toEqual(esperado);
   });
 });

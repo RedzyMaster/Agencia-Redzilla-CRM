@@ -1,5 +1,6 @@
 "use client";
 
+import { puede } from "@/features/auth/permisos";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
@@ -310,11 +311,12 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
     : undefined;
   const readOnly = account?.role === "VIEWER";
   // Citar y reaccionar solo si se puede responder ahora (no es solo lectura, hay a quién escribirle y la ventana sigue abierta).
-  const puedeResponder = !readOnly && conversation.send.canSend && !(conversation.window.applies && !conversation.window.isOpen);
+  const conRespuesta = puede(account, "responder", true);
+  const puedeResponder = !readOnly && conRespuesta && conversation.send.canSend && !(conversation.window.applies && !conversation.window.isOpen);
   const acciones: AccionesDeMensaje | undefined = !readOnly
     ? {
         puedeResponder,
-        puedeReaccionar: conversation.channel.type === "WHATSAPP",
+        puedeReaccionar: conRespuesta && conversation.channel.type === "WHATSAPP",
         onCitar: (m) => setCitaElegida({ conversationId, m }),
         onReaccionar: (m, emoji) => reaccionar.mutate({ messageId: m.id, emoji }),
         onReenviar: (m) => setMarcados({ conversationId, ids: [m.id] }),
@@ -329,7 +331,7 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
   // Las notas se pueden ocultar (las internas del equipo y las del sistema por separado): solo cambia lo que se ve, nada se borra.
   // Lo que Redzy hizo en el CRM se ve siempre: es un cambio real y desde ahí se deshace.
   const visibles = messages?.filter((m) => m.type !== "NOTE" || m.payload?.kind === "ai-action" || (m.senderType === "SYSTEM" ? verNotasDelSistema : verNotas));
-  const canAssignOthers = account && ["OWNER", "ADMIN", "MANAGER"].includes(account.role);
+  const canAssignOthers = account && puede(account, "asignar", ["OWNER", "ADMIN", "MANAGER"].includes(account.role));
   // «WhatsApp · WhatsApp Ventas» repite la plataforma: si el nombre de la cuenta ya la dice, no se repite.
   const plataforma = CHANNEL_META[conversation.channel.type].label;
   // Solo los plazos que se vencieron (el estado de Redzy ya está en el encabezado y el de la ventana, en la caja de escribir): bajo el encabezado en pantalla grande; en el celular, pegados a la barra de mensaje.
@@ -413,7 +415,7 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
             <DatosDelCliente identificadores={conversation.person.identifiers} canal={conversation.channel.type} soloTelefono={enCelular} telefonoSinCopiar={enCelular} />
           </div>
           {!readOnly ? (
-            <SelectorDeAsesor tieneAsesor={!!conversation.assigneeId} asignadoA={assignee ? { id: assignee.userId, name: assignee.name } : undefined} yo={me ? { id: me.id, name: me.name } : null} puedeAsignarAOtros={!!canAssignOthers} onAsignar={(id) => actions.assign.mutate(id)} equipoId={conversation.teamId} onPasarAEquipo={(id) => actions.pasarAEquipo.mutate(id)} />
+            <SelectorDeAsesor tieneAsesor={!!conversation.assigneeId} asignadoA={assignee ? { id: assignee.userId, name: assignee.name } : undefined} yo={me ? { id: me.id, name: me.name } : null} puedeAsignarAOtros={!!canAssignOthers} onAsignar={(id) => actions.assign.mutate(id)} equipoId={conversation.teamId} onPasarAEquipo={puede(account, "asignar", true) ? (id) => actions.pasarAEquipo.mutate(id) : undefined} />
           ) : null}
           {/* Una raya fina separa a quien atiende de las herramientas del chat. */}
           {!readOnly ? <span aria-hidden className="mx-0.5 h-5 w-px shrink-0 bg-border max-sm:hidden" /> : null}
@@ -450,7 +452,7 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
           ) : null}
           {/* El mismo menú que el ⋯ de la fila de la lista; «Archivar chat» va antes de «Bloquear contacto» y al archivar vuelve a la lista. */}
           {!readOnly ? (
-            <MenuDelChat c={conversation} active archivada={archivada} alArchivar={() => personal.archivar.mutate(!archivada, { onSuccess: () => router.push(volverHref) })} extras={<OpcionesDeCaja />} onProgramar={() => setProgramando(true)}>
+            <MenuDelChat c={conversation} active archivada={archivada} alArchivar={() => personal.archivar.mutate(!archivada, { onSuccess: () => router.push(volverHref) })} extras={<OpcionesDeCaja />} onProgramar={() => setProgramando(true)} puedeProgramar={conRespuesta}>
               <Button size="icon-sm" variant="ghost" aria-label="Más opciones del chat" title="Más opciones">
                 <MoreVertical />
               </Button>
@@ -465,7 +467,7 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
         <div className="max-sm:bg-surface">
         {/* En el celular el plazo y la ventana bajan junto a la barra de mensaje: arriba estorbaban y se perdían. */}
         {!readOnly ? (
-          <NextMessageBar avisos={<InsigniasDePlazo conversation={conversation} />} conversationId={conversation.id} channelType={conversation.channel.type} nombre={conversation.person.name} window={conversation.window} abierto={programando} onAbiertoChange={setProgramando} />
+          conRespuesta ? <NextMessageBar avisos={<InsigniasDePlazo conversation={conversation} />} conversationId={conversation.id} channelType={conversation.channel.type} nombre={conversation.person.name} window={conversation.window} abierto={programando} onAbiertoChange={setProgramando} /> : insignias
         ) : null}
         </div>
 
@@ -538,7 +540,7 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
         {enCelular && !idsMarcados ? insignias : null}
         {!idsMarcados && iaAgotadaEnChat(conversation.aiState, messages) ? <AvisoIaAgotada /> : null}
         <div ref={medirCajaDeEscribir} data-testid="zona-de-escribir" hidden={!!idsMarcados}>
-          <Composer key={conversation.id} manejoRef={composer} conversation={conversation} readOnly={readOnly} cita={citado} onQuitarCita={() => setCitaElegida(null)} />
+          <Composer key={conversation.id} manejoRef={composer} conversation={conversation} readOnly={readOnly} soloNotas={!conRespuesta} cita={citado} onQuitarCita={() => setCitaElegida(null)} />
         </div>
       </div>
       {fichaAbierta ? (

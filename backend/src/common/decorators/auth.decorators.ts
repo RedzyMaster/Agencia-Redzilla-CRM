@@ -1,6 +1,13 @@
 import { createParamDecorator, ExecutionContext, SetMetadata, UseGuards, applyDecorators } from '@nestjs/common';
 import type { AccountRole } from '../../generated/prisma/client.js';
 import { AccountGuard } from '../guards/account.guard.js';
+import type { Permiso as NombreDePermiso } from '../context/permisos.js';
+
+export const PERMISO = 'redzy:permiso';
+/**
+ * Rol «Personalizado»: en esta ruta manda su interruptor y no la lista de roles. A los demás roles no les cambia nada.
+ */
+export const Permiso = (permiso: NombreDePermiso) => SetMetadata(PERMISO, permiso);
 
 export const IS_PUBLIC = 'redzy:isPublic';
 export const ROLES = 'redzy:roles';

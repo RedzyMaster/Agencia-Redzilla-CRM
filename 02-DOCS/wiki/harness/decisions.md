@@ -16,3 +16,4 @@
 
 - 2026-12-31 · Reparto por cuenta (`Account.routingRules`). Con «el primero que responde» el asesor ve además los chats sin responsable que esperan a una persona; quien está fuera del reparto no.
 - 2026-12-31 · Equipos: un chat tiene equipo por su canal o porque lo pasan (`Conversation.teamId`); los chats sin equipo cuentan para el equipo de quien los atiende. Un canal es de un solo equipo. Las rutas viven en el módulo de reparto.
+- 2026-12-31 · Rol «Personalizado»: es un asesor (`role = ADVISOR`) con interruptores y alcance propios (`Membership.permisos`), no un rol nuevo. Nunca puede cambiar permisos. Si se revierte el código, esas personas quedan como asesores normales.

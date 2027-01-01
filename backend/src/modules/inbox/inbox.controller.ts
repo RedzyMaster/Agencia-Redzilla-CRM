@@ -1,7 +1,7 @@
 import { BadRequestException, Body, Controller, Delete, Get, Header, Headers, HttpCode, Param, Patch, PayloadTooLargeException, Post, Put, Query, Req, StreamableFile, UploadedFile } from '@nestjs/common';
 import type { Request } from 'express';
 import { z } from 'zod';
-import { AccountScoped } from '../../common/decorators/auth.decorators.js';
+import { AccountScoped, Permiso } from '../../common/decorators/auth.decorators.js';
 import { InboxService } from './inbox.service.js';
 import { GeocodingService } from './geocoding.service.js';
 import { SavedPlacesService } from './saved-places.service.js';
@@ -145,6 +145,7 @@ export class InboxController {
 
   /** Enviar a esta conversación un archivo de la biblioteca de la cuenta, sin volver a subirlo. */
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
+  @Permiso('responder')
   @Post(':id/library-messages')
   sendFromLibrary(@Param('id') id: string, @Body({ schema: libraryMessageSchema }) body: z.infer<typeof libraryMessageSchema>) {
     return this.inbox.sendFromLibrary(id, body.fileId, { caption: body.caption, clientId: body.clientId });
@@ -152,6 +153,7 @@ export class InboxController {
 
   /** Reenviar mensajes de esta conversación a otros chats. Cada chat de destino responde por separado: enviado o motivo de por qué no. */
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
+  @Permiso('responder')
   @Post(':id/forward')
   forward(@Param('id') id: string, @Body({ schema: reenvioSchema }) body: z.infer<typeof reenvioSchema>) {
     return this.inbox.forwardMessages(id, body);
@@ -159,6 +161,7 @@ export class InboxController {
 
   /** Enviar a la conversación un sticker de la cuenta (no se vuelve a subir). */
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
+  @Permiso('responder')
   @Post(':id/sticker-messages')
   sendSticker(@Param('id') id: string, @Body({ schema: stickerMessageSchema }) body: z.infer<typeof stickerMessageSchema>) {
     return this.inbox.sendSticker(id, body.stickerId, { clientId: body.clientId });
@@ -169,6 +172,7 @@ export class InboxController {
    * el nombre en `X-File-Name`, el texto de pie en `X-Caption` y el identificador de envío en `X-Client-Id`.
    */
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
+  @Permiso('responder')
   @Post(':id/attachments')
   async attach(
     @Param('id') id: string,
@@ -197,6 +201,7 @@ export class InboxController {
 
   /** Plantilla con el archivo de su encabezado elegido para este envío: los datos viajan como texto junto al archivo. */
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
+  @Permiso('responder')
   @Post(':id/template-messages')
   @uploadedFile()
   sendTemplateWithFile(@Param('id') id: string, @Body({ schema: z.object({ data: z.string().min(2).max(40_000) }) }) body: { data: string }, @UploadedFile() file?: IncomingFile) {
@@ -206,6 +211,7 @@ export class InboxController {
 
   /** Reaccionar a un mensaje con un emoji; `emoji: null` quita la reacción. */
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
+  @Permiso('responder')
   @Put(':id/messages/:messageId/reaction')
   react(@Param('id') id: string, @Param('messageId') messageId: string, @Body({ schema: reactionSchema }) body: z.infer<typeof reactionSchema>) {
     return this.inbox.reactToMessage(id, messageId, body.emoji);

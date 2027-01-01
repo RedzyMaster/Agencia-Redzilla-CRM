@@ -1,3 +1,4 @@
+import type { PermisosPropios } from "@/features/auth/permisos";
 import type { AccountRole } from "@/features/auth/types";
 
 export type Presence = "ONLINE" | "BUSY" | "OFFLINE";
@@ -17,6 +18,8 @@ export interface Member {
   canManageTemplates: boolean;
   /** Puede ver, crear y cancelar difusiones (propietario y administrador siempre pueden; el observador nunca). */
   canSendBroadcasts: boolean;
+  /** Rol «Personalizado»: solo lo ven propietario, administrador y la propia persona. */
+  permisos?: PermisosPropios | null;
   lastSeenAt: string | null;
 }
 
@@ -27,11 +30,16 @@ export interface Permisos {
   canSendBroadcasts: boolean;
 }
 
+export type PermisosDeInvitado = Partial<Permisos> & { permisos?: PermisosPropios };
+
 export interface Invitacion extends Permisos {
   id: string;
   email: string;
   role: AccountRole;
   expiresAt: string;
+  permisos?: PermisosPropios | null;
+  /** La envió quien está mirando. */
+  propia?: boolean;
 }
 
 export interface Carga {
@@ -41,7 +49,7 @@ export interface Carga {
 }
 
 export interface FichaDeMiembro {
-  member: Pick<Member, "id" | "userId" | "name" | "email" | "avatarUrl" | "role" | "isActive" | "presence" | "lastSeenAt" | "canManageTemplates" | "canSendBroadcasts">;
+  member: Pick<Member, "id" | "userId" | "name" | "email" | "avatarUrl" | "role" | "isActive" | "presence" | "lastSeenAt" | "canManageTemplates" | "canSendBroadcasts" | "permisos">;
   /** Con qué entra. Nunca trae la contraseña. */
   access: { password: boolean; google: string | null; facebook: string | null };
   devices: number;

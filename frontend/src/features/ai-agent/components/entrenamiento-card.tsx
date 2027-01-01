@@ -1,5 +1,6 @@
 "use client";
 
+import { puede as puedeCon } from "@/features/auth/permisos";
 import { Card, CardHeader, Skeleton, Switch } from "@/components/ui/primitives";
 import { useActiveAccount } from "@/features/auth/store/session.store";
 import type { Improvement } from "../api/ai-agent.service";
@@ -39,7 +40,7 @@ export function EntrenamientoCard() {
   const { data: training, isPending } = useTrainingStats();
   const cambiar = useSetTrainingMode();
   const puede = !!account && PUEDEN_CAMBIAR.includes(account.role);
-  const decide = !!account && DECIDEN_RESPONDER_SOLA.includes(account.role);
+  const decide = !!account && puedeCon(account, "bot", DECIDEN_RESPONDER_SOLA.includes(account.role));
 
   if (isPending || !training) return <Skeleton className="h-48 rounded-2xl" />;
 

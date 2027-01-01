@@ -10,7 +10,8 @@ import { contactsService } from "@/features/contacts/api/contacts.service";
 import { useActiveAccount } from "@/features/auth/store/session.store";
 import { formatPhone } from "@/lib/format";
 import { useBroadcastsAccess } from "@/features/broadcasts";
-import { PRIMARY_NAV, SECONDARY_NAV, entradasVisibles } from "../navigation";
+import { puede } from "@/features/auth/permisos";
+import { PRIMARY_NAV, SECONDARY_NAV, AJUSTES_NAV, ajustesDePersonalizado, entradasVisibles } from "../navigation";
 
 /** Paleta de comandos (flexibilidad y eficiencia para expertos). */
 export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
@@ -28,7 +29,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
     setSearch("");
     router.push(href);
   };
-  const nav = [...entradasVisibles(PRIMARY_NAV, account?.role, { difusiones, basico: account?.basico }), ...entradasVisibles(SECONDARY_NAV, account?.role, { difusiones, basico: account?.basico })];
+  const nav = [...entradasVisibles(PRIMARY_NAV, account?.role, { difusiones, basico: account?.basico }), ...entradasVisibles(SECONDARY_NAV, account?.role, { difusiones, basico: account?.basico, redzy: puede(account, "bot", true) }), ...(ajustesDePersonalizado(account?.permisos).length ? [AJUSTES_NAV] : [])];
 
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>

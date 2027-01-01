@@ -1,5 +1,6 @@
 "use client";
 
+import { puede } from "@/features/auth/permisos";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Archive, ArrowLeft, Plus, Search, ShieldBan } from "lucide-react";
@@ -162,7 +163,7 @@ export function ConversationList({ activeId }: { activeId?: string }) {
   const soltarFiltros = { assigneeId: undefined, teamId: undefined, tagId: undefined, stageId: undefined, favorite: undefined, channelId: undefined };
   const [administrandoEtiquetas, setAdministrandoEtiquetas] = useState(false);
   const [administrandoDelSistema, setAdministrandoDelSistema] = useState(false);
-  const puedeAdministrarEtiquetas = !!account && ["OWNER", "ADMIN", "MANAGER"].includes(account.role);
+  const puedeAdministrarEtiquetas = !!account && puede(account, "etiquetas", ["OWNER", "ADMIN", "MANAGER"].includes(account.role));
   // Las etiquetas del sistema van en su sección; el resto, en «Etiquetas». Las dos usan el mismo filtro (varias a la vez, «cualquiera»).
   const ordenEtiquetas = useVista((s) => s.ordenEtiquetas);
   const normales = tags ? ordenarEtiquetas(tags.filter((t) => !t.systemKey), ordenEtiquetas) : undefined;

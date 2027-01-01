@@ -1,6 +1,6 @@
 import { Controller, Get, Query } from '@nestjs/common';
 import { z } from 'zod';
-import { AccountScoped } from '../../common/decorators/auth.decorators.js';
+import { AccountScoped, Permiso } from '../../common/decorators/auth.decorators.js';
 import { TenantContext } from '../../common/context/tenant-context.js';
 import { CATEGORIAS } from './audit-describe.js';
 import { AuditService } from './audit.service.js';
@@ -24,6 +24,7 @@ export class AuditController {
   constructor(private readonly audit: AuditService) {}
 
   @AccountScoped('OWNER', 'ADMIN')
+  @Permiso('auditoria')
   @Get()
   list(@Query({ schema: auditQuery }) query: z.infer<typeof auditQuery>) {
     const { accountId } = TenantContext.current();
@@ -33,6 +34,7 @@ export class AuditController {
 
   /** Los tipos de acción para el filtro. */
   @AccountScoped('OWNER', 'ADMIN')
+  @Permiso('auditoria')
   @Get('types')
   types() {
     return CATEGORIAS.map((c) => ({ id: c.id, label: c.etiqueta }));

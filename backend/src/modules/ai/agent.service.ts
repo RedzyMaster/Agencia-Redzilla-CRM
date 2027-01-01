@@ -11,6 +11,7 @@ import { TagsService } from '../tags/tags.service.js';
 import { PipelineService } from '../pipeline/pipeline.service.js';
 import { RoutingService } from '../routing/routing.service.js';
 import { EventsService } from '../events/events.service.js';
+import { puede } from '../../common/context/permisos.js';
 import { TenantContext } from '../../common/context/tenant-context.js';
 import { onDomain, type DomainEventEnvelope } from '../events/domain-events.js';
 import type { Prisma } from '../../generated/prisma/client.js';
@@ -623,10 +624,12 @@ export class AgentService {
     // Las columnas viejas de principal/respaldo (y sus llaves cifradas) ya no se usan: no salen en la configuración.
     const { primaryApiKey, fallbackApiKey, primaryProvider, primaryModel, fallbackProvider, fallbackModel, ...visible } = cfg;
     void [primaryApiKey, fallbackApiKey, primaryProvider, primaryModel, fallbackProvider, fallbackModel];
+    // Quien modifica el bot por permiso propio no ve el consumo.
+    const sinConsumo = !!TenantContext.current().permisos;
     return {
       ...visible,
-      monthlyBudgetUsd: cfg.monthlyBudgetUsd === null ? null : Number(cfg.monthlyBudgetUsd),
-      monthSpendUsd: spend,
+      monthlyBudgetUsd: sinConsumo || cfg.monthlyBudgetUsd === null ? null : Number(cfg.monthlyBudgetUsd),
+      monthSpendUsd: sinConsumo ? 0 : spend,
       providers: SUGGESTED_MODELS,
     };
   }
@@ -663,7 +666,7 @@ export class AgentService {
    */
   async setTrainingMode(enabled: boolean) {
     const { accountId, role } = TenantContext.current();
-    const decideElDueno = role === 'OWNER' || role === 'ADMIN';
+    const decideElDueno = puede(TenantContext.current(), 'bot', role === 'OWNER' || role === 'ADMIN');
     await this.prisma.aiAgentConfig.upsert({ where: { accountId }, create: { accountId }, update: {} });
     const agentes = await this.prisma.aiAgent.findMany({ where: { accountId }, select: { enabled: true, autoReply: true, trainingMode: true, testOnly: true } });
     if (!enabled && !decideElDueno) {

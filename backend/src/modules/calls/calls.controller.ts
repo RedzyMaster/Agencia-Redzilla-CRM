@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Header, HttpCode, Param, Post } from '@nestjs/common';
 import { z } from 'zod';
-import { AccountScoped } from '../../common/decorators/auth.decorators.js';
+import { AccountScoped, Permiso } from '../../common/decorators/auth.decorators.js';
 import { TenantContext } from '../../common/context/tenant-context.js';
 import { CallsService } from './calls.service.js';
 
@@ -24,6 +24,7 @@ export class CallsController {
   }
 
   @AccountScoped()
+  @Permiso('responder')
   @Post(':id/responder')
   @HttpCode(204)
   async responder(@Param('id') id: string, @Body({ schema: sdpSchema }) body: z.infer<typeof sdpSchema>) {

@@ -1,3 +1,5 @@
+import { leerPermisos, type PermisosPropios } from '../../common/context/permisos.js';
+import { Prisma } from '../../generated/prisma/client.js';
 import { BadRequestException, ConflictException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
@@ -218,8 +220,14 @@ export class AuthService {
       const limpiar = invitation.role === 'VIEWER' || current?.isActive === false;
       await tx.membership.upsert({
         where: { accountId_userId: { accountId: invitation.accountId, userId: u.id } },
-        create: { accountId: invitation.accountId, userId: u.id, role: invitation.role, ...permisos },
-        update: { role: invitation.role, isActive: true, ...(limpiar ? { canManageTemplates: false, canSendBroadcasts: false } : {}), ...permisos },
+        create: { accountId: invitation.accountId, userId: u.id, role: invitation.role, ...permisos, permisos: invitation.permisos ?? Prisma.DbNull },
+        update: {
+          role: invitation.role,
+          isActive: true,
+          ...(limpiar || invitation.permisos ? { canManageTemplates: false, canSendBroadcasts: false } : {}),
+          ...permisos,
+          permisos: invitation.permisos ?? Prisma.DbNull,
+        },
       });
       // Se vuelve a mirar aquí: entre abrir el enlace y este punto la pudieron cancelar.
       const usada = await tx.invitation.updateMany({ where: { id: invitation.id, acceptedAt: null, expiresAt: { gt: new Date() } }, data: { acceptedAt: new Date() } });
@@ -252,6 +260,7 @@ export class AuthService {
           where: { isActive: true },
           select: {
             role: true,
+            permisos: true,
             account: {
               select: { id: true, name: true, slug: true, branding: true, status: true, saleLabel: true, plan: true, planVenceEl: true, planPeriodo: true, currency: true, agency: { select: { id: true, name: true, branding: true } } },
             },
@@ -260,7 +269,7 @@ export class AuthService {
         agencyMemberships: { select: { agency: { select: { id: true, name: true, slug: true } } } },
       },
     });
-    const accounts: ((typeof user.memberships)[number]['account'] & { role: (typeof user.memberships)[number]['role']; porOperador?: boolean })[] = user.memberships.map((m) => ({ ...m.account, role: m.role }));
+    const accounts: ((typeof user.memberships)[number]['account'] & { role: (typeof user.memberships)[number]['role']; porOperador?: boolean; permisos?: PermisosPropios | null })[] = user.memberships.map((m) => ({ ...m.account, role: m.role, permisos: m.role === 'ADVISOR' ? leerPermisos(m.permisos) : null }));
     // X7 · Con las audiencias exigidas, una sesión de la app de clientes (solo contraseña) no lleva poderes de operador.
     const esOperador = user.isPlatformAdmin && !(audiencia === 'cliente' && env().ADMIN_AUDIENCE_ENFORCED);
     // El operador entra a todas las cuentas como propietario; una agencia, a las suyas como administradora.

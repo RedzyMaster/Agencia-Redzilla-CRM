@@ -5,6 +5,7 @@ import { Plus, Search, Sparkles, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, Input, Select } from "@/components/ui/primitives";
 import { useTags } from "@/features/contacts/hooks/use-contacts";
+import { puede } from "@/features/auth/permisos";
 import { useActiveAccount } from "@/features/auth/store/session.store";
 import { Cabecera, Heroe } from "@/features/shell/components/piezas-cuenta";
 import { cn } from "@/lib/utils";
@@ -22,8 +23,8 @@ export function TagsTab() {
   const { data } = useTags();
   const { createTag, deleteTag } = useSettingsMutations();
   // El servidor solo deja crear y borrar a propietario, administrador y gerente.
-  const rol = useActiveAccount()?.role;
-  const edita = rol === "OWNER" || rol === "ADMIN" || rol === "MANAGER";
+  const cuenta = useActiveAccount();
+  const edita = puede(cuenta, "etiquetas", cuenta?.role === "OWNER" || cuenta?.role === "ADMIN" || cuenta?.role === "MANAGER");
   const [name, setName] = useState("");
   const [color, setColor] = useState("#3b82f6");
   const [category, setCategory] = useState("intención");

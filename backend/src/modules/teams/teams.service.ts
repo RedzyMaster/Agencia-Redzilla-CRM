@@ -4,6 +4,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { z } from 'zod';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { TenantContext } from '../../common/context/tenant-context.js';
+import { atiendeChats } from '../../common/context/permisos.js';
 import { Prisma } from '../../generated/prisma/client.js';
 
 export const equipoSchema = z.object({
@@ -116,10 +117,11 @@ export class TeamsService {
 
   /** Quienes pueden recibir un chat del equipo. */
   async candidatos(accountId: string, teamId: string) {
-    return this.prisma.membership.findMany({
+    const gente = await this.prisma.membership.findMany({
       where: { accountId, isActive: true, role: { not: 'VIEWER' }, teams: { some: { teamId } } },
-      select: { userId: true, presence: true, attentionScore: true },
+      select: { userId: true, presence: true, attentionScore: true, role: true, permisos: true },
     });
+    return gente.filter(atiendeChats);
   }
 
   async delUsuario(accountId: string, userId: string) {

@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put } from '@nestjs/common';
 import { z } from 'zod';
-import { AccountScoped } from '../../common/decorators/auth.decorators.js';
+import { AccountScoped, Permiso } from '../../common/decorators/auth.decorators.js';
 import { RemindersService } from './reminders.service.js';
 
 const runAt = z
@@ -34,6 +34,7 @@ export class RemindersController {
   }
 
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
+  @Permiso('responder')
   @Post('conversations/:id/reminders')
   create(@Param('id') id: string, @Body({ schema: createSchema }) body: z.infer<typeof createSchema>) {
     return this.reminders.create(id, body);
@@ -46,6 +47,7 @@ export class RemindersController {
   }
 
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
+  @Permiso('responder')
   @Put('conversations/:id/next-message')
   scheduleNextMessage(@Param('id') id: string, @Body({ schema: nextMessageSchema }) body: z.infer<typeof nextMessageSchema>) {
     return this.reminders.scheduleText(id, body);

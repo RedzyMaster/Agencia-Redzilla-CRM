@@ -29,6 +29,7 @@ export function MenuDelChat({
   onAbiertoChange,
   extras,
   onProgramar,
+  puedeProgramar = true,
   onSeleccionar,
   alSalir,
   children,
@@ -46,6 +47,8 @@ export function MenuDelChat({
   extras?: ReactNode;
   /** Solo el encabezado del chat: en el celular «Programar» va en este menú, resaltado y arriba de todo. */
   onProgramar?: () => void;
+  /** Quien no puede responder al cliente no programa mensajes. */
+  puedeProgramar?: boolean;
   /** Solo la lista: activa la elección de varios chats con este ya marcado. Va de primero. */
   onSeleccionar?: () => void;
   /** Solo la lista: recibe lo que hay que hacer cuando la fila va a salir (archivar, eliminar), para animar la salida antes. */
@@ -102,7 +105,7 @@ export function MenuDelChat({
       <DropdownMenu open={menuAbierto} onOpenChange={setMenuAbierto}>
         <DropdownTrigger asChild>{children}</DropdownTrigger>
         <DropdownContent align="end">
-          {celular && onProgramar ? (
+          {celular && onProgramar && puedeProgramar ? (
             <>
               <DropdownItem onSelect={onProgramar} className="font-semibold text-warning data-[highlighted]:bg-warning/10 [&_svg]:text-warning">
                 <CalendarClock /> Programar

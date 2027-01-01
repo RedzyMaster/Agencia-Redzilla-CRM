@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { useRaya } from "./raya-pestana";
 import { Avatar, Badge, Card, CardHeader, Skeleton } from "@/components/ui/primitives";
 import { PageContainer } from "@/components/layout/page-header";
+import { puede } from "@/features/auth/permisos";
 import { useActiveAccount, useSession } from "@/features/auth/store/session.store";
 import { ChannelIcon } from "@/features/inbox/components/channel-icon";
 import { formatPhone, fullDate, timeAgo } from "@/lib/format";
@@ -159,12 +160,12 @@ export function ContactProfilePage({ personId, variant = "page", onChat, canalId
                 <OrigenIcono source={person.source} size={20} /> {SOURCE_LABEL[person.source]}
               </span>
             ) : null}
-            <AsignadosCelda personId={person.id} ownerId={person.ownerId} assigneeIds={person.assigneeIds ?? []} puedeAsignar={puedeEditar && account?.role !== "ADVISOR"} variante="texto" />
+            <AsignadosCelda personId={person.id} ownerId={person.ownerId} assigneeIds={person.assigneeIds ?? []} puedeAsignar={puede(account, "asignar", puedeEditar && account?.role !== "ADVISOR")} variante="texto" />
             {person.city ? <span>· {person.city}</span> : null}
           </div>
           <div className="mt-2 flex flex-wrap gap-1.5">
             <EtiquetasAnimadas tags={person.tags} />
-            {puedeEditar ? <EtiquetasMas person={person} /> : null}
+            {puede(account, "etiquetas", puedeEditar) ? <EtiquetasMas person={person} /> : null}
           </div>
         </div>
         <div className="flex w-full flex-wrap gap-2 @2xl:w-auto">

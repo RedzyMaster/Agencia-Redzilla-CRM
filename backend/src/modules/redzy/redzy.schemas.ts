@@ -1,3 +1,4 @@
+import { puede, type PermisosPropios } from '../../common/context/permisos.js';
 import { z } from 'zod';
 import { ChannelType, type AccountRole } from '../../generated/prisma/client.js';
 import type { Periodo } from '../analytics/period.js';
@@ -218,6 +219,12 @@ export const ROLES_POR_ACCION: Record<string, readonly AccountRole[]> = {
   SCHEDULE_MESSAGE: ['OWNER', 'ADMIN', 'MANAGER', 'ADVISOR'],
   SUGGEST_TEMPLATE: ['OWNER', 'ADMIN', 'MANAGER', 'ADVISOR'],
 };
+
+/** El rol, y además el interruptor de «Personalizado» para lo que sale hacia el cliente. */
+export function puedeAccion(quien: { role: AccountRole; permisos?: PermisosPropios }, tipo: string): boolean {
+  if (!(ROLES_POR_ACCION[tipo] ?? []).includes(quien.role)) return false;
+  return tipo !== 'SCHEDULE_MESSAGE' || puede(quien, 'responder', true);
+}
 
 /** Quién puede hacer cada consulta. Lo que depende del filtro lo decide `rolPermiteConsulta`. */
 export const ROLES_POR_CONSULTA: Record<TipoConsulta, readonly AccountRole[]> = {

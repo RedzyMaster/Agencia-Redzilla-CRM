@@ -1,11 +1,13 @@
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { PRESENCIA_CAMBIADA } from '../../infrastructure/realtime/presencia.js';
-import { BadRequestException, ConflictException, HttpException, HttpStatus, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, HttpException, HttpStatus, Injectable, NotFoundException, ForbiddenException } from '@nestjs/common';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { CryptoService } from '../../infrastructure/crypto/crypto.service.js';
 import { RealtimeService } from '../../infrastructure/realtime/realtime.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { TenantContext } from '../../common/context/tenant-context.js';
+import { Prisma } from '../../generated/prisma/client.js';
+import { atiendeChats, leerPermisos, permisosDeInvitadoDe, type PermisosPropios } from '../../common/context/permisos.js';
 import type { AccountRole, Presence } from '../../generated/prisma/client.js';
 import { env } from '../../config/env.js';
 import { MemberChangeGuards } from './member-change-guards.js';
@@ -129,7 +131,8 @@ export class UsersService {
   }
 
   async listMembers() {
-    const { accountId } = TenantContext.current();
+    const { accountId, userId: yo, role: miRol } = TenantContext.current();
+    const vePermisos = miRol === 'OWNER' || miRol === 'ADMIN';
     const members = await this.prisma.membership.findMany({
       where: { accountId },
       orderBy: { createdAt: 'asc' },
@@ -137,7 +140,7 @@ export class UsersService {
     });
     const invitations = await this.prisma.invitation.findMany({
       where: { accountId, acceptedAt: null, expiresAt: { gt: new Date() } },
-      select: { id: true, email: true, role: true, expiresAt: true, canManageTemplates: true, canSendBroadcasts: true },
+      select: { id: true, email: true, role: true, expiresAt: true, canManageTemplates: true, canSendBroadcasts: true, permisos: true, invitedById: true },
     });
     return {
       members: members.map((m) => ({
@@ -152,9 +155,10 @@ export class UsersService {
         isActive: m.isActive,
         canManageTemplates: m.canManageTemplates,
         canSendBroadcasts: m.canSendBroadcasts,
+        permisos: m.role === 'ADVISOR' && (vePermisos || m.user.id === yo) ? leerPermisos(m.permisos) : null,
         lastSeenAt: m.lastSeenAt,
       })),
-      invitations,
+      invitations: invitations.map(({ permisos, invitedById, ...i }) => ({ ...i, propia: invitedById === yo, permisos: vePermisos ? leerPermisos(permisos) : null })),
     };
   }
 
@@ -163,8 +167,27 @@ export class UsersService {
    * llega únicamente por correo a la persona invitada: con el registro abierto, quien invita puede ser cualquiera,
    * y con el enlace en la mano crearía un usuario con un correo que no es suyo.
    */
-  async invite(email: string, role: AccountRole, permisos: { canManageTemplates?: boolean; canSendBroadcasts?: boolean } = {}) {
-    const { accountId, userId } = TenantContext.current();
+  async invite(email: string, role: AccountRole, pedidos: { canManageTemplates?: boolean; canSendBroadcasts?: boolean; permisos?: PermisosPropios } = {}) {
+    const yo = TenantContext.current();
+    const { accountId, userId } = yo;
+    let { permisos: propios } = pedidos;
+    let permisos: { canManageTemplates?: boolean; canSendBroadcasts?: boolean } = pedidos;
+    // Invita con el permiso de «invitar personas», no por su rol: no da más de lo que tiene ni toca a quien ya está.
+    if (yo.permisos) {
+      if ((role !== 'ADVISOR' && role !== 'VIEWER') || propios) throw new ForbiddenException('Solo puedes invitar asesores u observadores');
+      // El observador lee todos los chats: solo lo invita quien ya los ve todos.
+      if (role === 'VIEWER' && yo.permisos.ve !== 'todos') throw new ForbiddenException('Solo puedes invitar asesores');
+      const correo = email.toLowerCase();
+      const delEquipo = await this.prisma.membership.findMany({ where: { accountId }, select: { user: { select: { email: true } } } });
+      if (delEquipo.some((m) => m.user.email.toLowerCase() === correo)) throw new ForbiddenException('Ese correo ya es del equipo');
+      const deOtro = await this.prisma.invitation.count({ where: { accountId, email: correo, acceptedAt: null, expiresAt: { gt: new Date() }, invitedById: { not: userId } } });
+      if (deOtro) throw new ForbiddenException('Esa persona ya tiene una invitación pendiente');
+      propios = role === 'ADVISOR' ? (permisosDeInvitadoDe(yo.permisos) ?? undefined) : undefined;
+      permisos = { canManageTemplates: yo.permisos.acciones.includes('plantillas'), canSendBroadcasts: yo.permisos.acciones.includes('difusiones') };
+    } else if (propios) {
+      if (role !== 'ADVISOR') throw new BadRequestException('El rol Personalizado parte de un asesor');
+      permisos = { canManageTemplates: propios.acciones.includes('plantillas'), canSendBroadcasts: propios.acciones.includes('difusiones') };
+    }
     if (role === 'OWNER') throw new BadRequestException('Solo puede haber un propietario; invita como administrador');
     const destino = email.toLowerCase();
     // Aceptar una invitación cambia el cargo: invitar al propietario lo dejaría con menos rango.
@@ -190,6 +213,7 @@ export class UsersService {
       role,
       tokenHash: this.crypto.sha256(token),
       invitedById: userId,
+      permisos: propios ?? Prisma.DbNull,
       expiresAt: new Date(Date.now() + 7 * 86_400_000),
     };
     if (porCorreo) {
@@ -209,7 +233,7 @@ export class UsersService {
         await tx.invitation.create({ data });
       });
     }
-    await this.audit.log('member.invited', 'Invitation', undefined, { email, role, canManageTemplates: data.canManageTemplates, canSendBroadcasts: data.canSendBroadcasts });
+    await this.audit.log('member.invited', 'Invitation', undefined, { email, role, canManageTemplates: data.canManageTemplates, canSendBroadcasts: data.canSendBroadcasts, ...(propios ? { permisos: propios } : {}) });
     await this.limits?.avisarSiToca(accountId, 'users');
     const enlace = `${env().APP_URL}/invitacion/${token}`;
     if (!porCorreo) return { inviteUrl: enlace, sentTo: null };
@@ -232,7 +256,7 @@ export class UsersService {
   async cancelInvitation(invitationId: string) {
     const { accountId } = TenantContext.current();
     const invitacion = await this.prisma.invitation.findFirst({
-      where: { id: invitationId, accountId, role: { not: 'OWNER' }, acceptedAt: null, expiresAt: { gt: new Date() } },
+      where: { id: invitationId, accountId, role: { not: 'OWNER' }, acceptedAt: null, expiresAt: { gt: new Date() }, ...(TenantContext.current().permisos ? { invitedById: TenantContext.current().userId } : {}) },
       select: { email: true, role: true },
     });
     if (!invitacion) throw new NotFoundException('Invitación no encontrada');
@@ -247,7 +271,14 @@ export class UsersService {
     return count;
   }
 
-  async updateMember(membershipId: string, input: { role?: AccountRole; isActive?: boolean; canManageTemplates?: boolean; canSendBroadcasts?: boolean }) {
+  async updateMember(membershipId: string, pedido: { role?: AccountRole; isActive?: boolean; canManageTemplates?: boolean; canSendBroadcasts?: boolean; permisos?: PermisosPropios }) {
+    const { permisos: propios, ...input } = pedido;
+    if (propios) {
+      if (input.role !== undefined && input.role !== 'ADVISOR') throw new BadRequestException('El rol Personalizado parte de un asesor');
+      input.role = 'ADVISOR';
+      input.canManageTemplates = propios.acciones.includes('plantillas');
+      input.canSendBroadcasts = propios.acciones.includes('difusiones');
+    }
     const { accountId } = TenantContext.current();
     const member = await this.prisma.membership.findFirst({ where: { id: membershipId, accountId } });
     if (!member) throw new NotFoundException('Miembro no encontrado');
@@ -260,7 +291,7 @@ export class UsersService {
     }
     // A5 · Volver a activar a alguien también ocupa un lugar del equipo.
     if (input.isActive === true && !member.isActive) await this.limits?.asegurarCupo(accountId, 'users');
-    const data = { ...input };
+    const data: Prisma.MembershipUncheckedUpdateInput & typeof input = { ...input };
     const role = data.role ?? member.role;
     // El permiso de plantillas es para quien atiende: el observador no escribe y el administrador ya lo tiene por su rol.
     if (data.canManageTemplates && role === 'VIEWER') throw new BadRequestException('El observador no puede gestionar plantillas');
@@ -273,6 +304,23 @@ export class UsersService {
     if (atiende(role) && !atiende(member.role)) {
       data.canManageTemplates ??= true;
       data.canSendBroadcasts ??= true;
+    }
+    const antes = leerPermisos(member.permisos);
+    if (propios) data.permisos = propios;
+    // Elegir un rol fijo quita el Personalizado.
+    else if (antes && pedido.role !== undefined) {
+      data.permisos = Prisma.DbNull;
+      // Vuelve a un rol fijo con lo que ese rol trae de fábrica, no con lo que dejaron los interruptores.
+      data.canManageTemplates ??= atiende(pedido.role);
+      data.canSendBroadcasts ??= atiende(pedido.role);
+    }
+    // Los dos interruptores sueltos de siempre, en una persona personalizada, cambian sus permisos.
+    else if (antes && (pedido.canManageTemplates !== undefined || pedido.canSendBroadcasts !== undefined)) {
+      const acciones = new Set(antes.acciones);
+      for (const [permiso, valor] of [['plantillas', pedido.canManageTemplates], ['difusiones', pedido.canSendBroadcasts]] as const) {
+        if (valor !== undefined) acciones[valor ? 'add' : 'delete'](permiso);
+      }
+      data.permisos = { ...antes, acciones: [...acciones] };
     }
     const updated = await this.prisma.membership.update({ where: { id: membershipId }, data });
     await this.audit.log('member.updated', 'Membership', membershipId, data);
@@ -357,10 +405,11 @@ export class UsersService {
     const conRol = (roles: AccountRole[]) =>
       this.prisma.membership.findMany({
         where: { accountId, isActive: true, role: { in: roles } },
-        select: { userId: true, presence: true, attentionScore: true, role: true },
+        select: { userId: true, presence: true, attentionScore: true, role: true, permisos: true },
       });
     const equipo = await conRol(['ADVISOR', 'MANAGER']);
-    return equipo.length ? equipo : conRol(['OWNER', 'ADMIN']);
+    const atienden = equipo.filter(atiendeChats);
+    return atienden.length ? atienden : conRol(['OWNER', 'ADMIN']);
   }
 
   /** Quién recibe lo que es de toda la cuenta y no de una persona (el recibo del pago): su propietario activo. Sin contexto de petición. */

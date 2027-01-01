@@ -18,7 +18,7 @@ import { UsersService } from '../users/users.service.js';
 import { RedzyConsultasService, type ResultadoDeResolver } from './redzy-consultas.service.js';
 import { construirSistema } from './redzy.prompts.js';
 import { MAX_PARA_DESHACER, RedzyRegistroService, type DatosParaDeshacer } from './redzy-registro.service.js';
-import { accionFueraDelPlan, aPropuestaEstricta, consultaFueraDelPlan, NO_EN_TU_PLAN, consultaPropuestaSchema, consultaResueltaSchema, propuestaParaIASchema, rolPermiteConsulta, ROLES_POR_ACCION, type AccionAprobada, type ConsultaPropuesta, type ConsultaResuelta, type EjecutarInput, type PedirInput, type PlanRedzy, type Propuesta, type PropuestaAccion, type PropuestaParaIA, type VistaPreviaItem } from './redzy.schemas.js';
+import { accionFueraDelPlan, aPropuestaEstricta, consultaFueraDelPlan, NO_EN_TU_PLAN, consultaPropuestaSchema, consultaResueltaSchema, propuestaParaIASchema, rolPermiteConsulta, ROLES_POR_ACCION, puedeAccion, type AccionAprobada, type ConsultaPropuesta, type ConsultaResuelta, type EjecutarInput, type PedirInput, type PlanRedzy, type Propuesta, type PropuestaAccion, type PropuestaParaIA, type VistaPreviaItem } from './redzy.schemas.js';
 
 const norm = (s: string) => s.normalize('NFD').replace(/\p{Diacritic}/gu, '').trim().toLowerCase();
 const nombreDe = (p: { name?: string | null; firstName?: string | null; lastName?: string | null }) => p.name || [p.firstName, p.lastName].filter(Boolean).join(' ') || 'Sin nombre';
@@ -187,11 +187,11 @@ export class RedzyService {
   }
 
   private async resolver(a: Exclude<PropuestaAccion, { type: 'DAY_SUMMARY' }>, etiquetas: { id: string; name: string }[], etapas: { id: string; name: string; kind: string; pipelineId: string }[], plantillas: { name: string; body: string; status: string }[]): Promise<VistaPreviaItem> {
-    const { role, basico } = TenantContext.current();
-    const permitido = ROLES_POR_ACCION[a.type] ?? [];
+    const scope = TenantContext.current();
+    const { basico } = scope;
     const base = vacio(a.type, TITULOS[a.type]);
     // Lo que esta persona no puede hacer a mano, Redzy tampoco.
-    if (!permitido.includes(role)) return { ...base, blocked: 'Tu rol no puede hacer esto. Pídeselo a quien administra la cuenta.', final: true };
+    if (!puedeAccion(scope, a.type)) return { ...base, blocked: 'Tu rol no puede hacer esto. Pídeselo a quien administra la cuenta.', final: true };
     const fueraDelPlan = basico ? accionFueraDelPlan(a) : null;
     if (fueraDelPlan) return { ...base, blocked: fueraDelPlan, final: true };
 
@@ -303,7 +303,7 @@ export class RedzyService {
   async ejecutar(input: EjecutarInput): Promise<{ ok: true; changed: number; message: string; title: string; actionId: string; reversible: boolean; undoUntil: Date }> {
     const scope = TenantContext.current();
     const accion: AccionAprobada = input.action;
-    if (!(ROLES_POR_ACCION[accion.type] ?? []).includes(scope.role)) throw new ForbiddenException('Tu rol no puede hacer esto');
+    if (!puedeAccion(scope, accion.type)) throw new ForbiddenException('Tu rol no puede hacer esto');
     const fueraDelPlan = scope.basico ? accionFueraDelPlan(accion) : null;
     if (fueraDelPlan) throw new ForbiddenException(fueraDelPlan);
     let changed = 0;

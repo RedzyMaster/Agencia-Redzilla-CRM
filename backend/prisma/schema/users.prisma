@@ -82,6 +82,8 @@ model Membership {
   canManageTemplates Boolean     @default(false)
   /// Puede crear y enviar difusiones. Propietario y administrador siempre pueden; el observador, nunca.
   canSendBroadcasts  Boolean     @default(false)
+  /// Rol «Personalizado» ({acciones, ve}); sin valor manda el rol.
+  permisos           Json?
   lastSeenAt         DateTime?
   createdAt          DateTime    @default(now())
 
@@ -130,6 +132,7 @@ model Invitation {
   /// Permisos extra que se conceden al aceptar (solo cuentan para gerente y asesor).
   canManageTemplates Boolean @default(false)
   canSendBroadcasts  Boolean @default(false)
+  permisos           Json?
   tokenHash   String      @unique
   invitedById String
   expiresAt   DateTime

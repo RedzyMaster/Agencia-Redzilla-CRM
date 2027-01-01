@@ -1,5 +1,6 @@
 "use client";
 
+import { puede } from "@/features/auth/permisos";
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
@@ -72,8 +73,11 @@ export function ContactsPage() {
   const [historial, setHistorial] = useState(false);
 
   // Eliminar, reasignar, importar y exportar contactos es de quien gestiona el equipo. Etiquetar, de cualquiera que no sea observador.
-  const puedeEliminar = ["OWNER", "ADMIN", "MANAGER"].includes(account?.role ?? "");
-  const puedeEtiquetar = account?.role !== "VIEWER";
+  // Importar, exportar, historial y cambios en lote son de quien gestiona el equipo; borrar, además, de quien tenga el permiso.
+  const gestiona = ["OWNER", "ADMIN", "MANAGER"].includes(account?.role ?? "");
+  const puedeEliminar = puede(account, "eliminarContactos", gestiona);
+  const puedeElegir = gestiona || puedeEliminar;
+  const puedeEtiquetar = puede(account, "etiquetas", account?.role !== "VIEWER");
   const mutaciones = useContactMutations();
   const [elegidos, setElegidos] = useState<Set<string>>(new Set());
   const [confirmando, setConfirmando] = useState(false);
@@ -103,7 +107,7 @@ export function ContactsPage() {
         description="Tu base de datos en un solo lugar, gestiona a tus clientes de la mejor manera."
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            {puedeEliminar ? (
+            {gestiona ? (
               <Button variant="secondary" onClick={() => setHistorial(true)}>
                 <History /> Historial
               </Button>
@@ -116,12 +120,17 @@ export function ContactsPage() {
           </div>
         }
       />
-      {puedeEliminar ? <ResumenContactos onImportar={() => setImportando(true)} onAutomatica={() => setAutomatica(true)} onExportar={() => setExportando(true)} /> : null}
-      <DeshacerCarga activo={puedeEliminar} />
+      {gestiona ? <ResumenContactos onImportar={() => setImportando(true)} onAutomatica={() => setAutomatica(true)} onExportar={() => setExportando(true)} /> : null}
+      <DeshacerCarga activo={gestiona} />
       <PestanasContactos filtros={filtros} onChange={cambiarFiltros} />
-      <FiltrosContactos filtros={filtros} onChange={cambiarFiltros} etiquetas={tags ?? []} puedeFiltrarResponsable={puedeEliminar} />
+      <FiltrosContactos filtros={filtros} onChange={cambiarFiltros} etiquetas={tags ?? []} puedeFiltrarResponsable={gestiona} />
 
-      {puedeEliminar && (elegidosVisibles.length > 0 || todoFiltrado) ? (
+      {!gestiona && puedeEliminar && elegidosVisibles.length > 0 ? (
+        <Button variant="danger" onClick={() => setConfirmando(true)}>
+          Eliminar {elegidosVisibles.length}
+        </Button>
+      ) : null}
+      {gestiona && (elegidosVisibles.length > 0 || todoFiltrado) ? (
         // Mientras se ve la lista anterior (datos viejos) no se puede actuar: el total y los filtros aún no coinciden.
         <div className={cn("space-y-2", query.isPlaceholderData && "pointer-events-none opacity-50")} aria-busy={query.isPlaceholderData}>
           <AccionesMasivas
@@ -133,7 +142,7 @@ export function ContactsPage() {
               setTodoFiltrado(false);
             }}
             onExportar={() => setExportando(true)}
-            onEliminar={todoFiltrado ? undefined : () => setConfirmando(true)}
+            onEliminar={todoFiltrado || !puedeEliminar ? undefined : () => setConfirmando(true)}
           />
           {!todoFiltrado && !query.isPlaceholderData && todosElegidos && total && total > idsVisibles.length ? (
             <p className="text-[12.5px] text-muted">
@@ -159,7 +168,7 @@ export function ContactsPage() {
           <table className="w-full text-sm">
             <thead className="bg-surface-2/70 text-left text-[12px] text-muted">
               <tr>
-                {puedeEliminar ? (
+                {puedeElegir ? (
                   <th className="w-10 py-2.5 pl-4">
                     <input
                       type="checkbox"
@@ -186,7 +195,7 @@ export function ContactsPage() {
             <tbody className={cn("anim-5-tabla", query.isPlaceholderData && "anim-5-cambia")}>
               {items.map((c, i) => (
                 <tr key={c.id} onClick={() => setFicha(c.id)} style={{ "--i": i } as React.CSSProperties} className="fila-entra cursor-pointer border-t border-border/70 transition hover:bg-surface-2/50">
-                  {puedeEliminar ? (
+                  {puedeElegir ? (
                     <td className="w-10 py-3 pl-4" onClick={(e) => e.stopPropagation()}>
                       <input
                         type="checkbox"
@@ -227,14 +236,14 @@ export function ContactsPage() {
                   </td>
                   {account?.basico ? null : (
                     <td className="px-2 py-3 sm:px-4">
-                      <EstadoSelect personId={c.id} status={c.status} puedeEditar={puedeEtiquetar} />
+                      <EstadoSelect personId={c.id} status={c.status} puedeEditar={account?.role !== "VIEWER"} />
                     </td>
                   )}
                   <td className="hidden px-3 py-3 text-center sm:table-cell">
                     <OrigenChip source={c.source} />
                   </td>
                   <td className="hidden px-2 py-3 sm:table-cell">
-                    <AsignadosCelda personId={c.id} ownerId={c.ownerId} assigneeIds={c.assigneeIds ?? []} puedeAsignar={puedeEliminar} />
+                    <AsignadosCelda personId={c.id} ownerId={c.ownerId} assigneeIds={c.assigneeIds ?? []} puedeAsignar={puede(account, "asignar", gestiona)} />
                   </td>
                   <td className="hidden px-4 py-3 whitespace-nowrap lg:table-cell">
                     <span className="block">{new Date(c.createdAt).toLocaleDateString("es-CO", { day: "numeric", month: "short", year: "numeric" })}</span>
@@ -274,7 +283,7 @@ export function ContactsPage() {
         {ficha ? <ContactProfilePage personId={ficha} variant="panel" onEliminado={() => setFicha(null)} /> : null}
       </Sheet>
       <NuevoContactoDialog open={creating} onOpenChange={setCreating} />
-      {puedeEliminar ? (
+      {gestiona ? (
         <>
           <ImportarDialog open={importando} onOpenChange={setImportando} />
           <FuentesDialog open={automatica} onOpenChange={setAutomatica} />

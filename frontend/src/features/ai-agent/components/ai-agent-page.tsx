@@ -1,5 +1,6 @@
 "use client";
 
+import { puede } from "@/features/auth/permisos";
 import { Suspense, useEffect, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -30,7 +31,7 @@ export function AiAgentPage() {
   useEffect(() => {
     if (pendiente && !enCurso) marcar();
   }, [pendiente, enCurso, marcar]);
-  if (account && !VEN_CONFIGURACION.includes(account.role)) {
+  if (account && !puede(account, "bot", VEN_CONFIGURACION.includes(account.role))) {
     // Un asesor no ve instrucciones, llaves ni consumo: solo el entrenamiento, que es lo que se abrió a todos.
     return (
       <PageContainer className="space-y-6">
@@ -57,7 +58,7 @@ function AiAgentCompleta() {
   const { data: usage } = useAiUsage();
   const { update } = useAgentMutations();
   const [draft, setDraft] = useState<AgentConfigUpdate>({});
-  const canEdit = !!account && EDITAN.includes(account.role);
+  const canEdit = !!account && puede(account, "bot", EDITAN.includes(account.role));
 
   if (isPending || !cfg) {
     return (
@@ -68,7 +69,9 @@ function AiAgentCompleta() {
   }
 
   // Los proveedores y sus llaves son solo de dueño y administrador: el gerente no ve esa pestaña.
-  const visibles = PESTANAS.map((p) => p.id).filter((id) => id !== "proveedores" || canEdit);
+  // Quien modifica el bot por permiso propio no ve llaves ni consumo.
+  const propio = !!account?.permisos;
+  const visibles = PESTANAS.map((p) => p.id).filter((id) => (id === "proveedores" ? canEdit && !propio : id === "consumo" ? !propio : true));
   const activa = pestanaValida(params.get("pestana"), visibles);
   const ir = (p: PestanaId) => router.replace(`${pathname}?pestana=${p}`, { scroll: false });
   // El agente abierto vive en la dirección, para poder volver y compartirla.

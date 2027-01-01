@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { ForbiddenException } from '@nestjs/common';
 import type { AccountRole } from '../../generated/prisma/client.js';
+import type { PermisosPropios } from './permisos.js';
 
 export interface TenantScope {
   userId: string;
@@ -13,6 +14,10 @@ export interface TenantScope {
   basico?: boolean;
   /** «El primero que responde»: este asesor también ve los chats sin responsable, para poder tomarlos. Lo llena AccountGuard. */
   veSinAsignar?: { sinEquipo: boolean; equipos: string[] };
+  /** Rol «Personalizado»: sus interruptores y su alcance. Lo llena AccountGuard. */
+  permisos?: PermisosPropios;
+  /** Alcance «los de sus equipos»: sus equipos y la gente que hay en ellos. Lo llena AccountGuard. */
+  deSusEquipos?: { teamIds: string[]; userIds: string[] };
   /** X5 · El operador está en una cuenta ajena (sesión de soporte): `escritura` dice si tiene el permiso vigente. Lo llena AccountGuard. */
   soporte?: { escritura: boolean };
 }
@@ -58,6 +63,16 @@ export const MANAGE_ROLES: AccountRole[] = ['OWNER', 'ADMIN', 'MANAGER'];
 export const ADMIN_ROLES: AccountRole[] = ['OWNER', 'ADMIN'];
 /** Roles que pueden escribir (el observador solo lee). */
 export const WRITE_ROLES: AccountRole[] = ['OWNER', 'ADMIN', 'MANAGER', 'ADVISOR'];
+
+/**
+ * Qué chats y contactos ve: 'todos', 'suyos', o lo suyo más lo de sus equipos. Solo vale para chats y contactos:
+ * embudo, seguimientos, difusiones e informes siguen con la regla del rol (`isAdvisorScoped`).
+ */
+export function alcanceDeClientes(scope: TenantScope): 'todos' | 'suyos' | { teamIds: string[]; userIds: string[] } {
+  if (!isAdvisorScoped(scope) || scope.permisos?.ve === 'todos') return 'todos';
+  if (scope.permisos?.ve === 'equipos') return scope.deSusEquipos ?? 'suyos';
+  return 'suyos';
+}
 
 /** El asesor ve solo lo suyo. */
 export function isAdvisorScoped(scope: TenantScope) {

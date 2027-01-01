@@ -6,10 +6,13 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/overlays";
 import { Aviso, Field, Input, Switch } from "@/components/ui/primitives";
+import { COMO_UN_ASESOR } from "@/features/auth/permisos";
+import { useActiveAccount } from "@/features/auth/store/session.store";
 import { ROLE_LABEL, type AccountRole } from "@/features/auth/types";
 import { useTeamMutations } from "@/features/team";
 import { cn } from "@/lib/utils";
 import { conPermisosExtra, ROLES_PARA_INVITAR } from "../lib/roles";
+import { EditorDePermisos } from "./equipo/editor-permisos";
 
 /** Separa lo que se escribió o pegó en correos sueltos, sin repetidos. */
 const separar = (texto: string) => [...new Set(texto.split(/[\s,;]+/).map((c) => c.trim().toLowerCase()).filter(Boolean))];
@@ -43,7 +46,15 @@ export function EnlacesDeInvitacion({ enlaces }: { enlaces: { correo: string; en
 export function InvitarPersonas({ cupos, onClose }: { cupos: number | null; onClose: () => void }) {
   const { invite } = useTeamMutations();
   const [texto, setTexto] = useState("");
-  const [role, setRole] = useState<AccountRole>("ADVISOR");
+  const [elegido, setRole] = useState<AccountRole | "CUSTOM">("ADVISOR");
+  const role: AccountRole = elegido === "CUSTOM" ? "ADVISOR" : elegido;
+  const [propios, setPropios] = useState(COMO_UN_ASESOR);
+  // Quien invita por permiso (no por ser propietario o administrador) solo suma asesores y observadores, sin ajustar nada.
+  const propiosDeQuienInvita = useActiveAccount()?.permisos;
+  const limitado = !!propiosDeQuienInvita;
+  const opciones = limitado
+    ? ROLES_PARA_INVITAR.filter((r) => r.rol === "ADVISOR" || (r.rol === "VIEWER" && propiosDeQuienInvita.ve === "todos"))
+    : [...ROLES_PARA_INVITAR, { rol: "CUSTOM" as const, puede: "Tú eliges qué ve y qué puede hacer" }];
   // Gerente y asesor envían por defecto; aquí se puede quitar antes de invitar.
   const [plantillas, setPlantillas] = useState(true);
   const [difusiones, setDifusiones] = useState(true);
@@ -61,7 +72,7 @@ export function InvitarPersonas({ cupos, onClose }: { cupos: number | null; onCl
     // Uno por uno: así cada correo respeta el cupo del plan y se sabe cuál falló.
     for (const correo of correos) {
       try {
-        const r = await invite.mutateAsync({ email: correo, role, permisos: { canManageTemplates: plantillas, canSendBroadcasts: difusiones } });
+        const r = await invite.mutateAsync({ email: correo, role, permisos: limitado ? undefined : elegido === "CUSTOM" ? { permisos: propios } : { canManageTemplates: plantillas, canSendBroadcasts: difusiones } });
         if (r.inviteUrl) setEnlaces((l) => [...l.filter((x) => x.correo !== correo), { correo, enlace: r.inviteUrl! }]);
         else toast.success(`Le enviamos la invitación a ${correo}`);
       } catch (e) {
@@ -104,16 +115,17 @@ export function InvitarPersonas({ cupos, onClose }: { cupos: number | null; onCl
         <fieldset>
           <legend className="mb-1.5 text-[13px] font-semibold">Rol</legend>
           <div className="grid gap-2 sm:grid-cols-2">
-            {ROLES_PARA_INVITAR.map((r) => (
-              <label key={r.rol} className={cn("cursor-pointer rounded-2xl border-2 p-3 has-focus-visible:ring-2 has-focus-visible:ring-brand", role === r.rol ? "border-brand bg-brand/5" : "border-border")}>
-                <input type="radio" name="rol" className="sr-only" checked={role === r.rol} onChange={() => setRole(r.rol)} />
-                <span className="block text-sm font-bold">{ROLE_LABEL[r.rol]}</span>
+            {opciones.map((r) => (
+              <label key={r.rol} className={cn("cursor-pointer rounded-2xl border-2 p-3 has-focus-visible:ring-2 has-focus-visible:ring-brand", elegido === r.rol ? "border-brand bg-brand/5" : "border-border")}>
+                <input type="radio" name="rol" className="sr-only" checked={elegido === r.rol} onChange={() => setRole(r.rol)} />
+                <span className="block text-sm font-bold">{r.rol === "CUSTOM" ? "Personalizado" : ROLE_LABEL[r.rol]}</span>
                 <span className="block text-[13px] text-muted">{r.puede}</span>
               </label>
             ))}
           </div>
         </fieldset>
-        {conPermisosExtra(role) ? (
+        {elegido === "CUSTOM" ? <EditorDePermisos value={propios} onChange={setPropios} /> : null}
+        {!limitado && elegido !== "CUSTOM" && conPermisosExtra(role) ? (
           <fieldset className="space-y-2">
             <legend className="mb-1.5 text-[13px] font-semibold">Envíos</legend>
             <div className="flex items-center gap-3 text-sm">

@@ -3,7 +3,7 @@ import { TeamsService } from '../teams/teams.service.js';
 import { Body, Controller, Delete, Get, HttpCode, Module, Param, Patch, Post, Put, Query, StreamableFile, UploadedFile, UseFilters, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { z } from 'zod';
-import { AccountScoped } from '../../common/decorators/auth.decorators.js';
+import { AccountScoped, Permiso } from '../../common/decorators/auth.decorators.js';
 import { TenantContext } from '../../common/context/tenant-context.js';
 import { IMPORT_LIMITS } from '../broadcasts/import-reader.js';
 import { FileTooLargeFilter } from '../broadcasts/imports.controller.js';
@@ -22,6 +22,7 @@ import { STATUSES, filterQuery, toPersonFilter } from './contacts-filter.js';
 import { ContactsExportMediaService } from './contacts-export-media.service.js';
 import { ContactsExportProgressService } from './contacts-export-progress.service.js';
 import { ContactsFilesService, exportSchema, type ExportInput, type IncomingFile } from './contacts-files.service.js';
+import { ContactsAlcanceInterceptor } from './contacts-alcance.interceptor.js';
 import { IdentityService } from '../identity/identity.service.js';
 import { InboxModule } from '../inbox/inbox.module.js';
 import { InboxService } from '../inbox/inbox.service.js';
@@ -73,6 +74,7 @@ const updateSchema = z.object({
  * Contactos y hoja de vida: compone datos de identidad, conversaciones,
  * oportunidades y seguimientos a través de los servicios de cada módulo.
  */
+@UseInterceptors(ContactsAlcanceInterceptor)
 @Controller('contacts')
 export class ContactsController {
   constructor(
@@ -315,6 +317,7 @@ export class ContactsController {
 
   /** Elimina contactos elegidos en la lista, con todo lo suyo (definitivo). Solo quien gestiona el equipo. */
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
+  @Permiso('eliminarContactos')
   @Post('delete')
   removeMany(@Body({ schema: z.object({ ids: z.array(z.string().min(1)).min(1).max(200) }) }) body: { ids: string[] }) {
     return this.identity.removeMany(body.ids);

@@ -7,7 +7,8 @@ import { toast } from "sonner";
 import { CheckCircle2, KeyRound, X, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Aviso, Badge, Card, CardHeader, Input, Skeleton } from "@/components/ui/primitives";
-import { PageContainer, PageHeader } from "@/components/layout/page-header";
+import { PageContainer } from "@/components/layout/page-header";
+import { Encabezado } from "@/features/shell/components/encabezado";
 import { formatNumber, timeAgo } from "@/lib/format";
 import { adminService, type KeySlot, type PlatformKeyProvider, type PlatformKeySlot } from "../api/admin.service";
 import { usePlanCaps, usePlatformAiAccounts, usePlatformKeys } from "../hooks/use-admin";
@@ -280,7 +281,7 @@ export function PlatformAiPage() {
 
   return (
     <PageContainer className="space-y-6">
-      <PageHeader title="IA de la plataforma" description="Las llaves de la IA de arranque, el tope diario por plan y qué cuentas usan cada vía. Las llaves nunca se muestran completas." />
+      <Encabezado plataforma seccion="IA de la plataforma" titulo="Llaves, topes" resalte="y cuentas" detalle="Las llaves nunca se muestran completas." />
       {error ? <Aviso>No se pudo cargar la IA de la plataforma: {(error as Error).message}</Aviso> : null}
 
       <section aria-labelledby="t-llaves" className="space-y-3">

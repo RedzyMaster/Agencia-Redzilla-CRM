@@ -65,7 +65,26 @@ const TIPOS_REDZY: Record<string, string> = {
 };
 
 /** Qué hizo, en pasado y sin nombre: «puso la etiqueta «VIP» a un contacto». Quien lo hizo se pone aparte. */
-export function describirAccion(action: string, diffCrudo: unknown): AccionDescrita {
+export function describirAccion(action: string, diffCrudo: unknown, quien: SobreQuien = {}): AccionDescrita {
+  const accion = describir(action, diffCrudo, quien);
+  if (!quien.contacto || !action.startsWith('person.') || action === 'person.deleted') return accion;
+  const nombre = txt(quien.contacto)!;
+  return { ...accion, texto: accion.texto.replace('un contacto', () => `«${nombre}»`), detalle: [{ etiqueta: 'Contacto', valor: nombre }, ...accion.detalle] };
+}
+
+/** De quién habla la acción: lo resuelve el servicio con los ids de la cuenta. */
+export type SobreQuien = { contacto?: string; persona?: string; sinBorrados?: boolean };
+
+const AGENTE: Record<string, string> = {
+  'ai.agent.created': 'creó un agente de IA',
+  'ai.agent.updated': 'cambió un agente de IA',
+  'ai.agent.deleted': 'eliminó un agente de IA',
+  'ai.agent.channels': 'cambió en qué canales responde un agente de IA',
+  'ai.agent.file.added': 'agregó un archivo a un agente de IA',
+  'ai.agent.file.removed': 'quitó un archivo de un agente de IA',
+};
+
+function describir(action: string, diffCrudo: unknown, quien: SobreQuien): AccionDescrita {
   const d: Record<string, unknown> = diffCrudo && typeof diffCrudo === 'object' && !Array.isArray(diffCrudo) ? (diffCrudo as Record<string, unknown>) : {};
   const categoria = categoriaDe(action);
   const dar = (texto: string, detalle: Detalle[] = []): AccionDescrita => ({ categoria, texto, detalle });
@@ -85,8 +104,14 @@ export function describirAccion(action: string, diffCrudo: unknown): AccionDescr
       return dar(d.hasEmail ? 'actualizó el correo de un contacto' : 'quitó el correo de un contacto');
     case 'person.merged':
       return dar('unió dos contactos repetidos');
-    case 'person.deleted':
-      return dar(`eliminó ${num(d.count) ?? 1} ${num(d.count) === 1 || num(d.count) === undefined ? 'contacto' : 'contactos'}`, det(['Contactos', txt(num(d.count))]));
+    case 'person.deleted': {
+      const cuantos = num(d.count) ?? 1;
+      const nombres = !quien.sinBorrados && Array.isArray(d.names) ? d.names.map((n) => txt(n)).filter((n): n is string => !!n) : [];
+      if (cuantos === 1 && nombres.length) return dar(`eliminó el contacto «${nombres[0]}»`);
+      const lista = nombres.slice(0, 20).join(', ');
+      const resto = cuantos - Math.min(nombres.length, 20);
+      return dar(`eliminó ${cuantos} ${cuantos === 1 ? 'contacto' : 'contactos'}`, det(['Contactos', lista ? `${lista}${resto > 0 ? ` y ${resto} más` : ''}` : undefined]));
+    }
     case 'person.call.logged':
       return dar('registró una llamada', det(['Resultado', txt(d.outcome)]));
     case 'person.call.updated':
@@ -174,12 +199,32 @@ export function describirAccion(action: string, diffCrudo: unknown): AccionDescr
       return dar(`invitó a una persona al equipo${typeof d.role === 'string' && ROLES[d.role] ? ` como ${ROLES[d.role].toLowerCase()}` : ''}`, det(['Cargo', typeof d.role === 'string' ? ROLES[d.role] : undefined]));
     case 'member.invitation_cancelled':
       return dar('canceló una invitación al equipo', det(['Cargo', typeof d.role === 'string' ? ROLES[d.role] : undefined]));
+    case 'member.removed':
+      return dar(`eliminó a ${comillas(txt(d.name), 'una persona')} del equipo`);
     case 'member.renamed':
-      return dar('cambió el nombre de una persona del equipo', det(['Antes', txt(d.from)], ['Ahora', txt(d.name)]));
+      return dar(`cambió el nombre de ${comillas(txt(quien.persona), 'una persona del equipo')}`, det(['Antes', txt(d.from)], ['Ahora', txt(d.name)]));
     case 'member.password_link_sent':
-      return dar('envió a una persona del equipo el enlace para cambiar su contraseña');
-    case 'member.updated':
-      return dar('cambió el cargo o los permisos de una persona del equipo', det(['Cargo nuevo', typeof d.role === 'string' ? ROLES[d.role] : undefined]));
+      return dar(`envió a ${comillas(txt(quien.persona), 'una persona del equipo')} el enlace para cambiar su contraseña`);
+    case 'member.updated': {
+      const a = comillas(txt(quien.persona), 'una persona del equipo');
+      const cargo = typeof d.role === 'string' ? ROLES[d.role] : undefined;
+      const texto = d.isActive === false ? `desactivó a ${a}` : d.isActive === true ? `activó a ${a}` : cargo ? `cambió el cargo de ${a} a ${cargo.toLowerCase()}` : `cambió los permisos de ${a}`;
+      return dar(texto, det(['Cargo nuevo', cargo]));
+    }
+
+    case 'ai.agent.created':
+    case 'ai.agent.updated':
+    case 'ai.agent.deleted':
+    case 'ai.agent.channels':
+    case 'ai.agent.file.added':
+    case 'ai.agent.file.removed':
+      return dar(AGENTE[action], det(['Agente', txt(d.name)]));
+    case 'contact_import.confirmed':
+      return dar('confirmó una carga de contactos');
+    case 'contact_import.discarded':
+      return dar('descartó una carga de contactos');
+    case 'webhook.failing':
+      return dar('un aviso a otro sistema está fallando');
 
     case 'webhook.created':
       return dar('creó un aviso a otro sistema', det(['Dirección', dominio(d.url)]));
@@ -214,6 +259,6 @@ export function describirAccion(action: string, diffCrudo: unknown): AccionDescr
     case 'account.subscription_paid':
       return dar('registró el pago de la suscripción', det(['Plan', txt(d.plan, 30)]));
     default:
-      return dar('hizo un cambio');
+      return dar('hizo un cambio sin descripción todavía');
   }
 }

@@ -31,7 +31,7 @@ export function PestanasAgente({ visibles, activa, onChange }: { visibles: Pesta
           aria-selected={activa === p.id}
           aria-controls="panel-agente"
           onClick={() => onChange(p.id)}
-          className={cn("shrink-0 px-3.5 py-2.5 text-[13.5px] font-medium whitespace-nowrap transition-colors", activa === p.id ? "text-foreground" : "text-muted hover:text-foreground")}
+          className={cn("shrink-0 min-h-11 px-3 text-sm font-bold whitespace-nowrap transition-colors", activa === p.id ? "text-foreground" : "text-muted hover:text-foreground")}
         >
           {p.etiqueta}
         </button>

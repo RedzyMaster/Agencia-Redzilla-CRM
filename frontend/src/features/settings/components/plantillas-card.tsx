@@ -14,7 +14,8 @@ import { CATEGORY_LABEL, filtrarPlantillas, nombreIdioma, nombreLegible } from "
 import { ARCHIVOS, MOTIVO_RECHAZO, revisarArchivo } from "@/features/inbox/lib/plantilla-borrador";
 import type { MessageTemplate, TemplateSyncResult } from "@/features/inbox/types";
 import { VistaPlantilla } from "@/features/inbox/components/vista-plantilla";
-import { BOTON_DEL_HEROE, Dato, Heroe } from "@/features/shell/components/piezas-cuenta";
+import { BOTON_DEL_HEROE, Heroe } from "@/features/shell/components/encabezado";
+import { Dato } from "@/features/shell/components/piezas-cuenta";
 import { PlantillaForm } from "./plantilla-form";
 
 const STATUS: Record<MessageTemplate["status"], { label: string; tone: "success" | "warning" | "danger" | "neutral" }> = {

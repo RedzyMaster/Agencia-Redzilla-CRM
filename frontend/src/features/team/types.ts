@@ -56,7 +56,15 @@ export interface FichaDeMiembro {
   nameEditable: boolean;
   figures: { open: number; waiting: number; answered: number; responseMinutes: number | null };
   channels: { type: string; count: number }[];
+  /** Los canales de la cuenta, para filtrar las cifras. */
+  canales: { id: string; type: string; name: string; number: string | null }[];
   connections: { before: Presence | null; changes: { presence: Presence; at: string }[] };
+}
+
+/** Filtro de las cifras de la ficha: un tipo de canal entero o un canal (número). */
+export interface FiltroDeCanal {
+  channelType?: string;
+  channelId?: string;
 }
 
 export const PRESENCE_LABEL: Record<Presence, string> = { ONLINE: "Conectado", BUSY: "Ocupado", OFFLINE: "Desconectado" };

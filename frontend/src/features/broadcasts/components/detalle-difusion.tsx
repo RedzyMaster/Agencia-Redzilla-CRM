@@ -8,14 +8,15 @@ import { Download, Repeat } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Aviso, Card, Skeleton } from "@/components/ui/primitives";
-import { PageContainer, PageHeader } from "@/components/layout/page-header";
+import { PageContainer } from "@/components/layout/page-header";
+import { Encabezado, partirNombre } from "@/features/shell/components/encabezado";
 import { cn } from "@/lib/utils";
 import { broadcastsService } from "../api/broadcasts.service";
 import { useDestinatarios, useInforme } from "../hooks/use-broadcasts";
 import { fechaColombia, porcentajeTexto } from "../lib/formato";
 import type { EstadoDeDestinatario, FiltroDeDestinatarios, GrupoDeDifusion, InformeDeDifusion } from "../types";
 import { AccesoDifusiones } from "./acceso-difusiones";
-import { dolares, entero, linea, personas, RedzyDeDifusion, tarjeta, Titulo } from "./piezas";
+import { dolares, entero, linea, personas, RedzyDeDifusion, tarjeta } from "./piezas";
 
 const ESTADO: Record<EstadoDeDestinatario, { texto: string; tono: string }> = {
   REPLIED: { texto: "Respondió", tono: "bg-green-100 text-green-900 dark:bg-green-500/15 dark:text-green-200" },
@@ -33,7 +34,7 @@ export function DetalleDifusion() {
   const { id } = useParams<{ id: string }>();
   return (
     <PageContainer className="space-y-4">
-      <AccesoDifusiones sinPermiso={<PageHeader title="Difusiones" description="Mensajes de plantilla a muchas personas a la vez." />}>{() => <Informe id={id} />}</AccesoDifusiones>
+      <AccesoDifusiones sinPermiso={<Encabezado seccion="Resultado" titulo="Difusión" resalte="no disponible" volver={{ href: "/difusiones", nombre: "Difusiones" }} />}>{() => <Informe id={id} />}</AccesoDifusiones>
     </PageContainer>
   );
 }
@@ -85,14 +86,12 @@ function Informe({ id }: { id: string }) {
   if (error || !r) {
     return (
       <>
-        <Titulo inicio="Difusión" rojo="no disponible" volver="/difusiones" />
+        <Encabezado seccion="Resultado" titulo="Difusión" resalte="no disponible" volver={{ href: "/difusiones", nombre: "Difusiones" }} />
         <Aviso action={<Button size="sm" variant="secondary" onClick={() => refetch()}>Intentar de nuevo</Button>}>No pudimos abrir esta difusión. {error?.message}</Aviso>
       </>
     );
   }
 
-  const palabras = r.name.trim().split(/\s+/);
-  const ultima = palabras.length > 1 ? palabras.pop()! : "";
   const inicio = r.startedAt ?? r.scheduledAt ?? r.createdAt;
   const grupo = (g: GrupoDeDifusion) => `/difusiones/nueva?grupo=${g}&de=${r.id}`;
   const verRespuestas = () => {
@@ -111,11 +110,10 @@ function Informe({ id }: { id: string }) {
 
   return (
     <>
-      <Titulo
-        inicio={ultima ? palabras.join(" ") : ""}
-        rojo={ultima || palabras.join(" ")}
-        volver="/difusiones"
-        despues={fechaColombia(inicio)}
+      <Encabezado
+        seccion={fechaColombia(inicio)}
+        {...partirNombre(r.name)}
+        volver={{ href: "/difusiones", nombre: "Difusiones" }}
         acciones={
           <>
             {puedeDescargar ? (

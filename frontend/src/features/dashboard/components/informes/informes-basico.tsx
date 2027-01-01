@@ -3,6 +3,7 @@
 import { Download } from "lucide-react";
 import { useCallback, useState, type KeyboardEvent } from "react";
 import { PageContainer } from "@/components/layout/page-header";
+import { Encabezado } from "@/features/shell/components/encabezado";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/primitives";
 import { useActiveAccount } from "@/features/auth/store/session.store";
@@ -56,20 +57,19 @@ export function InformesBasico() {
 
   return (
     <PageContainer className="space-y-4">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <p className="text-[11.5px] font-semibold tracking-wider text-muted uppercase">{cuenta?.name} · Informes</p>
-          <h1 className="font-display text-[26px] leading-tight font-extrabold tracking-[-0.035em] md:text-[34px]">
-            Tus resultados<span className="text-brand">, listos para mostrar</span>
-          </h1>
-        </div>
-        <div className="flex w-full flex-wrap items-center gap-2.5 md:w-auto">
-          <FiltroDeFechas eleccion={eleccion} periodo={i?.periodo} onCambio={setEleccion} />
-          <Button variant="primary" className="h-14 w-full rounded-2xl md:w-auto" disabled={!i || isPlaceholderData} onClick={() => setExportando(true)}>
-            <Download className="size-4" /> Exportar informe
-          </Button>
-        </div>
-      </header>
+      <Encabezado
+        seccion="Informes"
+        titulo="Tus resultados,"
+        resalte="listos para mostrar"
+        acciones={
+          <>
+            <FiltroDeFechas eleccion={eleccion} periodo={i?.periodo} onCambio={setEleccion} />
+            <Button variant="primary" className="h-14 w-full rounded-2xl md:w-auto" disabled={!i || isPlaceholderData} onClick={() => setExportando(true)}>
+              <Download className="size-4" /> Exportar informe
+            </Button>
+          </>
+        }
+      />
 
       <Filtros filtros={lista} valor={filtros} onCambio={setFiltros} />
 

@@ -1,6 +1,5 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
@@ -18,13 +17,13 @@ const PANTALLAS = [
 export function PestanasDeCuenta() {
   const ruta = usePathname();
   return (
-    <nav aria-label="Tu cuenta" className="flex w-fit max-w-full gap-1 overflow-x-auto rounded-full border border-border bg-surface p-1">
+    <nav aria-label="Tu cuenta" className="flex max-w-full gap-1 overflow-x-auto border-b border-border">
       {PANTALLAS.map((p) => (
         <Link
           key={p.href}
           href={p.href}
           aria-current={ruta === p.href ? "page" : undefined}
-          className={cn("flex min-h-11 shrink-0 items-center rounded-full px-3 text-[13px] font-semibold sm:px-5", ruta === p.href ? "bg-foreground text-background" : "text-muted hover:text-foreground")}
+          className={cn("-mb-px flex min-h-11 shrink-0 items-center border-b-4 px-3 text-sm font-bold whitespace-nowrap", ruta === p.href ? "border-brand text-foreground" : "border-transparent text-muted hover:text-foreground")}
         >
           {p.nombre}
         </Link>
@@ -32,30 +31,6 @@ export function PestanasDeCuenta() {
     </nav>
   );
 }
-
-/** Título de la pantalla: la sección en letra pequeña y una frase con la última parte en rojo. La sección va dentro del h1 para los lectores de pantalla. */
-export function Titulo({ sobre, titulo, resalte }: { sobre: ReactNode; titulo: string; resalte: string }) {
-  return (
-    <h1 className="min-w-0 font-display text-3xl font-extrabold tracking-tight break-words">
-      <span className="block font-sans text-[11px] font-bold tracking-widest text-muted uppercase">{sobre}</span>
-      {titulo} <span className="text-brand">{resalte}</span>
-    </h1>
-  );
-}
-
-/** El bloque oscuro de arriba, con un Redzy. En el celular el botón baja a su propia línea. */
-export function Heroe({ imagen, children, accion, className }: { imagen: string; children: ReactNode; accion?: ReactNode; className?: string }) {
-  return (
-    <div className={cn("flex flex-wrap items-center gap-4 rounded-3xl bg-[linear-gradient(100deg,#201417_45%,#8d1217)] p-4 text-white sm:flex-nowrap sm:px-6 sm:py-5", className)}>
-      <Image src={imagen} alt="" width={128} height={128} unoptimized className="size-20 shrink-0 object-contain sm:size-32" />
-      <div className="min-w-0 flex-1 basis-40">{children}</div>
-      {accion ? <div className="w-full shrink-0 sm:w-auto">{accion}</div> : null}
-    </div>
-  );
-}
-
-/** El botón rojo grande que va dentro del bloque oscuro. */
-export const BOTON_DEL_HEROE = "h-12 w-full px-7 text-base font-bold sm:w-auto";
 
 export function Dato({ titulo, valor, detalle, destacado }: { titulo: string; valor: ReactNode; detalle: ReactNode; destacado?: boolean }) {
   return (

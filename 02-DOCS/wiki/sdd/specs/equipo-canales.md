@@ -15,13 +15,19 @@ branch: feat/equipo-canales
 ## Problem & why
 Hoy todo el equipo puede ver los chats de todas las líneas según su rol. El responsable pidió que, al invitar a alguien que no es administrador, se le den los canales.
 
+## Cost of not building it
+Un negocio con varias líneas no puede separar quién atiende cada una.
+
+## The cheapest alternative
+Separarlos por equipos de reparto: ordena quién recibe, pero no impide ver.
+
 ## Goals
 Elegir al invitar y en la ficha qué canales ve cada miembro.
 
-## Users
+## Users & context
 Propietario y administrador (eligen); gerente, asesor, observador y personalizado (quedan limitados).
 
-## Out of scope
+## Non-goals / out of scope
 Lista de contactos, embudo, informes, seguimientos y difusiones no se filtran por canal.
 
 ## What the user can do
@@ -36,6 +42,9 @@ Sin canales marcados = todos (nadie cambia al publicar). Propietario y administr
 ## How it proves it
 Pruebas de integración y de pantalla de la rama.
 
+## Behaviour
+Al invitar o en la ficha se marcan canales. Al cambiarlos, las sesiones abiertas los toman sin volver a entrar.
+
 ## Acceptance criteria
 - [x] AC1 Un miembro limitado no lista ni abre chats de otro canal.
 - [x] AC2 No se le puede asignar un chat de otro canal, ni a mano ni por reparto.
@@ -45,3 +54,6 @@ Pruebas de integración y de pantalla de la rama.
 
 ## Assumptions
 Un canal borrado no amplía el acceso. Vuelta atrás: revertir el merge; las columnas nuevas pueden quedarse.
+
+## Points to clarify
+Ninguno.

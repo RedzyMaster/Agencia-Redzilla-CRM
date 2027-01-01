@@ -1,5 +1,6 @@
 "use client";
 
+import { puede } from "@/features/auth/permisos";
 import { useRef, useState, type ReactNode } from "react";
 import { Dialog as DialogPrimitive } from "radix-ui";
 import { Check, MessageCircleQuestion, X } from "lucide-react";
@@ -140,10 +141,10 @@ function Pendiente({ pregunta, max }: { pregunta: UnansweredQuestion; max: numbe
 /** «Preguntas sin respuesta»: lo que la IA dijo que no sabía contestar. Responderlo la enseña (después de que tú apruebes la lección). */
 export function PreguntasCard() {
   const account = useActiveAccount();
-  const puede = !!account && VEN.includes(account.role);
-  const { data, isPending } = useQuestions(puede);
+  const ve = !!account && puede(account, "bot", VEN.includes(account.role));
+  const { data, isPending } = useQuestions(ve);
 
-  if (!puede) return null;
+  if (!ve) return null;
   if (isPending || !data) return <Skeleton className="h-40 rounded-2xl" />;
 
   return (

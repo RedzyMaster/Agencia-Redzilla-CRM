@@ -1,5 +1,6 @@
 "use client";
 
+import { puede } from "@/features/auth/permisos";
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
@@ -72,8 +73,8 @@ export function ContactsPage() {
   const [historial, setHistorial] = useState(false);
 
   // Eliminar, reasignar, importar y exportar contactos es de quien gestiona el equipo. Etiquetar, de cualquiera que no sea observador.
-  const puedeEliminar = ["OWNER", "ADMIN", "MANAGER"].includes(account?.role ?? "");
-  const puedeEtiquetar = account?.role !== "VIEWER";
+  const puedeEliminar = puede(account, "eliminarContactos", ["OWNER", "ADMIN", "MANAGER"].includes(account?.role ?? ""));
+  const puedeEtiquetar = puede(account, "etiquetas", account?.role !== "VIEWER");
   const mutaciones = useContactMutations();
   const [elegidos, setElegidos] = useState<Set<string>>(new Set());
   const [confirmando, setConfirmando] = useState(false);

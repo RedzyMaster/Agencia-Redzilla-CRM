@@ -6,8 +6,8 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/overlays";
 import { Aviso, Avatar, Badge, Input, Skeleton } from "@/components/ui/primitives";
+import { nombreDeRol, puede } from "@/features/auth/permisos";
 import { useActiveAccount, useSession } from "@/features/auth/store/session.store";
-import { ROLE_LABEL } from "@/features/auth/types";
 import { BOTON_DEL_HEROE, Heroe } from "@/features/shell/components/piezas-cuenta";
 import { useUsoDelPlan } from "@/features/shell/hooks/use-cobro";
 import { PRESENCE_COLOR, PRESENCE_LABEL, useCarga, useMembers, useTeamMutations, type Carga, type Invitacion, type Member } from "@/features/team";
@@ -38,7 +38,7 @@ function TarjetaPersona({ m, soyYo, carga, abrir }: { m: Member; soyYo: boolean;
           {soyYo ? <Badge tone="neutral">Tú</Badge> : null}
         </span>
         <span className="block text-[13px] text-muted">
-          {ROLE_LABEL[m.role]} · {PRESENCE_LABEL[m.presence]}
+          {nombreDeRol(m)} · {PRESENCE_LABEL[m.presence]}
         </span>
       </span>
       {carga ? (
@@ -79,7 +79,7 @@ function FilaInvitacion({ i, gestiona, onReenviar, onCancelar, reenviando, ocupa
       <div className="min-w-0 flex-1 basis-40">
         <p className="text-sm font-bold break-all">{i.email}</p>
         <p className="text-[13px] text-muted">
-          {ROLE_LABEL[i.role]} · {dias <= 1 ? "vence hoy o mañana" : `vence en ${dias} días`}
+          {nombreDeRol(i)} · {dias <= 1 ? "vence hoy o mañana" : `vence en ${dias} días`}
           {extras ? ` · ${extras}` : ""}
         </p>
       </div>
@@ -101,9 +101,12 @@ export function TeamTab() {
   const { data, isPending, isError, refetch } = useMembers();
   const { invite, cancelar } = useTeamMutations();
   const { data: uso } = useUsoDelPlan();
-  const rol = useActiveAccount()?.role;
+  const cuenta = useActiveAccount();
+  const rol = cuenta?.role;
   const yo = useSession((s) => s.user?.id);
   const gestiona = rol === "OWNER" || rol === "ADMIN";
+  const invita = puede(cuenta, "invitar", gestiona);
+  const veFichas = puede(cuenta, "verAsesores", gestiona);
   const [invitando, setInvitando] = useState(false);
   const [seccion, setSeccion] = useState<Seccion>("personas");
   const [vista, setVista] = useState<Vista>("activas");
@@ -114,7 +117,7 @@ export function TeamTab() {
   const [texto, setTexto] = useState("");
   const [porCancelar, setPorCancelar] = useState<Invitacion | null>(null);
   const [enlaces, setEnlaces] = useState<{ correo: string; enlace: string }[]>([]);
-  const { data: carga } = useCarga(gestiona);
+  const { data: carga } = useCarga(veFichas);
 
   const miembros = data?.members ?? [];
   const invitaciones = data?.invitations ?? [];
@@ -130,7 +133,7 @@ export function TeamTab() {
 
   const reenviar = (i: Invitacion) =>
     invite.mutate(
-      { email: i.email, role: i.role, permisos: { canManageTemplates: i.canManageTemplates, canSendBroadcasts: i.canSendBroadcasts } },
+      { email: i.email, role: i.role, permisos: !gestiona ? undefined : i.permisos ? { permisos: i.permisos } : { canManageTemplates: i.canManageTemplates, canSendBroadcasts: i.canSendBroadcasts } },
       {
         onSuccess: (r) => (r.inviteUrl ? setEnlaces([{ correo: i.email, enlace: r.inviteUrl }]) : toast.success(`Le enviamos la invitación a ${i.email}`)),
         onError: (e) => toast.error(e.message),
@@ -142,7 +145,7 @@ export function TeamTab() {
       <Heroe
         imagen="/redzy/saluda.webp"
         accion={
-          gestiona ? (
+          invita ? (
             <Button variant="primary" className={BOTON_DEL_HEROE} onClick={() => setInvitando(true)}>
               <Plus /> Invitar persona
             </Button>
@@ -198,8 +201,8 @@ export function TeamTab() {
       ) : seccion === "reparto" && gestiona ? (
         <Reparto equipo={activos} ambito={equipoDelReparto} onAmbito={setEquipoDelReparto} />
       ) : seccion === "permisos" ? (
-        <RolesPermisos cuantos={(r) => activos.filter((m) => m.role === r).length} />
-      ) : abierta && gestiona ? (
+        <RolesPermisos cuantos={(r) => activos.filter((m) => (r === "CUSTOM" ? !!m.permisos : m.role === r && !m.permisos)).length} personas={gestiona ? activos : undefined} />
+      ) : abierta && veFichas ? (
         <FichaAsesor key={abierta} id={abierta} onVolver={() => setAbierta(null)} />
       ) : (
         <>
@@ -246,12 +249,12 @@ export function TeamTab() {
                   key={m.id}
                   m={m}
                   soyYo={m.userId === yo}
-                  carga={gestiona && carga ? (cargas.get(m.userId) ?? { userId: m.userId, open: 0, waiting: 0 }) : null}
-                  abrir={gestiona ? () => setAbierta(m.id) : null}
+                  carga={veFichas && carga ? (cargas.get(m.userId) ?? { userId: m.userId, open: 0, waiting: 0 }) : null}
+                  abrir={veFichas ? () => setAbierta(m.id) : null}
                 />
               ))}
               {verInvitaciones.map((i) => (
-                <FilaInvitacion key={i.id} i={i} gestiona={gestiona} ocupado={invite.isPending} reenviando={invite.isPending && invite.variables?.email === i.email} onReenviar={() => reenviar(i)} onCancelar={() => setPorCancelar(i)} />
+                <FilaInvitacion key={i.id} i={i} gestiona={invita} ocupado={invite.isPending} reenviando={invite.isPending && invite.variables?.email === i.email} onReenviar={() => reenviar(i)} onCancelar={() => setPorCancelar(i)} />
               ))}
             </ul>
           )}

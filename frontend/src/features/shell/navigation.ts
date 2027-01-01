@@ -11,6 +11,7 @@ import {
   Settings,  Workflow,
   type LucideIcon,
 } from "lucide-react";
+import type { Permiso, PermisosPropios } from "@/features/auth/permisos";
 import type { AccountRole } from "@/features/auth/types";
 
 export interface NavItem {
@@ -20,11 +21,13 @@ export interface NavItem {
   roles?: AccountRole[];
   badge?: "inbox" | "tasks";
   /** Además del cargo, hace falta un permiso que se da en Equipo (no basta ser asesor o gerente). */
-  permiso?: "difusiones";
+  permiso?: "difusiones" | "redzy";
 }
 
 export interface PermisosDeMenu {
   difusiones: boolean;
+  /** Solo se apaga para un «Personalizado» sin «Modificar el bot». */
+  redzy?: boolean;
   /** R1 · Versión recortada: sin lo que está en `RUTAS_FUERA_DEL_BASICO`. */
   basico?: boolean;
 }
@@ -36,7 +39,7 @@ export const fueraDelBasico = (ruta: string) => RUTAS_FUERA_DEL_BASICO.some((r) 
 
 /** Las entradas que esta persona puede ver: por cargo y, donde se pide, por permiso. */
 export function entradasVisibles(items: NavItem[], role: AccountRole | undefined, permisos: PermisosDeMenu): NavItem[] {
-  return items.filter((i) => (!i.roles || (!!role && i.roles.includes(role))) && (!i.permiso || permisos[i.permiso]) && !(permisos.basico && fueraDelBasico(i.href)));
+  return items.filter((i) => (!i.roles || (!!role && i.roles.includes(role))) && (!i.permiso || (i.permiso === "redzy" ? permisos.redzy !== false : permisos[i.permiso])) && !(permisos.basico && fueraDelBasico(i.href)));
 }
 
 /** Un bloque del menú con su título (en el menú de solo íconos va solo una raya entre bloques). */
@@ -58,6 +61,17 @@ export const PRIMARY_NAV: NavItem[] = [
 
 const INFORMES: NavItem = { href: "/informes", label: "Informes", icon: LineChart, roles: ["OWNER", "ADMIN", "MANAGER", "VIEWER", "ADVISOR"] };
 
+/** Las pestañas de Ajustes que se le abren a un «Personalizado», según sus interruptores. */
+export function ajustesDePersonalizado(permisos: PermisosPropios | null | undefined): ("equipo" | "plantillas" | "etiquetas" | "auditoria")[] {
+  const tiene = (p: Permiso) => !!permisos?.acciones.includes(p);
+  return [
+    ...(tiene("invitar") || tiene("verAsesores") ? (["equipo"] as const) : []),
+    ...(tiene("plantillas") ? (["plantillas"] as const) : []),
+    ...(tiene("etiquetas") ? (["etiquetas"] as const) : []),
+    ...(tiene("auditoria") ? (["auditoria"] as const) : []),
+  ];
+}
+
 /** Ajustes va aparte, anclado abajo: es configuración, no una herramienta de trabajo. */
 export const AJUSTES_NAV: NavItem = { href: "/ajustes", label: "Configuración", icon: Settings, roles: ["OWNER", "ADMIN"] };
 
@@ -74,7 +88,7 @@ export const GRUPOS_MENU: GrupoMenu[] = [
     items: [
       { href: "/automatizaciones", label: "Flujos", icon: Workflow, roles: ["OWNER", "ADMIN", "MANAGER"] },
       { href: "/secuencias", label: "Secuencias", icon: ListOrdered, roles: ["OWNER", "ADMIN", "MANAGER"] },
-      { href: "/agente-ia", label: "Redzy", icon: Bot, roles: ["OWNER", "ADMIN", "MANAGER", "ADVISOR"] },
+      { href: "/agente-ia", label: "Redzy", icon: Bot, roles: ["OWNER", "ADMIN", "MANAGER", "ADVISOR"], permiso: "redzy" },
       INFORMES,
     ],
   },

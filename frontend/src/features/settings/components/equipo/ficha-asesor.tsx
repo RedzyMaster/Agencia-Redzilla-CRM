@@ -7,6 +7,8 @@ import { Dialog } from "@/components/ui/overlays";
 import { Aviso, Avatar, Badge, Card, Field, Input, Select, Skeleton, Switch } from "@/components/ui/primitives";
 import { useAuditoria } from "@/features/audit/hooks/use-audit";
 import { useSession } from "@/features/auth/store/session.store";
+import { COMO_UN_ASESOR, nombreDeRol } from "@/features/auth/permisos";
+import { useActiveAccount } from "@/features/auth/store/session.store";
 import { ROLE_LABEL, type AccountRole } from "@/features/auth/types";
 import { PRESENCE_COLOR, PRESENCE_LABEL, useEquipos, useFicha, useTeamMutations, type FichaDeMiembro } from "@/features/team";
 import { cn } from "@/lib/utils";
@@ -152,6 +154,9 @@ function Cifras({ f, rango }: { f: FichaDeMiembro; rango: Rango }) {
 }
 
 export function FichaAsesor({ id, onVolver }: { id: string; onVolver: () => void }) {
+  // Quien solo puede «ver asesores» mira la ficha sin tocar nada.
+  const rol = useActiveAccount()?.role;
+  const gestiona = rol === "OWNER" || rol === "ADMIN";
   const yo = useSession((s) => s.user?.id);
   const setNombreDeSesion = useSession((s) => s.setNombre);
   const { update, renombrar, enviarClave } = useTeamMutations();
@@ -182,8 +187,9 @@ export function FichaAsesor({ id, onVolver }: { id: string; onVolver: () => void
 
   const m = f.member;
   const soyYo = m.userId === yo;
-  const editable = m.role !== "OWNER";
+  const editable = gestiona && m.role !== "OWNER";
   const puedeRenombrar = soyYo || (editable && f.nameEditable);
+
   const elegir = (d: string, h: string) => {
     setDesde(d);
     setHasta(h);
@@ -204,7 +210,7 @@ export function FichaAsesor({ id, onVolver }: { id: string; onVolver: () => void
           <div className="min-w-0 flex-1 basis-52 sm:pt-12">
             <h2 className="text-2xl font-bold break-words">{m.name}</h2>
             <p className="text-[13px] text-muted">
-              {ROLE_LABEL[m.role]} · {m.isActive ? PRESENCE_LABEL[m.presence] : "Desactivada"}
+              {nombreDeRol(m)} · {m.isActive ? PRESENCE_LABEL[m.presence] : "Desactivada"}
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -235,9 +241,11 @@ export function FichaAsesor({ id, onVolver }: { id: string; onVolver: () => void
             <Dato icono={<Mail />} titulo="Correo" valor={m.email} />
             <Dato icono={<LogIn />} titulo="Entra con" valor={conQueEntra(f.access)} />
             <Dato icono={<KeyRound />} titulo="Contraseña" valor={f.access.password ? "••••••••" : "Sin contraseña"}>
+              {gestiona ? (
               <Button size="sm" variant="ghost" className="min-h-11 font-bold text-brand sm:min-h-0" loading={enviarClave.isPending} onClick={() => enviarClave.mutate(m.id)}>
                 Enviar cambio
               </Button>
+              ) : null}
             </Dato>
             <Dato icono={<Bell />} titulo="Avisos en el celular" valor={f.devices ? `Activados en ${f.devices} ${f.devices === 1 ? "dispositivo" : "dispositivos"}` : "Apagados"}>
               {f.devices ? null : <Badge tone="warning">Revisar</Badge>}
@@ -248,18 +256,20 @@ export function FichaAsesor({ id, onVolver }: { id: string; onVolver: () => void
             <h3 className="mb-2 text-sm font-bold">Acceso</h3>
             {editable ? (
               <Field label="Rol">
-                <Select aria-label={`Rol de ${m.name}`} value={m.role} onChange={(e) => update.mutate({ id: m.id, role: e.target.value as AccountRole })} className="w-full max-md:min-h-11">
+                <Select aria-label={`Rol de ${m.name}`} value={m.permisos ? "CUSTOM" : m.role} onChange={(e) => update.mutate(e.target.value === "CUSTOM" ? { id: m.id, permisos: COMO_UN_ASESOR } : { id: m.id, role: e.target.value as AccountRole })} className="w-full max-md:min-h-11">
                   {ROLES_PARA_INVITAR.map((r) => (
                     <option key={r.rol} value={r.rol}>
                       {ROLE_LABEL[r.rol]}
                     </option>
                   ))}
+                  <option value="CUSTOM">Personalizado</option>
                 </Select>
               </Field>
             ) : (
-              <p className="text-[13px] text-muted">El propietario puede todo y su acceso no se cambia.</p>
+              <p className="text-[13px] text-muted">{m.role === "OWNER" ? "El propietario puede todo y su acceso no se cambia." : "El acceso lo cambia el propietario o un administrador."}</p>
             )}
-            {editable && conPermisosExtra(m.role) ? (
+            {m.permisos ? <p className="mt-3 text-[13px] text-muted">Sus interruptores se cambian en la pestaña Permisos.</p> : null}
+            {editable && !m.permisos && conPermisosExtra(m.role) ? (
               <div className="mt-4 space-y-3">
                 <div className="flex items-center justify-between gap-3 text-sm">
                   Plantillas <Switch checked={m.canManageTemplates} onCheckedChange={(v) => update.mutate({ id: m.id, canManageTemplates: v })} label="Puede gestionar plantillas" />

@@ -1,5 +1,6 @@
 "use client";
 
+import { puede as puedeCon } from "@/features/auth/permisos";
 import { useState } from "react";
 import { Check, Pencil, Sparkles, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -75,7 +76,7 @@ function EnUso({ lesson, puede, apagada }: { lesson: Lesson; puede: boolean; apa
  */
 export function LeccionesCard() {
   const account = useActiveAccount();
-  const puede = !!account && DECIDEN.includes(account.role);
+  const decide = !!account && puedeCon(account, "bot", DECIDEN.includes(account.role));
   const { data, isPending } = useLessons();
   const proponer = useProposeLessons();
 
@@ -88,7 +89,7 @@ export function LeccionesCard() {
         title="Lecciones"
         description="Reglas cortas que Redzy usa al responder a tus clientes. Las propone con las correcciones de tu equipo; solo se usan las que tú apruebas."
         action={
-          puede ? (
+          decide ? (
             <Button size="sm" variant="secondary" onClick={() => proponer.mutate()} loading={proponer.isPending}>
               <Sparkles /> Proponer lecciones ahora
             </Button>
@@ -105,7 +106,7 @@ export function LeccionesCard() {
             <h4 className="text-[13px] font-semibold">Por aprobar ({data.pending.length})</h4>
             <ul className="space-y-2">
               {data.pending.map((l) => (
-                <Pendiente key={l.id} lesson={l} puede={puede} />
+                <Pendiente key={l.id} lesson={l} puede={decide} />
               ))}
             </ul>
           </section>
@@ -116,7 +117,7 @@ export function LeccionesCard() {
             <h4 className="text-[13px] font-semibold">Activas ({data.active.length})</h4>
             <ul className="space-y-2">
               {data.active.map((l) => (
-                <EnUso key={l.id} lesson={l} puede={puede} />
+                <EnUso key={l.id} lesson={l} puede={decide} />
               ))}
             </ul>
           </section>
@@ -127,7 +128,7 @@ export function LeccionesCard() {
             <h4 className="text-[13px] font-semibold">Apagadas ({data.disabled.length})</h4>
             <ul className="space-y-2">
               {data.disabled.map((l) => (
-                <EnUso key={l.id} lesson={l} puede={puede} apagada />
+                <EnUso key={l.id} lesson={l} puede={decide} apagada />
               ))}
             </ul>
           </section>

@@ -1,5 +1,6 @@
 "use client";
 
+import { ajustesDePersonalizado } from "@/features/shell/navigation";
 import { useState } from "react";
 import { Building2, Code2, FileText, Filter, MessageCircle, ShieldCheck, Tags, Users } from "lucide-react";
 import { PageContainer } from "@/components/layout/page-header";
@@ -36,11 +37,13 @@ export function SettingsPage({ tabInicial }: { tabInicial?: string }) {
   const veApi = account?.role === "OWNER" || account?.role === "ADMIN";
   // R1 · En el Básico no están «Cuenta y marca», «Embudo» ni «API y webhooks»; se abre en «Equipo».
   const basico = Boolean(account?.basico);
-  const inicial: Tab = basico ? "equipo" : "cuenta";
+  const propias: Tab[] | null = account?.permisos ? ajustesDePersonalizado(account.permisos) : null;
+  const inicial: Tab = propias ? (propias[0] ?? "equipo") : basico ? "equipo" : "cuenta";
   const [elegida, setTab] = useState<Tab | null>(() => TABS.find((t) => t === tabInicial) ?? null);
   const tab = elegida ?? inicial;
-  const tabVisible: Tab = ((tab === "api" || tab === "auditoria") && !veApi) || (basico && (tab === "cuenta" || tab === "embudo" || tab === "api")) ? inicial : tab;
-  const visibles = TABS.filter((t) => !(basico && (t === "cuenta" || t === "embudo" || t === "api")) && !((t === "api" || t === "auditoria") && !veApi));
+  const permitida = (t: Tab) => (propias ? propias.includes(t) : !(basico && (t === "cuenta" || t === "embudo" || t === "api")) && !((t === "api" || t === "auditoria") && !veApi));
+  const tabVisible: Tab = permitida(tab) ? tab : inicial;
+  const visibles = TABS.filter(permitida);
   return (
     <PageContainer className="space-y-5">
       <Titulo sobre={<>{account?.name} · Ajustes</>} titulo={SECCIONES[tabVisible].titulo} resalte={SECCIONES[tabVisible].resalte} />

@@ -1,3 +1,4 @@
+import { leerPermisos } from '../../common/context/permisos.js';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { TenantContext } from '../../common/context/tenant-context.js';
@@ -25,6 +26,7 @@ export class MemberProfileService {
 
   async profile(membershipId: string, { from, to }: { from: Date; to: Date }) {
     const { accountId } = TenantContext.current();
+    const yo = TenantContext.current();
     const member = await this.prisma.membership.findFirst({
       where: { id: membershipId, accountId },
       include: { user: { select: { id: true, name: true, email: true, avatarUrl: true, passwordHash: true, identities: { select: { provider: true, email: true } } } } },
@@ -68,6 +70,8 @@ export class MemberProfileService {
         lastSeenAt: member.lastSeenAt,
         canManageTemplates: member.canManageTemplates,
         canSendBroadcasts: member.canSendBroadcasts,
+        // La ficha la ve quien puede «ver asesores»; los interruptores, solo quien los cambia o la propia persona.
+        permisos: member.role === 'ADVISOR' && (yo.role === 'OWNER' || yo.role === 'ADMIN' || yo.userId === member.userId) ? leerPermisos(member.permisos) : null,
       },
       // Solo «con qué entra»: la contraseña y su huella nunca salen del servidor.
       access: { password: Boolean(member.user.passwordHash), google: identidad('google'), facebook: identidad('facebook') },

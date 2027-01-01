@@ -69,8 +69,9 @@ export interface ManejoDeComposer {
   sugerir: () => void;
 }
 
-export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef }: { conversation: ConversationDetail; readOnly?: boolean; cita?: Message | null; onQuitarCita?: () => void; manejoRef?: Ref<ManejoDeComposer> }) {
-  const [mode, setMode] = useState<Mode>("reply");
+export function Composer({ conversation, readOnly, soloNotas, cita, onQuitarCita, manejoRef }: { conversation: ConversationDetail; readOnly?: boolean; /** Su rol no deja escribir al cliente: solo notas internas. */ soloNotas?: boolean; cita?: Message | null; onQuitarCita?: () => void; manejoRef?: Ref<ManejoDeComposer> }) {
+  const [modoElegido, setMode] = useState<Mode>("reply");
+  const mode: Mode = soloNotas ? "note" : modoElegido;
   // Un borrador por conversación, por modo (respuesta y nota no se mezclan) y por persona del equipo en el mismo equipo.
   const userId = useSession((s) => s.user?.id) ?? "anon";
   const draftKey = (m: Mode) => `redzy.draft.${userId}.${conversation.id}.${m}`;
@@ -261,6 +262,7 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
     const revision = revisarArchivo(file);
     if (!revision.ok) return void toast.error(revision.motivo);
     if (readOnly) return void toast.error("Tienes acceso de solo lectura: no puedes enviar archivos.");
+    if (soloNotas) return void toast.error("Tu rol solo permite notas internas.");
     if (mode !== "reply") return void toast.error("Las notas internas no llevan archivos. Cambia a «Mensaje» para enviarlos.");
     if (!conversation.send.canSend) return void toast.error("Ahora no se puede enviar nada a este chat.");
     if (nuncaEscribio) return void toast.error("Aún no te ha escrito", { description: "Primero envíale una plantilla aprobada." });
@@ -603,6 +605,7 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
         />
       ) : null}
 
+      {soloNotas ? <p className="px-3 pt-2 text-[12px] text-muted">Tu rol no deja responder al cliente: puedes dejar notas internas.</p> : null}
       {mode === "reply" && !conversation.send.canSend ? (
         <div className="p-3">
           <div role="alert" className="flex items-center gap-2 rounded-lg bg-surface-2 px-3 py-2 text-[13px] text-muted">

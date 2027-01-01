@@ -56,8 +56,8 @@ La misma sesión que hoy, con los mismos permisos.
 - El diseño del ingreso se conserva: misma tarjeta, mismo estilo, sumando lo mínimo (capturas antes y después).
 - La respuesta al pedir un código es igual exista o no el correo.
 - El código es de 6 números, vence en 10 minutos, sirve una vez y se anula a los 5 intentos fallidos. Se guarda solo su huella.
-- Topes: 3 códigos por correo cada 15 minutos y 20 al día, y tope por conexión en pedir y en escribir.
-- El código nunca abre una sesión del panel del administrador.
+- Topes: 3 códigos por correo cada 15 minutos y 20 al día (contados aparte para entrar, invitación y registro), y tope por conexión en pedir y en escribir.
+- El código nunca abre una sesión del panel del administrador; mientras las audiencias no estén exigidas, el equipo de la plataforma no entra con código.
 - Un código nunca se escribe en los registros.
 
 ## How it proves it
@@ -101,4 +101,4 @@ Ninguno que bloquee.
 
 ## Riesgo aceptado
 
-Quien conozca un correo puede gastar sus códigos del día y dejarlo sin recibir más hasta mañana; entra con Google, Facebook o contraseña. El paso 2 debe resolverlo antes de quitar la contraseña.
+Quien conozca un correo puede gastar sus códigos de ingreso del día; esa persona entra con Google, Facebook o contraseña. El paso 2 debe resolverlo antes de quitar la contraseña.

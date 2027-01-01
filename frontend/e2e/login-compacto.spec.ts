@@ -8,6 +8,7 @@ test.use({ storageState: { cookies: [], origins: [] } });
 
 test("los accesos alternos se acomodan según el ancho y siguen teniendo su nombre completo", async ({ page }) => {
   await page.goto("/login");
+  await page.getByRole("button", { name: "Entrar con contraseña" }).click();
   const google = page.getByRole("link", { name: "Continuar con Google" });
   const facebook = page.getByRole("link", { name: "Continuar con Facebook" });
   await expect(google).toBeVisible();
@@ -29,6 +30,7 @@ test("los accesos alternos se acomodan según el ancho y siguen teniendo su nomb
 test("en el escritorio el Login cabe en la pantalla sin barra para bajar", async ({ page }) => {
   test.skip(page.viewportSize()!.width < 1024, "En el celular el Login sí se desplaza");
   await page.goto("/login");
+  await page.getByRole("button", { name: "Entrar con contraseña" }).click();
   await expect(page.getByRole("button", { name: "Ingresar" })).toBeVisible();
   await page.waitForTimeout(1500);
   const { alto, ventana } = await page.evaluate(() => ({ alto: document.documentElement.scrollHeight, ventana: window.innerHeight }));

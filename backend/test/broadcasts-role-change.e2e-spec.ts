@@ -7,6 +7,7 @@
  * `MemberChangeGuards` (si alguien quita el registro de `BroadcastsMemberGuard.onModuleInit`, el 409 desaparece y esto falla):
  * R43 no puede fallar abierto en silencio.
  */
+import { sinCodigoDeInvitacion } from './sin-codigo.js';
 import 'dotenv/config';
 import { StandardSchemaValidationPipe, type INestApplication } from '@nestjs/common';
 import { SchedulerRegistry } from '@nestjs/schedule';
@@ -63,6 +64,7 @@ describe('Cambio de cargo con difusiones en curso (R43, e2e)', () => {
     app.use(cookieParser());
     app.useGlobalPipes(new StandardSchemaValidationPipe());
     await app.init();
+    sinCodigoDeInvitacion(app);
     for (const job of app.get(SchedulerRegistry).getCronJobs().values()) void job.stop();
     prisma = app.get(PrismaService);
     await prisma.planLimit.create({ data: { plan: planDePrueba, maxChannels: 5, maxUsers: 20, maxActiveContacts: 100_000 } });
@@ -131,7 +133,7 @@ describe('Cambio de cargo con difusiones en curso (R43, e2e)', () => {
     return String(res.body.inviteUrl).split('/').pop() as string;
   }
   // Quien ya tiene usuario acepta con su contraseña de siempre (la de la plantilla).
-  const accept = (token: string) => request(server()).post('/api/auth/invitations/accept').send({ token, name: 'Persona Invitada', password: 'Redzy2026!' });
+  const accept = (token: string) => request(server()).post('/api/auth/invitations/accept').send({ codigo: '000000', token, name: 'Persona Invitada', password: 'Redzy2026!' });
   const advisorEmail = () => `cargo-a-adv-${suffix}@redzilla.test`;
 
   it('A4: aceptar una invitación con OTRO cargo no se salta la guarda: 409 con el mismo mensaje y el cargo no cambia', async () => {

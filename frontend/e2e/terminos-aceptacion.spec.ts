@@ -63,7 +63,6 @@ test("registro con correo: sin la casilla no se envía nada", async ({ page }, i
   await page.goto("/registro");
   await page.getByLabel("Nombre del negocio").fill("Tienda La Ñapa");
   await page.getByLabel("Correo").fill("ana@ejemplo.co");
-  await page.getByLabel("Contraseña", { exact: true }).fill("ClaveSegura-2026");
   await expect(casilla(page)).not.toBeChecked();
   await revisar(page, "registro", info.project.name);
   await intentarSinAceptarYLuegoAceptando(page, "Crear cuenta", enviados);

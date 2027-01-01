@@ -44,7 +44,7 @@ export class PasswordResetService {
     this.mail.send({
       to: user.email,
       subject: 'Ya tienes una cuenta en Redzy',
-      parrafos: ['Alguien intentó crear una cuenta con este correo, pero ya tienes una. No cambiamos nada.', 'Entra como siempre o, si olvidaste tu contraseña, crea una nueva.'],
+      parrafos: ['Alguien intentó crear una cuenta con este correo, pero ya tienes una. No cambiamos nada.', 'Entra como siempre: con Google o con un código a tu correo. Si usas contraseña y la olvidaste, crea una nueva.'],
       enlaces: [
         { texto: 'Entrar a Redzy', url: `${env().APP_URL}/login` },
         { texto: 'Crear contraseña nueva', url },

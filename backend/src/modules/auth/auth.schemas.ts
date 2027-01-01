@@ -23,7 +23,9 @@ export const acceptInvitationSchema = z.object({
   photo: fotoSchema.optional(),
   token: z.string().min(10),
   name: z.string().trim().min(2),
-  password: z.string().min(10, 'La contraseña debe tener al menos 10 caracteres'),
+  /** El código que llegó al correo invitado. Sin correo configurado en el servidor, vale la contraseña. */
+  codigo: z.string().trim().regex(/^\d{6}$/, 'El código son 6 números').optional(),
+  password: z.string().min(10, 'La contraseña debe tener al menos 10 caracteres').max(200).optional(),
   /** S8 · Solo lo exige la invitación de un dueño; se comprueba en el servicio. */
   termsVersion: z.string().max(40).optional(),
 });
@@ -31,6 +33,12 @@ export type AcceptInvitationInput = z.infer<typeof acceptInvitationSchema>;
 
 export const previewInvitationSchema = z.object({ token: z.string().min(10).max(200) });
 export type PreviewInvitationInput = z.infer<typeof previewInvitationSchema>;
+
+export const seisNumeros = z.string().trim().regex(/^\d{6}$/, 'El código son 6 números');
+export const pedirCodigoSchema = z.object({ email: emailField });
+export type PedirCodigoInput = z.infer<typeof pedirCodigoSchema>;
+export const entrarConCodigoSchema = z.object({ email: emailField, codigo: seisNumeros });
+export type EntrarConCodigoInput = z.infer<typeof entrarConCodigoSchema>;
 
 /** X7 · Segundo factor. El código es de 6 cifras o uno de recuperación (XXXXX-XXXXX). */
 const codigoField = z.string().trim().min(6, 'Escribe el código').max(20, 'El código es demasiado largo');

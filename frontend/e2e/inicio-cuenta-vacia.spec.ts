@@ -39,6 +39,7 @@ async function ingresar(page: Page, correo: string) {
     window.localStorage.setItem("redzy.pwa.push-prompt-seen", "1");
   });
   await page.goto("/login");
+  await page.getByRole("button", { name: "Entrar con contraseña" }).click();
   await page.getByPlaceholder("Correo de Acceso").first().fill(correo);
   await page.getByPlaceholder("Tu contraseña").fill(process.env.E2E_PASSWORD ?? "Redzy2026!");
   await page.getByRole("button", { name: /^(Ingresar|Entrar|Iniciar sesión)/ }).first().click();

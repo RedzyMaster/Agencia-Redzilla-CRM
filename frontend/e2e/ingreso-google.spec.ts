@@ -162,11 +162,12 @@ test("quien ya tiene cuenta con ese correo entra a esa cuenta y no se crea otra"
 test("si no da permiso en Google, vuelve con un mensaje claro y puede intentar con su correo", async ({ page }, info) => {
   google.negar = true;
   await page.goto("/login");
+  await page.getByRole("button", { name: "Entrar con contraseña" }).click();
   await botonGoogle(page).click();
   await expect(page).toHaveURL(/\/login/);
   const aviso = page.getByRole("alert").filter({ hasText: "No diste permiso en Google" });
   await expect(aviso).toBeVisible();
-  await expect(page.getByRole("button", { name: "Ingresar" })).toBeVisible(); // puede intentar con su correo
+  await expect(page.getByRole("button", { name: "Enviarme el código" })).toBeVisible(); // puede intentar con su correo
   await sinDesplazamientoLateral(page);
   await page.waitForTimeout(1500);
   await captura(page, "ingreso-sin-permiso", info.project.name);

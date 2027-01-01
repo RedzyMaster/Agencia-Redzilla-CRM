@@ -25,14 +25,18 @@ import { destinoConPasos } from "../destino-con-pasos";
 import { useAvisoDeGoogle } from "../use-aviso-de-google";
 import { useAvisoDeFacebook } from "../use-aviso-de-facebook";
 import { BotonGoogle } from "./boton-google";
+import { CampoCodigo } from "./campo-codigo";
 import { BotonFacebook } from "./boton-facebook";
 import { useSession } from "../store/session.store";
 
-const schema = z.object({
-  email: z.string().email("Escribe un correo válido"),
-  password: z.string().min(1, "Escribe tu contraseña"),
-});
-type Values = z.infer<typeof schema>;
+const correo = z.string().email("Escribe un correo válido");
+/** Cada paso del ingreso exige solo lo que muestra. */
+const ESQUEMAS = {
+  correo: z.object({ email: correo, password: z.string(), codigo: z.string() }),
+  codigo: z.object({ email: correo, password: z.string(), codigo: z.string().regex(/^\d{6}$/, "Escribe los 6 números") }),
+  clave: z.object({ email: correo, password: z.string().min(1, "Escribe tu contraseña"), codigo: z.string() }),
+};
+type Values = z.infer<typeof ESQUEMAS.correo>;
 
 const DEMO_USERS = [
   { email: "gerente@redzilla.co", label: "Gerente" },
@@ -50,6 +54,8 @@ const TOQUE = "relative after:absolute after:top-1/2 after:left-1/2 after:size-f
 const CAMPO = "group/campo login-chat [&_label]:transition-colors [&_label]:font-semibold [&_label]:text-zinc-700 group-focus-within/campo:[&_label]:text-[color:var(--acento)]";
 const ENTRADA = "h-11 rounded-xl border-border-input bg-white text-zinc-800 placeholder:text-zinc-400 focus:border-(--acento) focus:ring-(--acento)/15";
 const ICONO = "pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted transition-colors group-focus-within/campo:text-(--acento)";
+
+const SECUNDARIO = "inline-flex min-h-9 items-center px-1 text-xs font-medium text-zinc-500 underline-offset-2 hover:text-(--acento) hover:underline max-sm:min-h-11";
 
 export function LoginForm() {
   const router = useRouter();
@@ -69,7 +75,13 @@ export function LoginForm() {
   const [enviandoRec, setEnviandoRec] = useState(false);
   const avisoGoogle = useAvisoDeGoogle(); // A8 · si Google devolvió un problema (negó el permiso, falló…)
   const avisoFacebook = useAvisoDeFacebook(); // A9 · lo mismo con Facebook
-  const form = useForm<Values>({ resolver: zodResolver(schema), defaultValues: { email: "", password: "" } });
+  /** La contraseña es el respaldo: se usa si la persona la pide o si el servidor no puede enviar correos. */
+  const [conClave, setConClave] = useState(false);
+  const [hayCodigo, setHayCodigo] = useState(true);
+  const [pedido, setPedido] = useState(false); // ya se envió el código
+  const [reenvio, setReenvio] = useState<"listo" | "enviando" | "hecho">("listo");
+  const paso = conClave ? "clave" : pedido ? "codigo" : "correo";
+  const form = useForm<Values>({ resolver: zodResolver(ESQUEMAS[paso]), defaultValues: { email: "", password: "", codigo: "" } });
   const formulario = useRef<HTMLFormElement>(null);
   useBotonALaVista(formulario);
 
@@ -81,6 +93,43 @@ export function LoginForm() {
     },
     [],
   );
+
+  useEffect(() => {
+    let vigente = true;
+    // Si no se puede preguntar, se queda el código: pedirlo dirá qué pasa.
+    authService
+      .codigoDisponible()
+      .then((r) => {
+        if (!vigente || r.disponible) return;
+        setHayCodigo(false);
+        setConClave(true);
+      })
+      .catch(() => undefined);
+    return () => {
+      vigente = false;
+    };
+  }, []);
+
+  const cambiarDePaso = (cambios: { conClave?: boolean }) => {
+    setError(null);
+    setPedido(false);
+    setReenvio("listo");
+    form.setValue("codigo", "");
+    form.clearErrors();
+    if (cambios.conClave !== undefined) setConClave(cambios.conClave);
+  };
+
+  const reenviarCodigo = async () => {
+    setError(null);
+    setReenvio("enviando");
+    try {
+      await authService.pedirCodigo(form.getValues("email"));
+      setReenvio("hecho");
+    } catch (e) {
+      setError(mensajeDeError(e));
+      setReenvio("listo");
+    }
+  };
 
   /** [B-4] Marca de «error»: el panel muestra «¡Ups!» y el personaje sacude la cabeza unos segundos. */
   const marcarError = () => {
@@ -97,7 +146,12 @@ export function LoginForm() {
     async (values) => {
       setError(null);
       try {
-        const res = await authService.login(values.email, values.password);
+        if (paso === "correo") {
+          await authService.pedirCodigo(values.email);
+          setPedido(true);
+          return;
+        }
+        const res = paso === "clave" ? await authService.login(values.email, values.password) : await authService.entrarConCodigo(values.email, values.codigo);
         setOk(true);
         // Todo lo que tarda se adelanta mientras corren las animaciones (unos 2,6 s), para que al abrirse las puertas la Bandeja ya esté lista:
         // la sesión se guarda ya, la sección se precarga (en desarrollo, pidiéndola para que se compile) y se piden los chats sin responder.
@@ -195,12 +249,23 @@ export function LoginForm() {
         <Field label="Correo">
           <div className="relative">
             <Mail className={ICONO} strokeWidth={1.75} />
-            <Input type="email" autoComplete="email" placeholder="Correo de Acceso" autoFocus className={cn(ENTRADA, "pl-10")} {...form.register("email")} />
+            <Input type="email" autoComplete="email" placeholder="Correo de Acceso" autoFocus readOnly={paso === "codigo"} className={cn(ENTRADA, "pl-10 read-only:bg-zinc-50 read-only:text-zinc-500")} {...form.register("email")} />
           </div>
           {/* [M-4] El renglón del error siempre ocupa su lugar: así nada se mueve cuando aparece o se quita */}
           <p className="mt-1 h-4 text-xs leading-4 text-danger">{form.formState.errors.email?.message}</p>
         </Field>
       </div>
+      {paso === "codigo" ? (
+        <div className={CAMPO}>
+          <Field label="Código que te enviamos">
+            <CampoCodigo autoFocus enterKeyHint="go" className={ENTRADA} {...form.register("codigo")} />
+            <p className={cn("mt-1 min-h-4 text-xs leading-4", form.formState.errors.codigo ? "text-danger" : "text-zinc-500")}>
+              {form.formState.errors.codigo?.message ?? (reenvio === "hecho" ? "Te enviamos otro. Vale el más reciente." : "Si tu correo tiene cuenta, llega en un momento. Mira en spam.")}
+            </p>
+          </Field>
+        </div>
+      ) : null}
+      {conClave ? (
       <div className={CAMPO} style={{ animationDelay: "320ms" }}>
         <Field label="Contraseña">
           <div className="relative">
@@ -233,6 +298,7 @@ export function LoginForm() {
           </p>
         </Field>
       </div>
+      ) : null}
       {/* [E-3] Enlace de recuperación · [M-4] el mensaje de error comparte este renglón, que no cambia de alto */}
       <div className="flex min-h-9 items-start justify-between gap-3">
         <div className="min-w-0 flex-1 text-left">
@@ -242,17 +308,23 @@ export function LoginForm() {
             </p>
           ) : null}
         </div>
-        <button
-          type="button"
-          onClick={() => {
-            setCorreoRec(form.getValues("email"));
-            setMsgRec(null);
-            setRecuperar(true);
-          }}
-          className={cn("shrink-0 pt-1 text-xs font-medium text-zinc-500 underline-offset-2 hover:text-(--acento) hover:underline", TOQUE)}
-        >
-          ¿Olvidaste tu contraseña?
-        </button>
+        {conClave ? (
+          <button
+            type="button"
+            onClick={() => {
+              setCorreoRec(form.getValues("email"));
+              setMsgRec(null);
+              setRecuperar(true);
+            }}
+            className={cn("shrink-0 pt-1 text-xs font-medium text-zinc-500 underline-offset-2 hover:text-(--acento) hover:underline", TOQUE)}
+          >
+            ¿Olvidaste tu contraseña?
+          </button>
+        ) : paso === "codigo" ? (
+          <button type="button" disabled={reenvio !== "listo"} onClick={() => void reenviarCodigo()} className={cn("shrink-0 pt-1 text-xs font-medium text-zinc-500 underline-offset-2 hover:text-(--acento) hover:underline disabled:opacity-50", TOQUE)}>
+            Reenviar código
+          </button>
+        ) : null}
       </div>
       <div className="login-chat" style={{ animationDelay: "400ms" }}>
         {/* [12] Botón con estados: Ingresar → girando → éxito */}
@@ -269,12 +341,26 @@ export function LoginForm() {
             </>
           ) : enviando ? (
             <>
-              <Loader2 className="size-5 animate-spin" /> Ingresando…
+              <Loader2 className="size-5 animate-spin" /> {paso === "correo" ? "Enviando…" : "Ingresando…"}
             </>
+          ) : paso === "correo" ? (
+            "Enviarme el código"
           ) : (
             "Ingresar"
           )}
         </Button>
+        {hayCodigo ? (
+          <div className="flex flex-wrap justify-center gap-x-4">
+            {paso === "codigo" ? (
+              <button type="button" onClick={() => cambiarDePaso({})} className={SECUNDARIO}>
+                Usar otro correo
+              </button>
+            ) : null}
+            <button type="button" onClick={() => cambiarDePaso({ conClave: !conClave })} className={SECUNDARIO}>
+              {conClave ? "Entrar con un código al correo" : "Entrar con contraseña"}
+            </button>
+          </div>
+        ) : null}
       </div>
       {/* [C-5] Otros accesos */}
       <div className="login-chat" style={{ animationDelay: "440ms" }}>
@@ -322,6 +408,7 @@ export function LoginForm() {
                 key={u.email}
                 className="rounded-md bg-zinc-100 px-2 py-1 text-xs text-zinc-700 hover:bg-zinc-200"
                 onClick={() => {
+                  cambiarDePaso({ conClave: true });
                   form.setValue("email", u.email);
                   form.setValue("password", "Redzy2026!");
                 }}

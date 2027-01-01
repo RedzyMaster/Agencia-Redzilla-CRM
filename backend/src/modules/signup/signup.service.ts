@@ -3,6 +3,7 @@ import type { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { CryptoService } from '../../infrastructure/crypto/crypto.service.js';
 import { MailService } from '../../infrastructure/mail/mail.service.js';
+import { CodigoService, CODIGO_INVALIDO } from '../auth/codigo.service.js';
 import { env } from '../../config/env.js';
 import { AuthService } from '../auth/auth.service.js';
 import { PasswordService } from '../auth/password.service.js';
@@ -28,35 +29,46 @@ export class SignupService {
     private readonly auth: AuthService,
     private readonly resets: PasswordResetService,
     private readonly tenancy: TenancyService,
+    private readonly codigos: CodigoService,
   ) {}
 
-  /** La respuesta es la misma exista o no el correo. */
-  async register(input: RegisterInput) {
-    this.mail.assertEnabled();
-    // Siempre se calcula el hash: así el tiempo de respuesta tampoco delata si el correo existe.
-    const passwordHash = await this.passwords.hash(input.password);
+  /**
+   * La respuesta es la misma exista o no el correo. Devuelve la llave del registro, que solo tiene quien lo pidió: con ella y el
+   * código del correo se crea la cuenta.
+   */
+  async register(input: RegisterInput): Promise<string> {
+    this.codigos.exigirCorreo();
+    const token = this.crypto.randomToken();
     const existing = await this.resets.findByEmail(input.email);
-    if (existing) return this.resets.sendAccountExists(existing);
+    if (existing) {
+      await this.resets.sendAccountExists(existing);
+      return token;
+    }
 
     const ahora = Date.now();
     await this.prisma.pendingSignup.deleteMany({ where: { expiresAt: { lt: new Date(ahora) } } });
-    const token = this.crypto.randomToken();
     const creado = await deAUno(this.prisma, `registro:${input.email}`, async (tx) => {
       const recientes = await tx.pendingSignup.count({ where: { email: input.email, createdAt: { gt: new Date(ahora - VENTANA_DE_CORREOS_MS) } } });
-      if (recientes >= MAX_CORREOS_POR_VENTANA) return false;
-      await tx.pendingSignup.create({
-        data: { email: input.email, businessName: input.businessName, passwordHash, tokenHash: this.crypto.sha256(token), expiresAt: new Date(ahora + VIGENCIA_MS), termsVersion: input.termsVersion, termsAcceptedAt: new Date(ahora) },
+      if (recientes >= MAX_CORREOS_POR_VENTANA) return null;
+      return tx.pendingSignup.create({
+        data: { email: input.email, businessName: input.businessName, tokenHash: this.crypto.sha256(token), expiresAt: new Date(ahora + VIGENCIA_MS), termsVersion: input.termsVersion, termsAcceptedAt: new Date(ahora) },
       });
-      return true;
     });
-    if (!creado) return;
+    if (creado) await this.mandarCodigo(creado);
+    return token;
+  }
+
+  /** «Reenviar código» del registro. Una llave que no es de ningún registro no hace nada, sin decirlo. */
+  async reenviar(token: string) {
+    this.codigos.exigirCorreo();
+    const pending = await this.prisma.pendingSignup.findFirst({ where: { tokenHash: this.crypto.sha256(token), expiresAt: { gt: new Date() } } });
+    if (pending && !pending.passwordHash) await this.mandarCodigo(pending);
+  }
+
+  private async mandarCodigo(pending: { id: string; email: string }) {
+    const codigo = await this.codigos.nuevo(`registro:${pending.id}`, pending.email);
     // Sin nada escrito por quien pide: el correo llega a una dirección que todavía no demostró ser suya.
-    this.mail.send({
-      to: input.email,
-      subject: 'Verifica tu correo para entrar a Redzy',
-      parrafos: ['Alguien pidió crear una cuenta en Redzy con este correo.', 'Toca el botón y escribe la contraseña que elegiste. El enlace sirve una sola vez y vence en 24 horas. Si no fuiste tú, ignora este correo.'],
-      enlaces: [{ texto: 'Verificar mi correo', url: `${env().APP_URL}/registro/verificar#${token}` }],
-    });
+    if (codigo) this.codigos.enviar(pending.email, codigo, 'Para crear tu cuenta en Redzy');
   }
 
   /** A8 · Alguien demostró el correo entrando con Google: sus registros pendientes de ese correo ya no valen. */
@@ -64,13 +76,20 @@ export class SignupService {
     await tx.pendingSignup.deleteMany({ where: { email } });
   }
 
-  /** El enlace prueba que el buzón es suyo; la contraseña, que fue esa persona quien pidió la cuenta. */
+  /** El código prueba que el buzón es suyo; la llave del registro, que es quien pidió la cuenta. */
   async verify(input: VerifyInput) {
     const pending = await this.prisma.pendingSignup.findFirst({ where: { tokenHash: this.crypto.sha256(input.token), expiresAt: { gt: new Date() } } });
     // Sin aceptación guardada (registro de antes de S8) no se crea la cuenta: hay que registrarse otra vez.
-    if (!pending?.termsVersion || !pending.termsAcceptedAt) throw new BadRequestException(ENLACE_INVALIDO);
-    if (!(await this.passwords.verify(input.password, pending.passwordHash))) {
-      throw new BadRequestException('Esa no es la contraseña que elegiste al crear la cuenta. Si no la recuerdas, pide otro enlace.');
+    // Sin registro se responde lo mismo que con un código malo: así no se sabe si el correo ya tenía cuenta.
+    if (!pending?.termsVersion || !pending.termsAcceptedAt) throw new BadRequestException(input.codigo ? CODIGO_INVALIDO : ENLACE_INVALIDO);
+    if (pending.passwordHash) {
+      // Enlaces enviados antes del código.
+      if (!input.password || !(await this.passwords.verify(input.password, pending.passwordHash))) {
+        throw new BadRequestException('Esa no es la contraseña que elegiste al crear la cuenta. Si no la recuerdas, pide otro enlace.');
+      }
+    } else {
+      if (!input.codigo) throw new BadRequestException(CODIGO_INVALIDO);
+      await this.codigos.gastar(`registro:${pending.id}`, input.codigo);
     }
     if (await this.resets.findByEmail(pending.email)) throw new BadRequestException('Ya tienes una cuenta con este correo. Entra con tu contraseña.');
 

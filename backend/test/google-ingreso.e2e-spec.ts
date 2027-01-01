@@ -367,7 +367,7 @@ describe('Ingreso con Google (A8)', () => {
   });
 
   describe('invitaciones a quien entra solo con Google', () => {
-    it('no puede unirse a otro equipo sin contraseña, no se acerca al bloqueo y se le dice cómo seguir', async () => {
+    it('se une a otro equipo con el código de su correo, sin contraseña', async () => {
       const dueno = await crearCuenta('invita-equipo');
       const invitada = await crearCuenta('invitada-google');
       const antes = buzon.filter({ to: invitada.email }).length;
@@ -379,14 +379,14 @@ describe('Ingreso con Google (A8)', () => {
         .expect(201);
       await vi.waitFor(() => expect(buzon.filter({ to: invitada.email }).length).toBeGreaterThan(antes), { timeout: 5000 });
       const token = /\/invitacion\/([A-Za-z0-9_-]+)/.exec(buzon.filter({ to: invitada.email }).at(-1)!.text ?? '')![1]!;
-      for (let i = 0; i < 6; i++) {
-        const res = await post('/auth/invitations/accept', { token, name: 'Invitada', password: 'cualquier-clave-123' }).expect(401);
-        expect(res.body.message).toContain('Google');
-      }
+      const antesDelCodigo = buzon.filter({ to: invitada.email }).length;
+      await post('/auth/invitations/codigo', { token }).expect(202);
+      await vi.waitFor(() => expect(buzon.filter({ to: invitada.email }).length).toBeGreaterThan(antesDelCodigo), { timeout: 5000 });
+      const codigo = /Tu código: (\d{6})/.exec(buzon.filter({ to: invitada.email }).at(-1)!.text ?? '')![1]!;
+      await post('/auth/invitations/accept', { token, name: 'Invitada', codigo }).expect(200);
       const usuario = await prisma.user.findFirstOrThrow({ where: { email: invitada.email } });
-      expect(usuario.failedLoginAttempts).toBe(0);
-      expect(usuario.lockedUntil).toBeNull();
-      expect(await prisma.membership.count({ where: { userId: usuario.id } })).toBe(1);
+      expect(usuario.passwordHash).toBeNull();
+      expect(await prisma.membership.count({ where: { userId: usuario.id } })).toBe(2);
     });
   });
 

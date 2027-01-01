@@ -4,7 +4,7 @@ import type { Response } from 'express';
 import { Public } from '../../common/decorators/auth.decorators.js';
 import { setRefreshCookie } from '../auth/refresh-cookie.js';
 import { SignupService } from './signup.service.js';
-import { registerSchema, verifySchema, type RegisterInput, type VerifyInput } from './signup.schemas.js';
+import { registerSchema, reenviarSchema, verifySchema, type ReenviarInput, type RegisterInput, type VerifyInput } from './signup.schemas.js';
 
 @Controller('auth/register')
 export class SignupController {
@@ -16,7 +16,15 @@ export class SignupController {
   @Post()
   @HttpCode(202)
   async register(@Body({ schema: registerSchema }) body: RegisterInput) {
-    await this.signup.register(body);
+    return { ok: true, registro: await this.signup.register(body) };
+  }
+
+  @Public()
+  @Throttle({ default: { limit: 20, ttl: 3_600_000 } })
+  @Post('codigo')
+  @HttpCode(202)
+  async reenviar(@Body({ schema: reenviarSchema }) body: ReenviarInput) {
+    await this.signup.reenviar(body.token);
     return { ok: true };
   }
 

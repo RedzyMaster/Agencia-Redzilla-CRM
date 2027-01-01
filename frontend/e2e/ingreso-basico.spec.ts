@@ -9,6 +9,23 @@ test.use({ storageState: { cookies: [], origins: [] } });
 /** Que la tarjeta termine su animación de entrada antes de medir. */
 const quieta = (page: Page) => page.locator(".login-tarjeta").first().evaluate((e) => Promise.all(e.getAnimations().map((a) => a.finished)));
 
+test("el ingreso empieza por el correo: pide un código y la contraseña queda como respaldo", async ({ page }) => {
+  await page.route("**/api/auth/codigo", (r) => (r.request().method() === "POST" ? r.fulfill({ status: 202, json: { ok: true } }) : r.continue()));
+  await page.goto("/login");
+  await expect(page.getByPlaceholder("Tu contraseña")).toHaveCount(0);
+  await page.getByPlaceholder("Correo de Acceso").first().fill("alguien@negocio.test");
+  await page.getByRole("button", { name: "Enviarme el código" }).click();
+  const codigo = page.getByLabel("Código de 6 números");
+  await codigo.fill("12 34");
+  await expect(codigo).toHaveValue("1234");
+  await page.getByRole("button", { name: "Ingresar" }).click();
+  await expect(page.getByText("Escribe los 6 números")).toBeVisible();
+  await page.getByRole("button", { name: "Usar otro correo" }).click();
+  await expect(page.getByRole("button", { name: "Enviarme el código" })).toBeVisible();
+  await page.getByRole("button", { name: "Entrar con contraseña" }).click();
+  await expect(page.getByPlaceholder("Tu contraseña")).toBeVisible();
+});
+
 test("no se ofrece entrar por enlace al correo", async ({ page }) => {
   await page.goto("/login");
   await expect(page.getByRole("link", { name: "Continuar con Facebook" })).toBeVisible();
@@ -38,6 +55,7 @@ test("el ingreso solo habla de WhatsApp: sin otros canales, sin API, sin «Plan 
 test("demasiados intentos se explica en español y el mensaje no se corta", async ({ page }) => {
   await page.route("**/api/auth/login", (r) => r.fulfill({ status: 429, json: { statusCode: 429, message: "ThrottlerException: Too Many Requests" } }));
   await page.goto("/login");
+  await page.getByRole("button", { name: "Entrar con contraseña" }).click();
   await page.getByPlaceholder("Correo de Acceso").first().fill("alguien@negocio.test");
   await page.getByPlaceholder("Tu contraseña").fill("ClaveSegura-2026");
   await page.getByRole("button", { name: "Ingresar" }).click();
@@ -49,6 +67,7 @@ test("demasiados intentos se explica en español y el mensaje no se corta", asyn
 test("sin conexión, el aviso sale en español", async ({ page }) => {
   await page.route("**/api/auth/login", (r) => r.abort("failed"));
   await page.goto("/login");
+  await page.getByRole("button", { name: "Entrar con contraseña" }).click();
   await page.getByPlaceholder("Correo de Acceso").first().fill("alguien@negocio.test");
   await page.getByPlaceholder("Tu contraseña").fill("ClaveSegura-2026");
   await page.getByRole("button", { name: "Ingresar" }).click();
@@ -60,6 +79,7 @@ test("sin conexión, el aviso sale en español", async ({ page }) => {
 test("si el servidor está caído (503), el aviso sale en español", async ({ page }) => {
   await page.route("**/api/auth/login", (r) => r.fulfill({ status: 503, json: { statusCode: 503, message: "Service Unavailable" } }));
   await page.goto("/login");
+  await page.getByRole("button", { name: "Entrar con contraseña" }).click();
   await page.getByPlaceholder("Correo de Acceso").first().fill("alguien@negocio.test");
   await page.getByPlaceholder("Tu contraseña").fill("ClaveSegura-2026");
   await page.getByRole("button", { name: "Ingresar" }).click();
@@ -68,6 +88,7 @@ test("si el servidor está caído (503), el aviso sale en español", async ({ pa
 
 test("la contraseña del ingreso no pasa por el corrector del navegador", async ({ page }) => {
   await page.goto("/login");
+  await page.getByRole("button", { name: "Entrar con contraseña" }).click();
   const clave = page.getByPlaceholder("Tu contraseña");
   await expect(clave).toHaveAttribute("spellcheck", "false");
   await expect(clave).toHaveAttribute("autocapitalize", "none");
@@ -89,6 +110,7 @@ test.describe("en celular, el teclado y el zoom", () => {
   test.beforeEach(async ({ page, isMobile }) => {
     test.skip(!isMobile, "Solo aplica al celular");
     await page.goto("/login");
+    await page.getByRole("button", { name: "Entrar con contraseña" }).click();
     await quieta(page);
   });
 
@@ -136,21 +158,22 @@ test("en un celular pequeño, el teclado no saca de la vista el campo que se est
 
 for (const [ruta, campo, boton] of [
   ["/login", "Tu contraseña", "Ingresar"],
-  ["/registro", "Mínimo", "Crear cuenta"],
+  ["/registro", "Correo", "Crear cuenta"],
 ] as const) {
   test(`en celular, con el teclado encima de la página, «${boton}» queda a la vista`, async ({ page, isMobile }) => {
     test.skip(!isMobile, "Solo aplica al celular");
     await page.goto(ruta);
     await quieta(page);
-    if (ruta === "/login") await page.getByPlaceholder(campo).focus();
-    else await page.getByLabel("Contraseña", { exact: true }).focus();
+    if (ruta === "/login") {
+      await page.getByRole("button", { name: "Entrar con contraseña" }).click();
+      await page.getByPlaceholder(campo).focus();
+    } else await page.getByLabel("Correo").focus();
     await abrirTeclado(page);
     await expect.poll(async () => (await page.getByRole("button", { name: boton }).boundingBox())!.y + (await page.getByRole("button", { name: boton }).boundingBox())!.height).toBeLessThanOrEqual(460);
   });
 }
 
 for (const [ruta, campo] of [
-  ["/registro", "Contraseña"],
   ["/registro/verificar#enlace-de-prueba-000000000000000", "Contraseña"],
   ["/clave/nueva#enlace-de-prueba-000000000000000", "Contraseña nueva"],
 ] as const) {
@@ -179,6 +202,7 @@ test("en celular, «Ingresar» sigue a la vista con el teclado abierto", async (
   test.skip(!isMobile, "Solo aplica al celular");
   await page.setViewportSize({ width: page.viewportSize()!.width, height: 460 });
   await page.goto("/login");
+  await page.getByRole("button", { name: "Entrar con contraseña" }).click();
   await quieta(page);
   // Sin bajar la página: el teléfono solo mueve lo justo para mostrar el campo que se está escribiendo.
   await page.getByPlaceholder("Tu contraseña").focus();
@@ -189,6 +213,7 @@ test("en celular, «Ingresar» sigue a la vista con el teclado abierto", async (
 test("en celular, «Recupera tu acceso» sube desde abajo, se ve entera y se cierra", async ({ page, isMobile }) => {
   test.skip(!isMobile, "Solo aplica al celular");
   await page.goto("/login");
+  await page.getByRole("button", { name: "Entrar con contraseña" }).click();
   await quieta(page);
   await page.getByRole("button", { name: "¿Olvidaste tu contraseña?" }).click();
   const ventana = page.getByRole("dialog", { name: "Recuperar contraseña" });
@@ -216,7 +241,6 @@ test("correo ya registrado: la pantalla responde igual que con uno nuevo", async
   await page.goto("/registro");
   await page.getByLabel("Nombre del negocio").fill("Otra Tienda");
   await page.getByLabel("Correo").fill("gerente@redzilla.co");
-  await page.getByLabel("Contraseña", { exact: true }).fill("ClaveSegura-2026");
   await page.getByRole("checkbox", { name: /Acepto los términos/ }).check();
   await page.getByRole("button", { name: "Crear cuenta" }).click();
   await expect(page.getByRole("heading", { name: "Revisa tu correo" })).toBeVisible();

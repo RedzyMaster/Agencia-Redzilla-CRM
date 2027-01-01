@@ -46,7 +46,9 @@ test.describe("Cambiar de cuenta", () => {
     const invitado = await request.post("/api/members/invite", { headers: cabecerasDeLaOtra(), data: { email: USUARIOS.propietario, role: "ADMIN" } });
     expect(invitado.ok(), `invitar (HTTP ${invitado.status()})`).toBe(true);
     const token = ((await invitado.json()) as { inviteUrl: string }).inviteUrl.split("/").pop()!;
-    const aceptado = await request.post("/api/auth/invitations/accept", { data: { token, name: "Daniel", password: CLAVE } });
+    const desde = Date.now();
+    await request.post("/api/auth/invitations/codigo", { data: { token } });
+    const aceptado = await request.post("/api/auth/invitations/accept", { data: { token, name: "Daniel", codigo: await codigoDelCorreo(USUARIOS.propietario, desde) } });
     expect(aceptado.ok(), `aceptar (HTTP ${aceptado.status()})`).toBe(true);
   });
 

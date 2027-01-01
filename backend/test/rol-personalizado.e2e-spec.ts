@@ -1,4 +1,5 @@
 /** Rol «Personalizado»: cada interruptor se cumple en el servidor y cada quien ve su alcance, contra la base de pruebas. */
+import { sinCodigoDeInvitacion } from './sin-codigo.js';
 import request from 'supertest';
 import { randomUUID } from 'node:crypto';
 import { Test } from '@nestjs/testing';
@@ -25,6 +26,7 @@ describe('Rol Personalizado (e2e)', () => {
     app.use(cookieParser());
     app.useGlobalPipes(new StandardSchemaValidationPipe());
     await app.init();
+    sinCodigoDeInvitacion(app);
     prisma = app.get(PrismaService);
   });
 
@@ -194,7 +196,7 @@ describe('Rol Personalizado (e2e)', () => {
     niega((await ana('post', '/members/invite').send({ email: correo, role: 'ADVISOR' })).status);
 
     const token = new URL(url).searchParams.get('token') ?? url.split('/').pop()!;
-    const entra = await request(app.getHttpServer()).post('/auth/invitations/accept').send({ token, name: 'Llega', password: `Clave-${randomUUID()}` }).expect((r) => expect(r.status, JSON.stringify(r.body)).toBeLessThan(300));
+    const entra = await request(app.getHttpServer()).post('/auth/invitations/accept').send({ codigo: '000000', token, name: 'Llega', password: `Clave-${randomUUID()}` }).expect((r) => expect(r.status, JSON.stringify(r.body)).toBeLessThan(300));
     const user = await prisma.user.findFirstOrThrow({ where: { email: correo } });
     usuarios.push(user.id);
     expect((await prisma.membership.findFirstOrThrow({ where: { accountId: c.accountId, userId: user.id } })).permisos).toEqual(dados);
@@ -272,7 +274,7 @@ describe('Rol Personalizado (e2e)', () => {
     const dados = { acciones: [], ve: 'suyos' };
     const url = (await (await c.como('Olga'))('post', '/members/invite').send({ email: c.correo.Caro, role: 'ADVISOR', permisos: dados }).expect((r) => expect(r.status, JSON.stringify(r.body)).toBeLessThan(300))).body.inviteUrl as string;
     const token = new URL(url).searchParams.get('token') ?? url.split('/').pop()!;
-    await request(app.getHttpServer()).post('/auth/invitations/accept').send({ token, name: 'Caro', password: clave }).expect((r) => expect(r.status, JSON.stringify(r.body)).toBeLessThan(300));
+    await request(app.getHttpServer()).post('/auth/invitations/accept').send({ codigo: '000000', token, name: 'Caro', password: clave }).expect((r) => expect(r.status, JSON.stringify(r.body)).toBeLessThan(300));
     expect(await prisma.membership.findUniqueOrThrow({ where: { id: c.miembro.Caro } })).toMatchObject({ isActive: true, permisos: dados, canManageTemplates: false, canSendBroadcasts: false });
   });
 });

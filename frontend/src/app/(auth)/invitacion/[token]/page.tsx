@@ -7,6 +7,9 @@ import { Button } from "@/components/ui/button";
 import { ElegirFoto } from "@/components/ui/elegir-foto";
 import { Field, Input } from "@/components/ui/primitives";
 import { authService } from "@/features/auth/api/auth.service";
+import { CampoCodigo } from "@/features/auth/components/campo-codigo";
+import { CAMPO_ACCESO } from "@/features/auth/components/acceso-marco";
+import { mensajeDeError } from "@/features/auth/mensaje-de-error";
 import { useSession } from "@/features/auth/store/session.store";
 import { CasillaTerminos, FALTA_ACEPTAR } from "@/features/legal/casilla-terminos";
 import { VERSION_TERMINOS } from "@/features/legal/version";
@@ -17,6 +20,11 @@ export default function InvitationPage() {
   const setSession = useSession((s) => s.setSession);
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
+  const [codigo, setCodigo] = useState("");
+  /** Con correo en el servidor se confirma con un código; sin él, con contraseña. */
+  const [conCodigo, setConCodigo] = useState(false);
+  const [correo, setCorreo] = useState("");
+  const [envio, setEnvio] = useState<"sin-pedir" | "enviando" | "enviado">("sin-pedir");
   const [foto, setFoto] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -29,7 +37,12 @@ export default function InvitationPage() {
     let vigente = true;
     authService
       .invitationPreview(token)
-      .then((r) => vigente && setPideTerminos(r.pideTerminos))
+      .then((r) => {
+        if (!vigente) return;
+        setPideTerminos(r.pideTerminos);
+        setConCodigo(!!r.conCodigo);
+        setCorreo(r.correo ?? "");
+      })
       .catch((e) => {
         if (!vigente) return;
         setPideTerminos(false);
@@ -40,17 +53,30 @@ export default function InvitationPage() {
     };
   }, [token]);
 
+  async function pedirCodigo() {
+    setError(null);
+    setEnvio("enviando");
+    try {
+      await authService.pedirCodigoDeInvitacion(token);
+      setEnvio("enviado");
+    } catch (e) {
+      setError(mensajeDeError(e));
+      setEnvio("sin-pedir");
+    }
+  }
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (pideTerminos && !acepto) return setFalta(true);
+    if (conCodigo && codigo.length !== 6) return setError("Pide el código y escribe los 6 números.");
     setLoading(true);
     setError(null);
     try {
-      const res = await authService.acceptInvitation(token, name, password, pideTerminos ? VERSION_TERMINOS : undefined, foto ?? undefined);
+      const res = await authService.acceptInvitation(token, name, conCodigo ? { codigo } : { password }, pideTerminos ? VERSION_TERMINOS : undefined, foto ?? undefined);
       setSession(res.accessToken, res.user);
       router.replace("/bandeja");
     } catch (err) {
-      setError((err as Error).message);
+      setError(mensajeDeError(err));
     } finally {
       setLoading(false);
     }
@@ -61,7 +87,7 @@ export default function InvitationPage() {
       <form onSubmit={submit} className="w-full max-w-sm space-y-4">
         <Logo className="mb-6 h-9" />
         <h1 className="font-display text-2xl font-extrabold">Únete a tu equipo</h1>
-        <p className="text-sm text-muted">Crea tu contraseña para empezar a atender clientes.</p>
+        <p className="text-sm text-muted">{conCodigo ? "Confirma tu correo para empezar a atender clientes." : "Crea tu contraseña para empezar a atender clientes."}</p>
         <div className="space-y-1">
           <ElegirFoto nombre={name} foto={foto} onCambio={setFoto} ocupado={loading} />
           <p className="text-[12px] text-muted">La foto es opcional. Si ya tienes cuenta en Redzy, se queda la que tenías.</p>
@@ -69,9 +95,24 @@ export default function InvitationPage() {
         <Field label="Tu nombre">
           <Input aria-label="Tu nombre" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} required minLength={2} />
         </Field>
-        <Field label="Contraseña" hint="Mínimo 10 caracteres. Si ya tienes cuenta en Redzy, escribe la de siempre.">
-          <Input type="password" aria-label="Contraseña" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={10} />
-        </Field>
+        {conCodigo ? (
+          <div className="space-y-2">
+            {envio === "enviado" ? (
+              <Field label="Código que te enviamos" hint={`Lo enviamos a ${correo}. Vence en 10 minutos; mira en spam.`}>
+                <CampoCodigo autoFocus enterKeyHint="go" value={codigo} onChange={(e) => setCodigo(e.target.value)} className={CAMPO_ACCESO} />
+              </Field>
+            ) : (
+              <p className="text-sm text-muted">Te enviaremos un código a {correo}.</p>
+            )}
+            <Button type="button" variant={envio === "enviado" ? "ghost" : "secondary"} className="h-11 w-full" loading={envio === "enviando"} onClick={() => void pedirCodigo()}>
+              {envio === "enviado" ? "Reenviar código" : "Enviarme el código"}
+            </Button>
+          </div>
+        ) : (
+          <Field label="Contraseña" hint="Mínimo 10 caracteres. Si ya tienes cuenta en Redzy, escribe la de siempre.">
+            <Input type="password" aria-label="Contraseña" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={10} />
+          </Field>
+        )}
         {pideTerminos ? <CasillaTerminos checked={acepto} onChange={(e) => { setAcepto(e.target.checked); setFalta(false); }} error={falta ? FALTA_ACEPTAR : undefined} /> : null}
         {error ? <p className="text-sm text-danger">{error}</p> : null}
         <Button type="submit" variant="primary" size="lg" className="h-11 w-full" loading={loading} disabled={pideTerminos === null}>

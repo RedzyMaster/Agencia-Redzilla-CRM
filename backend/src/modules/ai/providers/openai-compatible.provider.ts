@@ -28,6 +28,8 @@ abstract class OpenAiCompatibleProvider implements AiProvider {
   }
   /** Modelos que «piensan» antes de responder: lo pensado gasta del tope de la respuesta, así que se les pide poco. */
   protected readonly razonan?: RegExp;
+  /** OpenAI cambió el nombre del tope en sus modelos nuevos; los compatibles siguen con el de siempre. */
+  protected readonly tope: 'max_tokens' | 'max_completion_tokens' = 'max_tokens';
   private readonly clients = new Map<string, OpenAI>();
 
   private client(apiKey?: string) {
@@ -49,7 +51,7 @@ abstract class OpenAiCompatibleProvider implements AiProvider {
     try {
       const response = await client.chat.completions.create({
         model: input.model,
-        max_tokens: input.maxTokens,
+        [this.tope]: input.maxTokens,
         ...(this.razonan?.test(input.model) ? { reasoning_effort: 'low' as const } : {}),
         messages: [{ role: 'system', content: system }, ...input.messages],
         ...(input.schema ? { response_format: { type: 'json_object' as const } } : {}),
@@ -79,6 +81,8 @@ abstract class OpenAiCompatibleProvider implements AiProvider {
 export class OpenAiProvider extends OpenAiCompatibleProvider {
   readonly name = 'openai';
   protected readonly baseURL = undefined;
+  protected override readonly tope = 'max_completion_tokens' as const;
+  protected override readonly razonan = /^gpt-([5-9]|[1-9]\d)(?!.*chat)/;
   protected serverEnvKey() {
     return env().OPENAI_API_KEY || undefined;
   }

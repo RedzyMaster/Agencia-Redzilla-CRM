@@ -24,7 +24,7 @@ const PARA_QUE: Record<string, string> = {
   groq: "Contesta a los clientes.",
   gemini: "Lee audios, fotos y PDF, y contesta si Groq falla.",
   openrouter: "Contesta si fallan los anteriores.",
-  openai: "Lee audios, fotos y PDF si Gemini no puede.",
+  openai: "Contesta si Groq y Gemini fallan, y lee audios, fotos y PDF si Gemini no puede. Se cobra a esta llave.",
 };
 const PROVEEDOR: Record<string, string> = { groq: "Groq", gemini: "Gemini", openrouter: "OpenRouter", openai: "OpenAI", anthropic: "Anthropic" };
 

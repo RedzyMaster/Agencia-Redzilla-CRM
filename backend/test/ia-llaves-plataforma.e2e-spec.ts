@@ -77,7 +77,7 @@ describe('IA de la plataforma (HTTP)', () => {
       await prisma.platformAiModel.deleteMany({ where: { provider: 'gemini' } });
       expect(await gemini()).toMatchObject({ model: 'gemini-3.6-flash' });
       await poner('gemini', 'inventado-1').expect(400);
-      await poner('openai', 'gpt-4o-mini').expect(404);
+      await poner('anthropic', 'claude-haiku-5-5').expect(404);
       await poner('gemini', 'gemini-3.8-flash').expect(200);
       expect(await gemini()).toMatchObject({ model: 'gemini-3.8-flash', testModel: 'gemini-3.8-flash' });
       expect(await prisma.platformAiKeyChange.count({ where: { provider: 'gemini', action: 'MODEL', slot: 'gemini-3.8-flash' } })).toBeGreaterThan(0);

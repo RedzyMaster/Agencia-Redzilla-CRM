@@ -7,7 +7,7 @@ import { AI_PROVIDERS, AiProviderError, type AiCallInput, type AiCallResult, typ
 import { computeCostUsd } from './cost.js';
 import { env } from '../../config/env.js';
 import { GeminiReader, type ArchivoParaLeer } from './providers/gemini-reader.js';
-import { MODELO_DE_AUDIO, openaiLee, OpenAiReader } from './providers/openai-reader.js';
+import { modeloQueLee, openaiLee, OpenAiReader } from './providers/openai-reader.js';
 import { platformKeyStore, platformModelStore } from './providers/platform-key-store.js';
 import { startOfDayInZone } from '../../common/time/dia-en-zona.js';
 
@@ -66,6 +66,12 @@ export const DEFAULT_CHAIN: { provider: string; model: string }[] = [
   { provider: 'gemini', model: 'gemini-3.6-flash' },
   { provider: 'openrouter', model: 'nvidia/nemotron-3-ultra-550b-a55b:free' },
 ];
+
+/**
+ * La IA de arranque de pago: solo contesta si alguien puso su llave. No va en DEFAULT_CHAIN porque esa es la cadena que el
+ * cliente ve y guarda, y un paso de pago sin llave propia no se puede guardar.
+ */
+export const DE_PAGO = { provider: 'openai', model: 'gpt-4o-mini' };
 
 // La medianoche de la cuenta vive en `common/time`; se reexporta aquí para quienes ya la importaban de este archivo.
 export { startOfDayInZone };
@@ -126,7 +132,7 @@ export class AiGatewayService {
     }
     const role = roleOfTask(ctx.task);
     const acct = await this.accountAiContext(ctx.accountId);
-    const chain = await this.resolveChain(ctx.accountId, role, acct.internal);
+    const chain = this.conLaDePago(await this.resolveChain(ctx.accountId, role, acct.internal), ctx);
     if (!chain.length) throw new AiUnavailableError(['la IA de arranque no está configurada en el servidor']);
     const platformUsedToday = chain.some((s) => this.usesPlatformKey(s)) ? await this.platformCallsToday(ctx.accountId, acct.timezone) : 0;
     const dailyCap = acct.dailyCap;
@@ -225,7 +231,7 @@ export class AiGatewayService {
         } catch (err) {
           const message = (err as Error).message;
           errors.push(`${step.model}${cand.label}: ${message}`);
-          const usado = step.provider === 'openai' && file.kind === 'audio' ? MODELO_DE_AUDIO : step.model;
+          const usado = step.provider === 'openai' ? modeloQueLee(file.kind, step.model) : step.model;
           await this.record(task, { ...step, model: usado }, null, Date.now() - started, message);
           this.logger.warn(`IA ${step.provider}/${step.model}${cand.label} falló (READ): ${message}`);
         }
@@ -233,6 +239,18 @@ export class AiGatewayService {
     }
     if (skippedByCap > 0 && skippedByCap === errors.length) throw new AiDailyCapExceededError(errors);
     throw new AiUnavailableError(errors);
+  }
+
+  /** Mete la IA de pago antes de los modelos gratuitos de OpenRouter; el trabajo que no cuenta contra el tope no la gasta. */
+  private conLaDePago(chain: ChainStep[], ctx: Parameters<typeof exemptFromCap>[0]): ChainStep[] {
+    if (exemptFromCap(ctx) || !this.providers.get(DE_PAGO.provider)?.hasPlatformKey?.()) return chain;
+    if (chain.some((s) => s.provider === DE_PAGO.provider && !s.key)) return chain;
+    // Con una IA de verdad disponible, la de prueba sobra.
+    const pasos = chain.filter((s) => s.provider !== 'mock');
+    const antes = pasos.findIndex((s) => s.provider === 'openrouter' && !s.key);
+    const paso: ChainStep = { provider: DE_PAGO.provider, model: platformModelStore.get(DE_PAGO.provider) ?? DE_PAGO.model, key: null, isFallback: pasos.length > 0 };
+    pasos.splice(antes < 0 ? pasos.length : antes, 0, paso);
+    return pasos;
   }
 
   /** Pasos de la cuenta para el rol, por posición; sin pasos, la cadena gratuita por defecto con los proveedores que tengan llave de la plataforma. */

@@ -11,8 +11,8 @@ interface Paso {
   role?: 'ATENCION' | 'INTERNO';
 }
 
-/** Tres proveedores con llave de la plataforma, como la cadena gratuita por defecto. */
-const POR_DEFECTO = ['groq', 'gemini', 'openrouter'];
+/** Los proveedores con llave de la plataforma de la cadena por defecto. */
+const POR_DEFECTO = ['groq', 'gemini', 'openai', 'openrouter'];
 
 function setup(opts: { steps?: Paso[]; fails?: string[]; budget?: number | null; spent?: number; platformUsedToday?: number; withoutPlatformKey?: string[]; internal?: boolean; planCap?: number | null; timezone?: string } = {}) {
   const usage: { provider: string; model: string; isFallback: boolean; success: boolean; usesPlatformKey: boolean; countsForCap: boolean }[] = [];
@@ -111,11 +111,11 @@ describe('AiGatewayService (cadena de proveedores)', () => {
     expect(by.p1.call).not.toHaveBeenCalled();
   });
 
-  it('una cuenta sin pasos usa la cadena gratuita por defecto: Groq, Gemini y OpenRouter', async () => {
-    const { gateway, by } = setup({ fails: ['groq', 'gemini'] });
+  it('una cuenta sin pasos usa la cadena gratuita por defecto: Groq, Gemini, OpenAI y OpenRouter', async () => {
+    const { gateway, by } = setup({ fails: ['groq', 'gemini', 'openai'] });
     const r = await gateway.run(ctx, req);
-    expect(r).toMatchObject({ provider: 'openrouter', chainPosition: 2 });
-    for (const p of POR_DEFECTO.slice(0, 2)) expect(by[p].call).toHaveBeenCalledTimes(1);
+    expect(r).toMatchObject({ provider: 'openrouter', chainPosition: 3 });
+    for (const p of POR_DEFECTO.slice(0, 3)) expect(by[p].call).toHaveBeenCalledTimes(1);
   });
 
   it('en la cadena por defecto se omiten los proveedores sin llave de la plataforma', async () => {
@@ -639,5 +639,39 @@ describe('Leer un archivo con OpenAI', () => {
     const m = montar({ withoutPlatformKey: ['gemini'] }, 'video');
     await expect(m.leer()).rejects.toBeInstanceOf(AiUnavailableError);
     expect(m.openai).not.toHaveBeenCalled();
+  });
+});
+
+describe('La llave de OpenAI de la plataforma también contesta', () => {
+  it('detrás de Groq y Gemini y antes de los modelos gratuitos de OpenRouter', async () => {
+    const { gateway } = setup({ fails: ['groq', 'gemini'] });
+    expect(await gateway.run(ctx, req)).toMatchObject({ provider: 'openai', model: 'gpt-4o-mini', chainPosition: 2 });
+  });
+
+  it('no aparece en la cadena que el cliente ve y guarda', async () => {
+    const { gateway } = setup();
+    expect((await gateway.resolveChain('acc')).map((s) => s.provider)).toEqual(['groq', 'gemini', 'openrouter']);
+  });
+
+  it('con la «IA incluida» guardada por la cuenta también va antes de OpenRouter', async () => {
+    const guardada = [{ provider: 'groq', model: 'g' }, { provider: 'gemini', model: 'm' }, { provider: 'openrouter', model: 'o' }];
+    const { gateway } = setup({ steps: guardada, fails: ['groq', 'gemini'] });
+    expect(await gateway.run(ctx, req)).toMatchObject({ provider: 'openai', chainPosition: 2 });
+  });
+
+  it('el trabajo interno que no cuenta contra el tope no gasta la llave de pago', async () => {
+    const { gateway, by } = setup({ fails: ['groq', 'gemini'] });
+    await gateway.run({ accountId: 'acc', task: 'TAG', humanAttended: true }, req);
+    expect(by.openai.call).not.toHaveBeenCalled();
+  });
+
+  it('con solo la llave de OpenAI contesta ella, no la IA de prueba', async () => {
+    const { gateway } = setup({ withoutPlatformKey: ['groq', 'gemini', 'openrouter'], internal: true });
+    expect(await gateway.run(ctx, req)).toMatchObject({ provider: 'openai' });
+  });
+
+  it('sin llave de OpenAI la cadena queda como antes', async () => {
+    const { gateway } = setup({ fails: ['groq', 'gemini'], withoutPlatformKey: ['openai'] });
+    expect(await gateway.run(ctx, req)).toMatchObject({ provider: 'openrouter', chainPosition: 2 });
   });
 });

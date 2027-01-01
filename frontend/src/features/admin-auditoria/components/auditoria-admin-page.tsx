@@ -5,7 +5,8 @@ import { ListFilter } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, Field, Input, Select, Skeleton } from "@/components/ui/primitives";
 import { HojaInferior } from "@/components/ui/hoja-inferior";
-import { PageContainer, PageHeader } from "@/components/layout/page-header";
+import { PageContainer } from "@/components/layout/page-header";
+import { Encabezado } from "@/features/shell/components/encabezado";
 import type { AnotacionDelEquipo, ConsultaAuditoria } from "@/features/admin-tenants/api/admin.service";
 import { useAdminAccounts, useAuditoriaDelEquipo, useFiltrosDeAuditoria } from "@/features/admin-tenants/hooks/use-admin";
 
@@ -109,7 +110,7 @@ export function AuditoriaAdminPage() {
 
   return (
     <PageContainer className="space-y-4">
-      <PageHeader title="Auditoría" description="Lo que el equipo de Redzy hizo sobre cada empresa: quién, cuándo y por qué. Solo lo ve el equipo." />
+      <Encabezado plataforma seccion="Auditoría" titulo="Quién hizo" resalte="qué" detalle="Lo que el equipo de Redzy hizo sobre cada empresa. Solo lo ve el equipo." />
 
       {/* Computador: los filtros en una fila. Celular: un botón que abre la hoja. */}
       <Card className="hidden grid-cols-5 gap-3 p-4 sm:grid">

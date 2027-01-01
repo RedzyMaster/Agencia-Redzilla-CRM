@@ -7,7 +7,8 @@ import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/overlays";
 import { Aviso, Card, Input, Select, Skeleton } from "@/components/ui/primitives";
 import { EmptyState } from "@/components/brand/brand";
-import { PageContainer, PageHeader } from "@/components/layout/page-header";
+import { PageContainer } from "@/components/layout/page-header";
+import { Encabezado } from "@/features/shell/components/encabezado";
 import { cn } from "@/lib/utils";
 import { useChannels } from "@/features/settings/hooks/use-settings";
 import { canalesDeEnvio, diaValido, hoyEnColombia } from "../lib/borrador";
@@ -15,14 +16,14 @@ import { useBroadcasts, useCancelBroadcast, useResumen } from "../hooks/use-broa
 import type { Broadcast, BroadcastStatus, FiltroDelResumen, ResumenDeDifusiones } from "../types";
 import { AccesoDifusiones } from "./acceso-difusiones";
 import { FilaDifusion } from "./fila-difusion";
-import { dolares, entero, personas, RedzyDeDifusion, tarjeta, Titulo } from "./piezas";
+import { dolares, entero, personas, RedzyDeDifusion, tarjeta } from "./piezas";
 
 const NUEVA = "/difusiones/nueva";
 
 export function BroadcastsPage() {
   return (
     <PageContainer className="space-y-4">
-      <AccesoDifusiones sinPermiso={<PageHeader title="Difusiones" description="Mensajes de plantilla a muchas personas a la vez." />}>{() => <Contenido />}</AccesoDifusiones>
+      <AccesoDifusiones sinPermiso={<Encabezado seccion="Difusiones" titulo="Un mensaje," resalte="muchos clientes" />}>{() => <Contenido />}</AccesoDifusiones>
     </PageContainer>
   );
 }
@@ -138,9 +139,10 @@ function Contenido() {
 
   return (
     <>
-      <Titulo
-        inicio="Un mensaje,"
-        rojo="muchos clientes"
+      <Encabezado
+        seccion="Difusiones"
+        titulo="Un mensaje,"
+        resalte="muchos clientes"
         acciones={
           <Button variant="primary" asChild>
             <Link href={NUEVA}>

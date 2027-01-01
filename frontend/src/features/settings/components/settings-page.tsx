@@ -6,7 +6,7 @@ import { Building2, Code2, FileText, Filter, MessageCircle, ShieldCheck, Tags, U
 import { PageContainer } from "@/components/layout/page-header";
 import { useActiveAccount } from "@/features/auth/store/session.store";
 import { AuditoriaTab } from "@/features/audit/components/auditoria-tab";
-import { Titulo } from "@/features/shell/components/piezas-cuenta";
+import { Encabezado } from "@/features/shell/components/encabezado";
 import { cn } from "@/lib/utils";
 import { ApiWebhooksTab } from "./api-webhooks-tab";
 import { ChannelsTab } from "./tabs/canales-tab";
@@ -46,7 +46,7 @@ export function SettingsPage({ tabInicial }: { tabInicial?: string }) {
   const visibles = TABS.filter(permitida);
   return (
     <PageContainer className="space-y-5">
-      <Titulo sobre={<>{account?.name} · Ajustes</>} titulo={SECCIONES[tabVisible].titulo} resalte={SECCIONES[tabVisible].resalte} />
+      <Encabezado seccion="Ajustes" titulo={SECCIONES[tabVisible].titulo} resalte={SECCIONES[tabVisible].resalte} />
       <div role="group" aria-label="Secciones de Ajustes" className="flex max-w-full gap-1 overflow-x-auto border-b border-border">
         {visibles.map((t) => {
           const Icono = SECCIONES[t].icono;

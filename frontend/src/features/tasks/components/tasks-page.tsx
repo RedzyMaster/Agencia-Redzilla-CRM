@@ -7,6 +7,7 @@ import { BarChart3, CircleAlert, ListChecks, Lock, PanelRightClose, PanelRightOp
 import { Button } from "@/components/ui/button";
 import { Card, Input, Segmented, Select, Skeleton } from "@/components/ui/primitives";
 import { PageContainer } from "@/components/layout/page-header";
+import { Encabezado } from "@/features/shell/components/encabezado";
 import { EmptyState } from "@/components/brand/brand";
 import { useActiveAccount, useSession } from "@/features/auth/store/session.store";
 import { useBarra } from "@/features/shell/store/barra.store";
@@ -179,32 +180,27 @@ export function TasksPage() {
 
   return (
     <PageContainer className="space-y-4 max-md:pb-24">
-      <header className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-4">
-          <Anillo hechas={hechasHoy} total={hechasHoy + pendientesHoy} />
-          <div>
-            <h1 className="font-display text-2xl font-bold tracking-tight">
-              {saludo}
-              {nombre ? `, ${nombre}` : ""}
-            </h1>
-            <p className="text-sm text-muted">
-              {pendientesHoy ? `Tienes ${pendientesHoy} ${pendientesHoy === 1 ? "tarea" : "tareas"} por hacer hoy, ${format(ahora, "EEEE d 'de' MMMM", { locale: es })}.` : `Hoy, ${format(ahora, "EEEE d 'de' MMMM", { locale: es })}, no tienes pendientes.`}
-            </p>
-          </div>
-        </div>
-        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-          {veInforme ? (
-            <Button variant="secondary" onClick={() => setInforme(true)}>
-              <BarChart3 /> <span className="sr-only sm:not-sr-only">Estadísticas</span>
-            </Button>
-          ) : null}
-          {puedeEditar ? (
-            <Button variant="primary" onClick={() => setDialogo("nueva")}>
-              <Plus /> Nueva tarea
-            </Button>
-          ) : null}
-        </div>
-      </header>
+      <Encabezado
+        seccion="Seguimientos"
+        titulo={nombre ? `${saludo},` : ""}
+        resalte={nombre ?? saludo}
+        detalle={pendientesHoy ? `Tienes ${pendientesHoy} ${pendientesHoy === 1 ? "tarea" : "tareas"} por hacer hoy, ${format(ahora, "EEEE d 'de' MMMM", { locale: es })}.` : `Hoy, ${format(ahora, "EEEE d 'de' MMMM", { locale: es })}, no tienes pendientes.`}
+        acciones={
+          <>
+            <Anillo hechas={hechasHoy} total={hechasHoy + pendientesHoy} />
+            {veInforme ? (
+              <Button variant="secondary" onClick={() => setInforme(true)}>
+                <BarChart3 /> <span className="sr-only sm:not-sr-only">Estadísticas</span>
+              </Button>
+            ) : null}
+            {puedeEditar ? (
+              <Button variant="primary" onClick={() => setDialogo("nueva")}>
+                <Plus /> Nueva tarea
+              </Button>
+            ) : null}
+          </>
+        }
+      />
 
       <div className={cn("grid items-start gap-4 transition-[grid-template-columns,column-gap] duration-300 ease-out motion-reduce:transition-none", conPanel ? "lg:grid-cols-[minmax(0,1fr)_18.5rem]" : "lg:grid-cols-[minmax(0,1fr)_0rem] lg:gap-x-0")}>
         <div className="@container min-w-0 space-y-4">

@@ -4,7 +4,8 @@ import { useState } from "react";
 import { Bot, ChevronDown, Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Avatar, Badge, Card, CardHeader, Skeleton } from "@/components/ui/primitives";
-import { PageContainer, PageHeader } from "@/components/layout/page-header";
+import { PageContainer } from "@/components/layout/page-header";
+import { Encabezado } from "@/features/shell/components/encabezado";
 import { useActiveAccount } from "@/features/auth/store/session.store";
 import { PRESENCE_COLOR } from "@/features/team";
 import { formatMoney } from "@/lib/format";
@@ -172,11 +173,12 @@ function InformesCompleto() {
 
   return (
     <PageContainer className="space-y-6">
-      <PageHeader
-        title="Informes"
-        description="Cada cifra se compara con el periodo anterior. Ventas reales, no las conversiones que reporta cada red."
-        actions={<SelectorDePeriodo value={period} onChange={setPeriod} />}
-        className="[&>div:last-child]:w-full sm:[&>div:last-child]:w-auto"
+      <Encabezado 
+        seccion="Informes"
+        titulo="Tus resultados,"
+        resalte="listos para mostrar"
+        detalle="Cada cifra se compara con el periodo anterior."
+        acciones={<SelectorDePeriodo value={period} onChange={setPeriod} />}
       />
       {!o ? (
         <Skeleton className="h-96 rounded-2xl" />

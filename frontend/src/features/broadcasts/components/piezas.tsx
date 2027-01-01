@@ -1,11 +1,8 @@
 "use client";
 
 import Image from "next/image";
-import Link from "next/link";
 import type { ReactNode } from "react";
-import { ChevronLeft } from "lucide-react";
 import { Card } from "@/components/ui/primitives";
-import { useActiveAccount } from "@/features/auth/store/session.store";
 import { tarjeta } from "@/features/dashboard/components/resumen/piezas";
 import { cn } from "@/lib/utils";
 
@@ -21,31 +18,6 @@ export type PoseDeDifusion = "llamada" | "meta" | "globos" | "lista" | "cartero"
 /** Las poses ya existentes de Redzy. Es decoración: el texto de al lado ya lo dice todo. */
 export function RedzyDeDifusion({ pose, className }: { pose: PoseDeDifusion; className?: string }) {
   return <Image src={`/redzy/informes/${pose}.webp`} alt="" data-testid={`redzy-${pose}`} width={104} height={104} unoptimized className={cn("size-[76px] shrink-0 object-contain md:size-[96px]", className)} />;
-}
-
-/** Título de dos colores con la línea pequeña arriba («cuenta · Difusiones» o el camino de vuelta). */
-export function Titulo({ inicio, rojo, volver, despues, acciones }: { inicio: string; rojo: string; volver?: string; despues?: string; acciones?: ReactNode }) {
-  const cuenta = useActiveAccount()?.name;
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <div className="min-w-0">
-        <p className="flex flex-wrap items-center gap-x-1 text-[11.5px] font-semibold tracking-wider text-muted uppercase">
-          {volver ? (
-            <Link href={volver} className="inline-flex min-h-8 items-center hover:text-brand">
-              <ChevronLeft className="size-3.5" aria-hidden /> Difusiones
-            </Link>
-          ) : (
-            `${cuenta ?? ""} · Difusiones`
-          )}
-          {despues ? <span>· {despues}</span> : null}
-        </p>
-        <h1 className="font-display text-2xl leading-tight font-extrabold tracking-tight break-words md:text-3xl">
-          {inicio} <span className="text-brand">{rojo}</span>
-        </h1>
-      </div>
-      {acciones ? <div className="flex flex-wrap items-center gap-2">{acciones}</div> : null}
-    </div>
-  );
 }
 
 /** Un bloque de la maqueta: cuadro negro con su letra, título y, a la derecha, la aclaración. */

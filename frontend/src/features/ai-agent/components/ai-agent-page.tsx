@@ -5,7 +5,8 @@ import { Suspense, useEffect, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/primitives";
-import { PageContainer, PageHeader } from "@/components/layout/page-header";
+import { PageContainer } from "@/components/layout/page-header";
+import { Encabezado } from "@/features/shell/components/encabezado";
 import { useActiveAccount } from "@/features/auth/store/session.store";
 import { useMarcarIaRevisada } from "@/features/ayuda/hooks/use-ayuda";
 import { useAgentConfig, useAgentMutations, useAiUsage } from "../hooks/use-ai-agent";
@@ -35,7 +36,7 @@ export function AiAgentPage() {
     // Un asesor no ve instrucciones, llaves ni consumo: solo el entrenamiento, que es lo que se abrió a todos.
     return (
       <PageContainer className="space-y-6">
-        <PageHeader title="Redzy" description="Entrena a Redzy con tus respuestas: propone, y tú envías, corriges o descartas." />
+        <Encabezado seccion="Redzy" titulo="Redzy propone," resalte="tú decides" detalle="Entrénalo con tus respuestas: envías, corriges o descartas." />
         <EntrenamientoCard />
       </PageContainer>
     );
@@ -86,10 +87,12 @@ function AiAgentCompleta() {
 
   return (
     <PageContainer className="space-y-6">
-      <PageHeader
-        title="Redzy"
-        description="Redzy hace dos trabajos: atiende a tus clientes y trabaja por dentro (resume, etiqueta, califica y aprende)."
-        actions={
+      <Encabezado 
+        seccion="Redzy"
+        titulo="Redzy trabaja,"
+        resalte="tú decides"
+        detalle="Atiende a tus clientes y trabaja por dentro: resume, etiqueta, califica y aprende."
+        acciones={
           // Aquí solo se guarda el tope del consumo; cada agente se guarda desde su editor.
           canEdit && activa === "consumo" ? (
             <Button variant="primary" onClick={() => update.mutate(draft, { onSuccess: () => setDraft({}) })} disabled={!dirty} loading={update.isPending}>

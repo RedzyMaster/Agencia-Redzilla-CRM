@@ -9,7 +9,7 @@ import { HojaInferior } from "@/components/ui/hoja-inferior";
 import { Aviso, Badge, Card, CardHeader, Field, Input, Select, Skeleton } from "@/components/ui/primitives";
 import { EmptyState } from "@/components/brand/brand";
 import { descargarArchivo } from "@/features/contacts/descargar-archivo";
-import { Heroe } from "@/features/shell/components/piezas-cuenta";
+import { Heroe } from "@/features/shell/components/encabezado";
 import { useMembers } from "@/features/team";
 import { aCsv } from "@/lib/csv";
 import { fullDate } from "@/lib/format";

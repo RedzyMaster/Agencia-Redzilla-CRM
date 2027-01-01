@@ -5,6 +5,7 @@ import { useState, type KeyboardEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, Skeleton } from "@/components/ui/primitives";
 import { PageContainer } from "@/components/layout/page-header";
+import { Encabezado, FONDO_DEL_HEROE } from "@/features/shell/components/encabezado";
 import { useActiveAccount, useSession } from "@/features/auth/store/session.store";
 import { useQuestions } from "@/features/ai-agent/hooks/use-ai-agent";
 import { useBroadcasts, useBroadcastsAccess } from "@/features/broadcasts/hooks/use-broadcasts";
@@ -64,7 +65,7 @@ function Saludo({ data, compacto }: { data: Resumen; compacto: boolean }) {
   const { pose, frase } = urgente(data.porResponder);
   const primero = data.porResponder.chats[0];
   return (
-    <Card data-testid="saludo" data-compacto={compacto} className={cn(tarjeta, "flex items-center gap-1.5 border-0 bg-linear-115 from-[#1c1c20] via-[#2a1113] to-[#8f1116] p-[18px] text-white md:gap-5 md:px-8 md:py-[26px]", compacto && "max-md:p-3")}>
+    <Card data-testid="saludo" data-compacto={compacto} className={cn(tarjeta, FONDO_DEL_HEROE, "flex items-center gap-1.5 p-[18px] md:gap-5 md:px-8 md:py-[26px]", compacto && "max-md:p-3")}>
       <div className="min-w-0 flex-1">
         <p className="text-sm text-[#f3c6c8]">
           {saludo()}, {user?.name.split(" ")[0]}
@@ -483,7 +484,6 @@ function piesDe(data: Resumen): Record<Pestana, string> {
 /** A1 · El Resumen del Básico: qué atender hoy y cómo va el negocio. El asesor ve solo «Hoy», con lo suyo. */
 export function ResumenBasico() {
   const esAsesor = useActiveAccount()?.role === "ADVISOR";
-  const cuenta = useActiveAccount()?.name;
   const [eleccion, setEleccion] = useState<Eleccion>(SIETE_DIAS);
   const [pestana, setPestana] = useState<Pestana>("hoy");
   const { data, isPending, isError, refetch } = useResumen(eleccion.fechas);
@@ -496,16 +496,8 @@ export function ResumenBasico() {
   const cuando = data?.periodo.unidad === "week" ? "semana" : "día";
   const etiquetas = detalle?.porDia.map((x) => (data?.periodo.unidad === "week" || detalle.porDia.length > 10 ? corta(x.dia) : String(Number(x.dia.slice(8))))) ?? [];
   return (
-    <PageContainer className="min-h-full space-y-3 bg-surface md:space-y-[18px]">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0">
-          <p className="truncate text-[11.5px] font-semibold tracking-wider text-muted uppercase max-md:hidden">{cuenta}</p>
-          <h1 className="font-display text-2xl font-extrabold tracking-tight md:text-4xl">
-            Tu negocio<span className="text-brand">, de un vistazo</span>
-          </h1>
-        </div>
-        <FiltroDeFechas eleccion={eleccion} periodo={data?.periodo} onCambio={setEleccion} />
-      </header>
+    <PageContainer className="space-y-3 md:space-y-[18px]">
+      <Encabezado seccion="Resumen" titulo="Tu negocio," resalte="de un vistazo" acciones={<FiltroDeFechas eleccion={eleccion} periodo={data?.periodo} onCambio={setEleccion} />} />
       {esAsesor ? null : <PrimerosPasos />}
       {isError && !data ? (
         <Card className="flex flex-wrap items-center gap-3 p-5">

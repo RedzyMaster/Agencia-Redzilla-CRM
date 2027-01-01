@@ -19,6 +19,6 @@ export function useRaya() {
     window.addEventListener("resize", medir);
     return () => window.removeEventListener("resize", medir);
   });
-  const raya = medida ? <span aria-hidden className="pointer-events-none absolute bottom-0 h-0.5 rounded-full bg-brand transition-[left,width] duration-[500ms] ease-out" style={{ left: medida.left, width: medida.width }} /> : null;
+  const raya = medida ? <span aria-hidden className="pointer-events-none absolute bottom-0 h-1 bg-brand transition-[left,width] duration-[500ms] ease-out" style={{ left: medida.left, width: medida.width }} /> : null;
   return { lista, raya };
 }

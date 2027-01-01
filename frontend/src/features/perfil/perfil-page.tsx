@@ -14,7 +14,8 @@ import { IconoGoogle } from "@/features/auth/components/canal-icons";
 import { mensajeDeError } from "@/features/auth/mensaje-de-error";
 import { useActiveAccount, useSession } from "@/features/auth/store/session.store";
 import { cambiarTema } from "@/features/shell/cambiar-tema";
-import { BOTON_DEL_HEROE, Cabecera, PestanasDeCuenta, Fila, Heroe, Titulo } from "@/features/shell/components/piezas-cuenta";
+import { BOTON_DEL_HEROE, Encabezado, Heroe } from "@/features/shell/components/encabezado";
+import { Cabecera, PestanasDeCuenta, Fila } from "@/features/shell/components/piezas-cuenta";
 import { useBarra } from "@/features/shell/store/barra.store";
 import { perfilService } from "./api/perfil.service";
 import { CampoWhatsapp } from "./components/campo-whatsapp";
@@ -203,8 +204,8 @@ export function PerfilPage() {
   const falta = esDueno && !user.whatsapp ? "tu WhatsApp para avisos" : !conAcceso ? "una forma de entrar" : null;
   return (
     <PageContainer className="space-y-4">
+      <Encabezado seccion="Perfil" titulo="Hola," resalte={user.name.split(" ")[0]} />
       <PestanasDeCuenta />
-      <Titulo sobre="Tu cuenta · Perfil" titulo="Hola," resalte={user.name.split(" ")[0]} />
       <Heroe
         imagen="/redzy/saluda.webp"
         accion={

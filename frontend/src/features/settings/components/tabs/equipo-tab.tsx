@@ -136,7 +136,10 @@ export function TeamTab() {
     invite.mutate(
       { email: i.email, role: i.role, permisos: { ...(!gestiona ? {} : i.permisos ? { permisos: i.permisos } : { canManageTemplates: i.canManageTemplates, canSendBroadcasts: i.canSendBroadcasts }), ...(i.channelIds?.length ? { channelIds: i.channelIds } : {}) } },
       {
-        onSuccess: (r) => (r.inviteUrl ? setEnlaces([{ correo: i.email, enlace: r.inviteUrl }]) : toast.success(`Le enviamos la invitación a ${i.email}`)),
+        onSuccess: (r) => {
+          if (r.sentTo) toast.success(`Le enviamos la invitación a ${i.email}`);
+          if (r.inviteUrl) setEnlaces([{ correo: i.email, enlace: r.inviteUrl }]);
+        },
         onError: (e) => toast.error(e.message),
       },
     );

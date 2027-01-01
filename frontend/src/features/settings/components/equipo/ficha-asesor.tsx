@@ -232,9 +232,9 @@ export function FichaAsesor({ id, onVolver }: { id: string; onVolver: () => void
   const { data: f, isError, refetch } = useFicha(id, rango.from, rango.to, filtro);
 
   const volver = (
-    <button type="button" onClick={onVolver} className="flex min-h-11 cursor-pointer items-center gap-1.5 text-sm font-bold text-muted hover:text-foreground">
-      <ArrowLeft className="size-4" /> Todos los miembros
-    </button>
+    <Button variant="secondary" className="min-h-11 max-sm:w-full max-sm:justify-start" onClick={onVolver}>
+      <ArrowLeft /> Todos los miembros
+    </Button>
   );
   if (!f)
     return (

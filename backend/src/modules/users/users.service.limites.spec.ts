@@ -97,9 +97,9 @@ describe('equipo · invitaciones por correo de una cuenta registrada sola', () =
     expect(Object.keys(conteo).sort()).toEqual(['accountId', 'createdAt']);
   });
 
-  it('con 29 la envía, anula antes la pendiente de ese correo solo en su cuenta y no devuelve el enlace', async () => {
+  it('con 29 la envía, anula antes la pendiente de ese correo solo en su cuenta y devuelve el enlace para copiarlo', async () => {
     const { service, prisma, mail } = porCorreo(29);
-    await expect(TenantContext.run(ctx, () => service.invite('Otra@x.co', 'ADVISOR'))).resolves.toEqual({ inviteUrl: null, sentTo: 'otra@x.co' });
+    await expect(TenantContext.run(ctx, () => service.invite('Otra@x.co', 'ADVISOR'))).resolves.toEqual({ inviteUrl: expect.stringMatching(/\/invitacion\/t$/), sentTo: 'otra@x.co' });
     expect(prisma.invitation.updateMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ accountId: 'a1', email: 'otra@x.co' }) }));
     expect(mail.send).toHaveBeenCalledOnce();
   });

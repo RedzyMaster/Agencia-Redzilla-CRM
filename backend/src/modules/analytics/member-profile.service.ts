@@ -1,5 +1,6 @@
 import { leerPermisos } from '../../common/context/permisos.js';
 import { Injectable, NotFoundException } from '@nestjs/common';
+import type { ChannelType } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { TenantContext } from '../../common/context/tenant-context.js';
 import { UsersService } from '../users/users.service.js';
@@ -24,7 +25,7 @@ export class MemberProfileService {
     return todos.map((c) => ({ userId: c.assigneeId!, open: c._count._all, waiting: esperando.get(c.assigneeId) ?? 0 }));
   }
 
-  async profile(membershipId: string, { from, to }: { from: Date; to: Date }) {
+  async profile(membershipId: string, { from, to, channelType, channelId }: { from: Date; to: Date; channelType?: ChannelType; channelId?: string }) {
     const { accountId } = TenantContext.current();
     const yo = TenantContext.current();
     const member = await this.prisma.membership.findFirst({
@@ -33,22 +34,29 @@ export class MemberProfileService {
     });
     if (!member) throw new NotFoundException('Esa persona no es de este equipo');
     const userId = member.userId;
-    const abiertos = { accountId, assigneeId: userId, status: { not: 'RESOLVED' as const } };
     const rango = { gte: from, lte: to };
+    // Todos los canales de la cuenta: sirven para el desplegable y para acotar las cifras. Un canal ajeno no está aquí y no cuenta nada.
+    const deLaCuenta = await this.prisma.channelConnection.findMany({
+      where: { accountId },
+      select: { id: true, type: true, name: true, displayIdentifier: true },
+      orderBy: [{ type: 'asc' }, { name: 'asc' }],
+    });
+    const elegidos = channelType || channelId ? deLaCuenta.filter((c) => (!channelType || c.type === channelType) && (!channelId || c.id === channelId)).map((c) => c.id) : null;
+    const delCanal = elegidos ? { channelId: { in: elegidos } } : {};
+    const abiertos = { accountId, assigneeId: userId, status: { not: 'RESOLVED' as const }, ...delCanal };
 
     const [devices, porCanal, waiting, contestados, asignados, antes, changes, nameEditable] = await Promise.all([
       this.prisma.pushSubscription.count({ where: { accountId, userId } }),
       this.prisma.conversation.groupBy({ by: ['channelId'], where: abiertos, _count: { _all: true } }),
       this.prisma.conversation.count({ where: { ...abiertos, awaitingSince: { not: null }, person: { blockedAt: null } } }),
-      this.prisma.message.findMany({ where: { accountId, senderUserId: userId, direction: 'OUTBOUND', type: { not: 'NOTE' }, createdAt: rango }, distinct: ['conversationId'], select: { conversationId: true } }),
-      this.prisma.conversation.findMany({ where: { accountId, assigneeId: userId, createdAt: rango, firstResponseAt: { not: null } }, select: { createdAt: true, firstResponseAt: true } }),
+      this.prisma.message.findMany({ where: { accountId, senderUserId: userId, direction: 'OUTBOUND', type: { not: 'NOTE' }, createdAt: rango, ...(elegidos ? { conversation: delCanal } : {}) }, distinct: ['conversationId'], select: { conversationId: true } }),
+      this.prisma.conversation.findMany({ where: { accountId, assigneeId: userId, createdAt: rango, firstResponseAt: { not: null }, ...delCanal }, select: { createdAt: true, firstResponseAt: true } }),
       // Cómo estaba al empezar el rango: el último cambio de antes.
       this.prisma.presenceLog.findFirst({ where: { accountId, userId, createdAt: { lt: from } }, orderBy: { createdAt: 'desc' }, select: { presence: true } }),
       this.prisma.presenceLog.findMany({ where: { accountId, userId, createdAt: rango }, orderBy: { createdAt: 'desc' }, take: 500, select: { presence: true, createdAt: true } }),
       this.users.nombreEditable(userId),
     ]);
-    const canales = await this.prisma.channelConnection.findMany({ where: { accountId, id: { in: porCanal.map((c) => c.channelId) } }, select: { id: true, type: true } });
-    const tipo = new Map(canales.map((c) => [c.id, c.type]));
+    const tipo = new Map(deLaCuenta.map((c) => [c.id, c.type]));
     const channels = new Map<string, number>();
     for (const c of porCanal) {
       const t = tipo.get(c.channelId) ?? 'OTRO';
@@ -83,6 +91,7 @@ export class MemberProfileService {
         answered: contestados.length,
         responseMinutes: minutos.length ? Math.round(minutos.reduce((s, m) => s + m, 0) / minutos.length) : null,
       },
+      canales: deLaCuenta.map((c) => ({ id: c.id, type: c.type, name: c.name, number: c.displayIdentifier })),
       channels: [...channels].map(([type, count]) => ({ type, count })).sort((a, b) => b.count - a.count),
       connections: { before: antes?.presence ?? null, changes: changes.reverse().map((c) => ({ presence: c.presence, at: c.createdAt })) },
     };

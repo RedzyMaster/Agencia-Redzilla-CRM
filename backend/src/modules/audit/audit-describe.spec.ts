@@ -1,3 +1,5 @@
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { CATEGORIAS, categoriaDe, describirAccion, prefijosDe } from './audit-describe.js';
 
@@ -60,5 +62,31 @@ describe('categorías', () => {
     expect(prefijosDe('etiquetas')).toEqual(['person.tag.']);
     expect(prefijosDe('no-existe')).toBeNull();
     expect(CATEGORIAS.map((c) => c.id)).toContain('redzy');
+  });
+});
+
+describe('describirAccion: sobre quién y qué', () => {
+  it('contactos eliminados: dice cuáles, y a quien no los ve todos no le da nombres', () => {
+    expect(describirAccion('person.deleted', { count: 1, names: ['Ana'] }).texto).toBe('eliminó el contacto «Ana»');
+    const varios = describirAccion('person.deleted', { count: 30, names: Array.from({ length: 30 }, (_, i) => `C${i}`) });
+    expect(varios.texto).toBe('eliminó 30 contactos');
+    expect(varios.detalle[0]!.valor).toMatch(/^C0, C1.*C19 y 10 más$/);
+    const recortado = describirAccion('person.deleted', { count: 1, names: ['Ana'] }, { sinBorrados: true });
+    expect(JSON.stringify(recortado)).not.toContain('Ana');
+  });
+
+  it('persona del equipo eliminada: queda su nombre', () => {
+    expect(describirAccion('member.removed', { name: 'Camilo' }).texto).toBe('eliminó a «Camilo» del equipo');
+  });
+
+  it('ninguna acción que anota el código cae en la frase genérica', () => {
+    const raiz = join(import.meta.dirname, '..');
+    const acciones = new Set<string>();
+    for (const f of readdirSync(raiz, { recursive: true, encoding: 'utf8' })) {
+      if (!f.endsWith('.ts') || f.endsWith('.spec.ts')) continue;
+      for (const m of readFileSync(join(raiz, f), 'utf8').matchAll(/audit\.log\(\s*'([a-z_]+\.[a-z_.]+)'/g)) acciones.add(m[1]!);
+    }
+    expect(acciones.size).toBeGreaterThan(50);
+    expect([...acciones].filter((a) => describirAccion(a, {}).texto.includes('sin descripción'))).toEqual([]);
   });
 });

@@ -840,7 +840,7 @@ export class IdentityService {
     if (!puede(scope, 'eliminarContactos', ['OWNER', 'ADMIN', 'MANAGER'].includes(role))) throw new ForbiddenException('No tienes permiso para eliminar contactos');
     // Con permisos propios solo se borra lo que esa persona ve.
     const loQueVe = scope.permisos ? { AND: [personWhere(scope, {})] } : {};
-    const mine = await this.prisma.person.findMany({ where: { accountId, id: { in: ids }, ...loQueVe }, select: { id: true } });
+    const mine = await this.prisma.person.findMany({ where: { accountId, id: { in: ids }, ...loQueVe }, select: { id: true, name: true } });
     const found = mine.map((p) => p.id);
     if (found.length === 0) return { deleted: 0 };
     await this.prisma.$transaction([
@@ -848,7 +848,8 @@ export class IdentityService {
       this.prisma.person.deleteMany({ where: { accountId, id: { in: found } } }),
     ]);
     // Los ids van en el detalle: en entityId una lista larga (150 contactos ≈ 5 400 caracteres) no cabe en el índice por entidad.
-    await this.audit.log('person.deleted', 'Person', undefined, { count: found.length, ids: found, by: userId });
+    // Los nombres se guardan porque después de borrar ya no hay de dónde sacarlos; el historial dice a quiénes se eliminó.
+    await this.audit.log('person.deleted', 'Person', undefined, { count: found.length, ids: found, names: mine.slice(0, 50).map((p) => p.name), by: userId });
     return { deleted: found.length };
   }
 

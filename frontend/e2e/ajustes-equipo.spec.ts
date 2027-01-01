@@ -99,13 +99,23 @@ test("la ficha de una persona muestra su cuenta, sus cifras por fechas y lo que 
   await main.getByRole("button", { name: "Ver la ficha de Laura Martínez" }).click();
   await expect(main.getByRole("heading", { level: 2, name: "Laura Martínez" })).toBeVisible();
   await expect(main.getByText("gerente@redzilla.co")).toBeVisible();
-  await expect(main.getByText("Correo y contraseña")).toBeVisible();
-  await expect(main.getByTestId("cifra-sin responder")).toBeVisible();
+  await expect(main.getByText("Contraseña", { exact: true })).toHaveCount(0);
+  await expect(main.getByTestId("cifra-esperan respuesta")).toBeVisible();
+  await main.getByLabel("Canal").selectOption("t:WHATSAPP");
+  await expect.poll(() => pedidas.at(-1)?.searchParams.get("channelType")).toBe("WHATSAPP");
   await main.getByRole("button", { name: "30 días" }).click();
   await expect.poll(() => pedidas.length).toBeGreaterThanOrEqual(2);
   const ultima = pedidas.at(-1)!.searchParams;
   expect(Date.parse(ultima.get("to")!) - Date.parse(ultima.get("from")!)).toBeGreaterThan(28 * 86_400_000);
   await main.getByRole("button", { name: "Elegir…" }).click();
+  // Tocar en cualquier parte del campo abre el calendario.
+  await app.evaluate(() => {
+    const w = window as unknown as { abiertos: number };
+    w.abiertos = 0;
+    HTMLInputElement.prototype.showPicker = () => void w.abiertos++;
+  });
+  await main.getByLabel("Desde").click({ position: { x: 20, y: 12 } });
+  expect(await app.evaluate(() => (window as unknown as { abiertos: number }).abiertos)).toBe(1);
   await main.getByLabel("Desde").fill("2026-01-02T08:00");
   await main.getByLabel("Hasta").fill("2026-01-01T08:00");
   await expect(main.getByText("La fecha inicial debe ser anterior a la final.")).toBeVisible();
@@ -117,15 +127,15 @@ test("la ficha de una persona muestra su cuenta, sus cifras por fechas y lo que 
   expect(await app.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
 });
 
-test("desde la ficha se manda el enlace, se cambia nombre, rol y acceso, y el historial respeta las fechas", async ({ app }) => {
+test("desde la ficha se elimina a la persona, se cambia nombre, rol y acceso, y el historial respeta las fechas", async ({ app }) => {
   const enviadas: string[] = [];
   const historial: URL[] = [];
   // Nada se cambia en la cuenta de la demo: se anota lo que la pantalla pide.
-  await app.route(/\/api\/members\/[^/]+(\/name|\/password-reset)?$/, (ruta) => {
+  await app.route(/\/api\/members\/[^/]+(\/name)?$/, (ruta) => {
     const p = ruta.request();
     if (p.method() === "GET") return ruta.fallback();
     enviadas.push(`${p.method()} ${new URL(p.url()).pathname.replace(/members\/[^/]+/, "members/X")} ${p.postData() ?? ""}`);
-    return p.url().endsWith("/password-reset") ? ruta.fulfill({ status: 204 }) : ruta.fulfill({ json: { name: "Otro Nombre" } });
+    return p.method() === "DELETE" ? ruta.fulfill({ status: 204 }) : ruta.fulfill({ json: { name: "Otro Nombre" } });
   });
   app.on("request", (r) => /\/api\/audit\?/.test(r.url()) && historial.push(new URL(r.url())));
   await app.goto("/ajustes?tab=equipo");
@@ -133,7 +143,7 @@ test("desde la ficha se manda el enlace, se cambia nombre, rol y acceso, y el hi
   await main.getByRole("button", { name: "Ver la ficha de Camilo Rojas" }).click();
   await expect.poll(() => historial.length).toBeGreaterThan(0);
   expect(historial[0]!.searchParams.has("actorId") && historial[0]!.searchParams.has("from") && historial[0]!.searchParams.has("to")).toBe(true);
-  await main.getByRole("button", { name: "Enviar cambio" }).click();
+  await expect(main.getByRole("button", { name: "Enviar cambio" })).toHaveCount(0);
   await main.getByRole("button", { name: "Editar nombre" }).click();
   const ventana = app.getByRole("dialog", { name: "Editar nombre" });
   await ventana.getByLabel("Nombre").fill("Otro Nombre");
@@ -142,12 +152,34 @@ test("desde la ficha se manda el enlace, se cambia nombre, rol y acceso, y el hi
   await main.getByLabel("Rol de Camilo Rojas").selectOption("MANAGER");
   await main.getByRole("button", { name: "Desactivar" }).click();
   await app.getByRole("dialog").getByRole("button", { name: "Desactivar" }).click();
+  await main.getByRole("button", { name: "Eliminar del equipo" }).click();
+  await app.getByRole("dialog").getByRole("button", { name: "Eliminar", exact: true }).click();
+  await expect(main.getByRole("button", { name: "Ver la ficha de Camilo Rojas" })).toBeVisible();
   await expect.poll(() => enviadas).toEqual([
-    expect.stringContaining("POST /api/members/X/password-reset"),
     'PATCH /api/members/X/name {"name":"Otro Nombre"}',
     expect.stringContaining('"role":"MANAGER"'),
     expect.stringContaining('"isActive":false'),
+    "DELETE /api/members/X ",
   ]);
+});
+
+test("el historial de la ficha va por páginas de 20 y dice sobre quién fue", async ({ app }) => {
+  await app.route(/\/api\/audit\?/, (ruta) => {
+    const pagina = Number(new URL(ruta.request().url()).searchParams.get("page"));
+    const items = Array.from({ length: pagina === 1 ? 20 : 5 }, (_, i) => ({ id: `${pagina}-${i}`, at: new Date().toISOString(), text: `acción ${pagina}-${i}`, detail: i ? [] : [{ etiqueta: "Contacto", valor: "Ana Gómez" }, { etiqueta: "Repetido", valor: "acción" }] }));
+    return ruta.fulfill({ json: { items, total: 25, nextCursor: null } });
+  });
+  await app.goto("/ajustes?tab=equipo");
+  const main = app.getByRole("main");
+  await main.getByRole("button", { name: "Ver la ficha de Camilo Rojas" }).click();
+  await expect(main.getByText("Página 1 de 2 · 25 acciones")).toBeVisible();
+  await expect(main.getByText("Contacto: Ana Gómez", { exact: true })).toBeVisible();
+  await expect(main.getByRole("button", { name: "Ver más" })).toHaveCount(0);
+  await main.getByRole("button", { name: "Siguiente" }).click();
+  await expect(main.getByText("Página 2 de 2 · 25 acciones")).toBeVisible();
+  await expect(main.getByText("acción 2-4", { exact: false })).toBeVisible();
+  await expect(main.getByRole("button", { name: "Siguiente" })).toBeDisabled();
+  expect(await app.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
 });
 
 test("las etiquetas muestran sus contactos", async ({ app }) => {

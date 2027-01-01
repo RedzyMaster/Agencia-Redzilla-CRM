@@ -46,6 +46,13 @@ export class UsersController {
   }
 
   @AccountScoped('OWNER', 'ADMIN')
+  @Delete(':id')
+  @HttpCode(204)
+  remove(@Param('id') id: string) {
+    return this.users.removeMember(id);
+  }
+
+  @AccountScoped('OWNER', 'ADMIN')
   @Patch(':id/name')
   rename(@Param('id') id: string, @Body({ schema: nombreSchema }) body: z.infer<typeof nombreSchema>) {
     return this.users.renameMember(id, body.name);

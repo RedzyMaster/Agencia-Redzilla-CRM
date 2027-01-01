@@ -73,6 +73,8 @@ describe('AuditService.listForAccount', () => {
   });
   const nuevo = (filas: unknown[] = []) => {
     const prisma = {
+      person: { findMany: vi.fn(async () => [] as unknown[]) },
+      membership: { findMany: vi.fn(async () => [] as unknown[]) },
       auditLog: { findMany: vi.fn(async (_q: { where: Record<string, unknown>; take: number }) => filas) },
       user: { findMany: vi.fn(async () => [{ id: 'u1', name: 'Ana' }]) },
     };
@@ -292,5 +294,34 @@ describe('AuditService.listTeam (G3)', () => {
     const at = new Date('2027-01-10T15:00:00Z');
     await service.listTeam({ take: 10, despuesDe: { at, id: 'x9' } });
     expect(findMany.mock.calls[0][0].where.AND).toContainEqual({ OR: [{ createdAt: { lt: at } }, { createdAt: at, id: { lt: 'x9' } }] });
+  });
+});
+
+describe('AuditService: páginas numeradas y de quién fue cada acción', () => {
+  const fila = (action: string, entity: string, entityId: string, diff: unknown = {}) => ({ id: entityId, createdAt: new Date('2027-01-01T10:00:00Z'), actorId: 'u1', actorKind: 'USER', action, entity, entityId, diff, sourceId: null, sourceName: null });
+  const nuevo = (filas: unknown[]) => {
+    const prisma = {
+      auditLog: { findMany: vi.fn(async (_q: Record<string, unknown>) => filas), count: vi.fn(async () => 45) },
+      user: { findMany: vi.fn(async () => [{ id: 'u1', name: 'Laura' }]) },
+      person: { findMany: vi.fn(async (_q: { where: Record<string, unknown> }) => [{ id: 'p1', name: 'Ana Gómez' }]) },
+      membership: { findMany: vi.fn(async (_q: { where: Record<string, unknown> }) => [{ id: 'm1', user: { name: 'Camilo' } }]) },
+    };
+    return { prisma, svc: new AuditService(prisma as never) };
+  };
+
+  it('con «page» salta las anteriores y dice el total', async () => {
+    const { prisma, svc } = nuevo([]);
+    const res = await svc.listForAccount('a1', { take: 20, page: 3 });
+    expect(prisma.auditLog.findMany.mock.calls[0]![0]).toMatchObject({ skip: 40, take: 21 });
+    expect(res.total).toBe(45);
+  });
+
+  it('nombra al contacto y a la persona del equipo, buscando solo en esta cuenta', async () => {
+    const { prisma, svc } = nuevo([fila('person.tag.added', 'Person', 'p1', { tag: 'VIP' }), fila('member.updated', 'Membership', 'm1', { isActive: false })]);
+    const res = await svc.listForAccount('a1', {});
+    expect(res.items.map((i) => i.text)).toEqual(['puso la etiqueta «VIP» a «Ana Gómez»', 'desactivó a «Camilo»']);
+    expect(prisma.person.findMany.mock.calls[0]![0].where).toMatchObject({ accountId: 'a1', id: { in: ['p1'] } });
+    expect(prisma.membership.findMany.mock.calls[0]![0].where).toMatchObject({ accountId: 'a1', id: { in: ['m1'] } });
+    expect(res).not.toHaveProperty('total');
   });
 });

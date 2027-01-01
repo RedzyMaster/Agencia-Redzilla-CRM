@@ -47,5 +47,7 @@ export const auditService = {
         cursor,
       },
     }),
+  pagina: (f: FiltrosAuditoria, page: number, take: number) =>
+    api.get<{ items: AccionAuditada[]; total: number }>("/audit", { query: { take, page, actorId: f.actorId, from: f.from, to: f.to } }),
   tipos: () => api.get<{ id: string; label: string }[]>("/audit/types"),
 };

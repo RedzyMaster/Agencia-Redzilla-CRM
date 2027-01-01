@@ -66,7 +66,7 @@ describe('Eliminar contactos desde Contactos', () => {
   function conBorrado(role: 'ADMIN' | 'MANAGER' | 'ADVISOR' | 'VIEWER', existentes: string[]) {
     const { service, as, prisma } = setup(role);
     const p = prisma as unknown as Record<string, any>;
-    p.person.findMany = vi.fn(async () => existentes.map((id) => ({ id })));
+    p.person.findMany = vi.fn(async () => existentes.map((id) => ({ id, name: `Contacto ${id}` })));
     p.person.deleteMany = vi.fn(async (a: unknown) => a);
     p.identitySuggestion = { deleteMany: vi.fn(async (a: unknown) => a) };
     p.$transaction = vi.fn(async (ops: unknown[]) => Promise.all(ops));
@@ -78,7 +78,7 @@ describe('Eliminar contactos desde Contactos', () => {
     const { service, as, p } = conBorrado('ADMIN', ['a', 'b']);
     const r = await as(() => service.removeMany(['a', 'b', 'ajeno']));
     expect(r).toEqual({ deleted: 2 });
-    expect(p.person.findMany).toHaveBeenCalledWith({ where: { accountId: 'acc-1', id: { in: ['a', 'b', 'ajeno'] } }, select: { id: true } });
+    expect(p.person.findMany).toHaveBeenCalledWith({ where: { accountId: 'acc-1', id: { in: ['a', 'b', 'ajeno'] } }, select: { id: true, name: true } });
     expect(p.person.deleteMany).toHaveBeenCalledWith({ where: { accountId: 'acc-1', id: { in: ['a', 'b'] } } });
     expect(p.identitySuggestion.deleteMany).toHaveBeenCalled();
   });
@@ -88,7 +88,7 @@ describe('Eliminar contactos desde Contactos', () => {
     const { service, as } = conBorrado('ADMIN', ids);
     await as(() => service.removeMany(ids));
     const log = (service as unknown as { audit: { log: ReturnType<typeof vi.fn> } }).audit.log;
-    expect(log).toHaveBeenCalledWith('person.deleted', 'Person', undefined, { count: 150, ids, by: expect.any(String) });
+    expect(log).toHaveBeenCalledWith('person.deleted', 'Person', undefined, { count: 150, ids, names: ids.slice(0, 50).map((id) => `Contacto ${id}`), by: expect.any(String) });
   });
 
   it('si ninguno es de esta cuenta, no borra nada', async () => {

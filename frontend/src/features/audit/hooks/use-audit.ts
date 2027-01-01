@@ -16,6 +16,12 @@ export function useAuditoria(filtros: FiltrosAuditoria) {
   });
 }
 
+/** Una página numerada del historial (la ficha de una persona). */
+export function usePaginaDeAuditoria(filtros: FiltrosAuditoria, page: number, take: number) {
+  const acc = useSession((s) => s.activeAccountId);
+  return useQuery({ queryKey: ["audit", acc, "pagina", filtros, page, take], queryFn: () => auditService.pagina(filtros, page, take), enabled: !!acc, placeholderData: (antes) => antes });
+}
+
 export function useTiposAuditoria() {
   const acc = useSession((s) => s.activeAccountId);
   return useQuery({ queryKey: ["audit-types", acc], queryFn: auditService.tipos, enabled: !!acc, staleTime: 10 * 60_000 });

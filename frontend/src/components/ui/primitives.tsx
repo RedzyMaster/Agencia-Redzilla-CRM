@@ -4,9 +4,22 @@ import { Avatar as AvatarPrimitive, Switch as SwitchPrimitive, Tooltip as Toolti
 import { useLayoutEffect, useRef, type ComponentProps, type ReactNode } from "react";
 import { cn, initials } from "@/lib/utils";
 
-export function Input({ className, ...props }: ComponentProps<"input">) {
+const CON_CALENDARIO = ["date", "datetime-local", "time", "month"];
+
+export function Input({ className, onClick, ...props }: ComponentProps<"input">) {
   return (
     <input
+      onClick={(e) => {
+        onClick?.(e);
+        // En los campos de fecha, tocar en cualquier parte abre el calendario, no solo el icono.
+        const campo = e.currentTarget;
+        if (!CON_CALENDARIO.includes(campo.type) || campo.disabled || campo.readOnly) return;
+        try {
+          campo.showPicker?.();
+        } catch {
+          /* el navegador no lo permite aquí: queda el icono de siempre */
+        }
+      }}
       className={cn(
         "h-10 w-full rounded-lg border border-border-input bg-surface px-3 max-md:h-11 text-sm text-foreground shadow-card outline-none transition placeholder:text-muted focus:border-brand/50 focus:ring-4 focus:ring-ring/30 disabled:opacity-60",
         className,

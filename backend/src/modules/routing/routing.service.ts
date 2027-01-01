@@ -62,13 +62,13 @@ export class RoutingService implements OnModuleInit {
   /** Quien deja de atender no se queda con clientes esperando: sus chats sin resolver se reparten o quedan «Sin asignar». */
   async soltarChatsDe(accountId: string, userId: string) {
     const m = await this.prisma.membership.findUnique({ where: { accountId_userId: { accountId, userId } }, select: { role: true, isActive: true, channelIds: true } });
-    // Quien sigue atendiendo pero con menos canales solo suelta los chats de los que ya no ve.
+    // Las pestañas abiertas de cualquier miembro activo, observadores incluidos, toman sus canales de ahora.
+    const limite = m?.isActive ? canalesDe(m) : undefined;
+    if (m?.isActive) await this.realtime.ponerCanales(userId, accountId, limite);
+    // Quien sigue atendiendo solo suelta los chats de los canales que ya no ve; el resto los suelta todos.
     const sigue = !!m && m.isActive && m.role !== 'VIEWER';
-    const canales = sigue ? canalesDe(m) : undefined;
-    if (sigue) {
-      await this.realtime.ponerCanales(userId, accountId, canales);
-      if (!canales) return;
-    }
+    if (sigue && !limite) return;
+    const canales = sigue ? limite : undefined;
     for (const id of await this.inbox.sinResolverDe(accountId, userId, canales)) {
       // Uno que falle no deja a los demás con quien ya no atiende.
       await this.pasarAOtro(accountId, id, userId).catch((e) => this.logger.error(`No se pudo soltar el chat ${id}: ${e instanceof Error ? e.message : 'error'}`));

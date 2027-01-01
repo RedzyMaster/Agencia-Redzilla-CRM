@@ -138,6 +138,18 @@ describe('Ajustes: invitaciones y etiquetas', () => {
       await como(sesion, 'patch', `/conversations/${enOtro.id}/messages/${nota.id}`).send({ body: 'cambiada' }).expect(404);
       await como(sesion, 'delete', `/conversations/${enOtro.id}/messages/${nota.id}`).expect(404);
 
+      // Ni mensajes destacados, archivos o llamadas de la otra línea en la ficha del contacto.
+      await prisma.message.create({ data: { accountId: dueno.accountId, conversationId: enOtro.id, direction: 'INBOUND', type: 'TEXT', senderType: 'CONTACT', body: 'mira https://secreto.example.co', starredAt: new Date() } });
+      const llamada = await prisma.call.create({ data: { accountId: dueno.accountId, channelId: otro.id, conversationId: enOtro.id, personId: persona.id, externalId: `canales-call-${marca}`, startedAt: new Date() } });
+      for (const ruta of [`/contacts/${persona.id}/starred`, `/contacts/${persona.id}/media`, `/calls/persona/${persona.id}`]) {
+        const visto = JSON.stringify((await como(sesion, 'get', ruta).expect(200)).body);
+        expect(visto).not.toContain('secreto');
+        expect(visto).not.toContain(llamada.id);
+        expect(JSON.stringify((await como(dueno, 'get', ruta).expect(200)).body)).toMatch(new RegExp(`secreto|${llamada.id}`));
+      }
+      await como(sesion, 'post', `/calls/${llamada.id}/rechazar`).expect(404);
+      await prisma.call.delete({ where: { id: llamada.id } });
+
       // Un cliente suyo escribe por la otra línea: el chat nuevo no se le hereda.
       await prisma.conversation.update({ where: { id: enUno.id }, data: { assigneeId: miembro.userId } });
       await prisma.conversation.delete({ where: { id: enOtro.id } });
@@ -156,11 +168,13 @@ describe('Ajustes: invitaciones y etiquetas', () => {
       expect(pasado.aiState).toBe('HANDED_OFF');
 
       // Aceptar otra invitación con su cuenta ya creada también cambia sus canales.
-      const otra = await invitar(dueno, { email, role: 'MANAGER', channelIds: [uno.id] });
-      if (otra.status === 201) {
-        await http().post('/api/auth/invitations/accept').send({ token: tokenDe(otra.body.inviteUrl), name: 'Con Un Canal', password: 'Redzy2026!nueva' });
-        expect((await prisma.membership.findUniqueOrThrow({ where: { id: miembro.id } })).channelIds).toEqual([uno.id]);
-      }
+      const conChat = await prisma.conversation.update({ where: { id: nuevo.id }, data: { assigneeId: miembro.userId, status: 'OPEN' } });
+      // Quien ya es miembro activo no se vuelve a invitar por la app: la invitación pendiente se crea a mano.
+      const token = `canales-${marca}`;
+      await prisma.invitation.create({ data: { accountId: dueno.accountId, email, role: 'MANAGER', channelIds: [uno.id], invitedById: (await prisma.user.findUniqueOrThrow({ where: { email: 'daniel@redzilla.co' } })).id, tokenHash: createHash('sha256').update(token).digest('hex'), expiresAt: new Date(Date.now() + 86_400_000) } });
+      await http().post('/api/auth/invitations/accept').send({ token, name: 'Con Un Canal', password: 'Redzy2026!nueva' }).expect((r) => expect(r.status).toBeLessThan(300));
+      expect((await prisma.membership.findUniqueOrThrow({ where: { id: miembro.id } })).channelIds).toEqual([uno.id]);
+      expect((await prisma.conversation.findUniqueOrThrow({ where: { id: conChat.id } })).assigneeId).not.toBe(miembro.userId);
 
       // El propietario le abre todos.
       await como(dueno, 'patch', `/members/${miembro.id}`).send({ channelIds: [] }).expect(200);

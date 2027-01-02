@@ -18,7 +18,7 @@ export const authService = {
   entrarConCodigo: (email: string, codigo: string, solicitud: string) => api.post<AuthResponse>("/auth/codigo/entrar", { email, codigo, solicitud }, { noAccount: true }),
   pedirCodigoDeInvitacion: (token: string) => api.post<{ ok: true }>("/auth/invitations/codigo", { token }, { noAccount: true }),
   invitationPreview: (token: string) => api.post<{ pideTerminos: boolean; conCodigo?: boolean; correo?: string }>("/auth/invitations/preview", { token }, { noAccount: true }),
-  acceptInvitation: (token: string, name: string, prueba: { codigo: string } | { password: string }, termsVersion?: string, photo?: string) =>
+  acceptInvitation: (token: string, name: string, prueba: { codigo: string; facebook?: string } | { password: string }, termsVersion?: string, photo?: string) =>
     api.post<AuthResponse>("/auth/invitations/accept", { token, name, ...prueba, termsVersion, photo }, { noAccount: true }),
   register: (datos: { businessName: string; email: string; termsVersion: string }) => api.post<{ ok: true; registro: string }>("/auth/register", datos, { noAccount: true }),
   reenviarCodigoDeRegistro: (token: string) => api.post<{ ok: true }>("/auth/register/codigo", { token }, { noAccount: true }),

@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import type { Request, Response } from 'express';
 import { env } from '../../config/env.js';
-import { ORIGENES, type Origen } from '../google-auth/google-state.js';
+import { ORIGENES, invitacionEnCookie, leerInvitacion, type DeInvitacion, type Origen } from '../google-auth/google-state.js';
 
 /**
  * A9 · Lo que Redzy recuerda entre «ir a Facebook» y «volver de Facebook»: una cookie que solo lee el servidor, de 10 minutos,
@@ -16,18 +16,24 @@ export type { Origen };
 export interface FacebookFlow {
   state: string;
   origen: Origen;
+  invitacion?: DeInvitacion;
 }
 
-export const newFlow = (origen: Origen): FacebookFlow => ({ state: randomBytes(32).toString('base64url'), origen });
+export const newFlow = (origen: Origen, invitacion?: DeInvitacion): FacebookFlow => ({
+  state: randomBytes(32).toString('base64url'),
+  origen,
+  ...(origen === 'invitacion' && invitacion ? { invitacion } : {}),
+});
 
 const BASE64URL = /^[A-Za-z0-9_-]{20,100}$/;
 
 export function parseFlow(raw: unknown): FacebookFlow | null {
   if (typeof raw !== 'string') return null;
   const [state, origen, ...resto] = raw.split('.');
-  if (resto.length || !state || !BASE64URL.test(state)) return null;
+  if (!state || !BASE64URL.test(state)) return null;
   if (!(ORIGENES as readonly string[]).includes(origen ?? '')) return null;
-  return { state, origen: origen as Origen };
+  const extra = leerInvitacion(origen!, resto);
+  return extra && { state, origen: origen as Origen, ...extra };
 }
 
 const opciones = () => ({
@@ -38,6 +44,6 @@ const opciones = () => ({
   path: '/api/auth/facebook',
 });
 
-export const setFlowCookie = (res: Response, flow: FacebookFlow) => res.cookie(FACEBOOK_COOKIE, `${flow.state}.${flow.origen}`, { ...opciones(), maxAge: VIDA_MS });
+export const setFlowCookie = (res: Response, flow: FacebookFlow) => res.cookie(FACEBOOK_COOKIE, `${flow.state}.${flow.origen}${invitacionEnCookie(flow.invitacion)}`, { ...opciones(), maxAge: VIDA_MS });
 export const clearFlowCookie = (res: Response) => res.clearCookie(FACEBOOK_COOKIE, opciones());
 export const readFlow = (req: Request) => parseFlow(req.cookies?.[FACEBOOK_COOKIE]);

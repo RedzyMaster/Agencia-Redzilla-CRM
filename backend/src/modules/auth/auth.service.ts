@@ -1,6 +1,6 @@
 import { leerPermisos, type PermisosPropios } from '../../common/context/permisos.js';
 import { Prisma } from '../../generated/prisma/client.js';
-import { BadRequestException, ConflictException, Injectable, UnauthorizedException } from '@nestjs/common';
+import { HttpException, BadRequestException, ConflictException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { CryptoService } from '../../infrastructure/crypto/crypto.service.js';
@@ -33,6 +33,11 @@ export function conTelefono<T extends { id: string }>(cuentas: T[], lineas: Map<
 
 
 import { esVersionBasica } from '../tenancy/version-basica.js';
+
+/** Por qué no se pudo unir con Google o Facebook; la pantalla lo traduce. */
+export type RechazoDeInvitacion = 'invitacion' | 'otro-correo' | 'otra-cuenta' | 'terminos' | 'no-se-pudo';
+type Identidad = { provider: 'google' | 'facebook'; subject: string };
+type Invitacion = Prisma.InvitationGetPayload<object>;
 
 @Injectable()
 export class AuthService {
@@ -223,6 +228,41 @@ export class AuthService {
     return { pideTerminos: invitation.role === 'OWNER', conCodigo, correo: `${usuario.slice(0, 2)}•••@${dominio}` };
   }
 
+  /**
+   * Unirse con Google o Facebook desde la invitación. El enlace lo conoce también quien invita: solo entra si el correo que
+   * demuestra el proveedor es el invitado. En vez de lanzar, dice por qué no, para que la pantalla lo explique.
+   */
+  async aceptarConIdentidad(token: string, quien: Identidad & { email: string; name: string; photo: string | null }, aceptoTerminos: boolean): Promise<{ refreshToken: string } | { rechazo: RechazoDeInvitacion }> {
+    let invitation: Invitacion;
+    try {
+      invitation = await this.invitacionVigente(token);
+    } catch (e) {
+      if (e instanceof BadRequestException) return { rechazo: 'invitacion' };
+      throw e;
+    }
+    if (invitation.role === 'OWNER' && !aceptoTerminos) return { rechazo: 'terminos' };
+    if (quien.email.toLowerCase() !== invitation.email.toLowerCase()) return { rechazo: 'otro-correo' };
+    const conocido = await findUserByEmail(this.prisma, invitation.email);
+    const unir = await this.identidadPorUnir(quien, conocido?.id);
+    if (unir === 'otra-cuenta') return { rechazo: 'otra-cuenta' };
+    try {
+      const user = await this.unirAlEquipo(invitation, { conocidoId: conocido?.id, name: quien.name, photo: quien.photo, passwordHash: null, identidad: unir });
+      return await this.openSession(user.id);
+    } catch (e) {
+      if (e instanceof HttpException) return { rechazo: 'no-se-pudo' };
+      throw e;
+    }
+  }
+
+  /** Qué identidad hay que unir a la persona: ninguna si ya la tiene; 'otra-cuenta' si choca con otra. */
+  private async identidadPorUnir(quien: Identidad, userId: string | undefined): Promise<Identidad | null | 'otra-cuenta'> {
+    const { provider, subject } = quien;
+    const yaUnida = await this.prisma.authIdentity.findUnique({ where: { provider_subject: { provider, subject } }, select: { userId: true } });
+    if (yaUnida) return yaUnida.userId === userId ? null : 'otra-cuenta';
+    if (userId && (await this.prisma.authIdentity.findUnique({ where: { userId_provider: { userId, provider } }, select: { id: true } }))) return 'otra-cuenta';
+    return { provider, subject };
+  }
+
   async acceptInvitation(input: AcceptInvitationInput) {
     const invitation = await this.invitacionVigente(input.token);
     // S8 · El dueño es quien contrata: no entra sin aceptar. A los asesores no se les pide.
@@ -231,12 +271,25 @@ export class AuthService {
     // Quien ya tiene usuario debe demostrar que es esa persona: el enlace lo conoce también quien invita.
     const conocido = await findUserByEmail(this.prisma, invitation.email);
     let passwordHash: string | null = null;
+    let identidad: Identidad | null = null;
+    let pendiente: string | undefined;
     if (this.codigos?.disponible) {
+      // Quien viene de Facebook: se recuerda antes de gastar el código, para no quemarlo si el enlace de Facebook venció.
+      const facebook = input.facebook
+        ? await this.prisma.pendingFacebookSignup.findFirst({ where: { tokenHash: this.crypto.sha256(input.facebook), expiresAt: { gt: new Date() } }, select: { id: true, subject: true } })
+        : null;
+      if (input.facebook && !facebook) throw new BadRequestException('La conexión con Facebook venció. Pulsa «Continuar con Facebook» otra vez.');
       // La misma regla que en el ingreso: a un operador no se le abre sesión con un número de 6 cifras.
       if (conocido && this.sinIngresoConCodigo(conocido)) throw new BadRequestException('Este correo es del equipo de la plataforma: pide que inviten otro correo.');
       // El enlace lo conoce también quien invita: solo el código prueba que el buzón es de quien acepta.
       if (!input.codigo) throw new BadRequestException('Pide el código que enviamos al correo invitado y escríbelo');
       await this.codigos.gastar(`invitacion:${invitation.id}`, input.codigo);
+      if (facebook) {
+        const unir = await this.identidadPorUnir({ provider: 'facebook', subject: facebook.subject }, conocido?.id);
+        if (unir === 'otra-cuenta') throw new BadRequestException('Ese Facebook o ese correo ya están unidos a otra cuenta. Únete sin Facebook.');
+        identidad = unir;
+        pendiente = facebook.id;
+      }
     } else {
       // Sin correo en el servidor no hay código: vale la contraseña, como antes.
       if (!input.password) throw new BadRequestException('Escribe una contraseña');
@@ -247,13 +300,27 @@ export class AuthService {
       if (conocido) await this.checkPassword(conocido, input.password, 'Ya tienes una cuenta en Redzy: escribe tu contraseña de siempre para unirte.');
       passwordHash = await this.passwords.hash(input.password);
     }
+    const user = await this.unirAlEquipo(invitation, { conocidoId: conocido?.id, name: input.name, photo: input.photo, passwordHash, identidad, pendienteDeFacebook: pendiente });
+    return this.issueTokens(user.id);
+  }
+
+  /** Lo que pasa al aceptar, ya demostrado quién es: crea o reutiliza a la persona y la deja en el equipo. */
+  private async unirAlEquipo(
+    invitation: Invitacion,
+    datos: { conocidoId?: string; name: string; photo?: string | null; passwordHash: string | null; identidad: Identidad | null; pendienteDeFacebook?: string },
+  ) {
+    const aceptaTerminos = invitation.role === 'OWNER';
     const user = await this.prisma.$transaction(async (tx) => {
       const existing = await findUserByEmail(tx, invitation.email);
       // Se creó entre la comprobación y ahora: no se abre sesión sin haber visto su contraseña.
-      if (existing && existing.id !== conocido?.id) throw new ConflictException('Vuelve a intentarlo');
+      if (existing && existing.id !== datos.conocidoId) throw new ConflictException('Vuelve a intentarlo');
       const u =
         existing ??
-        (await tx.user.create({ data: { email: invitation.email, name: input.name, passwordHash, avatarUrl: input.photo } }));
+        (await tx.user.create({ data: { email: invitation.email, name: datos.name, passwordHash: datos.passwordHash, avatarUrl: datos.photo } }));
+      // La foto del proveedor solo llena el hueco: nunca pisa la que la persona ya tenga.
+      if (existing && datos.identidad && datos.photo && !existing.avatarUrl) await tx.user.update({ where: { id: u.id }, data: { avatarUrl: datos.photo } });
+      if (datos.identidad) await tx.authIdentity.create({ data: { userId: u.id, ...datos.identidad, email: invitation.email } });
+      if (datos.pendienteDeFacebook) await tx.pendingFacebookSignup.deleteMany({ where: { id: datos.pendienteDeFacebook } });
       // R43: aceptar una invitación a alguien que ya es miembro puede cambiarle el cargo; pasa por la misma guarda que
       // `PATCH /members/:id` (solo si el cargo cambia de verdad).
       const current = existing ? await tx.membership.findUnique({ where: { accountId_userId: { accountId: invitation.accountId, userId: existing.id } }, select: { role: true, isActive: true } }) : null;
@@ -290,7 +357,7 @@ export class AuthService {
     });
     // Aceptar como observador a quien ya atendía: sus chats no se quedan con esa persona.
     if (invitation.role === 'VIEWER' || invitation.channelIds?.length) await this.guards.memberLeft(invitation.accountId, user.id);
-    return this.issueTokens(user.id);
+    return user;
   }
 
   /** Perfil del usuario con sus cuentas (para el selector de cuenta y la marca). */

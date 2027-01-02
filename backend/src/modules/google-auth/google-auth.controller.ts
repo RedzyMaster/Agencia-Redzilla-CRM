@@ -6,11 +6,12 @@ import { Public } from '../../common/decorators/auth.decorators.js';
 import { setRefreshCookie } from '../auth/refresh-cookie.js';
 import { GoogleAuthService, type CodigoError } from './google-auth.service.js';
 import { completeSchema, pendingSchema, startQuerySchema, type CompleteInput, type PendingInput, type StartQuery } from './google-auth.schemas.js';
+import { deInvitacion } from '../google-auth/google-state.js';
 import { clearFlowCookie, readFlow, setFlowCookie, type Origen } from './google-state.js';
 
 /** Pantallas de Redzy, fijas: la vuelta de Google nunca va a una dirección que llegue en la petición. */
 const destino = (ruta: string) => `${env().APP_URL.replace(/\/$/, '')}${ruta}`;
-const pantallaDeError = (origen: Origen, codigo: CodigoError) => destino(`/${origen}?google=${codigo}`);
+const pantallaDeError = (origen: Origen, codigo: CodigoError, invitacion?: string) => destino(`/${origen}${origen === 'invitacion' ? `/${invitacion}` : ''}?google=${codigo}`);
 
 @Controller('auth/google')
 export class GoogleAuthController {
@@ -21,8 +22,8 @@ export class GoogleAuthController {
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
   @Get('start')
   start(@Query({ schema: startQuerySchema }) q: StartQuery, @Res() res: Response) {
-    const inicio = this.google.start(q.from);
-    if (!inicio) return res.redirect(302, pantallaDeError(q.from, 'no-disponible'));
+    const inicio = this.google.start(q.from, deInvitacion(q));
+    if (!inicio) return res.redirect(302, pantallaDeError(q.from, 'no-disponible', q.invitacion));
     setFlowCookie(res, inicio.flow);
     return res.redirect(302, inicio.url);
   }
@@ -38,7 +39,7 @@ export class GoogleAuthController {
     const texto = (v: unknown) => (typeof v === 'string' ? v.slice(0, 2048) : undefined);
     const vuelta = await this.google.callback({ code: texto(q.code), state: texto(q.state), error: texto(q.error) }, flow);
     const origen = flow?.origen ?? 'login';
-    if (vuelta.tipo === 'error') return res.redirect(302, pantallaDeError(origen, vuelta.codigo));
+    if (vuelta.tipo === 'error') return res.redirect(302, pantallaDeError(origen, vuelta.codigo, flow?.invitacion?.token));
     if (vuelta.tipo === 'nueva') return res.redirect(302, destino(`/registro/google#${vuelta.token}`));
     setRefreshCookie(res, vuelta.refreshToken);
     return res.redirect(302, destino('/ingreso/google'));

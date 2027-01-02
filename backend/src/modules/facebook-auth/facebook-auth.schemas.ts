@@ -1,8 +1,9 @@
 import { z } from 'zod';
 import { versionAceptada } from '../legal/aceptacion.js';
 import { ORIGENES } from './facebook-state.js';
+import { conInvitacion, consultaDeInicio } from '../google-auth/google-state.js';
 
-export const startQuerySchema = z.object({ from: z.enum(ORIGENES).default('login') });
+export const startQuerySchema = z.object({ from: z.enum(ORIGENES).default('login'), ...consultaDeInicio }).refine(conInvitacion, 'Falta la invitación');
 export type StartQuery = z.infer<typeof startQuerySchema>;
 
 const token = z.string().min(10).max(200);

@@ -43,7 +43,12 @@ describe('Ingreso con Facebook (A9)', () => {
   let idFb = Date.now() * 100;
 
   const desde = () => `10.9.${Math.floor(ip / 250)}.${(ip++ % 250) + 1}`;
-  const post = (ruta: string, cuerpo: object, ipDe = desde()) => request(app.getHttpServer()).post(`/api${ruta}`).set('x-forwarded-for', ipDe).send(cuerpo);
+  const postSinCookie = (ruta: string, cuerpo: object, ipDe = desde()) => request(app.getHttpServer()).post(`/api${ruta}`).set('x-forwarded-for', ipDe).send(cuerpo);
+  /** El mismo navegador que volvió de Facebook: lleva anotada la llave que manda. Otro navegador se prueba con `postSinCookie`. */
+  const post = (ruta: string, cuerpo: { token?: string }, ipDe = desde()) => {
+    const req = postSinCookie(ruta, cuerpo, ipDe);
+    return ruta.startsWith('/auth/facebook/') ? req.set('cookie', `redzy_reg_facebook=${cuerpo.token}`) : req;
+  };
   const get = (ruta: string, ipDe = desde()) => request(app.getHttpServer()).get(`/api${ruta}`).set('x-forwarded-for', ipDe);
   const cookieDe = (res: request.Response, nombre: string) => ((res.headers['set-cookie'] as unknown as string[] | undefined) ?? []).find((c) => c.startsWith(`${nombre}=`));
 
@@ -252,6 +257,62 @@ describe('Ingreso con Facebook (A9)', () => {
     it('«confirmar» sin haber pedido el código no sirve', async () => {
       const { token } = await pendiente('sin-pedir');
       await post('/auth/facebook/confirm', { token, code: '123456', termsVersion: VERSION_TERMINOS }).expect(400);
+    });
+  });
+
+  describe('el enlace solo sirve en el navegador que entró con Facebook', () => {
+    it('quien recibe el enlace de otra persona no puede unirle su Facebook: ni ver, ni pedir código, ni confirmar', async () => {
+      const victima = await prisma.user.create({ data: { email: correoDe('enlace-ajeno'), name: 'Víctima', passwordHash: 'hash' } });
+      const { perfil, token } = await pendiente('siembra'); // el atacante entra con SU Facebook y copia el enlace
+      for (const cookie of ['', `redzy_reg_facebook=${'x'.repeat(43)}`, `redzy_inv_terminos=${token}`]) {
+        const otro = (ruta: string, cuerpo: object) => postSinCookie(ruta, cuerpo).set('cookie', cookie);
+        await otro('/auth/facebook/pending', { token }).expect(400);
+        await otro('/auth/facebook/code', { token, email: victima.email, businessName: 'Negocio' }).expect(400);
+        await otro('/auth/facebook/confirm', { token, code: '123456', termsVersion: VERSION_TERMINOS }).expect(400);
+      }
+      await new Promise((r) => setTimeout(r, 300));
+      expect(buzon.filter({ to: victima.email })).toHaveLength(0);
+      expect(await prisma.authIdentity.count({ where: { provider: 'facebook', subject: perfil.id as string } })).toBe(0);
+    });
+
+    it('la anotación de la invitación deja ver los datos, pero no pedir código ni confirmar', async () => {
+      const { token } = await pendiente('con-invitacion');
+      const conInvitacion = (ruta: string, cuerpo: object) => postSinCookie(ruta, cuerpo).set('cookie', `redzy_inv_facebook=${token}`);
+      await conInvitacion('/auth/facebook/pending', { token }).expect(200);
+      await conInvitacion('/auth/facebook/code', { token, email: correoDe('con-invitacion'), businessName: 'Negocio' }).expect(400);
+      // Con el código ya pedido desde el navegador bueno, para que el rechazo sea por la anotación y no por falta de código.
+      await post('/auth/facebook/code', { token, email: correoDe('con-invitacion'), businessName: 'Negocio' }).expect(200);
+      const code = await ultimoCodigo(correoDe('con-invitacion'));
+      const res = await conInvitacion('/auth/facebook/confirm', { token, code, termsVersion: VERSION_TERMINOS }).expect(400);
+      expect(res.body.message).toContain('no es válido en este navegador');
+    });
+
+    it('aun con el código bueno, confirmar desde otro navegador no une ni entra', async () => {
+      const victima = await prisma.user.create({ data: { email: correoDe('con-codigo'), name: 'Víctima', passwordHash: 'hash' } });
+      const { token } = await pendiente('siembra-codigo');
+      await post('/auth/facebook/code', { token, email: victima.email, businessName: 'Negocio' }).expect(200);
+      const code = await ultimoCodigo(victima.email);
+      const res = await postSinCookie('/auth/facebook/confirm', { token, code, termsVersion: VERSION_TERMINOS });
+      expect(await prisma.authIdentity.count({ where: { userId: victima.id } })).toBe(0);
+      expect(res.status).toBe(400);
+      expect(cookieDe(res, 'redzy_rt')).toBeUndefined();
+    });
+
+    it('la vuelta de Facebook anota la llave en una cookie que solo lee el servidor, con esa sirve y al entrar se borra', async () => {
+      const email = correoDe('mi-navegador');
+      const res = await volver(persona('mi-navegador'));
+      const token = tokenDe(res);
+      const cookie = cookieDe(res, 'redzy_reg_facebook')!;
+      expect(cookie).toContain('HttpOnly');
+      expect(cookie).toContain('SameSite=Lax');
+      expect(cookie).toContain('Path=/api/auth');
+      expect(cookie).toContain('Max-Age=900');
+      const mio = (ruta: string, cuerpo: object) => postSinCookie(ruta, cuerpo).set('cookie', cookie.split(';')[0]!);
+      await mio('/auth/facebook/pending', { token }).expect(200);
+      await mio('/auth/facebook/code', { token, email, businessName: 'Negocio' }).expect(200);
+      const code = await ultimoCodigo(email);
+      const fin = await mio('/auth/facebook/confirm', { token, code, termsVersion: VERSION_TERMINOS }).expect(200);
+      expect(cookieDe(fin, 'redzy_reg_facebook')).toMatch(/Expires=Thu, 01 Jan 1970/);
     });
   });
 

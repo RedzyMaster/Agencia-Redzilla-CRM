@@ -11,9 +11,8 @@ test("se personaliza a un asesor, se ve como él y se le devuelve el rol", async
   const main = app.getByRole("main");
   await main.getByRole("button", { name: "Permisos", exact: true }).click();
   await main.getByRole("group", { name: "Roles" }).getByRole("button", { name: /Personalizado/ }).click();
-  const persona = main.getByLabel("Persona", { exact: true });
-  const id = await persona.locator("option", { hasText: "Camilo Rojas" }).getAttribute("value");
-  await persona.selectOption(id!);
+  const camilo = main.getByRole("group", { name: "A quién personalizar" }).getByRole("button", { name: /Camilo Rojas/ });
+  await camilo.click();
 
   try {
     await main.getByRole("group", { name: "Qué chats y contactos ve" }).getByRole("button", { name: "Los de sus equipos" }).click();
@@ -21,7 +20,7 @@ test("se personaliza a un asesor, se ve como él y se le devuelve el rol", async
     await expect(main.getByText("Puede 5 de 10 cosas")).toBeVisible();
     await main.getByRole("button", { name: "Guardar permisos" }).click();
     await expect(main.getByRole("button", { name: "Guardar permisos" })).toBeDisabled();
-    await expect(persona.locator("option:checked")).toHaveText("Camilo Rojas · Personalizado");
+    await expect(camilo).toContainText("Personalizado");
     expect(await app.evaluate(sinDesborde)).toBeLessThanOrEqual(1);
     await app.screenshot({ path: info.outputPath("permisos.png"), fullPage: true });
 

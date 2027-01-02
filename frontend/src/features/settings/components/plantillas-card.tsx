@@ -15,7 +15,6 @@ import { ARCHIVOS, MOTIVO_RECHAZO, revisarArchivo } from "@/features/inbox/lib/p
 import type { MessageTemplate, TemplateSyncResult } from "@/features/inbox/types";
 import { VistaPlantilla } from "@/features/inbox/components/vista-plantilla";
 import { BOTON_DEL_HEROE, EnEncabezado } from "@/features/shell/components/encabezado";
-import { Dato } from "@/features/shell/components/piezas-cuenta";
 import { PlantillaForm } from "./plantilla-form";
 
 const STATUS: Record<MessageTemplate["status"], { label: string; tone: "success" | "warning" | "danger" | "neutral" }> = {
@@ -188,12 +187,15 @@ function ArchivoFijo({ template }: { template: MessageTemplate }) {
   );
 }
 
-/** Lo que acompaña al nombre en la fila: nombre de Meta, idioma y, si lleva archivo, cómo se envía. */
+/** Las columnas de la tabla en computador; en celular cada plantilla es una tarjeta. */
+const COLUMNAS = "lg:grid lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1.8fr)_6.5rem_5.5rem_7rem_6rem] lg:items-center lg:gap-3";
+const POR_PAGINA = 10;
+
+/** Lo que acompaña al nombre en la fila: nombre de Meta y, si lleva archivo, cómo se envía. */
 function resumen(t: MessageTemplate) {
   const archivo = t.structure.headerMedia;
   return [
     t.name,
-    nombreIdioma(t.language),
     archivo ? `Con ${ARCHIVOS[archivo].nombre.toLowerCase()}` : null,
     t.structure.unsupported ? "Aún no disponible" : t.structure.needsMedia ? "Archivo al enviar" : archivo ? (t.media ? `Archivo fijo: ${t.media.fileName}` : "Archivo fijo") : null,
   ]
@@ -216,9 +218,12 @@ export function PlantillasCard() {
   // El resultado de actualizar se puede cerrar; el siguiente vuelve a salir.
   const [cerrado, setCerrado] = useState<TemplateSyncResult | null>(null);
   const visibles = filtrarPlantillas(templates ?? [], { texto, estado: estado || undefined }).filter((t) => !categoria || t.category === categoria);
-  const conEstado = (s: MessageTemplate["status"]) => (templates ?? []).filter((t) => t.status === s).length;
-  const quitarFiltros = () => (setTexto(""), setEstado(""), setCategoria(""));
+  const [pedida, setPagina] = useState(0);
+  const quitarFiltros = () => (setTexto(""), setEstado(""), setCategoria(""), setPagina(0));
   const total = templates?.length ?? 0;
+  const paginas = Math.max(1, Math.ceil(visibles.length / POR_PAGINA));
+  const pagina = Math.min(pedida, paginas - 1);
+  const enPagina = visibles.slice(pagina * POR_PAGINA, (pagina + 1) * POR_PAGINA);
   return (
     <div className="space-y-4">
       <EnEncabezado
@@ -234,14 +239,6 @@ export function PlantillasCard() {
         <h2 className="text-xl font-bold">Mensajes aprobados por Meta</h2>
         <p className="text-[13px] text-white/80">Los que puedes enviar cuando pasaron más de 24 horas.</p>
       </EnEncabezado>
-      {templates ? (
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <Dato destacado titulo="Aprobadas" valor={conEstado("APPROVED")} detalle="listas para usar" />
-          <Dato titulo="En revisión" valor={conEstado("PENDING")} detalle="esperando a Meta" />
-          <Dato titulo="Rechazadas" valor={conEstado("REJECTED")} detalle="hay que corregirlas" />
-          <Dato titulo="En total" valor={total} detalle={total === 1 ? "plantilla" : "plantillas"} />
-        </div>
-      ) : null}
     <Card>
       <CardHeader
         className="flex-wrap"
@@ -280,9 +277,9 @@ export function PlantillasCard() {
       ) : (
         <>
           <div className="flex flex-wrap items-center gap-2 px-5 pt-3">
-            <Input type="search" aria-label="Buscar plantilla" placeholder="Buscar por nombre o texto" className="h-9 max-w-xs min-w-0 flex-1 basis-48" value={texto} onChange={(e) => setTexto(e.target.value)} />
-            <Segmented label="Estado de la plantilla" className="max-w-full overflow-x-auto [&>button]:shrink-0 [&>button]:whitespace-nowrap" value={estado} onChange={setEstado} options={ESTADOS} />
-            <Select aria-label="Categoría de la plantilla" className="h-9 w-52 max-md:h-11" value={categoria} onChange={(e) => setCategoria(e.target.value as MessageTemplate["category"] | "")}>
+            <Input type="search" aria-label="Buscar plantilla" placeholder="Buscar por nombre o texto" className="h-9 max-w-xs min-w-0 flex-1 basis-48" value={texto} onChange={(e) => (setTexto(e.target.value), setPagina(0))} />
+            <Segmented label="Estado de la plantilla" className="max-w-full overflow-x-auto [&>button]:shrink-0 [&>button]:whitespace-nowrap" value={estado} onChange={(v) => (setEstado(v), setPagina(0))} options={ESTADOS} />
+            <Select aria-label="Categoría de la plantilla" className="h-9 w-52 max-md:h-11" value={categoria} onChange={(e) => (setCategoria(e.target.value as MessageTemplate["category"] | ""), setPagina(0))}>
               <option value="">Todas las categorías</option>
               {(Object.keys(CATEGORY_LABEL) as MessageTemplate["category"][]).map((c) => (
                 <option key={c} value={c}>
@@ -302,55 +299,89 @@ export function PlantillasCard() {
               </Button>
             </div>
           ) : null}
-          <ul className="grid items-start gap-3 p-5 md:grid-cols-2 2xl:grid-cols-3">
-            {visibles.map((t) => {
-              const sinEditar = motivoSinEditar(t);
-              const verla = abierta === t.id;
-              return (
-                <li key={t.id} className="min-w-0 rounded-2xl border border-border p-4" aria-label={`Plantilla ${t.name}`}>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button type="button" aria-expanded={verla} aria-label={`Ver ${t.name}`} onClick={() => setAbierta(verla ? null : t.id)} className="flex items-center gap-1 max-md:min-h-11 rounded-md text-left font-medium break-words hover:text-brand">
-                      <ChevronDown className={`size-4 shrink-0 transition-transform ${verla ? "rotate-180" : ""}`} />
-                      {nombreLegible(t.name)}
-                    </button>
-                    <Badge tone={STATUS[t.status].tone}>{STATUS[t.status].label}</Badge>
-                    <Badge tone={t.category === "MARKETING" ? "warning" : "neutral"}>{CATEGORY_LABEL[t.category]}</Badge>
-                  </div>
-                  <p className="mt-0.5 text-[12px] break-all text-muted">{resumen(t)}</p>
-                  {verla ? (
-                    <div className="mt-2 max-w-md space-y-1 text-[12px] text-muted">
-                      <VistaPlantilla template={t} />
-                      {t.structure.unsupported ? (
-                        <p className="text-info">{t.structure.unsupported}</p>
-                      ) : t.structure.needsMedia ? (
-                        <p>Sin archivo fijo: quien la envía elige {t.structure.headerMedia === "IMAGE" ? "la imagen" : t.structure.headerMedia === "VIDEO" ? "el video" : "el documento"} en cada envío.</p>
-                      ) : null}
-                      <p>{t.wabaId ? (t.channels?.length ? `Números que la usan: ${t.channels.join(", ")}` : "Sin número conectado") : "De ejemplo (números simulados)"}</p>
+          <div className="mt-3 border-t border-border">
+            <div aria-hidden className={`hidden border-b border-border bg-surface-2/60 px-5 py-2.5 text-xs font-bold text-muted ${COLUMNAS}`}>
+              <span>Nombre</span>
+              <span>Mensaje</span>
+              <span>Categoría</span>
+              <span>Idioma</span>
+              <span>Estado</span>
+              <span />
+            </div>
+            <ul>
+              {enPagina.map((t) => {
+                const sinEditar = motivoSinEditar(t);
+                const verla = abierta === t.id;
+                const gestiona = puede && Boolean(t.wabaId);
+                return (
+                  <li key={t.id} className="min-w-0 border-b border-border px-5 py-3 hover:bg-surface-2/40" aria-label={`Plantilla ${t.name}`}>
+                    <div className={`flex flex-wrap items-center gap-2 ${COLUMNAS}`}>
+                      <div className="min-w-0 basis-full">
+                        <button type="button" aria-expanded={verla} aria-label={`Ver ${t.name}`} onClick={() => setAbierta(verla ? null : t.id)} className="flex cursor-pointer items-center gap-1 rounded-md text-left font-bold break-words hover:text-brand max-lg:min-h-11">
+                          <ChevronDown className={`size-4 shrink-0 transition-transform ${verla ? "rotate-180" : ""}`} />
+                          {nombreLegible(t.name)}
+                        </button>
+                        <p className="text-[12px] break-all text-muted">{resumen(t)}</p>
+                      </div>
+                      <p className="line-clamp-2 basis-full text-[13px] break-words whitespace-pre-wrap text-muted">{t.structure.body || "(sin texto)"}</p>
+                      <span>
+                        <Badge tone={t.category === "MARKETING" ? "warning" : "neutral"}>{CATEGORY_LABEL[t.category]}</Badge>
+                      </span>
+                      <span className="text-[13px] text-muted">{nombreIdioma(t.language)}</span>
+                      <span>
+                        <Badge tone={STATUS[t.status].tone}>{STATUS[t.status].label}</Badge>
+                      </span>
+                      <span className="flex justify-end gap-1 max-lg:ml-auto">
+                        {gestiona && !sinEditar ? (
+                          <Button size="sm" variant="ghost" className="max-lg:min-h-11 max-lg:min-w-11" aria-label={`Editar ${t.name}`} onClick={() => setFormulario({ template: t })}>
+                            <Pencil />
+                          </Button>
+                        ) : null}
+                        {gestiona && t.metaId ? (
+                          <Button size="sm" variant="ghost" className="text-danger max-lg:min-h-11 max-lg:min-w-11" aria-label={`Borrar ${t.name}`} onClick={() => setBorrando(t)}>
+                            <Trash2 />
+                          </Button>
+                        ) : null}
+                      </span>
                     </div>
-                  ) : (
-                    <p className="mt-1 line-clamp-2 text-[13px] break-words whitespace-pre-wrap text-muted">{t.structure.body || "(sin texto)"}</p>
-                  )}
-                  {t.status === "REJECTED" && t.rejectedReason ? <p className="mt-1 text-[12px] text-danger">Motivo: {MOTIVO_RECHAZO[t.rejectedReason] ?? t.rejectedReason}</p> : null}
-                  {puede && t.wabaId ? (
-                    <div className="mt-2 flex flex-wrap items-center gap-2">
-                      {t.structure.headerMedia && !t.structure.unsupported ? <ArchivoFijo template={t} /> : null}
-                      {sinEditar ? null : (
-                        <Button size="sm" variant="secondary" aria-label={`Editar ${t.name}`} onClick={() => setFormulario({ template: t })}>
-                          <Pencil /> Editar
-                        </Button>
-                      )}
-                      {t.metaId ? (
-                        <Button size="sm" variant="ghost" aria-label={`Borrar ${t.name}`} onClick={() => setBorrando(t)}>
-                          <Trash2 /> Borrar
-                        </Button>
-                      ) : null}
-                      {sinEditar ? <span className="text-[12px] text-muted">{sinEditar}</span> : null}
-                    </div>
-                  ) : null}
-                </li>
-              );
-            })}
-          </ul>
+                    {verla ? (
+                      <div className="mt-2 max-w-md space-y-1 text-[12px] text-muted">
+                        <VistaPlantilla template={t} />
+                        {t.structure.unsupported ? (
+                          <p className="text-info">{t.structure.unsupported}</p>
+                        ) : t.structure.needsMedia ? (
+                          <p>Sin archivo fijo: quien la envía elige {t.structure.headerMedia === "IMAGE" ? "la imagen" : t.structure.headerMedia === "VIDEO" ? "el video" : "el documento"} en cada envío.</p>
+                        ) : null}
+                        <p>{t.wabaId ? (t.channels?.length ? `Números que la usan: ${t.channels.join(", ")}` : "Sin número conectado") : "De ejemplo (números simulados)"}</p>
+                      </div>
+                    ) : null}
+                    {t.status === "REJECTED" && t.rejectedReason ? <p className="mt-1 text-[12px] text-danger">Motivo: {MOTIVO_RECHAZO[t.rejectedReason] ?? t.rejectedReason}</p> : null}
+                    {gestiona && ((t.structure.headerMedia && !t.structure.unsupported) || sinEditar) ? (
+                      <div className="mt-2 flex flex-wrap items-center gap-2">
+                        {t.structure.headerMedia && !t.structure.unsupported ? <ArchivoFijo template={t} /> : null}
+                        {sinEditar ? <span className="text-[12px] text-muted">{sinEditar}</span> : null}
+                      </div>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+          {paginas > 1 ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-3">
+              <small className="text-muted">
+                Página {pagina + 1} de {paginas}
+              </small>
+              <span className="flex gap-2">
+                <Button variant="secondary" className="min-h-11 sm:min-h-9" disabled={!pagina} onClick={() => setPagina(pagina - 1)}>
+                  Anterior
+                </Button>
+                <Button variant="secondary" className="min-h-11 sm:min-h-9" disabled={pagina >= paginas - 1} onClick={() => setPagina(pagina + 1)}>
+                  Siguiente
+                </Button>
+              </span>
+            </div>
+          ) : null}
         </>
       )}
       <PlantillaForm open={formulario !== null} onOpenChange={(v) => (v ? undefined : setFormulario(null))} template={formulario?.template} accounts={gestion?.accounts ?? []} />

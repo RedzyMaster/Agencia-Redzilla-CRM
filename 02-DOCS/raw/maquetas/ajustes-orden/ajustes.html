@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Maqueta · Ajustes en orden</title>
+<style>
+:root{--r:#e52228;--rs:#fdeced;--n:#18181b;--f:#f7f7f5;--s:#f2f2ef;--b:#e7e5e4;--m:#71717a;--ok:#137a39;--oks:#e5f4ea;--am:#8a5600;--ams:#fdf1da}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--f);color:var(--n);font:14px/1.5 Inter,system-ui,"Segoe UI",sans-serif}
+button,input,select{font:inherit;color:inherit}button{cursor:pointer;border:0;background:none;text-align:left}
+svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+h1,h2,h3{font-family:Montserrat,"Segoe UI",system-ui,sans-serif}h2{font-size:16px}h3{font-size:14px}
+main{max-width:1116px;margin:0 auto;padding:18px 16px 90px}
+/* Encabezado: igual al del CRM */
+.heroe{display:flex;align-items:center;flex-wrap:wrap;gap:12px 40px;border-radius:22px;padding:20px 32px;color:#fff;background:linear-gradient(115deg,#1c1c20,#2a1113,#8f1116)}
+.heroe img{width:132px;height:132px;object-fit:contain;filter:drop-shadow(0 10px 12px #0007)}.heroe .g{flex:1 1 220px}
+.heroe h1{font-size:36px;font-weight:800;letter-spacing:-.02em;line-height:1.2}.heroe h1 span{color:#f2696d}.heroe h2{font-size:20px;margin-top:4px}.heroe p{color:#ffffffcc;font-size:13px}
+.cupo{height:8px;max-width:384px;border-radius:99px;background:#fff;margin:8px 0 4px}
+.btnh{background:var(--r);color:#fff;border-radius:12px;height:48px;padding:0 30px;font-weight:800;font-size:16px;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.nav{display:flex;gap:4px;overflow-x:auto;border-bottom:1px solid var(--b);margin:20px 0 16px;scrollbar-width:none}
+.nav button{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 12px;font-weight:700;color:var(--m);border-bottom:4px solid transparent;white-space:nowrap}.nav svg{width:16px;height:16px}.nav button.on{color:var(--n);border-color:var(--r)}.nav button.on svg{color:var(--r)}
+.sub2{display:flex;gap:4px;width:fit-content;max-width:100%;overflow-x:auto;background:#fff;border:1px solid var(--b);border-radius:99px;padding:4px;margin-bottom:16px}.sub2 button{display:flex;align-items:center;gap:8px;min-height:40px;padding:0 20px;border-radius:99px;font-weight:700;font-size:13px;color:var(--m);white-space:nowrap}.sub2 button.on{background:var(--n);color:#fff}.sub2 svg{width:16px;height:16px}
+/* piezas */
+.card{background:#fff;border:1px solid var(--b);border-radius:24px}.pad{padding:20px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:40px;padding:0 16px;border-radius:12px;border:1px solid var(--b);background:#fff;font-weight:700;font-size:13px}.btn.r{background:var(--r);border-color:var(--r);color:#fff}.btn.d{color:#b3141a}.btn.i{padding:0 12px}
+.barra{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px}.fin{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+input,select{min-height:40px;border:1px solid #cfccc8;border-radius:12px;padding:0 12px;background:#fff;min-width:0;max-width:100%}
+.seg{display:inline-flex;gap:2px;background:var(--s);padding:4px;border-radius:16px;max-width:100%;overflow-x:auto}.seg button{min-height:34px;padding:0 14px;border-radius:12px;font-weight:700;font-size:13px;color:var(--m);white-space:nowrap}.seg button.on{background:#fff;color:var(--n);box-shadow:0 1px 4px #0002}
+.fchip{min-height:36px;padding:0 16px;border-radius:99px;border:1px solid var(--b);background:#fff;font-weight:700;font-size:13px}.fchip.on{background:var(--n);color:#fff;border-color:var(--n)}
+.chip{display:inline-block;font-size:11.5px;font-weight:700;border-radius:99px;padding:2px 10px;background:var(--s);color:#55545a;white-space:nowrap}.chip.v{background:var(--oks);color:var(--ok)}.chip.a{background:var(--ams);color:var(--am)}.chip.r{background:var(--rs);color:#a50f14}.chip.i{background:#e8eefd;color:#2456c9}
+.av{width:40px;height:40px;border-radius:99px;display:inline-grid;place-items:center;font-weight:800;font-size:12px;flex:none;position:relative;background:#dff3ec;color:#0d6b52}.av.b{background:#f6e0f2;color:#8a2a74}.av.c{background:#f4eed6;color:#6b560c}.av.d{background:#e6f3dc;color:#3b6d11}.av.mini{width:28px;height:28px;font-size:10px}
+.av u{position:absolute;right:-1px;bottom:-1px;width:13px;height:13px;border-radius:99px;border:2px solid #fff;background:#a8a29e}.av u.on{background:#16a34a}
+.ic{width:44px;height:44px;border-radius:16px;background:var(--rs);color:var(--r);display:grid;place-items:center;flex:none}
+.cab{display:flex;gap:12px;align-items:center;margin-bottom:12px}.g{flex:1;min-width:0}
+small,.sub{color:var(--m);font-size:12.5px}
+.fila{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--b)}.fila b{display:block}.fila .g small{display:block}
+.sw{width:42px;height:24px;border-radius:99px;background:#d6d3d1;position:relative;flex:none}.sw:after{content:"";position:absolute;width:20px;height:20px;border-radius:99px;background:#fff;top:2px;left:2px;transition:left .15s}.sw.on{background:var(--r)}.sw.on:after{left:20px}
+.nums{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.nums div{background:var(--s);border-radius:16px;padding:10px;text-align:center}.nums b{display:block;font-size:24px}.nums small{font-size:11.5px}
+.dos{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
+/* miembros */
+.gente{display:grid;grid-template-columns:1fr 1fr;gap:12px}.per{display:flex;align-items:center;gap:12px;padding:16px;width:100%}.per .n{text-align:center;min-width:56px}.per .n b{display:block;font-size:20px}.per .n small{font-size:11px}
+/* equipos */
+.md{display:grid;grid-template-columns:272px minmax(0,1fr);gap:16px;align-items:start}
+.eq{display:flex;gap:12px;align-items:center;width:100%;padding:14px;border-radius:18px;border:2px solid var(--b);background:#fff;margin-bottom:8px}.eq.on{border-color:var(--r)}
+.foto{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;color:#fff;flex:none;background-size:cover;background-position:center}.foto.xl{width:88px;height:88px;border-radius:24px;border:5px solid #fff;box-shadow:0 6px 16px #0002}.foto.xl svg{width:36px;height:36px}
+.portada{height:92px}.quien{display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap;padding:0 20px;margin-top:-34px}.quien .g{min-width:160px;padding-top:40px}
+/* modal */
+.velo{display:none;position:fixed;inset:0;background:#0008;z-index:9;place-items:center;padding:14px}.velo.on{display:grid}.modal{width:min(520px,100%);max-height:92vh;display:flex;flex-direction:column;background:#fff;border-radius:22px;overflow:hidden}.modal header{display:flex;gap:10px;align-items:center;padding:18px 22px;border-bottom:1px solid var(--b)}.modal .cu{padding:4px 22px 20px;overflow:auto}.modal footer{display:flex;gap:8px;justify-content:flex-end;padding:14px 22px;border-top:1px solid var(--b)}
+.paso{display:flex;gap:10px;align-items:center;margin:18px 0 10px;font-weight:800}.paso i{font-style:normal;width:24px;height:24px;border-radius:99px;background:var(--r);color:#fff;display:grid;place-items:center;font-size:12px}
+label{display:block;font-size:12px;font-weight:700;color:var(--m);margin:10px 0 5px}.modal input:not([type=color]),.modal select{width:100%}
+.elegir{display:grid;grid-template-columns:1fr 1fr;gap:8px}.opt{display:flex;gap:10px;align-items:center;padding:9px 12px;border:1px solid var(--b);border-radius:14px;width:100%;min-height:46px;font-weight:700;font-size:13px}.opt.on{border-color:var(--r);background:#fff8f8}.opt .ok{margin-left:auto;color:var(--r);visibility:hidden}.opt.on .ok{visibility:visible}
+.tono{width:36px;height:36px;border-radius:99px;border:3px solid #fff;box-shadow:0 0 0 1px var(--b)}.tono.on{box-shadow:0 0 0 2px var(--n)}
+/* reparto */
+.resumen{display:flex;gap:12px;align-items:center;background:#fff8f8;border:1px solid #f3cacc;border-radius:18px;padding:12px 16px;margin-bottom:14px}
+.modos{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}.modo{border:2px solid var(--b);border-radius:24px;padding:16px}.modo b{display:block;margin-top:10px}.modo small{display:block}.modo.on{border-color:var(--r);background:#fff8f8}
+.tres{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;align-items:stretch;margin-top:14px}.tres .fila select,.tres .fila .btn{width:100%}.tres .fila.col{flex-direction:column;align-items:stretch;gap:6px}
+.turno{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.turno span{display:flex;gap:8px;align-items:center;border:1px solid var(--b);border-radius:99px;padding:4px 14px 4px 4px;font-weight:700;font-size:13px}.turno span.sig{border:2px solid var(--r);background:#fff8f8}
+.guardar{position:sticky;bottom:10px;display:flex;justify-content:flex-end;align-items:center;gap:12px;background:#fff;border:1px solid var(--b);border-radius:18px;padding:10px 14px;margin-top:14px;box-shadow:0 10px 26px #00000014}
+/* permisos */
+.roles{display:grid;grid-template-columns:repeat(5,1fr);gap:12px}.rol{border:2px solid var(--b);border-radius:24px;background:#fff;padding:16px}.rol b{display:block;margin-top:8px}.rol small{display:block}.rol.on{border-color:var(--r);background:#fff8f8}
+.medidor{height:8px;width:140px;border-radius:99px;background:var(--s);overflow:hidden}.medidor i{display:block;height:100%;background:var(--r)}
+.marca{width:28px;height:28px;border-radius:99px;display:inline-grid;place-items:center;background:var(--s);color:var(--m);flex:none;font-weight:900}.marca.si{background:var(--oks);color:var(--ok)}
+/* tablas */
+.tw{overflow:auto;max-height:440px}table{width:100%;border-collapse:collapse}th{position:sticky;top:0;background:#fafaf8;font-size:12px;color:var(--m);text-align:left;padding:11px 16px;border-bottom:1px solid var(--b);white-space:nowrap;z-index:1}td{padding:11px 16px;border-bottom:1px solid var(--b);vertical-align:middle}tbody tr:hover{background:#fff8f8}
+.grupo td{background:var(--s);font-weight:800;font-size:12px;padding:6px 16px}
+.mat td,.mat th{text-align:center}.mat td:first-child,.mat th:first-child{text-align:left}
+.pie{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 16px}
+.punto{width:12px;height:12px;border-radius:99px;display:inline-block;margin-right:8px}
+.chispa{margin-right:8px;font-weight:900}
+.canal{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:12px 8px;border-radius:14px}.canal .g{min-width:190px}
+.tel{background:#efe7dd;border-radius:16px;padding:16px;margin-top:16px}.burbuja{background:#fff;border-radius:12px;padding:10px 12px;font-size:13px}
+.rp{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px;align-items:start}.pasos{display:grid;gap:14px;min-width:0;grid-column:1;grid-row:1}.vivo{grid-column:2;grid-row:1;position:sticky;top:12px;border:2px solid #f3cacc}
+.num{width:32px;height:32px;border-radius:99px;background:var(--r);color:#fff;display:grid;place-items:center;font-weight:800;flex:none}
+.frase{font-size:15px;font-weight:700;margin:6px 0 14px}.cae{background:var(--s);border-radius:16px;padding:12px;margin-bottom:10px}.cae>div{display:flex;gap:10px;align-items:center;margin-top:8px}.cara{font-size:24px}
+.guarda{border-top:1px solid var(--b);margin-top:14px;padding-top:12px}.guarda>div{display:flex;gap:8px;margin-top:8px}.guarda .r{flex:1}button:disabled{opacity:.45;cursor:default}
+.modos2{display:grid;grid-template-columns:1fr 1fr;gap:10px}.modos2 .modo{display:flex;gap:12px;align-items:center;border-radius:18px;padding:12px;width:100%}.modos2 .modo b{margin:0}.radio{width:20px;height:20px;border-radius:99px;border:2px solid #cfccc8;flex:none}.modo.on .radio{border:6px solid var(--r)}
+.tit{margin:14px 0 4px;color:var(--m);font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+.regla{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:11px 0;border-top:1px solid var(--b)}.regla b,.regla small{display:block}.regla .g{min-width:180px}.ctl{width:230px;max-width:100%}.dias{display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding-bottom:10px}
+.barras{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding-top:8px}.barras button{border-top:4px solid var(--b);padding-top:6px;font-size:12px;font-weight:800;color:var(--m)}.barras button.on{border-color:var(--r);color:var(--n)}.modal .cu{min-height:340px}
+.cel{display:none}
+@media(max-width:900px){.rp{grid-template-columns:minmax(0,1fr)}.vivo{grid-column:1;position:static}.pasos{grid-row:2}.guarda.on{position:fixed;left:0;right:0;bottom:0;margin:0;padding:10px 16px;background:#fff;box-shadow:0 -8px 24px #0002;z-index:5}.modos{grid-template-columns:1fr 1fr}.tres{grid-template-columns:1fr}.roles{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:700px){.modos2{grid-template-columns:1fr}.ctl{width:100%}.heroe{padding:16px;gap:12px}.heroe img{width:64px;height:64px}.heroe h1{font-size:26px}.btnh{width:100%}.sub2{width:100%}.sub2 svg{display:none}.sub2 button{flex:1;justify-content:center;padding:0 8px}
+ .gente,.md,.dos,.elegir{grid-template-columns:minmax(0,1fr)}.roles{grid-template-columns:1fr 1fr}.barra>input{flex:1 1 100%}.fin{margin-left:0;width:100%}.fin>*{flex:1}
+ .resp thead{display:none}.resp,.resp tbody,.resp tr,.resp td{display:block;width:100%}.resp tr{padding:10px 14px;border-bottom:1px solid var(--b)}.resp td{border:0;padding:3px 0;text-align:left!important}.resp .grupo{padding:0}.resp .grupo td{padding:6px 10px}.pc{display:none}.cel{display:block}}
+</style>
+</head>
+<body>
+<svg style="display:none">
+<symbol id="per" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21v-2a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v2M16 3.1a4 4 0 0 1 0 7.8M22 21v-2a4 4 0 0 0-3-3.9"/></symbol>
+<symbol id="eqs" viewBox="0 0 24 24"><circle cx="10" cy="8" r="5"/><path d="M2 21a8 8 0 0 1 11-7.4M22 20c0-3.4-2-6.500-4-8a5 5 0 0 0-.5-8.3"/></symbol>
+<symbol id="rep" viewBox="0 0 24 24"><path d="M17 2l4 4-4 4M3 11v-1a4 4 0 0 1 4-4h14M7 22l-4-4 4-4M21 13v1a4 4 0 0 1-4 4H3"/></symbol>
+<symbol id="esc" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10zM9 12l2 2 4-4"/></symbol>
+<symbol id="chat" viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 1-13.2 8L3 21l1-4.8A9 9 0 1 1 21 12z"/></symbol>
+<symbol id="doc" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8M8 17h8"/></symbol>
+<symbol id="tag" viewBox="0 0 24 24"><path d="M12.6 2.6A2 2 0 0 0 11.2 2H4a2 2 0 0 0-2 2v7.2a2 2 0 0 0 .6 1.4l8.7 8.7a2 2 0 0 0 2.8 0l7.2-7.2a2 2 0 0 0 0-2.8zM7.5 7.5h.01"/></symbol>
+<symbol id="lap" viewBox="0 0 24 24"><path d="M17 3a2.800 2.800 0 0 1 4 4L7.500 20.500 2 22l1.500-5.500z"/></symbol>
+<symbol id="tel" viewBox="0 0 24 24"><path d="M22 17v3a2 2 0 0 1-2 2A18 18 0 0 1 2 4a2 2 0 0 1 2-2h3l2 5-2.500 1.500a14 14 0 0 0 6 6L14 12l5 2z"/></symbol>
+<symbol id="qr" viewBox="0 0 24 24"><path d="M3 3h6v6H3zM15 3h6v6h-6zM3 15h6v6H3zM15 15h2v2h-2zM19 19h2v2h-2zM19 14h2M14 19v2"/></symbol>
+<symbol id="basura" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></symbol>
+</svg>
+<main>
+<div class="heroe"><img id="h-img" alt=""><div class="g" id="h-g"></div><div id="h-a" style="display:contents"></div></div>
+<nav class="nav" id="nav"></nav>
+<div class="sub2" id="sub"></div>
+<div id="vista"></div>
+</main>
+<div class="velo" id="velo"><div class="modal" id="modal"></div></div>
+<script>
+const $=s=>document.querySelector(s);
+const ic=n=>`<svg><use href="#${n}"/></svg>`;
+const EQUIPO=["miembros","equipos","reparto","permisos"];
+const S={sec:"miembros",eq:0,rol:2,vista:"rol",amb:0,quien:0,foto:{},tipo:"mio",etq:"Todas"};
+const CAB={equipo:["saluda","Tu","equipo","Invitar al equipo","Cada usuario confirma su correo con un enlace y entra con el rol que elijas.","Invitar miembro",true],
+canales:["llamada","Tus","canales","Tus números de WhatsApp","Todo lo que te escriban llega a la misma bandeja.","Conectar WhatsApp"],
+plantillas:["cartero","Tus","plantillas","Mensajes aprobados por Meta","Los que puedes enviar cuando pasaron más de 24 horas.","Nueva plantilla"],
+etiquetas:["carpeta","Tus","etiquetas","Ordena tus clientes","Redzy usa solo estos nombres, así los filtros y las difusiones hablan el mismo idioma."],
+auditoria:["inventor","Quién hizo","qué","Todo queda anotado","Quién invitó, cambió un rol o envió una difusión, y cuándo."]};
+const G=[["Daniel Gómez","DG","","Propietario · Conectado",1,0,0],["Laura Martínez","LM","c","Gerente · Desconectado",0,0,0],["Camilo Rojas","CR","b","Asesor · Conectado",1,2,1],["Valentina Ruiz","VR","d","Asesor · Conectado",1,1,1],["Andrés Observador","AO","","Observador · Desconectado",0,0,0]];
+const av=(g,mini,punto)=>`<span class="av ${g[2]} ${mini?"mini":""}">${g[1]}${punto?`<u class="${g[4]?"on":""}"></u>`:""}</span>`;
+const EQ=[{n:"Ventas",d:"Cotizaciones y cierres",c:"#e52228",p:[1,2,3],k:[3,3,2],canal:"WhatsApp Ventas"},{n:"Soporte",d:"Dudas después de la compra",c:"#2563eb",p:[2,3],k:[2,3,1],canal:""}];
+const foto=(i,xl)=>`<span class="foto ${xl?"xl":""}" style="background-color:${EQ[i].c};${S.foto[i]?`background-image:url(${S.foto[i]})`:""}">${S.foto[i]?"":ic("eqs")}</span>`;
+
+function miembros(){
+ return `<div class="barra"><div class="seg" data-seg><button class="on">Activos 5</button><button>Invitados 0</button><button>Desactivados 0</button></div><div class="fin"><input placeholder="Buscar miembros" style="min-width:240px"></div></div>
+ <div class="gente">${G.map(g=>`<button class="card per">${av(g,0,1)}<span class="g"><b>${g[0]}</b>${g[1]=="DG"?' <span class="chip">Tú</span>':""}<br><small>${g[3]}</small></span><span class="n"><b>${g[5]}</b><small>chats</small></span><span class="n"><b style="${g[6]?"color:var(--r)":""}">${g[6]}</b><small>sin responder</small></span></button>`).join("")}</div>`;
+}
+function equipos(){
+ const q=EQ[S.eq];
+ return `<div class="md"><div>${EQ.map((e,i)=>`<button class="eq ${i==S.eq?"on":""}" data-eq="${i}">${foto(i)}<span class="g"><b>${e.n}</b><br><small>${e.p.length} miembros · ${e.k[1]} chats</small></span>${e.k[2]?`<span class="chip r">${e.k[2]}</span>`:""}</button>`).join("")}<button class="btn" data-a="equipo" style="width:100%;border-style:dashed;min-height:46px">＋ Crear equipo</button></div>
+ <div style="min-width:0"><div class="card" style="overflow:hidden"><div class="portada" style="background:linear-gradient(115deg,#1c1c20,${q.c})"></div>
+   <div class="quien">${foto(S.eq,1)}<div class="g"><h2 style="font-size:21px">${q.n}</h2><small>${q.d}</small></div><button class="btn" data-a="editar">${ic("lap")} Editar</button></div>
+   <div class="pad"><div class="nums"><div><small>clientes</small><b>${q.k[0]}</b></div><div><small>chats abiertos</small><b>${q.k[1]}</b></div><div><small>sin responder</small><b style="color:var(--r)">${q.k[2]}</b></div></div>
+   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px"><button class="btn">${ic("chat")} Ver sus chats</button><button class="btn">${ic("per")} Ver sus clientes</button></div></div></div>
+  <div class="dos" style="margin-top:12px"><div class="card pad"><h3 style="margin-bottom:10px">Usuarios</h3>${q.p.map(i=>`<div class="fila">${av(G[i],0,1)}<div class="g"><b>${G[i][0]}</b><small>${G[i][3]}</small></div><span class="chip">${G[i][5]} chats</span></div>`).join("")}</div>
+  <div class="card pad"><h3 style="margin-bottom:10px">Cómo trabaja</h3><div class="fila"><span class="ic">${ic("chat")}</span><div class="g"><b>Atiende</b><small>${q.canal||"Ningún canal propio"}</small></div></div><div class="fila"><span class="ic">${ic("rep")}</span><div class="g"><b>Cómo reparte</b><small>Al que menos tiene · como todo el negocio</small></div><button class="btn" data-ir="reparto" style="color:var(--r)">Cambiar</button></div></div></div></div></div>`;
+}
+const MODOS=[["rep","Por turnos","Uno para cada quien, en orden"],["per","Al que menos tiene","Empareja la carga del equipo"],["chat","El primero que responde","Todos lo ven y lo toma quien conteste"],["esc","A mano","Espera en la fila hasta que alguien lo asigne"]];
+const R0={modo:1,no:[],con:true,tope:"Sin tope",horario:"Siempre",redzy:false,desc:"Conserva sus chats",vuelve:"Al mismo usuario",nadie:"Espera en «Sin asignar»"};
+let R=JSON.parse(JSON.stringify(R0)),GUARD=JSON.stringify(R0),AMB=0,PROPIAS=false,TURNO=0;
+const AMBS=["Todo el negocio","Ventas","Soporte"];
+function reparto(){
+ const usuarios=[1,2,3];
+ const motivo=i=>R.no.includes(i)?"Lo apagaste":R.con&&!G[i][4]?"Está desconectado":R.tope!="Sin tope"&&G[i][5]>=+R.tope?"Llegó al máximo":"";
+ let fila=usuarios.filter(i=>!motivo(i));if(R.modo==1)fila.sort((a,b)=>G[a][5]-G[b][5]);
+ const sig=R.modo==0&&fila.length?fila[TURNO%fila.length]:fila[0];
+ const frase=["cada chat nuevo se entrega por turnos, uno para cada usuario","cada chat nuevo le cae al usuario que menos chats tiene","todos los disponibles ven el chat y lo toma quien conteste primero","el chat espera en la fila hasta que alguien lo asigne"][R.modo];
+ const nom=i=>G[i][0].split(" ")[0];
+ const cae=R.modo==3?["⏳","Nadie todavía","Queda en «Sin asignar»"]:!fila.length?["⏳","Nadie disponible",R.nadie]:R.modo==2?["👥",fila.map(nom).join(", "),"Lo toma quien conteste primero"]:[av(G[sig],0,1),G[sig][0],G[sig][5]+(G[sig][5]==1?" chat abierto":" chats abiertos")];
+ const sel=(k,ops)=>`<select data-r="${k}" style="width:100%">${ops.map(o=>`<option ${R[k]==o?"selected":""}>${o}</option>`).join("")}</select>`;
+ const sw=(k)=>`<button class="sw ${R[k]?"on":""}" data-rsw="${k}" aria-label="Activar"></button>`;
+ const regla=(t,d,c,ancho)=>`<div class="regla"><div class="g"><b>${t}</b><small>${d}</small></div><div class="${ancho?"ctl":""}">${c}</div></div>`;
+ const paso=(n,t,d)=>`<div class="cab"><span class="num">${n}</span><div class="g"><h2>${t}</h2><small>${d}</small></div></div>`;
+ const sucio=JSON.stringify(R)!=GUARD;
+ const amb=`<div class="barra"><div class="seg">${AMBS.map((a,i)=>`<button class="${AMB==i?"on":""}" data-amb="${i}">${a}</button>`).join("")}</div><div class="fin"><button class="btn" data-a="historial">🕘 Ver historial de asignaciones</button></div></div>`;
+ const propio=AMB?`<div class="card pad" style="display:flex;gap:12px;align-items:center;margin-bottom:14px"><div class="g"><b>Reglas propias de ${AMBS[AMB]}</b><br><small>${PROPIAS?"Este equipo reparte a su manera.":"Hoy reparte como todo el negocio. Enciéndelo para cambiarlo."}</small></div><button class="sw ${PROPIAS?"on":""}" data-a="propias" aria-label="Reglas propias"></button></div>`:"";
+ if(AMB&&!PROPIAS)return amb+propio;
+ return amb+propio+`<div class="rp">
+ <aside class="vivo card pad">
+  <small><b>ASÍ VA A FUNCIONAR</b></small>
+  <p class="frase">${frase[0].toUpperCase()+frase.slice(1)}${R.horario=="Siempre"?", a cualquier hora":", solo en horario de atención"}.</p>
+  <div class="cae"><small>Si llega un chat ahora, le cae a</small><div><span class="cara">${cae[0]}</span><span class="g"><b>${cae[1]}</b><br><small>${cae[2]}</small></span></div></div>
+  ${R.modo==0&&fila.length>1?'<button class="btn" data-a="turno" style="width:100%">▶ Probar: llega otro chat</button>':""}
+  <div class="guarda ${sucio?"on":""}"><small>${sucio?"Hay cambios sin guardar":"Todo guardado"}</small><div><button class="btn" data-a="descartar" ${sucio?"":"disabled"}>Descartar</button><button class="btn r" data-a="grabar" ${sucio?"":"disabled"}>Guardar reparto</button></div></div>
+ </aside>
+ <div class="pasos">
+  <section class="card pad">${paso(1,"¿Cómo se reparten los chats?","Elige una forma")}<div class="modos2">${MODOS.map((m,i)=>`<button class="modo ${R.modo==i?"on":""}" data-rmodo="${i}"><span class="ic">${ic(m[0])}</span><span class="g"><b>${m[1]}</b><small>${m[2]}</small></span><span class="radio"></span></button>`).join("")}</div></section>
+  <section class="card pad">${paso(2,"¿Qué usuarios reciben?",fila.length+" de 3 entran ahora")}${usuarios.map(i=>`<div class="fila">${av(G[i],0,1)}<div class="g"><b>${G[i][0]}</b><small>${G[i][4]?"Conectado":"Desconectado"} · ${G[i][5]} ${G[i][5]==1?"chat":"chats"}</small></div>${motivo(i)?`<span class="chip a">No entra: ${motivo(i).toLowerCase()}</span>`:'<span class="chip v">Entra</span>'}<button class="sw ${R.no.includes(i)?"":"on"}" data-no="${i}" aria-label="Recibe chats"></button></div>`).join("")}</section>
+  <section class="card pad">${paso(3,"Reglas","Ya vienen puestas; cambia solo lo que necesites")}
+   <h3 class="tit">Cuándo se salta a un usuario</h3>
+   ${regla("Solo a quien esté conectado","Quien está ocupado nunca recibe",sw("con"))}
+   ${regla("Máximo de chats por usuario","Si llega al tope, se salta",sel("tope",["Sin tope","1","5","10","20","30","50"]),1)}
+   ${regla("Horario del equipo","Fuera de horario, el chat espera",sel("horario",["Siempre","Con horario"]),1)}
+   ${R.horario=="Con horario"?'<div class="dias">'+["Lun","Mar","Mié","Jue","Vie","Sáb","Dom"].map((d,i)=>`<button class="fchip ${i<5?"on":""}" data-f>${d}</button>`).join("")+'<input type="time" value="08:00"> a <input type="time" value="18:00"></div>':""}
+   <h3 class="tit">Casos especiales</h3>
+   ${regla("Redzy no contesta un chat nuevo","Se reparte cuando pasa a un usuario",sw("redzy"))}
+   ${regla("No responden a tiempo","Nuevos 5 min · En curso 15 min",'<button class="btn" style="width:100%">Cambiar tiempos</button>',1)}
+   ${regla("Se desconecta o está ocupado","Pasados 5 minutos",sel("desc",["Conserva sus chats","Pasar los sin responder"]),1)}
+   ${regla("El cliente vuelve a escribir","Después de una conversación",sel("vuelve",["Al mismo usuario","Repartir de nuevo"]),1)}
+   ${regla("No hay nadie disponible","Dónde queda el chat",sel("nadie",["Espera en «Sin asignar»","Pasar a Ventas","Pasar a Soporte"]),1)}
+   ${regla("Desactivas a un usuario","No se puede cambiar",'<span class="chip">Sus chats se reparten</span>')}
+  </section>
+ </div></div>`;
+}
+const ROLES=[["esc","Administrador",0,"Todo, incluido equipo, canales y pagos"],["eqs","Gerente",1,"Ve todos los chats y ordena el trabajo"],["chat","Asesor",2,"Atiende solo sus chats y contactos"],["per","Observador",1,"Solo mira, no escribe"]];
+const P=[["Chats y clientes",[["Ver chats y contactos",["Todos","Todos","Solo los suyos","Solo lee"]],["Responder clientes",[1,1,1,0]],["Crear etiquetas",[1,1,0,0]]]],["Mensajes",[["Plantillas y difusiones",[1,"Se puede quitar","Se puede quitar",0]]]],["Administración",[["Invitar y cambiar roles",[1,0,0,0]],["Conectar canales y pagar el plan",[1,0,0,0]],["Ver la auditoría",[1,0,0,0]]]]];
+const marca=v=>`<span class="marca ${v?"si":""}">${v?"✓":"—"}</span>`;
+function permisos(){
+ const cartas=`<div class="roles">${[...ROLES,["lap","Personalizado",0]].map((r,i)=>`<button class="rol ${S.rol==i?"on":""}" data-rol="${i}"><span class="ic">${ic(r[0])}</span><b>${r[1]}</b><small>${r[2]} ${r[2]==1?"miembro":"miembros"}</small></button>`).join("")}</div>`;
+ if(S.rol==4) return cartas+`<div class="dos" style="margin-top:14px;grid-template-columns:repeat(auto-fit,minmax(280px,1fr))"><div class="card pad"><h3 style="margin-bottom:10px">¿A quién?</h3>${[1,2,3,4].map((i,k)=>`<button class="opt ${k==S.quien?"on":""}" data-quien="${k}" style="margin-bottom:8px">${av(G[i],1)}<span>${G[i][0]}<br><small>${G[i][3].split(" ·")[0]}</small></span></button>`).join("")}</div><div class="card pad"><div class="cab"><div class="g"><h2>${G[S.quien+1][0]}</h2><small>Al guardar pasa a «Personalizado».</small></div></div><label style="margin-top:0">Chats y contactos que ve</label><select style="width:100%"><option>Solo los suyos</option><option>Los de su equipo</option><option>Todos</option></select>${P.map(g=>`<h3 style="margin-top:16px;margin-bottom:6px">${g[0]}</h3>${g[1].filter(a=>a[0]!="Ver chats y contactos").map(a=>`<div class="fila"><div class="g">${a[0]}</div><button class="sw ${a[1][2]?"on":""}" data-sw></button></div>`).join("")}`).join("")}<button class="btn r" style="margin-top:12px">Guardar permisos</button></div></div>`;
+ const r=ROLES[S.rol],puede=P.flatMap(g=>g[1]).slice(1).filter(a=>a[1][S.rol]).length;
+ return cartas+`<div class="barra" style="margin:16px 0 10px"><div class="seg"><button class="${S.vista=="rol"?"on":""}" data-vista="rol">Este rol</button><button class="${S.vista=="todos"?"on":""}" data-vista="todos">Comparar todos</button></div><div class="fin"><small>El propietario es uno solo y puede todo.</small></div></div>`+
+ (S.vista=="todos"?`<div class="card" style="overflow:hidden"><div class="tw"><table class="mat"><thead><tr><th>Puede…</th>${ROLES.map(x=>`<th>${x[1]}</th>`).join("")}</tr></thead><tbody>${P.map(g=>`<tr class="grupo"><td colspan="5">${g[0]}</td></tr>${g[1].map(a=>`<tr><td>${a[0]}</td>${a[1].map(v=>`<td>${typeof v=="string"?`<small>${v}</small>`:marca(v)}</td>`).join("")}</tr>`).join("")}`).join("")}</tbody></table></div></div>`
+ :`<div class="card pad"><div class="cab"><div class="g"><h2>${r[1]}</h2><small>${r[3]}</small></div><b>Puede ${puede} de 6 cosas</b><span class="medidor"><i style="width:${puede/6*100}%"></i></span></div><div class="dos" style="grid-template-columns:repeat(auto-fit,minmax(260px,1fr))">${P.map(g=>`<div><h3 style="margin-bottom:8px">${g[0]}</h3>${g[1].map(a=>{const v=a[1][S.rol];return `<div class="fila">${typeof v=="string"?marca(1):marca(v)}<div class="g"><b>${a[0]}</b>${typeof v=="string"?`<small>${v}</small>`:""}</div></div>`}).join("")}</div>`).join("")}</div></div>`);
+}
+function canales(){
+ return `<div class="card"><div class="pad" style="padding-bottom:6px"><h2>Canales conectados</h2><small>Los números de WhatsApp de tu cuenta. Todos llegan a la misma bandeja.</small></div><div style="padding:8px 12px">${[["WhatsApp Ventas","+57 300 000 0001","Lo atiende Ventas"],["WhatsApp Soporte","+57 300 000 0002","Sin equipo"]].map(c=>`<div class="canal"><span class="ic" style="background:var(--s);color:#16a34a">${ic("chat")}</span><div class="g"><b>${c[0]}</b><br><small>WhatsApp · ${c[1]} · sin mensajes · ${c[2]}</small></div><span class="chip i">De prueba</span><span class="chip v">Conectado</span><button class="btn i">${ic("lap")} Editar</button><button class="btn i">${ic("tel")} Llamadas</button><button class="sw on" data-sw></button><button class="btn">${ic("qr")} Probar mi número y compartir</button></div>`).join("")}</div>
+ <div class="fila" style="padding:14px 20px"><div class="g"><b>Botón de WhatsApp para tu web</b><small>Pon un botón en tu página, o imprime un código QR, para que te escriban con un toque.</small></div><button class="btn">&lt;/&gt; Crear mi botón</button></div>
+ <details style="border-top:1px solid var(--b);padding:12px 20px"><summary>Avanzado</summary><small>Conexiones hechas a mano con el ID del número y el token de Meta.</small></details><details style="border-top:1px solid var(--b);padding:12px 20px"><summary><small>Datos técnicos</small></summary><small>Webhook: /api/webhooks/whatsapp</small></details></div>
+ <div class="card pad" style="margin-top:14px;border-style:dashed;background:transparent;display:flex;gap:12px;flex-wrap:wrap;align-items:center"><div class="g"><h2>¿Otro número?</h2><small>Si tu plan no lo incluye, lo ampliamos.</small></div><button class="btn">Preguntar por WhatsApp</button></div>`;
+}
+const PL=[["Aviso horario","aviso_horario","Utilidad","Hola, ya estamos disponibles para atenderte. ¿Seguimos?"],["Reactivacion","reactivacion","Promoción","Hola {{1}}, tenemos novedades que te pueden interesar. ¿Te cuento?"],["Seguimiento general","seguimiento_general","Utilidad","Hola {{1}}, te escribimos para dar seguimiento a tu solicitud. ¿Seguimos?"]];
+function plantillas(){
+ return `<div class="card" style="overflow:hidden"><div class="pad" style="padding-bottom:0"><div class="barra"><div class="g"><h2>Plantillas de WhatsApp</h2><small>Los mensajes aprobados por Meta para escribir cuando pasaron más de 24 horas</small></div><button class="btn">⟳ Actualizar plantillas</button></div>
+ <div class="barra"><input placeholder="Buscar por nombre o texto" style="flex:1 1 220px"><div class="seg" data-seg><button class="on">Todas</button><button>Aprobadas</button><button>En revisión</button><button>Rechazadas</button></div><select><option>Todas las categorías</option><option>Promoción</option><option>Utilidad</option></select><small class="fin">3 plantillas</small></div></div>
+ <div class="tw" style="border-top:1px solid var(--b)"><table class="resp"><thead><tr><th>Nombre</th><th>Mensaje</th><th>Categoría</th><th>Idioma</th><th>Estado</th><th></th></tr></thead><tbody>${PL.map((p,i)=>`<tr><td><b>${p[0]}</b><br><small>${p[1]}</small></td><td style="max-width:300px"><small>${p[3]}</small></td><td><span class="chip ${p[2]=="Promoción"?"a":""}">${p[2]}</span></td><td class="pc">Español</td><td><span class="chip v">Aprobada</span></td><td style="text-align:right"><button class="btn" data-pl="${i}">Ver</button></td></tr>`).join("")}</tbody></table></div><div class="pie"><small>3 de 3</small><span><button class="btn">‹ Anterior</button> <button class="btn">Siguiente ›</button></span></div></div>`;
+}
+const ET=[["Pide precio","#d97706","sistema",0,1],["Quiere comprar","#16a34a","sistema",0,1],["Reclamo o queja","#dc2626","sistema",0,1],["Tiene una duda","#2563eb","sistema",0,1],["Urgente","#e52228","sistema",0,1],["Interesado","#16a34a","intención",2,0],["Listo para comprar","#dc2626","intención",1,0],["Pregunta precio","#f59e0b","intención",1,0],["Objeción: precio","#dc2626","objeción",1,0],["Anuncio Meta","#3b82f6","origen",2,0]];
+function etiquetas(){
+ const lista=ET.filter(e=>S.etq=="Todas"||(S.etq=="Tuyas")==!e[4]);
+ const fila=e=>`<tr><td>${e[4]?`<span class="chispa" style="color:${e[1]}">✦</span>`:`<span class="punto" style="background:${e[1]}"></span>`}<b>${e[0]}</b></td><td><span class="chip">${e[2]}</span></td><td>${e[3]} ${e[3]==1?"contacto":"contactos"}</td><td style="text-align:right">${e[4]?'<small>De fábrica</small>':`<button class="btn i">${ic("lap")}</button> <button class="btn i d">${ic("basura")}</button>`}</td></tr>`;
+ const g=(t,n,s)=>{const l=lista.filter(e=>!!e[4]==s);return l.length?`<tr class="grupo"><td colspan="4">${t} · <small>${n}</small></td></tr>${l.map(fila).join("")}`:""};
+ return `<div class="card pad"><div class="cab"><span class="ic">＋</span><div class="g"><h2>Nueva etiqueta</h2><small>Mira cómo quedará antes de guardarla.</small></div></div>
+ <div class="barra" style="margin:0"><div class="seg"><button class="${S.tipo=="mio"?"on":""}" data-tipo="mio">De mi negocio</button><button class="${S.tipo=="sis"?"on":""}" data-tipo="sis">✦ Del sistema</button></div><input placeholder="Nombre" id="et-n"><input type="color" value="#3b82f6" style="width:52px;padding:4px"><select><option>intención</option><option>servicio</option><option>objeción</option><option>origen</option><option>ciudad</option></select><span class="chip" id="et-v" style="display:none"></span><button class="btn r">＋ Agregar</button></div>
+ <small>${S.tipo=="sis"?"Redzy la pone sola al atender, y tu equipo también puede ponerla.":"La pone tu equipo a mano."}</small></div>
+ <div class="card" style="overflow:hidden;margin-top:14px"><div class="pad barra" style="margin:0">${["Todas","Tuyas","De Redzy"].map(f=>`<button class="fchip ${S.etq==f?"on":""}" data-etq="${f}">${f}</button>`).join("")}<input placeholder="Buscar etiqueta" style="flex:1 1 200px"></div>
+ <div class="tw" style="border-top:1px solid var(--b)"><table class="resp"><thead><tr><th>Etiqueta</th><th>Grupo</th><th>Contactos</th><th></th></tr></thead><tbody>${g("Etiquetas del sistema","las pone sola la IA al atender, y tu equipo también",true)}${g("Tus etiquetas","las pone tu equipo",false)}</tbody></table></div></div>`;
+}
+const AU=[["Hoy","10:42","Daniel Gómez",0,"envió la difusión «Fin de año»","Difusión"],["Hoy","10:15","Redzy",-1,"etiquetó a un cliente como Urgente","Contacto"],["Hoy","09:30","Laura Martínez",1,"cambió el reparto de Ventas","Equipo"],["Ayer","17:05","Camilo Rojas",2,"editó un contacto","Contacto"],["Ayer","16:20","Proceso automático",-2,"reasignó un chat por demora","Chat"],["Ayer","11:02","Daniel Gómez",0,"invitó a un usuario como Asesor","Equipo"],["31 dic","18:40","Valentina Ruiz",3,"creó una etiqueta","Etiqueta"],["31 dic","15:11","Redzy",-1,"pasó un chat a un usuario","Chat"]];
+function auditoria(){
+ let d="";const campo=(l,c)=>`<div style="flex:1 1 150px"><label>${l}</label>${c.replace("<",'<').replace(/^<(\w+)/,'<$1 style="width:100%"')}</div>`;
+ return `<div class="card" style="overflow:hidden"><div class="pad" style="padding-bottom:16px"><h2>Auditoría</h2><small>Quién hizo qué y cuándo en tu cuenta: tu equipo, la IA, Redzy y lo automático. Solo se lee: no se edita ni se borra.</small>
+ <div class="barra" style="margin:14px 0 0">${["Hoy","7 días","30 días"].map(x=>`<button class="fchip" data-f>${x}</button>`).join("")}<div class="fin"><button class="btn">⤓ Descargar</button></div></div>
+ <div class="barra" style="margin:0;align-items:flex-end">${campo("Usuario","<select><option>Todos los usuarios</option></select>")}${campo("Quién lo hizo","<select><option>Todos</option></select>")}${campo("Tipo de acción","<select><option>Todas</option></select>")}${campo("Desde",'<input type="date">')}${campo("Hasta",'<input type="date">')}</div></div>
+ <div class="tw" style="border-top:1px solid var(--b)"><table class="resp"><thead><tr><th>Hora</th><th>Quién</th><th>Qué hizo</th><th>Sobre qué</th></tr></thead><tbody>${AU.map(a=>{const h=a[0]!=d?`<tr class="grupo"><td colspan="4">${d=a[0]}</td></tr>`:"";const q=a[3]>=0?av(G[a[3]],1):`<span class="av mini" style="background:${a[3]==-1?"var(--rs);color:var(--r)":"var(--s);color:var(--m)"}">${a[3]==-1?"✦":"⚙"}</span>`;return h+`<tr><td><small>${a[1]}</small></td><td><span style="display:flex;gap:8px;align-items:center">${q}<b>${a[2]}</b></span></td><td>${a[4]}</td><td><span class="chip">${a[5]}</span></td></tr>`}).join("")}</tbody></table></div>
+ <div class="pie"><small>25 por página</small><span><button class="btn">‹ Anterior</button> <button class="btn">Siguiente ›</button></span></div></div>`;
+}
+const V={miembros,equipos,reparto,permisos,canales,plantillas,etiquetas,auditoria};
+function pinta(){
+ const de=EQUIPO.includes(S.sec),c=CAB[de?"equipo":S.sec];
+ $("#h-img").src=c[0]+".webp";
+ $("#h-g").innerHTML=`<h1>${c[1]} <span>${c[2]}</span></h1><h2>${c[3]}</h2><p>${c[4]}</p>${c[6]?'<div class="cupo"></div><p>5 de 3 cupos de tu plan usados</p>':""}`;
+ $("#h-a").innerHTML=c[5]?`<button class="btnh">＋ ${c[5]}</button>`:"";
+ $("#nav").innerHTML=[["miembros","Equipo","per"],["canales","Canales","chat"],["plantillas","Plantillas","doc"],["etiquetas","Etiquetas","tag"],["auditoria","Auditoría","esc"]].map(x=>`<button class="${(x[0]=="miembros"?de:x[0]==S.sec)?"on":""}" data-ir="${x[0]}">${ic(x[2])}${x[1]}</button>`).join("");
+ $("#sub").style.display=de?"":"none";
+ $("#sub").innerHTML=de?[["miembros","Miembros","per"],["equipos","Equipos","eqs"],["reparto","Reparto","rep"],["permisos","Permisos","esc"]].map(x=>`<button class="${x[0]==S.sec?"on":""}" data-ir="${x[0]}">${ic(x[2])}${x[1]}</button>`).join(""):"";
+ $("#vista").innerHTML=V[S.sec]();
+}
+const abre=(t,c,p)=>{$("#modal").innerHTML=`<header><h2 class="g">${t}</h2><button class="btn i" data-a="cerrar">✕</button></header><div class="cu">${c}</div><footer>${p}</footer>`;$("#velo").classList.add("on")};
+function formEquipo(nuevo){
+ const q=nuevo?{n:"",d:"",c:"#e52228",p:[],canal:""}:EQ[S.eq];
+ abre(nuevo?"Crear equipo":"Editar equipo",
+ `<div class="barras">${["1 · Identidad","2 · Usuarios","3 · Canales"].map((t,i)=>`<button data-paso="${i}">${t}</button>`).join("")}</div>
+ <div data-p="0"><div style="display:flex;gap:16px;align-items:center;margin-top:12px"><span class="foto xl" id="prev" style="background-color:${q.c};${!nuevo&&S.foto[S.eq]?`background-image:url(${S.foto[S.eq]})`:""}">${ic("eqs")}</span><div class="g"><label class="btn" style="display:inline-flex;margin:0;color:var(--n)">⤒ Subir imagen<input type="file" accept="image/*" id="file" hidden></label><br><small>Foto o logo, JPG o PNG. Si no subes, se usa el color.</small><div style="display:flex;gap:8px;margin-top:8px">${["#e52228","#2563eb","#159447","#d97706","#7c3aed"].map(x=>`<button class="tono ${x==q.c?"on":""}" data-tono="${x}" style="background:${x}" aria-label="Color"></button>`).join("")}</div></div></div>
+ <label>Nombre</label><input placeholder="Por ejemplo: Cobros" value="${q.n}"><label>Para qué es (opcional)</label><input value="${q.d}"></div>
+ <div data-p="1"><input placeholder="Buscar usuario" style="width:100%;margin:12px 0 10px">${[0,1,2,3].map(i=>`<button class="opt ${q.p.includes(i)?"on":""}" data-multi style="margin-bottom:8px">${av(G[i],1)}<span>${G[i][0]}<br><small>${G[i][3].split(" ·")[0]}</small></span><span class="ok">✓</span></button>`).join("")}</div>
+ <div data-p="2"><p style="margin:12px 0 10px"><small>Los chats nuevos de ese canal son de este equipo. Es opcional.</small></p>${["WhatsApp Ventas","WhatsApp Soporte"].map(c=>`<button class="opt ${q.canal==c?"on":""}" data-multi style="margin-bottom:8px">${ic("chat")}${c}<span class="ok">✓</span></button>`).join("")}</div>`,
+ `${nuevo?"":'<button class="btn d" style="margin-right:auto">Borrar</button>'}<button class="btn" id="atras"></button><button class="btn r" id="sigue"></button>`);
+ verPaso(0);
+}
+function verPaso(n){
+ document.querySelectorAll("[data-p]").forEach(x=>x.style.display=x.dataset.p==n?"":"none");
+ document.querySelectorAll("[data-paso]").forEach(x=>x.classList.toggle("on",+x.dataset.paso<=n));
+ const a=$("#atras"),s=$("#sigue");a.textContent=n?"Atrás":"Cancelar";s.textContent=n<2?"Siguiente":"Guardar";
+ a.dataset.a=n?"":"cerrar";a.dataset.paso=n?n-1:"";s.dataset.a=n<2?"":"guardar";s.dataset.paso=n<2?n+1:"";
+}
+document.addEventListener("click",e=>{
+ if(e.target.id=="velo")return e.target.classList.remove("on");
+ const b=e.target.closest("button");if(!b)return;const d=b.dataset;
+ if(d.rmodo){R.modo=+d.rmodo;TURNO=0;return pinta()}
+ if(d.rsw){R[d.rsw]=!R[d.rsw];return pinta()}
+ if(d.no){const i=+d.no;R.no=R.no.includes(i)?R.no.filter(x=>x!=i):[...R.no,i];return pinta()}
+ if(d.amb){AMB=+d.amb;return pinta()}
+ if(d.a=="propias"){PROPIAS=!PROPIAS;return pinta()}
+ if(d.a=="turno"){TURNO++;return pinta()}
+ if(d.a=="descartar"){R=JSON.parse(GUARD);return pinta()}
+ if(d.a=="grabar"){GUARD=JSON.stringify(R);return pinta()}
+ if(d.a=="historial")return abre("Historial de asignaciones",'<div class="fila"><div class="g"><b>Sin asignar → Camilo Rojas</b><small>Reparto · hoy 10:42</small></div></div><div class="fila"><div class="g"><b>Redzy → Valentina Ruiz</b><small>Lo pasó Redzy · ayer 17:05</small></div></div>','<button class="btn" data-a="cerrar">Cerrar</button>');
+ if(d.ir){S.sec=d.ir;return pinta()}
+ if(d.eq){S.eq=+d.eq;return pinta()}
+ if(d.rol){S.rol=+d.rol;return pinta()}
+ if(d.vista){S.vista=d.vista;return pinta()}
+ if(d.quien){S.quien=+d.quien;return pinta()}
+ if(d.tipo){S.tipo=d.tipo;return pinta()}
+ if(d.etq){S.etq=d.etq;return pinta()}
+ if(d.a=="equipo")return formEquipo(true);
+ if(d.a=="editar")return formEquipo(false);
+ if(d.a=="guardar"){if(S.nueva)S.foto[S.eq]=S.nueva;$("#velo").classList.remove("on");return pinta()}
+ if(d.a=="cerrar")return $("#velo").classList.remove("on");
+ if(d.paso)return verPaso(+d.paso);
+ if(d.tono){document.querySelectorAll(".tono").forEach(x=>x.classList.toggle("on",x==b));return $("#prev").style.backgroundColor=d.tono}
+ if("sw"in d||"multi"in d||"f"in d)return b.classList.toggle("sw"in d?"on":"on");
+ if("modo"in d)return b.parentElement.querySelectorAll("button").forEach(x=>x.classList.toggle("on",x==b));
+ if(b.parentElement.matches("[data-seg]"))return [...b.parentElement.children].forEach(x=>x.classList.toggle("on",x==b));
+ if(d.pl){const p=PL[d.pl];return abre(p[0],`<div class="tel"><div class="burbuja">${p[3]}</div></div><p style="margin-top:12px"><span class="chip v">Aprobada</span> <span class="chip">${p[2]}</span> <span class="chip">Español</span></p><div class="fila" style="margin-top:12px"><div class="g"><b>Nombre en Meta</b><small>${p[1]}</small></div></div>`,'<button class="btn d" style="margin-right:auto">Borrar</button><button class="btn" data-a="cerrar">Cerrar</button><button class="btn r">Editar</button>')}
+});
+document.addEventListener("change",e=>{if(e.target.dataset.r){R[e.target.dataset.r]=e.target.value;return pinta()}if(e.target.id=="file"&&e.target.files[0]){S.nueva=URL.createObjectURL(e.target.files[0]);const p=$("#prev");p.innerHTML="";p.style.backgroundImage=`url(${S.nueva})`}});
+pinta();
+</script>
+</body>
+</html>

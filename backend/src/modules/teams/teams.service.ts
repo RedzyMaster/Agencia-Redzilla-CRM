@@ -5,12 +5,15 @@ import { z } from 'zod';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { TenantContext } from '../../common/context/tenant-context.js';
 import { atiendeChats } from '../../common/context/permisos.js';
+import { fotoSchema } from '../users/foto.js';
 import { Prisma } from '../../generated/prisma/client.js';
 
 export const equipoSchema = z.object({
   name: z.string().trim().min(1, 'Ponle un nombre al equipo').max(40),
   description: z.string().trim().max(120).nullable().default(null),
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/).default('#e52228'),
+  /** Sin mandarla se conserva la que había; `null` la quita. */
+  image: fotoSchema.nullable().optional(),
   userIds: z.array(z.string().min(1).max(60)).max(200).default([]),
   channelIds: z.array(z.string().min(1).max(60)).max(50).default([]),
 });

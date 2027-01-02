@@ -11,7 +11,7 @@ export interface PermisosPropios {
 export const GRUPOS_DE_PERMISOS: { titulo: string; permisos: [Permiso, string][] }[] = [
   { titulo: "Atención", permisos: [["responder", "Responder clientes"], ["asignar", "Asignar chats"], ["etiquetas", "Etiquetas"], ["eliminarContactos", "Eliminar contactos"]] },
   { titulo: "Envíos", permisos: [["plantillas", "Crear plantillas"], ["difusiones", "Enviar difusiones"]] },
-  { titulo: "Equipo", permisos: [["verAsesores", "Ver asesores"], ["invitar", "Invitar personas"]] },
+  { titulo: "Equipo", permisos: [["verAsesores", "Ver asesores"], ["invitar", "Invitar usuarios"]] },
   { titulo: "Negocio", permisos: [["bot", "Modificar el bot"], ["auditoria", "Ver auditoría"]] },
 ];
 

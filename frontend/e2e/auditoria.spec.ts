@@ -5,7 +5,7 @@ import { abrir, desplazamientoHorizontal, expect, sesionDe, test, type Rol } fro
  * G2 · Auditoría de la cuenta en Ajustes. La lista y los filtros se prueban con respuestas conocidas del servidor (para ver qué se
  * pide y cómo se pinta cada quién); una prueba va contra la API real: una acción de Redzy hecha por el dueño aparece con quién la aprobó.
  * Se corre en los seis anchos (375 y 1366 px incluidos): nada se sale de lado, lo táctil mide 44 px en el celular, los filtros van
- * en una hoja inferior y la lista carga más al bajar.
+ * en una hoja inferior y la lista va por páginas.
  */
 const ancho = (page: Page) => page.viewportSize()?.width ?? 1280;
 const enCelular = (page: Page) => ancho(page) < 768;
@@ -33,7 +33,7 @@ const TODAS: Accion[] = [
   ...Array.from({ length: 66 }, (_, k) => accion(k + 4)),
 ];
 
-/** Contesta la lista como el servidor: de a 30, con cursor, y deja anotado cada pedido. */
+/** Contesta la lista como el servidor: por páginas numeradas, con el total, y deja anotado cada pedido. */
 async function simular(page: Page) {
   const pedidos: URLSearchParams[] = [];
   await page.route("**/api/audit/types", (route: Route) =>
@@ -45,9 +45,9 @@ async function simular(page: Page) {
     let lista = TODAS;
     if (q.get("kind")) lista = lista.filter((a) => (a.actor as { kind: string }).kind === q.get("kind"));
     if (q.get("type")) lista = lista.filter((a) => a.category === q.get("type"));
-    const desde = q.get("cursor") ? Number(q.get("cursor")) : 0;
-    const pagina = lista.slice(desde, desde + 30);
-    return route.fulfill({ json: { items: pagina, nextCursor: desde + 30 < lista.length ? String(desde + 30) : null } });
+    const take = Number(q.get("take") ?? 30);
+    const desde = (Number(q.get("page") ?? 1) - 1) * take;
+    return route.fulfill({ json: { items: lista.slice(desde, desde + take), total: lista.length, nextCursor: null } });
   });
   return pedidos;
 }
@@ -78,7 +78,7 @@ test.describe("Auditoría (propietario)", () => {
   test("dice quién hizo cada cosa: una persona, la IA, Redzy (quién lo aprobó) y lo automático (con su flujo)", async ({ app }) => {
     await simular(app);
     await abrirAuditoria(app);
-    await expect(filas(app)).toHaveCount(30);
+    await expect(filas(app)).toHaveCount(25);
     const lista = app.getByTestId("lista-auditoria");
     await expect(filas(app).nth(0)).toContainText("Daniel Dueño");
     await expect(filas(app).nth(1)).toContainText("La IA");
@@ -96,7 +96,7 @@ test.describe("Auditoría (propietario)", () => {
   test("filtra por persona, por quién lo hizo, por tipo y por fecha (lo que pide al servidor)", async ({ app }) => {
     const pedidos = await simular(app);
     await abrirAuditoria(app);
-    await expect(filas(app)).toHaveCount(30);
+    await expect(filas(app)).toHaveCount(25);
 
     if (enCelular(app)) {
       await app.getByRole("button", { name: /^Filtros/ }).click();
@@ -127,55 +127,43 @@ test.describe("Auditoría (propietario)", () => {
     if (enCelular(app)) {
       await app.getByRole("button", { name: /^Filtros/ }).click();
       const f = hoja(app, "Filtros");
-      await expect.poll(() => f.getByLabel("Persona").locator("option").count()).toBeGreaterThan(2);
-      await f.getByLabel("Persona").selectOption({ index: 1 });
+      await expect.poll(() => f.getByLabel("Usuario").locator("option").count()).toBeGreaterThan(2);
+      await f.getByLabel("Usuario").selectOption({ index: 1 });
       await f.getByRole("button", { name: "Ver resultados" }).click();
     } else {
-      await expect.poll(() => app.getByLabel("Persona").locator("option").count()).toBeGreaterThan(2);
-      await app.getByLabel("Persona").selectOption({ index: 1 });
+      await expect.poll(() => app.getByLabel("Usuario").locator("option").count()).toBeGreaterThan(2);
+      await app.getByLabel("Usuario").selectOption({ index: 1 });
     }
     await expect.poll(() => pedidos.at(-1)!.get("actorId")).toBeTruthy();
 
     // Quitar los filtros vuelve a todo.
     await app.getByRole("button", { name: "Quitar filtros" }).first().click();
-    await expect(filas(app)).toHaveCount(30);
+    await expect(filas(app)).toHaveCount(25);
     await expect(app.getByRole("button", { name: "Quitar filtros" })).toHaveCount(0);
   });
 
   test("sin resultados lo dice, y con filtros ofrece quitarlos", async ({ app }) => {
     await app.route("**/api/audit/types", (r) => r.fulfill({ json: [] }));
-    await app.route(/\/api\/audit\?/, (r) => r.fulfill({ json: { items: [], nextCursor: null } }));
+    await app.route(/\/api\/audit\?/, (r) => r.fulfill({ json: { items: [], total: 0, nextCursor: null } }));
     await abrirAuditoria(app);
     await expect(app.getByText("Todavía no hay movimientos")).toBeVisible();
   });
 
-  test("carga más al bajar y con el botón «Cargar más»", async ({ app }) => {
+  test("va por páginas: Siguiente y Anterior, y filtrar vuelve a la primera", async ({ app }) => {
     const pedidos = await simular(app);
     await abrirAuditoria(app);
-    await expect(filas(app)).toHaveCount(30);
-    // Al llegar al final de la lista pide la página siguiente solo, hasta que no queda más.
-    // Como quien baja con el dedo: en cada vuelta va al final de lo que hay, y llega la página siguiente.
-    await expect
-      .poll(async () => {
-        await app.getByTestId("lista-auditoria").locator("li").last().scrollIntoViewIfNeeded();
-        await app.mouse.wheel(0, 2000);
-        return filas(app).count();
-      })
-      .toBe(70);
-    expect(pedidos.some((p) => p.get("cursor") === "30")).toBe(true);
-    expect(pedidos.some((p) => p.get("cursor") === "60")).toBe(true);
-    await expect(app.getByText("Eso es todo lo que hay.")).toBeVisible();
-    await expect(app.getByRole("button", { name: "Cargar más" })).toHaveCount(0);
-  });
-
-  test("el botón «Cargar más» trae la página siguiente sin tener que desplazar", async ({ app }) => {
-    const pedidos = await simular(app);
-    await abrirAuditoria(app);
-    await expect(filas(app)).toHaveCount(30);
-    // Sin desplazar la pantalla: se pulsa el botón tal como está.
-    await app.getByRole("button", { name: "Cargar más" }).dispatchEvent("click");
-    await expect.poll(() => filas(app).count()).toBeGreaterThanOrEqual(60);
-    expect(pedidos.some((p) => p.get("cursor") === "30")).toBe(true);
+    await expect(filas(app)).toHaveCount(25);
+    const anterior = app.getByRole("button", { name: "Anterior" });
+    const siguiente = app.getByRole("button", { name: "Siguiente" });
+    await expect(anterior).toBeDisabled();
+    await siguiente.click();
+    await expect(app.getByText("Página 2 de 3 · 70 movimientos")).toBeVisible();
+    await siguiente.click();
+    await expect(filas(app)).toHaveCount(20);
+    await expect(siguiente).toBeDisabled();
+    expect(pedidos.at(-1)!.get("page")).toBe("3");
+    await app.getByRole("button", { name: "Hoy", exact: true }).click();
+    await expect.poll(() => pedidos.at(-1)!.get("page")).toBe("1");
   });
 
   test("abrir una acción muestra su detalle sin datos en crudo y deja ir al contacto", async ({ app }) => {
@@ -202,7 +190,7 @@ test.describe("Auditoría (propietario)", () => {
     const filtros = app.getByRole("button", { name: /^Filtros/ });
     expect((await filtros.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     for (const fila of await filas(app).locator("button").all().then((l) => l.slice(0, 6))) expect((await fila.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-    expect((await app.getByRole("button", { name: "Cargar más" }).boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    expect((await app.getByRole("button", { name: "Siguiente" }).boundingBox())!.height).toBeGreaterThanOrEqual(44);
 
     await filtros.click();
     const f = hoja(app, "Filtros");
@@ -212,7 +200,7 @@ test.describe("Auditoría (propietario)", () => {
     // Sube desde abajo: pegada al borde inferior y a todo el ancho.
     await expect.poll(async () => Math.round((await f.boundingBox())!.y + (await f.boundingBox())!.height)).toBe(alto);
     expect(caja.width).toBeGreaterThanOrEqual(ancho(app) - 2);
-    for (const nombre of ["Persona", "Quién lo hizo", "Tipo de acción", "Desde", "Hasta"]) {
+    for (const nombre of ["Usuario", "Quién lo hizo", "Tipo de acción", "Desde", "Hasta"]) {
       const campo = f.getByLabel(nombre);
       expect((await campo.boundingBox())!.height).toBeGreaterThanOrEqual(44);
       expect(await campo.evaluate((e) => parseFloat(getComputedStyle(e).fontSize))).toBeGreaterThanOrEqual(16);
@@ -230,7 +218,7 @@ test.describe("Auditoría (propietario)", () => {
     await app.route("**/api/audit/types", (r) => r.fulfill({ json: [] }));
     const largo = "creó la plantilla «Plantilla con un nombre larguísimo que no cabe en una sola línea del celular de nadie»";
     await app.route(/\/api\/audit\?/, (r) =>
-      r.fulfill({ json: { items: [accion(0, { text: largo, actor: { kind: "USER", id: "u1", name: "Nombre Apellido Muy Largo De Una Persona Del Equipo" } })], nextCursor: null } }),
+      r.fulfill({ json: { items: [accion(0, { text: largo, actor: { kind: "USER", id: "u1", name: "Nombre Apellido Muy Largo De Una Persona Del Equipo" } })], total: 1, nextCursor: null } }),
     );
     await abrirAuditoria(app);
     const fila = filas(app).first();

@@ -276,6 +276,8 @@ model Team {
   name               String
   description        String?
   color              String   @default("#e52228")
+  /// Imagen del equipo: JPEG pequeño dentro del dato. Sin valor, se ve el color.
+  image              String?
   /// Canales cuyos chats son de este equipo. Un canal es de un solo equipo.
   channelIds         String[] @default([])
   /// Reglas de reparto propias. Sin valor, las del negocio.

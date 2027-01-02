@@ -8,7 +8,7 @@ import { Avatar } from "@/components/ui/primitives";
 const LADO = 160;
 
 /** Recorta al centro y reduce a un JPEG pequeño, en el mismo equipo: el archivo original no sale de aquí. */
-async function reducir(archivo: File): Promise<string> {
+export async function reducir(archivo: File): Promise<string> {
   const imagen = await createImageBitmap(archivo);
   const lienzo = document.createElement("canvas");
   lienzo.width = lienzo.height = LADO;

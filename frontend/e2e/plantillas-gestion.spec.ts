@@ -529,6 +529,20 @@ test.describe("Plantillas en Ajustes: lista y formulario más claros", () => {
     deMeta({ id: "t_cat", name: "catalogo", body: "Mira el catálogo.", structure: { body: "Mira el catálogo.", buttons: [], slots: [], headerMedia: "IMAGE", needsMedia: true } }),
   ];
 
+  test("AC5: de a 10 por página, y buscar vuelve a la primera", async ({ app }) => {
+    await metaFalsa(app, Array.from({ length: 12 }, (_, i) => deMeta({ id: `t_p${i}`, name: `pagina_${String(i).padStart(2, "0")}` })));
+    await abrirPlantillas(app);
+    const filas = app.getByRole("listitem", { name: /^Plantilla / });
+    await expect(filas).toHaveCount(10);
+    await app.getByRole("button", { name: "Siguiente" }).click();
+    await expect(filas).toHaveCount(2);
+    await app.getByRole("button", { name: "Anterior" }).click();
+    await expect(filas).toHaveCount(10);
+    await app.getByRole("button", { name: "Siguiente" }).click();
+    await app.getByRole("searchbox", { name: "Buscar plantilla" }).fill("pagina");
+    await expect(app.getByText("Página 1 de 2")).toBeVisible();
+  });
+
   test("C30: se busca por nombre o texto y se filtra por estado, con contador", async ({ app }) => {
     await metaFalsa(app, varias());
     await abrirPlantillas(app);
@@ -571,9 +585,9 @@ test.describe("Plantillas en Ajustes: lista y formulario más claros", () => {
     await abrirPlantillas(app);
     const catalogo = fila(app, "catalogo");
     await expect(catalogo.getByRole("button", { name: "Ver catalogo" })).toHaveText("Catalogo");
-    await expect(catalogo).toContainText("catalogo · Español");
+    await expect(catalogo).toContainText("catalogo · Con imagen");
     // Solo dos etiquetas, estado y categoría: lo demás es texto corrido.
-    await expect(catalogo.getByText(/^(Aprobada|En revisión|Rechazada|Utilidad|Promoción|Con imagen|Archivo al enviar|Español)$/)).toHaveText(["Aprobada", "Utilidad"]);
+    await expect(catalogo.getByText(/^(Aprobada|En revisión|Rechazada|Utilidad|Promoción|Con imagen|Archivo al enviar|Español)$/)).toHaveText(["Utilidad", "Español", "Aprobada"]);
     await expect(fila(app, "oferta_navidad").getByRole("button", { name: "Ver oferta_navidad" })).toHaveText("Oferta navidad");
     await expect(catalogo.getByText("quien la envía elige")).toHaveCount(0);
     await expect(catalogo.getByText("WhatsApp Meta Pruebas")).toHaveCount(0);

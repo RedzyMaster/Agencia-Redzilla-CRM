@@ -57,6 +57,11 @@ test("se crea un equipo, se filtra por él, tiene su reparto y se borra", async 
     await expect(main.getByRole("button", { name: "Guardar reparto" })).toBeDisabled();
     expect(await app.evaluate(sinDesborde)).toBeLessThanOrEqual(1);
     await app.screenshot({ path: info.outputPath("reparto-equipo.png"), fullPage: true });
+    // Con reglas ya guardadas, descartar solo deshace el cambio: no apaga las reglas propias.
+    await main.getByRole("group", { name: "Formas de reparto" }).getByRole("button", { name: /A mano/ }).click();
+    await main.getByRole("button", { name: "Descartar" }).click();
+    await expect(propias).toBeChecked();
+    await expect(main.getByRole("button", { name: "Guardar reparto" })).toBeDisabled();
 
     await main.getByRole("button", { name: "Equipos", exact: true }).click();
     await main.getByRole("list", { name: "Equipos" }).getByRole("button", { name: nombre }).click();

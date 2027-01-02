@@ -48,6 +48,10 @@ test("AC6: desde Ajustes se crea una etiqueta del sistema y se edita en su venta
   });
   await abrir(app, "/ajustes?tab=etiquetas");
   const main = app.getByRole("main");
+  await main.getByLabel("Nombre de la etiqueta nueva").fill("Vecino");
+  await main.getByRole("button", { name: "Agregar" }).click();
+  await expect.poll(() => creadas.at(-1)).toMatchObject({ name: "Vecino", system: false });
+  await expect(main.getByLabel("Nombre de la etiqueta nueva")).toHaveValue("");
   await main.getByRole("group", { name: "Tipo de etiqueta" }).getByRole("button", { name: "Del sistema" }).click();
   await expect(main.getByLabel("Grupo")).toBeDisabled();
   await main.getByLabel("Nombre de la etiqueta nueva").fill("Pide factura");

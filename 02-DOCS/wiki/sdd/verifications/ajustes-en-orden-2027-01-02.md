@@ -21,8 +21,8 @@ source_state: ef10645f más las correcciones de la revisión
 - Seguridad y corrección: pasan (3 detalles menores, corregidos). Pruebas: pidió cobertura de AC1, AC3–AC7; añadida (`ajustes-orden.spec`, ampliaciones de `equipos` y `plantillas-gestion`): 89 pasan en 375 y 1440 px sobre base limpia.
 
 ## Criterios
-- [x] AC1 equipos.spec. AC2 equipos.e2e-spec. AC3 equipo-reparto. AC4 rol-personalizado. AC5 plantillas-gestion, auditoria, administrar-etiquetas.
-- [x] AC6 etiquetas-del-sistema y captura. AC7 canales-ux y captura. AC8 capturas sin desborde en los dos anchos.
+- [x] AC1 equipos.spec. AC2 equipos.e2e-spec. AC3 equipo-reparto y ajustes-orden. AC4 rol-personalizado y ajustes-orden. AC5 plantillas-gestion, auditoria y ajustes-orden (etiquetas).
+- [x] AC6 ajustes-orden. AC7 ajustes-orden. AC8 capturas sin desborde en los dos anchos.
 
 ## Pendiente
 - `favorita-silencio-etiquetas.spec.ts:12` (estrella en la bandeja) falla en esta máquina; la rama no toca la bandeja. No se comprobó contra `desarrollo`.

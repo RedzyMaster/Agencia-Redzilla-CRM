@@ -59,7 +59,7 @@ export function TenantsPage() {
 
   return (
     <PageContainer className="space-y-6">
-      <Encabezado
+      <Encabezado plataforma
         seccion="Empresas"
         titulo="Tus empresas,"
         resalte="al día"

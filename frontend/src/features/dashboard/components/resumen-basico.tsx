@@ -208,11 +208,10 @@ function datosDeHoy(data: Resumen): Dato[] {
 
 /* --- Pestañas --- */
 
-function Hoy({ data, compacto, esAsesor }: { data: Resumen; compacto: boolean; esAsesor: boolean }) {
+function Hoy({ data, esAsesor }: { data: Resumen; esAsesor: boolean }) {
   const conCompradores = data.compradores.length > 0;
   return (
     <>
-      <Saludo data={data} compacto={compacto} />
       {esAsesor ? null : <Avisos />}
       <Cifras datos={datosDeHoy(data)} testId="cifras-resumen" />
       <div className={cn("grid grid-cols-1 gap-3 md:gap-[18px]", conCompradores ? "lg:grid-cols-12" : "[&>*]:col-span-1")}>
@@ -494,8 +493,8 @@ export function ResumenBasico() {
   const etiquetas = detalle?.porDia.map((x) => (data?.periodo.unidad === "week" || detalle.porDia.length > 10 ? corta(x.dia) : String(Number(x.dia.slice(8))))) ?? [];
   return (
     <PageContainer className="space-y-3 md:space-y-[18px]">
-      <Encabezado seccion="Resumen" titulo="Tu negocio," resalte="de un vistazo" acciones={<FiltroDeFechas eleccion={eleccion} periodo={data?.periodo} onCambio={setEleccion} />} />
       {esAsesor ? null : <PrimerosPasos />}
+      <Encabezado seccion="Resumen" titulo="Tu negocio," resalte="de un vistazo" acciones={<FiltroDeFechas eleccion={eleccion} periodo={data?.periodo} onCambio={setEleccion} />} />
       {isError && !data ? (
         <Card className="flex flex-wrap items-center gap-3 p-5">
           <p className="flex-1 text-sm">No se pudo cargar el resumen.</p>
@@ -510,9 +509,10 @@ export function ResumenBasico() {
         </div>
       ) : (
         <>
+          <Saludo data={data} compacto={conPasos} />
           {detalle ? <Pestanas actual={actual} onCambio={setPestana} pies={piesDe(data)} /> : null}
           <div id="panel-resumen" role={detalle ? "tabpanel" : undefined} aria-labelledby={detalle ? `tab-${actual}` : undefined} className="space-y-4 md:space-y-5">
-            {actual === "hoy" || !detalle ? <Hoy data={data} compacto={conPasos} esAsesor={esAsesor} /> : null}
+            {actual === "hoy" || !detalle ? <Hoy data={data} esAsesor={esAsesor} /> : null}
             {detalle && actual === "clientes" ? <Clientes data={data} d={detalle} etiquetas={etiquetas} cuando={cuando} /> : null}
             {detalle && actual === "atencion" ? <Atencion data={data} d={detalle} etiquetas={etiquetas} cuando={cuando} /> : null}
             {detalle && actual === "mensajes" ? <Mensajes d={detalle} etiquetas={etiquetas} cuando={cuando} difusiones={difusiones} /> : null}

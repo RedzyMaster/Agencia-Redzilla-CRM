@@ -281,7 +281,7 @@ export function PlatformAiPage() {
 
   return (
     <PageContainer className="space-y-6">
-      <Encabezado seccion="IA de la plataforma" titulo="Llaves, topes" resalte="y cuentas" detalle="Las llaves nunca se muestran completas." />
+      <Encabezado plataforma seccion="IA de la plataforma" titulo="Llaves, topes" resalte="y cuentas" detalle="Las llaves nunca se muestran completas." />
       {error ? <Aviso>No se pudo cargar la IA de la plataforma: {(error as Error).message}</Aviso> : null}
 
       <section aria-labelledby="t-llaves" className="space-y-3">

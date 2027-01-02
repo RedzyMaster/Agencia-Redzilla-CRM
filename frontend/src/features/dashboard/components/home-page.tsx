@@ -48,10 +48,10 @@ function ResumenCompleto() {
 
   return (
     <PageContainer className="space-y-6">
-      <Encabezado seccion="Resumen" titulo="Tu negocio," resalte="de un vistazo" />
       {isAdvisor ? null : <PrimerosPasos />}
+      <Encabezado seccion="Resumen" titulo="Tu negocio," resalte="de un vistazo" />
 
-      <EnEncabezado imagen="/redzy/resumen/surf.webp" ocultarImagenEnCelular data-testid="saludo" data-compacto={conPasos} className={cn(conPasos && "max-md:p-3")}>
+      <EnEncabezado imagen="/redzy/resumen/surf.webp" ocultarImagenEnCelular data-testid="saludo" data-compacto={conPasos}>
         <p className="text-sm text-[#f3c6c8]">{greeting()},</p>
         <h2 className={cn("font-display text-[19px] font-extrabold tracking-tight md:text-3xl", conPasos && "max-md:text-base")}>{firstName} 👋</h2>
         <p className={cn("mt-2 max-w-xl text-sm text-zinc-300", conPasos && "max-md:hidden")}>

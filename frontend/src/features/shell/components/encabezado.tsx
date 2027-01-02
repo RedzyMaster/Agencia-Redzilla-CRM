@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ChevronLeft } from "lucide-react";
 import { useEffect, type ComponentProps, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { useActiveAccount } from "@/features/auth/store/session.store";
 import { cn } from "@/lib/utils";
 import { ponerAccion, ponerCuerpo, useEncabezado } from "../store/encabezado.store";
 
@@ -31,7 +32,7 @@ const REDZY: Record<string, string> = {
  * Así empieza toda página del CRM (menos la Bandeja, que tiene el suyo): un bloque oscuro con Redzy, el título grande con la
  * última parte en rojo y los botones a la derecha. Lo que la página quiera contar ahí dentro lo manda con `EnEncabezado`.
  */
-export function Encabezado({ seccion, titulo, resalte, detalle, volver, acciones, imagen, miga, className }: {
+export function Encabezado({ seccion, titulo, resalte, detalle, volver, acciones, imagen, miga, plataforma, className }: {
   seccion: string;
   titulo: string;
   resalte: string;
@@ -42,8 +43,12 @@ export function Encabezado({ seccion, titulo, resalte, detalle, volver, acciones
   imagen?: string;
   /** La pestaña abierta, que la barra de arriba muestra junto a la sección. */
   miga?: string;
+  /** Las pantallas del equipo de Redzy no son de ninguna cuenta. */
+  plataforma?: boolean;
   className?: string;
 }) {
+  const cuenta = useActiveAccount()?.name;
+  const de = plataforma ? "Plataforma" : cuenta;
   const prestada = useEncabezado((s) => s.imagen);
   const src = prestada?.src ?? imagen ?? `/redzy/${REDZY[seccion] ?? "trabaja"}.webp`;
   useEffect(() => {
@@ -72,12 +77,14 @@ export function Encabezado({ seccion, titulo, resalte, detalle, volver, acciones
           </p>
         ) : null}
         <h1 className="font-display text-2xl leading-tight font-extrabold tracking-tight break-words md:text-4xl md:leading-tight">
+          {/* La sección no se ve (la dice la barra de arriba), pero los lectores de pantalla la leen. */}
+          {volver ? null : <span className="sr-only">{de ? `${de} · ${seccion}` : seccion} </span>}
           {titulo} <span className="text-[color-mix(in_oklab,var(--brand)_75%,white)]">{resalte}</span>
         </h1>
         {detalle ? <p className="mt-1 max-w-3xl text-sm text-white/80">{detalle}</p> : null}
         <div ref={ponerCuerpo} className="empty:hidden" />
       </div>
-      <div className="flex flex-wrap items-center gap-2 empty:hidden max-md:w-full">
+      <div className="flex flex-wrap items-center gap-2 has-[>div:only-child:empty]:hidden max-md:w-full">
         {acciones}
         <div ref={ponerAccion} className="contents" />
       </div>

@@ -169,7 +169,7 @@ export function AyudaPage() {
       >
         <p className="text-xl font-bold">Pregúntale a Redzy</p>
         <p className="mb-3 text-[13px] text-white/80">Busca en las preguntas frecuentes.</p>
-        <Input type="search" aria-label="Buscar en la ayuda" placeholder="Por ejemplo: difusión" value={busqueda} onChange={(e) => { setBusqueda(e.target.value); setSeccion("preguntas"); }} className="min-h-12 max-w-2xl bg-white text-black" />
+        <Input type="search" aria-label="Buscar en la ayuda" placeholder="Por ejemplo: difusión" value={busqueda} onChange={(e) => { setBusqueda(e.target.value); setSeccion("preguntas"); }} className="min-h-12 max-w-2xl bg-white text-black placeholder:text-zinc-500" />
       </EnEncabezado>
 
       <Secciones activa={seccion} elegir={setSeccion} />

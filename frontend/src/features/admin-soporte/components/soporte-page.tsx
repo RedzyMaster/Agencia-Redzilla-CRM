@@ -10,7 +10,7 @@ import { VideosDeCapacitacion } from "./videos-de-capacitacion";
 export function SoportePage() {
   return (
     <PageContainer className="space-y-6">
-      <Encabezado seccion="Soporte" titulo="Ayuda para" resalte="cada cuenta" />
+      <Encabezado plataforma seccion="Soporte" titulo="Ayuda para" resalte="cada cuenta" />
       <GruposDeSoporte />
       <NumeroDeAsistencia />
       <VideosDeCapacitacion />

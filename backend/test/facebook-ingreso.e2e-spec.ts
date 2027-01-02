@@ -275,6 +275,18 @@ describe('Ingreso con Facebook (A9)', () => {
       expect(await prisma.authIdentity.count({ where: { provider: 'facebook', subject: perfil.id as string } })).toBe(0);
     });
 
+    it('la anotación de la invitación deja ver los datos, pero no pedir código ni confirmar', async () => {
+      const { token } = await pendiente('con-invitacion');
+      const conInvitacion = (ruta: string, cuerpo: object) => postSinCookie(ruta, cuerpo).set('cookie', `redzy_inv_facebook=${token}`);
+      await conInvitacion('/auth/facebook/pending', { token }).expect(200);
+      await conInvitacion('/auth/facebook/code', { token, email: correoDe('con-invitacion'), businessName: 'Negocio' }).expect(400);
+      // Con el código ya pedido desde el navegador bueno, para que el rechazo sea por la anotación y no por falta de código.
+      await post('/auth/facebook/code', { token, email: correoDe('con-invitacion'), businessName: 'Negocio' }).expect(200);
+      const code = await ultimoCodigo(correoDe('con-invitacion'));
+      const res = await conInvitacion('/auth/facebook/confirm', { token, code, termsVersion: VERSION_TERMINOS }).expect(400);
+      expect(res.body.message).toContain('no es válido en este navegador');
+    });
+
     it('aun con el código bueno, confirmar desde otro navegador no une ni entra', async () => {
       const victima = await prisma.user.create({ data: { email: correoDe('con-codigo'), name: 'Víctima', passwordHash: 'hash' } });
       const { token } = await pendiente('siembra-codigo');
@@ -294,6 +306,7 @@ describe('Ingreso con Facebook (A9)', () => {
       expect(cookie).toContain('HttpOnly');
       expect(cookie).toContain('SameSite=Lax');
       expect(cookie).toContain('Path=/api/auth');
+      expect(cookie).toContain('Max-Age=900');
       const mio = (ruta: string, cuerpo: object) => postSinCookie(ruta, cuerpo).set('cookie', cookie.split(';')[0]!);
       await mio('/auth/facebook/pending', { token }).expect(200);
       await mio('/auth/facebook/code', { token, email, businessName: 'Negocio' }).expect(200);

@@ -14,7 +14,8 @@ import { clearFlowCookie, readFlow, setFlowCookie, type Origen } from './faceboo
 const destino = (ruta: string) => `${env().APP_URL.replace(/\/$/, '')}${ruta}`;
 const pantallaDeError = (origen: Origen, codigo: CodigoError, invitacion?: string) => destino(`/${origen}${origen === 'invitacion' ? `/${invitacion}` : ''}?facebook=${codigo}`);
 
-const OTRO_NAVEGADOR = 'Este paso solo funciona en el navegador donde entraste con Facebook. Entra con Facebook otra vez.';
+// Cubre también el enlace inventado y la anotación vencida (dura lo mismo que el enlace).
+const OTRO_NAVEGADOR = 'El enlace no es válido en este navegador o ya venció. Entra con Facebook otra vez.';
 
 /** La llave del enlace solo sirve en el navegador que volvió de Facebook: copiada a otra persona, no une nada a su cuenta. */
 function exigirEsteNavegador(req: Request, token: string, ...cookies: string[]) {

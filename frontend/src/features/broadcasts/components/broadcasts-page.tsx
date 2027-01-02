@@ -8,7 +8,7 @@ import { Dialog } from "@/components/ui/overlays";
 import { Aviso, Card, Input, Select, Skeleton } from "@/components/ui/primitives";
 import { EmptyState } from "@/components/brand/brand";
 import { PageContainer } from "@/components/layout/page-header";
-import { Encabezado } from "@/features/shell/components/encabezado";
+import { Encabezado, EnEncabezado } from "@/features/shell/components/encabezado";
 import { cn } from "@/lib/utils";
 import { useChannels } from "@/features/settings/hooks/use-settings";
 import { canalesDeEnvio, diaValido, hoyEnColombia } from "../lib/borrador";
@@ -16,7 +16,7 @@ import { useBroadcasts, useCancelBroadcast, useResumen } from "../hooks/use-broa
 import type { Broadcast, BroadcastStatus, FiltroDelResumen, ResumenDeDifusiones } from "../types";
 import { AccesoDifusiones } from "./acceso-difusiones";
 import { FilaDifusion } from "./fila-difusion";
-import { dolares, entero, personas, RedzyDeDifusion, tarjeta } from "./piezas";
+import { dolares, entero, personas, tarjeta } from "./piezas";
 
 const NUEVA = "/difusiones/nueva";
 
@@ -89,18 +89,15 @@ function Cifras({ resumen, cuando }: { resumen: ResumenDeDifusiones; cuando: str
 
 function Sugerencia({ n }: { n: number }) {
   return (
-    <section data-testid="sugerencia" className="flex flex-wrap items-center gap-4 rounded-[22px] bg-linear-to-r from-[#201417] from-45% to-[#8d1217] px-4 py-3 text-white md:flex-nowrap md:px-5">
-      <RedzyDeDifusion pose={n ? "llamada" : "cartero"} />
-      <div className="min-w-0 flex-1">
-        <h2 className="font-display text-base font-bold">
-          {n ? `Redzy sugiere: ${personas(n)} ${n === 1 ? "espera" : "esperan"} un seguimiento` : "Redzy está al día: nadie espera seguimiento"}
-        </h2>
-        <p className="mt-0.5 text-[13px] text-[#f0cccc]">{n ? "Escríbeles antes de que se enfríen." : "Buen momento para contarles una novedad a tus clientes."}</p>
-      </div>
-      <Button variant="primary" asChild className="w-full md:w-auto">
+    <EnEncabezado data-testid="sugerencia" imagen={`/redzy/informes/${n ? "llamada" : "cartero"}.webp`}>
+      <h2 className="font-display text-base font-bold">
+        {n ? `Redzy sugiere: ${personas(n)} ${n === 1 ? "espera" : "esperan"} un seguimiento` : "Redzy está al día: nadie espera seguimiento"}
+      </h2>
+      <p className="mt-0.5 text-[13px] text-white/80">{n ? "Escríbeles antes de que se enfríen." : "Buen momento para contarles una novedad a tus clientes."}</p>
+      <Button variant="primary" asChild className="mt-2.5 min-h-11 w-full md:w-auto">
         <Link href={n ? `${NUEVA}?seguimiento=1` : NUEVA}>Preparar el mensaje</Link>
       </Button>
-    </section>
+    </EnEncabezado>
   );
 }
 

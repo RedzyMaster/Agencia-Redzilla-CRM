@@ -89,7 +89,7 @@ test.describe("Cambiar de cuenta", () => {
   }
 
   /** El nombre de la cuenta en la que se está, donde se lee sin abrir nada. */
-  const cuentaALaVista = (page: Page) => (enCelular(page) ? page.getByTestId("encabezado-movil") : page.getByTestId("cuenta-en-barra"));
+  const cuentaALaVista = (page: Page) => (enCelular(page) ? page.getByTestId("encabezado-movil") : page.locator("aside").first());
 
   test("se cambia de cuenta, se ve en cuál se está y no quedan datos de la otra", async ({ app, request }) => {
     const { otra } = await entrar(app, request);

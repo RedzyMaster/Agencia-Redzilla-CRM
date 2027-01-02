@@ -10,7 +10,7 @@ import { useActiveAccount, useSession } from "@/features/auth/store/session.stor
 import { VentanaDeBienvenida } from "@/features/bienvenida/components/ventana-de-bienvenida";
 import { useTour } from "@/features/bienvenida/store/tour.store";
 import { esPlanDemo } from "@/features/shell/planes";
-import { BOTON_DEL_HEROE, Encabezado, Heroe } from "@/features/shell/components/encabezado";
+import { BOTON_DEL_HEROE, Encabezado, EnEncabezado } from "@/features/shell/components/encabezado";
 import { Cabecera, Fila, PestanasDeCuenta } from "@/features/shell/components/piezas-cuenta";
 import { useNumeroSoporte } from "@/features/shell/hooks/use-numero-soporte";
 import { enlaceDeAyuda, enlaceDeSoporte } from "@/features/shell/soporte";
@@ -157,7 +157,7 @@ export function AyudaPage() {
       <Encabezado seccion="Centro de ayuda" titulo="¿En qué te" resalte="ayudamos?" />
       <PestanasDeCuenta />
 
-      <Heroe
+      <EnEncabezado
         imagen="/redzy/informes/inventor.webp"
         accion={
           <Button asChild variant="primary" className={BOTON_DEL_HEROE}>
@@ -170,7 +170,7 @@ export function AyudaPage() {
         <p className="text-xl font-bold">Pregúntale a Redzy</p>
         <p className="mb-3 text-[13px] text-white/80">Busca en las preguntas frecuentes.</p>
         <Input type="search" aria-label="Buscar en la ayuda" placeholder="Por ejemplo: difusión" value={busqueda} onChange={(e) => { setBusqueda(e.target.value); setSeccion("preguntas"); }} className="min-h-12 max-w-2xl bg-white text-black" />
-      </Heroe>
+      </EnEncabezado>
 
       <Secciones activa={seccion} elegir={setSeccion} />
 

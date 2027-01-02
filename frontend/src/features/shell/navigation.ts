@@ -121,6 +121,7 @@ export function contadoresDelMenu(_role: AccountRole | undefined, inbox?: { unre
 /** Nombre de la sección donde está la persona (para la barra de arriba); `undefined` si la ruta no es del menú. */
 export function tituloDeRuta(pathname: string): string | undefined {
   if (pathname === "/perfil") return "Perfil";
+  if (pathname === "/ayuda") return "Centro de ayuda";
   if (pathname === "/suscripcion" || pathname.startsWith("/suscripcion/")) return "Suscripción";
   const todas = [...PRIMARY_NAV, ...SECONDARY_NAV];
   return todas.find((i) => pathname === i.href || pathname.startsWith(`${i.href}/`))?.label;

@@ -20,15 +20,15 @@ const TABS = ["cuenta", "equipo", "canales", "plantillas", "etiquetas", "embudo"
 type Tab = (typeof TABS)[number];
 
 /** Cada sección: su pestaña y la frase de arriba (con la última parte en rojo). */
-const SECCIONES: Record<Tab, { nombre: string; icono: typeof Users; titulo: string; resalte: string }> = {
-  cuenta: { nombre: "Cuenta y marca", icono: Building2, titulo: "Tu", resalte: "cuenta" },
-  equipo: { nombre: "Equipo", icono: Users, titulo: "Tu", resalte: "equipo" },
-  canales: { nombre: "Canales", icono: MessageCircle, titulo: "Tus", resalte: "canales" },
-  plantillas: { nombre: "Plantillas", icono: FileText, titulo: "Tus", resalte: "plantillas" },
-  etiquetas: { nombre: "Etiquetas", icono: Tags, titulo: "Tus", resalte: "etiquetas" },
-  embudo: { nombre: "Embudo", icono: Filter, titulo: "Tu", resalte: "embudo" },
-  api: { nombre: "API y webhooks", icono: Code2, titulo: "Tus", resalte: "conexiones" },
-  auditoria: { nombre: "Auditoría", icono: ShieldCheck, titulo: "Quién hizo", resalte: "qué" },
+const SECCIONES: Record<Tab, { nombre: string; icono: typeof Users; titulo: string; resalte: string; redzy: string }> = {
+  cuenta: { nombre: "Cuenta y marca", icono: Building2, titulo: "Tu", resalte: "cuenta", redzy: "trabaja" },
+  equipo: { nombre: "Equipo", icono: Users, titulo: "Tu", resalte: "equipo", redzy: "saluda" },
+  canales: { nombre: "Canales", icono: MessageCircle, titulo: "Tus", resalte: "canales", redzy: "informes/llamada" },
+  plantillas: { nombre: "Plantillas", icono: FileText, titulo: "Tus", resalte: "plantillas", redzy: "informes/cartero" },
+  etiquetas: { nombre: "Etiquetas", icono: Tags, titulo: "Tus", resalte: "etiquetas", redzy: "informes/carpeta" },
+  embudo: { nombre: "Embudo", icono: Filter, titulo: "Tu", resalte: "embudo", redzy: "informes/mapa" },
+  api: { nombre: "API y webhooks", icono: Code2, titulo: "Tus", resalte: "conexiones", redzy: "informes/meta" },
+  auditoria: { nombre: "Auditoría", icono: ShieldCheck, titulo: "Quién hizo", resalte: "qué", redzy: "informes/inventor" },
 };
 
 export function SettingsPage({ tabInicial }: { tabInicial?: string }) {
@@ -46,7 +46,7 @@ export function SettingsPage({ tabInicial }: { tabInicial?: string }) {
   const visibles = TABS.filter(permitida);
   return (
     <PageContainer className="space-y-5">
-      <Encabezado seccion="Ajustes" titulo={SECCIONES[tabVisible].titulo} resalte={SECCIONES[tabVisible].resalte} />
+      <Encabezado seccion="Ajustes" titulo={SECCIONES[tabVisible].titulo} resalte={SECCIONES[tabVisible].resalte} miga={SECCIONES[tabVisible].nombre} imagen={`/redzy/${SECCIONES[tabVisible].redzy}.webp`} />
       <div role="group" aria-label="Secciones de Ajustes" className="flex max-w-full gap-1 overflow-x-auto border-b border-border">
         {visibles.map((t) => {
           const Icono = SECCIONES[t].icono;

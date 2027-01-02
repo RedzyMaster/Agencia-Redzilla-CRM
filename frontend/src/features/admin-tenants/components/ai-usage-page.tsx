@@ -25,7 +25,7 @@ export function AiUsagePage() {
 
   return (
     <PageContainer className="space-y-6">
-      <Encabezado plataforma
+      <Encabezado
         seccion="Consumo de IA"
         titulo="Lo que gasta"
         resalte="la IA"

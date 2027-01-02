@@ -110,7 +110,7 @@ export function AuditoriaAdminPage() {
 
   return (
     <PageContainer className="space-y-4">
-      <Encabezado plataforma seccion="Auditoría" titulo="Quién hizo" resalte="qué" detalle="Lo que el equipo de Redzy hizo sobre cada empresa. Solo lo ve el equipo." />
+      <Encabezado seccion="Auditoría" titulo="Quién hizo" resalte="qué" detalle="Lo que el equipo de Redzy hizo sobre cada empresa. Solo lo ve el equipo." />
 
       {/* Computador: los filtros en una fila. Celular: un botón que abre la hoja. */}
       <Card className="hidden grid-cols-5 gap-3 p-4 sm:grid">

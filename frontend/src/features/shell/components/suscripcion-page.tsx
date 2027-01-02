@@ -8,7 +8,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Aviso, Card } from "@/components/ui/primitives";
 import { PageContainer } from "@/components/layout/page-header";
-import { BOTON_DEL_HEROE, Encabezado, Heroe } from "./encabezado";
+import { BOTON_DEL_HEROE, Encabezado, EnEncabezado } from "./encabezado";
 import { Cabecera, Dato, PestanasDeCuenta } from "./piezas-cuenta";
 import { aCsv } from "@/lib/csv";
 import { descargarArchivo } from "@/features/contacts/descargar-archivo";
@@ -242,7 +242,7 @@ export function SuscripcionPage() {
       {vuelta ? <VueltaDeBold id={vuelta} /> : null}
       {avisoVisible ? <Aviso tone={estado === "activo" ? "info" : estado === "vence" ? "warning" : "danger"}>{aviso}</Aviso> : null}
       {ultimoFallo ? <Aviso tone="danger">Tu último cobro no se pudo completar. Vuelve a intentarlo con «Pagar»; si el problema sigue, escríbenos.</Aviso> : null}
-      <Heroe
+      <EnEncabezado
         imagen="/redzy/informes/trofeo.webp"
         accion={
           /* P3 · Con el detalle a mano, «Pagar» lo muestra primero. Si no se pudo cargar, va directo a Bold, que muestra el valor antes de cobrar. */
@@ -262,7 +262,7 @@ export function SuscripcionPage() {
         <p className="text-[13px] text-white/80">
           {estado === "demo" || (estado === "suspendido" && esDemo) ? "La prueba termina" : estado === "suspendido" ? "Se cortó el" : "Fecha de corte si no pagas"}: {venceEl ? fechaLarga(venceEl) : "sin fecha, tu plan está al día"}
         </p>
-      </Heroe>
+      </EnEncabezado>
       {resumen.isError && !cobro ? <Aviso tone="warning">No pudimos mostrar el total en este momento. Puedes pagar igual: Bold te muestra el valor antes de cobrar.</Aviso> : null}
       {pagar.isError && !detalle ? <Aviso tone="danger">{pagar.error.message}</Aviso> : null}
 

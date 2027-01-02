@@ -64,7 +64,7 @@ export function OperadoresPage() {
 
   return (
     <PageContainer className="space-y-4">
-      <Encabezado plataforma seccion="Operadores" titulo="Quién administra" resalte="la plataforma" detalle="Entran con contraseña y un código de su teléfono." />
+      <Encabezado seccion="Operadores" titulo="Quién administra" resalte="la plataforma" detalle="Entran con contraseña y un código de su teléfono." />
       {lista.isLoading ? <p role="status" className="text-sm text-muted">Cargando…</p> : null}
       {lista.error ? (
         <p role="alert" className="rounded-xl border border-border bg-surface p-4 text-sm">

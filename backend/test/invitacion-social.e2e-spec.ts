@@ -277,6 +277,24 @@ describe('Invitación con Google o Facebook', () => {
     }
   });
 
+  it('un formulario de otra página no puede dar los términos por aceptados; las cookies llegan al inicio de Google', async () => {
+    const { token } = await invitar('form', { role: 'OWNER' });
+    await request(app.getHttpServer()).post('/api/auth/invitations/terminos').set('x-forwarded-for', desde()).type('form').send({ token, termsVersion: VERSION_TERMINOS }).expect(415);
+    const res = await post('/auth/invitations/terminos', { token, termsVersion: VERSION_TERMINOS }).expect(204);
+    expect(cookieDe(res, 'redzy_inv_terminos')).toMatch(/Path=\/api\/auth;.*HttpOnly/i);
+  });
+
+  it('la cookie de una conexión de Facebook no sirve para el enlace de otra', async () => {
+    const { token, email } = await invitar('dos-fb');
+    const a = await conFacebook(token, { id: String(idFb++), name: 'A', email });
+    const b = await conFacebook(token, { id: String(idFb++), name: 'B', email });
+    await post('/auth/invitations/codigo', { token }).expect(202);
+    await post('/auth/invitations/accept', { token, name: 'Dos', facebook: new URL(b.headers.location!).hash.slice(1), codigo: await ultimoCodigo(email) })
+      .set('cookie', galleta(a, 'redzy_inv_facebook'))
+      .expect(400);
+    expect(await miembro(email)).toBeNull();
+  });
+
   it('quien ya entró antes con Facebook se une sin escribir nada, pero solo si es el correo invitado', async () => {
     const idPropio = String(idFb++);
     const email = correoDe('f-conocida');

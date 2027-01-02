@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Post, Req, Res } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Post, Req, Res, UnsupportedMediaTypeException } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { z } from 'zod';
@@ -119,7 +119,9 @@ export class AuthController {
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
   @Post('invitations/terminos')
   @HttpCode(204)
-  async terminos(@Body({ schema: terminosDeInvitacionSchema }) body: TerminosDeInvitacionInput, @Res({ passthrough: true }) res: Response) {
+  async terminos(@Body({ schema: terminosDeInvitacionSchema }) body: TerminosDeInvitacionInput, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    // Solo JSON: un formulario de otra página llega sin pedir permiso y dejaría los términos «aceptados» sin que nadie los viera.
+    if (!req.is('application/json')) throw new UnsupportedMediaTypeException();
     await this.auth.comprobarInvitacion(body.token);
     anotar(res, COOKIE_TERMINOS, body.token);
   }

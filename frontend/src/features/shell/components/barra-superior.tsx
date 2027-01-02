@@ -80,7 +80,7 @@ export function BarraSuperior() {
         {/* Solo dónde estás: la cuenta ya se ve en el menú lateral. */}
         {/* La marca roja sujeta el título para que no quede suelto en la franja. */}
         {titulo ? (
-          <p data-testid="miga" className="truncate text-[17px] before:mr-3 before:inline-block before:h-[22px] before:w-1 before:rounded-full before:bg-brand before:align-[-4px] before:content-['']">
+          <p data-testid="miga" className="truncate text-sm before:mr-2.5 before:inline-block before:h-[18px] before:w-1 before:rounded-full before:bg-brand before:align-[-4px] before:content-['']">
             <span className={miga ? "text-white/60" : "text-white"}>{titulo}</span>
             {miga ? (
               <span className="text-white">

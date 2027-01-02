@@ -30,6 +30,11 @@ const nextConfig: NextConfig = {
       { source: "/((?!api(?:/|$)).*)", missing: [{ type: "host", value: HOST_DEL_ADMIN }], headers: CABECERAS_DE_SEGURIDAD },
       // X6 · La dirección del administrador conecta su tiempo real a sí misma: solo sus páginas llevan ese permiso.
       { source: "/((?!api(?:/|$)).*)", has: [{ type: "host", value: HOST_DEL_ADMIN }], headers: CABECERAS_DE_SEGURIDAD_DEL_ADMIN },
+      // Redzys, logos y fondos: el navegador los guarda un día y los renueva por detrás, en vez de preguntar en cada visita.
+      {
+        source: "/:carpeta(redzy|brand|iconos|fondos)/:archivo*",
+        headers: [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }],
+      },
       {
         source: "/sw.js",
         headers: [

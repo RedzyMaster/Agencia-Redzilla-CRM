@@ -6,11 +6,13 @@ import { Public } from '../../common/decorators/auth.decorators.js';
 import { setRefreshCookie } from '../auth/refresh-cookie.js';
 import { FacebookAuthService, type CodigoError } from './facebook-auth.service.js';
 import { codeSchema, confirmSchema, pendingSchema, startQuerySchema, type CodeInput, type ConfirmInput, type PendingInput, type StartQuery } from './facebook-auth.schemas.js';
+import { anotar, COOKIE_FACEBOOK } from '../auth/invitacion-cookies.js';
+import { deInvitacion } from '../google-auth/google-state.js';
 import { clearFlowCookie, readFlow, setFlowCookie, type Origen } from './facebook-state.js';
 
 /** Pantallas de Redzy, fijas: la vuelta de Facebook nunca va a una dirección que llegue en la petición. */
 const destino = (ruta: string) => `${env().APP_URL.replace(/\/$/, '')}${ruta}`;
-const pantallaDeError = (origen: Origen, codigo: CodigoError) => destino(`/${origen}?facebook=${codigo}`);
+const pantallaDeError = (origen: Origen, codigo: CodigoError, invitacion?: string) => destino(`/${origen}${origen === 'invitacion' ? `/${invitacion}` : ''}?facebook=${codigo}`);
 
 @Controller('auth/facebook')
 export class FacebookAuthController {
@@ -20,9 +22,9 @@ export class FacebookAuthController {
   @Public()
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
   @Get('start')
-  start(@Query({ schema: startQuerySchema }) q: StartQuery, @Res() res: Response) {
-    const inicio = this.facebook.start(q.from);
-    if (!inicio) return res.redirect(302, pantallaDeError(q.from, 'no-disponible'));
+  start(@Query({ schema: startQuerySchema }) q: StartQuery, @Req() req: Request, @Res() res: Response) {
+    const inicio = this.facebook.start(q.from, deInvitacion(q, req));
+    if (!inicio) return res.redirect(302, pantallaDeError(q.from, 'no-disponible', q.invitacion));
     setFlowCookie(res, inicio.flow);
     return res.redirect(302, inicio.url);
   }
@@ -38,7 +40,12 @@ export class FacebookAuthController {
     const texto = (v: unknown) => (typeof v === 'string' ? v.slice(0, 2048) : undefined);
     const vuelta = await this.facebook.callback({ code: texto(q.code), state: texto(q.state), error: texto(q.error) }, flow);
     const origen = flow?.origen ?? 'login';
-    if (vuelta.tipo === 'error') return res.redirect(302, pantallaDeError(origen, vuelta.codigo));
+    if (vuelta.tipo === 'error') return res.redirect(302, pantallaDeError(origen, vuelta.codigo, flow?.invitacion?.token));
+    if (vuelta.tipo === 'pedir-codigo') {
+      // Solo este navegador puede usar esa conexión al aceptar: el enlace con la llave, copiado a otra persona, no sirve.
+      anotar(res, COOKIE_FACEBOOK, vuelta.token);
+      return res.redirect(302, destino(`/invitacion/${flow?.invitacion?.token}#${vuelta.token}`));
+    }
     if (vuelta.tipo === 'nueva') return res.redirect(302, destino(`/registro/facebook#${vuelta.token}`));
     setRefreshCookie(res, vuelta.refreshToken);
     return res.redirect(302, destino('/ingreso/facebook'));

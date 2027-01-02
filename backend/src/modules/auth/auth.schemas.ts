@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { fotoSchema } from '../users/foto.js';
+import { versionAceptada } from '../legal/aceptacion.js';
 
 export const emailField = z.string().trim().toLowerCase().max(254).email('Correo inválido');
 /** Contraseña nueva. El máximo evita pedirle a argon2 que resuma textos enormes. */
@@ -26,12 +27,16 @@ export const acceptInvitationSchema = z.object({
   /** El código que llegó al correo invitado. Sin correo configurado en el servidor, vale la contraseña. */
   codigo: z.string().trim().regex(/^\d{6}$/, 'El código son 6 números').optional(),
   password: z.string().min(10, 'La contraseña debe tener al menos 10 caracteres').max(200).optional(),
+  /** El enlace que dejó «Continuar con Facebook»: si el código es bueno, ese Facebook queda unido a la persona. */
+  facebook: tokenField.optional(),
   /** S8 · Solo lo exige la invitación de un dueño; se comprueba en el servicio. */
   termsVersion: z.string().max(40).optional(),
 });
 export type AcceptInvitationInput = z.infer<typeof acceptInvitationSchema>;
 
 export const previewInvitationSchema = z.object({ token: z.string().min(10).max(200) });
+export const terminosDeInvitacionSchema = z.object({ token: z.string().min(10).max(200), termsVersion: versionAceptada });
+export type TerminosDeInvitacionInput = z.infer<typeof terminosDeInvitacionSchema>;
 export type PreviewInvitationInput = z.infer<typeof previewInvitationSchema>;
 
 export const seisNumeros = z.string().trim().regex(/^\d{6}$/, 'El código son 6 números');

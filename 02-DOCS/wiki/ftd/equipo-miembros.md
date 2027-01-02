@@ -35,7 +35,7 @@ Quitar la flecha de las pestañas; solo administrador o gerente invitan; foto de
 ## Ajustes sobre lo entregado (rama `feat/equipo-pendientes`)
 - [x] En la ficha, «Todos los miembros» se ve como botón (ancho completo en celular).
 - [x] Al invitar o reenviar, el enlace queda a la vista para copiarlo aunque también salga por correo. Para entrar sigue haciendo falta el código que llega al correo invitado.
-- [ ] Unirse con Google o Facebook desde la invitación (espera a que termine `feat/ingreso-sin-contrasena`, que toca los mismos archivos).
+- [x] Unirse con Google o Facebook desde la invitación (rama `feat/invitacion-google-facebook`, spec `sdd/specs/invitacion-google-facebook.md`).
 
 Evidencia: servidor 5958 unitarias y 68 de integración (registro, equipo, rol personalizado, foto, difusiones); pantalla 66 de `ajustes-equipo` en los seis anchos y captura a 360 px. La prueba «canales por miembro» fallaba al juntarse canales con ingreso con código; se puso al día. No comprobado: celular real y producción.
 **Cómo volver atrás:** revertir el merge; no hay migraciones.

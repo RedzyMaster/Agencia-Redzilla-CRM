@@ -98,6 +98,7 @@ services:
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       MAIL_FROM: ${MAIL_FROM:-}
+      PASSWORD_LOGIN: ${PASSWORD_LOGIN:-false}
       # Solo lo lee la semilla (prisma db seed); obligatoria en producción para no usar la contraseña pública.
       SEED_PASSWORD: ${SEED_PASSWORD:-}
       ALLOW_UNSIGNED_WEBHOOKS: "false"

@@ -17,6 +17,9 @@ export interface CorreoDeRedzy {
  * Único punto de salida de correos (registro, contraseña y, más adelante, recibos de pago): todos con la misma cara.
  * `send` no hace esperar a quien pide: un fallo del proveedor queda en el registro, sin la dirección ni el enlace.
  */
+/** ¿El servidor puede enviar correos? Fuera de producción siempre: van a la carpeta de pruebas. */
+export const correoHabilitado = () => env().NODE_ENV !== 'production' || Boolean(env().SMTP_USER && env().SMTP_PASSWORD);
+
 @Injectable()
 export class MailService {
   private readonly logger = new Logger(MailService.name);
@@ -25,7 +28,7 @@ export class MailService {
 
   /** En producción hacen falta las credenciales; en desarrollo los correos se escriben a una carpeta. */
   get enabled(): boolean {
-    return env().NODE_ENV !== 'production' || Boolean(env().SMTP_USER && env().SMTP_PASSWORD);
+    return correoHabilitado();
   }
 
   assertEnabled() {

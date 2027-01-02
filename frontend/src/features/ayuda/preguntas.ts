@@ -8,7 +8,7 @@ export const TEMAS: { id: TemaId; nombre: string; detalle: string }[] = [
   { id: "difusiones", nombre: "Difusiones", detalle: "Plantillas y costos" },
   { id: "redzy", nombre: "Redzy (IA)", detalle: "Tu asistente" },
   { id: "pagos", nombre: "Plan y pagos", detalle: "Cobros y comprobantes" },
-  { id: "cuenta", nombre: "Cuenta y acceso", detalle: "Contraseña y sesiones" },
+  { id: "cuenta", nombre: "Cuenta y acceso", detalle: "Ingreso y sesiones" },
 ];
 
 export interface Pregunta {
@@ -25,7 +25,7 @@ export const PREGUNTAS: Pregunta[] = [
   { tema: "redzy", pregunta: "¿Redzy responde solo sin que yo sepa?", respuesta: "Tú decides cuánto hace Redzy y puedes revisar cada chat. Si algo no te gusta, escríbenos." },
   { tema: "pagos", pregunta: "¿Cuándo debo pagar?", respuesta: "Del 1 al 5 de cada mes, desde Suscripción. El pago se hace en la página de Bold y no hay cobro automático." },
   { tema: "pagos", pregunta: "¿Dónde está mi comprobante?", respuesta: "En Suscripción, en «Historial de pagos». Toca «Comprobante» para imprimirlo o guardarlo en PDF. No es una factura electrónica." },
-  { tema: "cuenta", pregunta: "¿Cómo cambio mi contraseña?", respuesta: "En Perfil, en «Seguridad». Te enviamos un enlace a tu correo." },
+  { tema: "cuenta", pregunta: "¿Necesito contraseña para entrar?", respuesta: "No. Entras con un código que llega a tu correo, o con Google o Facebook." },
   { tema: "cuenta", pregunta: "Entré en un computador que no es mío, ¿qué hago?", respuesta: "En Perfil, toca «Cerrar las demás sesiones». Tu sesión de este equipo sigue abierta." },
 ];
 

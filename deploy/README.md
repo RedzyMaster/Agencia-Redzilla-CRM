@@ -21,7 +21,8 @@ Los nombres y su explicación están en `deploy/.env.production.example`. Los va
 - [ ] Obligatorias (sin ellas no arranca): `POSTGRES_PASSWORD`, `REDIS_PASSWORD`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `ENCRYPTION_KEY`, `WHATSAPP_VERIFY_TOKEN`, `META_APP_SECRET`, `BOLD_SECRET_KEY`.
 - [ ] Meta (conexión guiada): `META_APP_ID`, `META_EMBEDDED_CONFIG_ID`. Sin ellas el botón «Conectar WhatsApp» queda apagado.
 - [ ] Bold: `BOLD_IDENTITY_KEY` (y `BOLD_SECRET_KEY` de arriba). Paso a paso: `deploy/bold.md`.
-- [ ] Correo: `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM`. Sin ellas, registro público y «olvidé mi contraseña» quedan apagados.
+- [ ] Correo: `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM`. Sin ellas, el registro público queda apagado y la app entra con contraseña.
+- [ ] Ingreso: la app entra con código al correo, Google o Facebook. `PASSWORD_LOGIN=true` devuelve la contraseña si el correo falla (volver a desplegar).
 - [ ] Avisos push: `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` (las tres o ninguna).
 - [ ] Solo para la semilla (una vez): `SEED_PASSWORD`.
 - [ ] Opcionales: `API_RATE_LIMIT_PER_MINUTE`, `PUBLIC_API_DOCS`, llaves de IA, `GOOGLE_MAPS_API_KEY`.

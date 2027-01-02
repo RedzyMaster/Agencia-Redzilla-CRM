@@ -8,6 +8,7 @@ import { PasswordService } from './password.service.js';
 import type { ResetPasswordInput } from './auth.schemas.js';
 import { deAUno, MAX_CORREOS_POR_VENTANA, VENTANA_DE_CORREOS_MS } from '../../infrastructure/mail/con-tope.js';
 import { findUserByEmail } from './find-user-by-email.js';
+import { claveEnUso } from './clave-en-uso.js';
 
 const VIGENCIA_MS = 60 * 60_000;
 const ENLACE_INVALIDO = 'El enlace no es válido o ya venció. Pide uno nuevo.';
@@ -26,7 +27,7 @@ export class PasswordResetService {
   async forgot(email: string) {
     this.mail.assertEnabled();
     const user = await this.findByEmail(email);
-    if (!user) return;
+    if (!user || !(await this.usaClave(user.id))) return;
     const url = await this.newLink(user.id);
     if (!url) return;
     this.mail.send({
@@ -39,8 +40,18 @@ export class PasswordResetService {
 
   /** Alguien intentó registrarse con un correo que ya existe: se le avisa a su dueño, por correo y no en pantalla. */
   async sendAccountExists(user: { id: string; email: string }) {
+    // También sin contraseña: es lo que pone el tope de avisos por persona, aunque el enlace no se envíe.
     const url = await this.newLink(user.id);
     if (!url) return;
+    if (!(await this.usaClave(user.id))) {
+      this.mail.send({
+        to: user.email,
+        subject: 'Ya tienes una cuenta en Redzy',
+        parrafos: ['Alguien intentó crear una cuenta con este correo, pero ya tienes una. No cambiamos nada.', 'Entra como siempre: con Google, con Facebook o con un código a tu correo.'],
+        enlaces: [{ texto: 'Entrar a Redzy', url: `${env().APP_URL}/login` }],
+      });
+      return;
+    }
     this.mail.send({
       to: user.email,
       subject: 'Ya tienes una cuenta en Redzy',
@@ -52,6 +63,12 @@ export class PasswordResetService {
     });
   }
 
+  /** Sin contraseña en la app, solo la conserva el equipo de la plataforma, para su panel. */
+  private async usaClave(userId: string) {
+    if (claveEnUso()) return true;
+    return !!(await this.prisma.user.findFirst({ where: { id: userId, isPlatformAdmin: true }, select: { id: true } }));
+  }
+
   findByEmail(email: string) {
     return findUserByEmail(this.prisma, email);
   }
@@ -59,7 +76,7 @@ export class PasswordResetService {
   async reset(input: ResetPasswordInput) {
     const where = { tokenHash: this.crypto.sha256(input.token), usedAt: null, expiresAt: { gt: new Date() } };
     const found = await this.prisma.passwordReset.findFirst({ where, select: { userId: true } });
-    if (!found) throw new BadRequestException(ENLACE_INVALIDO);
+    if (!found || !(await this.usaClave(found.userId))) throw new BadRequestException(ENLACE_INVALIDO);
     const passwordHash = await this.passwords.hash(input.password);
     await this.prisma.$transaction(async (tx) => {
       // Se gasta dentro de la transacción: dos peticiones a la vez con el mismo enlace, solo una gana.
@@ -70,7 +87,8 @@ export class PasswordResetService {
       // Se borran, no solo se revocan: así no hay margen de gracia y una llave vieja que reaparezca no tumba la sesión nueva.
       await tx.refreshToken.deleteMany({ where: { userId: found.userId } });
     });
-    return this.auth.openSession(found.userId);
+    // Sin contraseña en la app, el enlace de un operador solo cambia la de su panel: no abre sesión en el CRM.
+    return claveEnUso() ? this.auth.openSession(found.userId) : null;
   }
 
   /** Enlace nuevo, o `null` si esa persona ya pidió demasiados seguidos. */

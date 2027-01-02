@@ -10,7 +10,7 @@ const MENSAJES: Record<string, string> = {
   denegado: "No diste permiso en Google. Intenta de nuevo o entra con tu correo.",
   "no-disponible": "El acceso con Google no está disponible por ahora. Entra con tu correo.",
   "intenta-de-nuevo": "No pudimos entrar con Google. Intenta de nuevo.",
-  "correo-sin-verificar": "Google no tiene verificado ese correo. Entra con tu correo y contraseña.",
+  "correo-sin-verificar": "Google no tiene verificado ese correo. Entra con tu correo: te enviamos un código.",
   "otra-cuenta": "Ese correo ya está unido a otra cuenta de Google. Usa esa o entra con tu correo.",
 };
 

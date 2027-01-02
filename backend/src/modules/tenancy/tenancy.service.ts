@@ -3,6 +3,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { CryptoService } from '../../infrastructure/crypto/crypto.service.js';
 import { PasswordService } from '../auth/password.service.js';
+import { claveEnUso } from '../auth/clave-en-uso.js';
 import { AuditService } from '../audit/audit.service.js';
 import { TenantContext } from '../../common/context/tenant-context.js';
 import type { Prisma } from '../../generated/prisma/client.js';
@@ -113,6 +114,8 @@ export class TenancyService {
   }
 
   async createAccount(input: CreateAccountInput, actorId: string) {
+    // Sin contraseña en la app, la que se escriba aquí no serviría para entrar: se dice en vez de dejar una cuenta sin acceso.
+    if (input.ownerPassword && !claveEnUso()) throw new BadRequestException('Ya no se entra con contraseña: déjala vacía y se envía la invitación.');
     await this.ensureSlugFree('account', input.slug);
     const result = await this.prisma.$transaction(async (tx) => {
       const account = await tx.account.create({

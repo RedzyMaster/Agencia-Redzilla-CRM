@@ -9,7 +9,7 @@ test.use({ storageState: { cookies: [], origins: [] } });
 /** Que la tarjeta termine su animación de entrada antes de medir. */
 const quieta = (page: Page) => page.locator(".login-tarjeta").first().evaluate((e) => Promise.all(e.getAnimations().map((a) => a.finished)));
 
-test("el ingreso empieza por el correo: pide un código y la contraseña queda como respaldo", async ({ page }) => {
+test("el ingreso empieza por el correo: pide un código y con la contraseña encendida, queda como respaldo", async ({ page }) => {
   await page.route("**/api/auth/codigo", (r) => (r.request().method() === "POST" ? r.fulfill({ status: 202, json: { ok: true } }) : r.continue()));
   await page.goto("/login");
   await expect(page.getByPlaceholder("Tu contraseña")).toHaveCount(0);
@@ -27,7 +27,7 @@ test("el ingreso empieza por el correo: pide un código y la contraseña queda c
 });
 
 test("sin correo en el servidor se muestra la contraseña y no se ofrece código", async ({ page }) => {
-  await page.route("**/api/auth/codigo", (r) => r.fulfill({ json: { disponible: false } }));
+  await page.route("**/api/auth/codigo", (r) => r.fulfill({ json: { disponible: false, clave: true } }));
   await page.goto("/login");
   await expect(page.getByPlaceholder("Tu contraseña")).toBeVisible();
   await expect(page.getByRole("button", { name: "Ingresar" })).toBeVisible();

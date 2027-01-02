@@ -8,5 +8,7 @@ export default defineConfig({
     globals: true,
     root: './',
     include: ['**/*.spec.ts'],
+    // Los servicios se prueban con la contraseña encendida; apagada se prueba en `test/ingreso-con-codigo`.
+    env: { PASSWORD_LOGIN: 'true' },
   },
 });

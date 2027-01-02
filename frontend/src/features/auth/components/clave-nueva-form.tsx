@@ -19,6 +19,7 @@ export function ClaveNuevaForm() {
   const [clave, setClave] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [cargando, setCargando] = useState(false);
+  const [guardada, setGuardada] = useState(false);
 
   const guardar = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -27,6 +28,8 @@ export function ClaveNuevaForm() {
     setError(null);
     try {
       const res = await authService.resetPassword(llave ?? "", clave);
+      // Sin contraseña en el CRM, la de un operador es solo para su panel: se guarda sin abrir sesión.
+      if (!res.accessToken) return setGuardada(true);
       useSession.getState().setSession(res.accessToken, res.user);
       // Quien no tiene a dónde entrar va a la pantalla neutra: las del administrador no existen en la dirección de clientes (X6).
       router.replace(destinoDeEntrada(res.user) ?? "/sin-cuenta");
@@ -35,6 +38,15 @@ export function ClaveNuevaForm() {
       setCargando(false);
     }
   };
+
+  if (guardada)
+    return (
+      <AccesoMarco titulo="Contraseña guardada" subtitulo="Es la de tu panel de administrador. Al CRM se entra con Google.">
+        <Link href="/login" className={ENLACE_ACCESO}>
+          Ir al ingreso
+        </Link>
+      </AccesoMarco>
+    );
 
   return (
     <AccesoMarco titulo="Contraseña nueva" subtitulo="Al guardarla se cierran las demás sesiones de tu cuenta.">

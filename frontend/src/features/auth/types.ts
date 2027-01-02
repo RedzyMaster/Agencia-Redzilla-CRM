@@ -50,6 +50,8 @@ export interface SessionUser {
   whatsapp?: string | null;
   /** Tiene contraseña. Quien entró solo con Google puede no tenerla todavía (A8). */
   tienePassword: boolean;
+  /** La contraseña está en uso para esta persona (encendida en el servidor, o es del equipo de la plataforma). */
+  usaClave?: boolean;
   /** Entra con su cuenta de Google. */
   conGoogle: boolean;
   accounts: SessionAccount[];

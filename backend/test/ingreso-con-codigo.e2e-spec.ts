@@ -180,6 +180,14 @@ describe('Ingreso con código al correo', () => {
     await entrar(email, primero, llave).expect(400);
   });
 
+  it('con IPv6 las direcciones de una misma red cuentan como una conexión', async () => {
+    const { email } = await persona('ipv6');
+    for (let i = 1; i <= 3; i++) await pedir(email, `2001:db8:0:1::${i}`);
+    await desde('2001:db8:0:1::4', email).expect(202);
+    await esperar();
+    expect(correosA(email)).toHaveLength(3);
+  });
+
   it('desde una conexión no pasan de 20 al día', async () => {
     const { email } = await persona('veinte');
     await pedir(email, '10.90.0.1');

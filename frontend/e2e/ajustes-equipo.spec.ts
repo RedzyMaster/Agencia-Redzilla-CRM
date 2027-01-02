@@ -127,6 +127,18 @@ test("la ficha de una persona muestra su cuenta, sus cifras por fechas y lo que 
   expect(await app.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
 });
 
+test("con correo en el servidor, la invitación también deja el enlace para copiarlo", async ({ app }) => {
+  await equipoSimulado(app);
+  await app.route(/\/api\/members\/invite$/, (ruta) => ruta.fulfill({ status: 201, json: { inviteUrl: "http://localhost/invitacion/xyz", sentTo: "tres@ejemplo.co" } }));
+  await app.goto("/ajustes?tab=equipo");
+  await app.getByRole("main").getByRole("button", { name: "Invitar miembro" }).click();
+  const ventana = app.getByRole("dialog", { name: "Invitar miembros" });
+  await ventana.getByLabel("Correo").fill("tres@ejemplo.co");
+  await ventana.getByRole("button", { name: "Enviar invitación" }).click();
+  await expect(app.getByText("Le enviamos la invitación a tres@ejemplo.co")).toBeVisible();
+  await expect(ventana.getByRole("button", { name: "Copiar el enlace de tres@ejemplo.co" })).toBeVisible();
+});
+
 test("desde la ficha se elimina a la persona, se cambia nombre, rol y acceso, y el historial respeta las fechas", async ({ app }) => {
   const enviadas: string[] = [];
   const historial: URL[] = [];

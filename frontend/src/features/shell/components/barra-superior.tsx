@@ -78,8 +78,9 @@ export function BarraSuperior() {
       {/* Mismo ancho y márgenes que el contenido de las páginas (banners, tarjetas y botones), para que los bordes queden alineados. */}
       <div className="mx-auto flex h-full w-full max-w-7xl items-center px-8">
         {/* Solo dónde estás: la cuenta ya se ve en el menú lateral. */}
+        {/* La marca roja sujeta el título para que no quede suelto en la franja. */}
         {titulo ? (
-          <p data-testid="miga" className="truncate">
+          <p data-testid="miga" className="truncate text-[17px] before:mr-3 before:inline-block before:h-[22px] before:w-1 before:rounded-full before:bg-brand before:align-[-4px] before:content-['']">
             <span className={miga ? "text-white/60" : "text-white"}>{titulo}</span>
             {miga ? (
               <span className="text-white">

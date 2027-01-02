@@ -2,8 +2,8 @@ import type { Page } from "@playwright/test";
 import { abrir, expect, test } from "./fixtures";
 
 /**
- * Encabezado del chat, lado derecho: el botón ⋮ abre el MISMO menú que el ⋯ de la fila (sin «Archivar chat», porque el
- * botón «Archivar» ya está a la vista), y lo que decía la campana (silenciado, favorito) se ve junto al nombre.
+ * Encabezado del chat, lado derecho: el botón ⋮ abre el MISMO menú que el ⋯ de la fila (más «Archivar chat», que vive dentro
+ * de ese menú), y lo que decía la campana (silenciado, favorito) se ve junto al nombre.
  */
 const fila = (page: Page, nombre: RegExp) => page.locator('a[href^="/bandeja/"]').filter({ hasText: nombre });
 const maria = /María Fernanda López/;
@@ -23,18 +23,19 @@ async function abrirChat(page: Page) {
 }
 
 test.describe("Encabezado del chat: botón ⋮", () => {
-  test("ya no hay campana: el ⋮ va al final, después de Archivar, y se mantienen Etiquetas, Asignar y Archivar", async ({ app }) => {
-    test.skip((app.viewportSize()?.width ?? 1280) < 640, "En el celular Etiquetas y Archivar viven dentro del ⋮ (se prueba aparte)");
+  test("ya no hay campana: el ⋮ va al final, después de Etiquetas, y «Archivar chat» vive dentro del menú", async ({ app }) => {
+    test.skip((app.viewportSize()?.width ?? 1280) < 640, "En el celular Etiquetas vive en la franja (se prueba aparte)");
     await abrirChat(app);
     const cab = encabezado(app);
     await expect(cab.getByRole("button", { name: "Favorito y sonido" })).toHaveCount(0);
-    await expect(cab.getByRole("button", { name: "Etiquetas" })).toBeVisible();
     await expect(cab.getByRole("button", { name: /^(Asignada a|Asignar)/ })).toBeVisible();
-    const archivar = (await cab.getByRole("button", { name: /^(Archivar|Desarchivar)$/ }).boundingBox())!;
-    const puntos = (await mas(app).boundingBox())!;
-    expect(puntos.x).toBeGreaterThan(archivar.x + archivar.width - 1);
+    await expect(cab.getByRole("button", { name: /^(Archivar|Desarchivar)$/ })).toHaveCount(0);
+    const etiquetas = (await cab.getByRole("button", { name: "Etiquetas" }).boundingBox())!;
+    expect((await mas(app).boundingBox())!.x).toBeGreaterThan(etiquetas.x + etiquetas.width - 1);
     // No hace más alto el encabezado.
     expect((await cab.boundingBox())!.height).toBeLessThanOrEqual(65);
+    await mas(app).click();
+    await expect(app.getByRole("menuitem", { name: "Archivar chat" })).toBeVisible();
   });
 
   test("en el celular, el ⋮ va por grupos: «Programar» arriba y resaltado, sin etiquetas (van en la franja del chat), plantilla y sugerir fuera (van en el «+» de la caja), y las notas en una sola opción que se despliega", async ({ app }) => {
@@ -59,18 +60,20 @@ test.describe("Encabezado del chat: botón ⋮", () => {
         // Plantilla y sugerir son de la caja de mensaje: viven en el «+», no en este menú.
     expect(pos(/plantilla/)).toBe(-1);
     expect(pos(/Sugerir respuesta con Redzy/)).toBe(-1);
-    expect(pos(/^Notas/)).toBeGreaterThan(pos(/Archivar chat/));
-    expect(pos(/Bloquear conta/)).toBeGreaterThan(pos(/^Notas/));
+    // «Archivar chat» va después de las herramientas, justo antes de bloquear.
+    expect(pos(/Archivar chat/)).toBeGreaterThan(pos(/^Notas/));
+    expect(pos(/Bloquear conta/)).toBe(pos(/Archivar chat/) + 1);
     // Las dos opciones de notas no están sueltas: aparecen al tocar «Notas», y el menú sigue abierto.
     expect(pos(/notas de asesores|notas del sistema/)).toBe(-1);
+    // Las notas arrancan siempre ocultas.
     await app.getByRole("menuitem", { name: /^Notas/ }).click();
-    await expect(app.getByRole("menuitem", { name: "Ocultar notas de asesores" })).toBeVisible();
-    await expect(app.getByRole("menuitem", { name: "Ocultar notas del sistema" })).toBeVisible();
-    await app.getByRole("menuitem", { name: "Ocultar notas de asesores" }).click();
     await expect(app.getByRole("menuitem", { name: "Mostrar notas de asesores" })).toBeVisible();
+    await expect(app.getByRole("menuitem", { name: "Mostrar notas del sistema" })).toBeVisible();
+    await app.getByRole("menuitem", { name: "Mostrar notas de asesores" }).click();
+    await expect(app.getByRole("menuitem", { name: "Ocultar notas de asesores" })).toBeVisible();
   });
 
-  test("el menú del ⋮ trae lo mismo que el de la fila, menos «Archivar chat»", async ({ app }) => {
+  test("el menú del ⋮ trae lo mismo que el de la fila, menos «Seleccionar chat»", async ({ app }) => {
     test.skip((app.viewportSize()?.width ?? 1280) < 768, "En el celular la fila se abre con pulsación larga, no con clic derecho");
     await abrirChat(app);
     await mas(app).click();
@@ -79,8 +82,10 @@ test.describe("Encabezado del chat: botón ⋮", () => {
     await fila(app, maria).first().click({ button: "right" });
     const delaFila = await itemsDelMenu(app);
     await app.keyboard.press("Escape");
-    expect(delaFila[0]).toMatch(/Archivar chat/);
-    expect(delEncabezado).toEqual(delaFila.filter((n) => !/^(Archivar|Desarchivar) chat$/.test(n)));
+    // «Seleccionar chat» es de la lista. En el encabezado «Archivar chat» va justo antes de bloquear.
+    const comunes = (l: string[]) => l.filter((n) => !/^(Seleccionar|Archivar|Desarchivar) chat$/.test(n));
+    expect(comunes(delEncabezado)).toEqual(comunes(delaFila));
+    expect(delEncabezado.findIndex((n) => /Archivar chat/.test(n))).toBe(delEncabezado.findIndex((n) => /loquear contacto/.test(n)) - 1);
     // Las opciones de tu imagen: silenciar, fijar, no leído, favoritos, etiquetas, bloquear, vaciar y eliminar.
     for (const esperado of [/Silenciar notificaciones|Activar sonido/, /Fijar chat|Quitar de fijadas/, /no leído|leído/, /favoritos/, /Etiquetas/, /Bloquear contacto|Desbloquear contacto/, /Vaciar chat/, /Eliminar chat/]) {
       expect(delEncabezado.some((n) => esperado.test(n)), String(esperado)).toBe(true);

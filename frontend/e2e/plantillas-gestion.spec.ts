@@ -1,5 +1,6 @@
 import type { Page, Request } from "@playwright/test";
-import { abrir, desplazamientoHorizontal, expect, irAProgramar, test, USUARIOS, abrirSelectorDePlantillas } from "./fixtures";
+import { abrir, desplazamientoHorizontal, expect, irAProgramar, test, abrirSelectorDePlantillas } from "./fixtures";
+import { abrirEquipo, abrirFicha } from "./ficha-de-equipo";
 
 /**
  * Plantillas, parte 2 (spec plantillas-gestion): crear, editar, borrar, subir el archivo y dar el permiso.
@@ -381,19 +382,21 @@ test.describe("Permiso de plantillas en Equipo", () => {
   test.use({ rol: "propietario" });
 
   test("B2: el propietario lo da y lo quita persona por persona; queda guardado", async ({ app }) => {
-    await abrir(app, "/ajustes");
-    await app.getByRole("main").getByRole("button", { name: "Equipo", exact: true }).click();
-    const persona = (correo: string) => app.getByRole("listitem").filter({ hasText: correo });
-    const permiso = persona(USUARIOS.asesor).getByRole("switch", { name: "Puede gestionar plantillas" });
-    await expect(permiso).not.toBeChecked();
+    const permiso = app.getByRole("switch", { name: "Puede gestionar plantillas" });
     // Propietario y observador no llevan el interruptor: uno siempre puede, el otro nunca.
-    await expect(persona(USUARIOS.propietario).getByRole("switch", { name: "Puede gestionar plantillas" })).toHaveCount(0);
-    await expect(persona(USUARIOS.observador).getByRole("switch", { name: "Puede gestionar plantillas" })).toHaveCount(0);
-
+    for (const nombre of [/Daniel Gómez/, /Andrés Observador/]) {
+      await abrirEquipo(app);
+      await abrirFicha(app, nombre);
+      await expect(permiso).toHaveCount(0);
+    }
+    await abrirEquipo(app);
+    await abrirFicha(app, /Camilo Rojas/);
+    await expect(permiso).not.toBeChecked();
     await permiso.click();
     await expect(permiso).toBeChecked();
     await app.reload();
-    await app.getByRole("main").getByRole("button", { name: "Equipo", exact: true }).click();
+    await abrirEquipo(app);
+    await abrirFicha(app, /Camilo Rojas/);
     await expect(permiso).toBeChecked();
     expect(await desplazamientoHorizontal(app)).toBe(0);
     // Se deja como estaba para las demás pruebas.

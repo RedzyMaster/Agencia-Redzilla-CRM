@@ -1,6 +1,6 @@
 import type { Page, Request } from "@playwright/test";
 import { abrir, expect, test } from "./fixtures";
-import { abrirCanales, abrirFiltros, elegirVista, filasDeSeccion, opcionDeFiltro, seccionDeFiltros } from "./ayudas-filtros";
+import { panelDeFiltros, abrirCanales, abrirFiltros, elegirVista, filasDeSeccion, opcionDeFiltro, seccionDeFiltros } from "./ayudas-filtros";
 
 /**
  * Filtros de canales (un selector desplegable arriba de todo, solo con más de un canal) y de asesores (círculos con su
@@ -72,7 +72,8 @@ test.describe("Filtros: canales y asesores", () => {
     const y = async (l: import("@playwright/test").Locator) => (await l.boundingBox())!.y;
     const ys = [
       await y(selectorDeCanales(app)),
-      await y(app.getByRole("button", { name: /^Todas/ }).first()),
+      // Dentro del panel: en el celular hay además unas fichas rápidas «Todas» arriba de la lista.
+      await y(panelDeFiltros(app).getByRole("button", { name: /^Todas/ })),
       await y(app.getByRole("heading", { name: "Asesores" })),
       await y(app.getByRole("heading", { name: "Asignación" })),
     ];
@@ -178,9 +179,9 @@ test.describe("Botón para elegir varios chats", () => {
     await expect(app.getByRole("checkbox").first()).toHaveAttribute("aria-checked", "true");
     const casilla = app.getByRole("checkbox").first();
     await expect(casilla).toBeVisible();
-    const caja = (await casilla.boundingBox())!;
-    expect(caja.width).toBeGreaterThanOrEqual(24);
-    expect(caja.height).toBeGreaterThanOrEqual(24);
+    // La casilla entra creciendo: se mide hasta que termina la animación.
+    await expect.poll(async () => (await casilla.boundingBox())!.width).toBeGreaterThanOrEqual(24);
+    await expect.poll(async () => (await casilla.boundingBox())!.height).toBeGreaterThanOrEqual(24);
     await app.getByRole("button", { name: "Cancelar selección" }).click();
     await expect(app.getByRole("checkbox")).toHaveCount(0);
   });

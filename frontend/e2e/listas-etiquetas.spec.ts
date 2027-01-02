@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { abrir, expect, test } from "./fixtures";
-import { abrirFiltros, elegirVista, esperarLista, filaDeFavoritos, marcarEtiqueta, seccionDeFiltros } from "./ayudas-filtros";
+import { abrirFiltros, abrirSeccion, elegirVista, esperarLista, filaDeFavoritos, marcarEtiqueta, seccionDeFiltros } from "./ayudas-filtros";
 
 /**
  * Las etiquetas como filtro: la fila muestra TODAS las etiquetas del chat (no solo dos), la sección «Etiquetas» de los filtros
@@ -33,7 +33,8 @@ test.describe("Etiquetas como filtro", () => {
       for (const nombre of ["Listo para comprar", "Anuncio Meta", "Interesado"]) await expect(suFila.getByText(nombre, { exact: true })).toBeVisible();
 
       // Al abrir los filtros salen todas las etiquetas del catálogo.
-      await abrirFiltros(app);
+      // La sección empieza compactada: se abre con su título.
+      await abrirSeccion(app, "Etiquetas");
       const seccion = seccionDeFiltros(app, "Etiquetas");
       for (const nombre of ["Interesado", "Listo para comprar", "Pregunta precio", "Objeción: precio", "Anuncio Meta"]) {
         await expect(seccion.getByRole("button", { name: new RegExp(nombre) })).toBeVisible();

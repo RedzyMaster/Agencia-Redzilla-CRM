@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Post, Query, Req, Res } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, HttpCode, Post, Query, Req, Res } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
 import { env } from '../../config/env.js';
@@ -6,13 +6,20 @@ import { Public } from '../../common/decorators/auth.decorators.js';
 import { setRefreshCookie } from '../auth/refresh-cookie.js';
 import { FacebookAuthService, type CodigoError } from './facebook-auth.service.js';
 import { codeSchema, confirmSchema, pendingSchema, startQuerySchema, type CodeInput, type ConfirmInput, type PendingInput, type StartQuery } from './facebook-auth.schemas.js';
-import { anotar, COOKIE_FACEBOOK } from '../auth/invitacion-cookies.js';
+import { anotado, anotar, borrar, COOKIE_FACEBOOK, COOKIE_REGISTRO_FACEBOOK } from '../auth/invitacion-cookies.js';
 import { deInvitacion } from '../google-auth/google-state.js';
 import { clearFlowCookie, readFlow, setFlowCookie, type Origen } from './facebook-state.js';
 
 /** Pantallas de Redzy, fijas: la vuelta de Facebook nunca va a una dirección que llegue en la petición. */
 const destino = (ruta: string) => `${env().APP_URL.replace(/\/$/, '')}${ruta}`;
 const pantallaDeError = (origen: Origen, codigo: CodigoError, invitacion?: string) => destino(`/${origen}${origen === 'invitacion' ? `/${invitacion}` : ''}?facebook=${codigo}`);
+
+const OTRO_NAVEGADOR = 'Este paso solo funciona en el navegador donde entraste con Facebook. Entra con Facebook otra vez.';
+
+/** La llave del enlace solo sirve en el navegador que volvió de Facebook: copiada a otra persona, no une nada a su cuenta. */
+function exigirEsteNavegador(req: Request, token: string, ...cookies: string[]) {
+  if (!cookies.some((c) => anotado(req, c) === token)) throw new BadRequestException(OTRO_NAVEGADOR);
+}
 
 @Controller('auth/facebook')
 export class FacebookAuthController {
@@ -46,7 +53,10 @@ export class FacebookAuthController {
       anotar(res, COOKIE_FACEBOOK, vuelta.token);
       return res.redirect(302, destino(`/invitacion/${flow?.invitacion?.token}#${vuelta.token}`));
     }
-    if (vuelta.tipo === 'nueva') return res.redirect(302, destino(`/registro/facebook#${vuelta.token}`));
+    if (vuelta.tipo === 'nueva') {
+      anotar(res, COOKIE_REGISTRO_FACEBOOK, vuelta.token);
+      return res.redirect(302, destino(`/registro/facebook#${vuelta.token}`));
+    }
     setRefreshCookie(res, vuelta.refreshToken);
     return res.redirect(302, destino('/ingreso/facebook'));
   }
@@ -56,7 +66,9 @@ export class FacebookAuthController {
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
   @Post('pending')
   @HttpCode(200)
-  pending(@Body({ schema: pendingSchema }) body: PendingInput) {
+  pending(@Body({ schema: pendingSchema }) body: PendingInput, @Req() req: Request) {
+    // La pantalla de la invitación también pregunta aquí, con su propia anotación.
+    exigirEsteNavegador(req, body.token, COOKIE_REGISTRO_FACEBOOK, COOKIE_FACEBOOK);
     return this.facebook.pending(body.token);
   }
 
@@ -65,7 +77,8 @@ export class FacebookAuthController {
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @Post('code')
   @HttpCode(200)
-  async code(@Body({ schema: codeSchema }) body: CodeInput) {
+  async code(@Body({ schema: codeSchema }) body: CodeInput, @Req() req: Request) {
+    exigirEsteNavegador(req, body.token, COOKIE_REGISTRO_FACEBOOK);
     await this.facebook.sendCode(body);
     return { ok: true };
   }
@@ -74,8 +87,10 @@ export class FacebookAuthController {
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
   @Post('confirm')
   @HttpCode(200)
-  async confirm(@Body({ schema: confirmSchema }) body: ConfirmInput, @Res({ passthrough: true }) res: Response) {
+  async confirm(@Body({ schema: confirmSchema }) body: ConfirmInput, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    exigirEsteNavegador(req, body.token, COOKIE_REGISTRO_FACEBOOK);
     const result = await this.facebook.confirm(body);
+    borrar(res, COOKIE_REGISTRO_FACEBOOK);
     setRefreshCookie(res, result.refreshToken);
     return { accessToken: result.accessToken, expiresIn: result.expiresIn, user: result.user };
   }

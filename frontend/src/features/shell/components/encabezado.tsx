@@ -32,7 +32,7 @@ const REDZY: Record<string, string> = {
  * Así empieza toda página del CRM (menos la Bandeja, que tiene el suyo): un bloque oscuro con Redzy, el título grande con la
  * última parte en rojo y los botones a la derecha. Lo que la página quiera contar ahí dentro lo manda con `EnEncabezado`.
  */
-export function Encabezado({ seccion, titulo, resalte, detalle, volver, acciones, imagen, miga, plataforma, className }: {
+export function Encabezado({ seccion, titulo, resalte, detalle, volver, acciones, imagen, miga, plataforma, bajo, className }: {
   seccion: string;
   titulo: string;
   resalte: string;
@@ -45,6 +45,8 @@ export function Encabezado({ seccion, titulo, resalte, detalle, volver, acciones
   miga?: string;
   /** Las pantallas del equipo de Redzy no son de ninguna cuenta. */
   plataforma?: boolean;
+  /** Para las pantallas que necesitan todo el alto (el tablero del embudo). */
+  bajo?: boolean;
   className?: string;
 }) {
   const cuenta = useActiveAccount()?.name;
@@ -57,7 +59,7 @@ export function Encabezado({ seccion, titulo, resalte, detalle, volver, acciones
   }, [miga]);
   return (
     // `dark`: lo que va dentro (botones, filtros) toma los colores pensados para un fondo oscuro, también con el tema claro.
-    <header data-testid="encabezado" className={cn("dark", FONDO_DEL_HEROE, "flex flex-wrap items-center gap-x-4 gap-y-3 p-4 md:gap-x-6 md:px-8 md:py-5", className)}>
+    <header data-testid="encabezado" className={cn("dark", FONDO_DEL_HEROE, "flex flex-wrap items-center gap-x-4 gap-y-3 p-4 md:gap-x-6 md:px-8", bajo ? "md:py-2" : "md:py-5", className)}>
       <Image
         src={src}
         alt=""
@@ -65,7 +67,7 @@ export function Encabezado({ seccion, titulo, resalte, detalle, volver, acciones
         width={132}
         height={132}
         unoptimized
-        className={cn("size-16 shrink-0 object-contain drop-shadow-xl", volver ? "max-md:hidden md:size-20" : "md:size-[132px]", prestada?.ocultarEnCelular && "max-md:hidden")}
+        className={cn("size-16 shrink-0 object-contain drop-shadow-xl", volver || bajo ? "max-md:hidden md:size-16" : "md:size-[132px]", prestada?.ocultarEnCelular && "max-md:hidden")}
       />
       <div className="min-w-0 flex-1 basis-48">
         {volver ? (

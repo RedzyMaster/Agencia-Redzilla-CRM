@@ -89,11 +89,16 @@ test.describe("Cambiar de cuenta", () => {
   }
 
   /** El nombre de la cuenta en la que se está, donde se lee sin abrir nada. */
-  const cuentaALaVista = (page: Page) => (enCelular(page) ? page.getByTestId("encabezado-movil") : page.getByTestId("cuenta-en-barra"));
+  // En computador la dice el menú lateral; en la Bandeja está encogido y el nombre queda en el botón de la cuenta.
+  const cuentaALaVista = (page: Page) => (enCelular(page) ? page.getByTestId("encabezado-movil") : page.locator("aside").first());
+  const estaEn = async (page: Page, nombre: string) => {
+    if (enCelular(page)) await expect(cuentaALaVista(page)).toContainText(nombre);
+    else await expect(page.locator("aside").first().getByRole("button", { name: new RegExp(nombre) }).first()).toBeVisible();
+  };
 
   test("se cambia de cuenta, se ve en cuál se está y no quedan datos de la otra", async ({ app, request }) => {
     const { otra } = await entrar(app, request);
-    await expect(cuentaALaVista(app)).toContainText(PROPIA);
+    await estaEn(app, PROPIA);
     await expect(app.getByText(/\+57 3/).filter({ visible: true }).first()).toBeVisible();
 
     const pedidas: string[] = [];
@@ -103,7 +108,7 @@ test.describe("Cambiar de cuenta", () => {
     });
     await cambiarA(app, OTRA);
     await expect(app).toHaveURL(/\/bandeja$/);
-    await expect(cuentaALaVista(app)).toContainText(OTRA);
+    await estaEn(app, OTRA);
     // La Clínica no tiene chats en la demo: no puede verse ninguno de la primera.
     await app.waitForLoadState("networkidle");
     await expect(app.locator('a[href^="/bandeja/"]')).toHaveCount(0);
@@ -135,16 +140,16 @@ test.describe("Cambiar de cuenta", () => {
   test("con la cuenta bloqueada se puede salir hacia la otra", async ({ app, request }) => {
     await entrar(app, request, "/bandeja", { [PROPIA]: { plan: "Básico", planVenceEl: new Date(Date.now() - 3_600_000).toISOString() } });
     await expect(app.getByTestId("pantalla-bloqueada")).toBeVisible();
-    await expect(cuentaALaVista(app)).toContainText(PROPIA);
+    await estaEn(app, PROPIA);
     await cambiarA(app, OTRA);
     await expect(app.getByTestId("pantalla-bloqueada")).toHaveCount(0);
-    await expect(cuentaALaVista(app)).toContainText(OTRA);
+    await estaEn(app, OTRA);
   });
 
   test("un aviso de la otra cuenta la abre", async ({ app, request }) => {
     const { otra } = await entrar(app, request, "/contactos");
     await app.goto(`/bandeja?cuenta=${otra}`);
-    await expect(cuentaALaVista(app)).toContainText(OTRA);
+    await estaEn(app, OTRA);
     await expect(app.getByText(`Estás en «${OTRA}»`)).toBeVisible();
     await expect(app).toHaveURL(/\/bandeja$/);
   });
@@ -154,14 +159,14 @@ test.describe("Cambiar de cuenta", () => {
     await app.goto("/bandeja/abc123?cuenta=no-existe");
     await expect(app.getByText("Ese aviso es de una cuenta a la que no tienes acceso")).toBeVisible();
     await expect(app).toHaveURL(/\/inicio$/);
-    await expect(cuentaALaVista(app)).toContainText(PROPIA);
+    await estaEn(app, PROPIA);
   });
 
   test("un enlace a un chat de otra cuenta dice que no está en esta", async ({ app, request }) => {
     await entrar(app, request, "/bandeja");
     const chat = await app.locator('a[href^="/bandeja/"]').first().getAttribute("href");
     await cambiarA(app, OTRA);
-    await expect(cuentaALaVista(app)).toContainText(OTRA);
+    await estaEn(app, OTRA);
     await app.goto(chat!.split("?")[0]!);
     await expect(app.getByRole("heading", { name: `Este chat no está en «${OTRA}»` })).toBeVisible();
     await expect(app.getByRole("link", { name: "Volver a la bandeja" })).toBeVisible();
@@ -173,7 +178,7 @@ test.describe("Cambiar de cuenta", () => {
     const lista = await request.get("/api/contacts", { headers: { authorization: `Bearer ${sesion.accessToken}`, "x-account-id": propia } });
     const contacto = ((await lista.json()) as { items: { id: string }[] }).items[0]!.id;
     await cambiarA(app, OTRA);
-    await expect(cuentaALaVista(app)).toContainText(OTRA);
+    await estaEn(app, OTRA);
     await app.goto(`/contactos?c=${contacto}`);
     await expect(app.getByRole("heading", { name: `Este contacto no está en «${OTRA}»` })).toBeVisible();
   });
@@ -192,7 +197,7 @@ test.describe("Cambiar de cuenta", () => {
     await panel.getByRole("button", { name: "Cerrar" }).click();
 
     await cambiarA(app, OTRA);
-    await expect(cuentaALaVista(app)).toContainText(OTRA);
+    await estaEn(app, OTRA);
     await redzy.click();
     await expect(panel.getByRole("textbox", { name: "Tarea para Redzy" })).toBeVisible();
     await expect(panel.getByText("Etiquetar a Ana de la primera cuenta")).toHaveCount(0);

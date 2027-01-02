@@ -7,7 +7,7 @@ import { Card, Input, Select } from "@/components/ui/primitives";
 import { useTags } from "@/features/contacts/hooks/use-contacts";
 import { puede } from "@/features/auth/permisos";
 import { useActiveAccount } from "@/features/auth/store/session.store";
-import { Heroe } from "@/features/shell/components/encabezado";
+import { EnEncabezado } from "@/features/shell/components/encabezado";
 import { Cabecera } from "@/features/shell/components/piezas-cuenta";
 import { cn } from "@/lib/utils";
 import { useSettingsMutations } from "../../hooks/use-settings";
@@ -40,10 +40,10 @@ export function TagsTab() {
   ].filter((g) => (filtro === "todas" || filtro === g.id) && g.lista.length);
   return (
     <div className="space-y-4">
-      <Heroe imagen="/redzy/informes/carpeta.webp">
+      <EnEncabezado imagen="/redzy/informes/carpeta.webp">
         <h2 className="text-xl font-bold">Ordena tus clientes</h2>
         <p className="text-[13px] text-white/80">Redzy usa solo estos nombres, así los filtros y las difusiones hablan el mismo idioma.</p>
-      </Heroe>
+      </EnEncabezado>
       {edita ? (
         <Card>
           <Cabecera icono={<Plus />} titulo="Nueva etiqueta" detalle="Mira cómo quedará antes de guardarla." />

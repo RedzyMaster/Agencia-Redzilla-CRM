@@ -14,7 +14,7 @@ import { CATEGORY_LABEL, filtrarPlantillas, nombreIdioma, nombreLegible } from "
 import { ARCHIVOS, MOTIVO_RECHAZO, revisarArchivo } from "@/features/inbox/lib/plantilla-borrador";
 import type { MessageTemplate, TemplateSyncResult } from "@/features/inbox/types";
 import { VistaPlantilla } from "@/features/inbox/components/vista-plantilla";
-import { BOTON_DEL_HEROE, Heroe } from "@/features/shell/components/encabezado";
+import { BOTON_DEL_HEROE, EnEncabezado } from "@/features/shell/components/encabezado";
 import { Dato } from "@/features/shell/components/piezas-cuenta";
 import { PlantillaForm } from "./plantilla-form";
 
@@ -221,7 +221,7 @@ export function PlantillasCard() {
   const total = templates?.length ?? 0;
   return (
     <div className="space-y-4">
-      <Heroe
+      <EnEncabezado
         imagen="/redzy/informes/cartero.webp"
         accion={
           puede ? (
@@ -233,7 +233,7 @@ export function PlantillasCard() {
       >
         <h2 className="text-xl font-bold">Mensajes aprobados por Meta</h2>
         <p className="text-[13px] text-white/80">Los que puedes enviar cuando pasaron más de 24 horas.</p>
-      </Heroe>
+      </EnEncabezado>
       {templates ? (
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <Dato destacado titulo="Aprobadas" valor={conEstado("APPROVED")} detalle="listas para usar" />

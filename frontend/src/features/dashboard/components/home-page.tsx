@@ -5,7 +5,7 @@ import { Bot, CalendarPlus, MessageSquarePlus, Plus, Sparkles, UserPlus } from "
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, Skeleton } from "@/components/ui/primitives";
 import { PageContainer } from "@/components/layout/page-header";
-import { Encabezado, Heroe } from "@/features/shell/components/encabezado";
+import { Encabezado, EnEncabezado } from "@/features/shell/components/encabezado";
 import { useActiveAccount, useSession } from "@/features/auth/store/session.store";
 import { useTasks } from "@/features/tasks";
 import { formatMoney } from "@/lib/format";
@@ -48,10 +48,10 @@ function ResumenCompleto() {
 
   return (
     <PageContainer className="space-y-6">
-      <Encabezado seccion="Resumen" titulo="Tu negocio," resalte="de un vistazo" />
       {isAdvisor ? null : <PrimerosPasos />}
+      <Encabezado seccion="Resumen" titulo="Tu negocio," resalte="de un vistazo" />
 
-      <Heroe imagen="/redzy/resumen/surf.webp" ocultarImagenEnCelular data-testid="saludo" data-compacto={conPasos} className={cn(conPasos && "max-md:p-3")}>
+      <EnEncabezado imagen="/redzy/resumen/surf.webp" ocultarImagenEnCelular data-testid="saludo" data-compacto={conPasos}>
         <p className="text-sm text-[#f3c6c8]">{greeting()},</p>
         <h2 className={cn("font-display text-[19px] font-extrabold tracking-tight md:text-3xl", conPasos && "max-md:text-base")}>{firstName} 👋</h2>
         <p className={cn("mt-2 max-w-xl text-sm text-zinc-300", conPasos && "max-md:hidden")}>
@@ -87,7 +87,7 @@ function ResumenCompleto() {
             </Button>
           )}
         </div>
-      </Heroe>
+      </EnEncabezado>
 
       {isAdvisor ? (
         <div className={cn("grid grid-cols-1 gap-6", !basico && "lg:grid-cols-[1.4fr_1fr]")}>

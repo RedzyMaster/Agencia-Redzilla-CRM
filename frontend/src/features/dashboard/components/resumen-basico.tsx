@@ -5,7 +5,7 @@ import { useState, type KeyboardEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, Skeleton } from "@/components/ui/primitives";
 import { PageContainer } from "@/components/layout/page-header";
-import { Encabezado, FONDO_DEL_HEROE } from "@/features/shell/components/encabezado";
+import { Encabezado, EnEncabezado } from "@/features/shell/components/encabezado";
 import { useActiveAccount, useSession } from "@/features/auth/store/session.store";
 import { useQuestions } from "@/features/ai-agent/hooks/use-ai-agent";
 import { useBroadcasts, useBroadcastsAccess } from "@/features/broadcasts/hooks/use-broadcasts";
@@ -19,7 +19,7 @@ import type { Resumen } from "../api/analytics.service";
 import { useResumen } from "../hooks/use-analytics";
 import { corta, FiltroDeFechas, SIETE_DIAS, type Eleccion } from "./resumen/fechas";
 import { Barras, Calor, COLOR, Columnas, Evolucion, Rosca } from "./resumen/graficas";
-import { chip, Cifras, enlace, fila, Panel, plural, Redzy, tarjeta, type Dato } from "./resumen/piezas";
+import { chip, Cifras, enlace, fila, Panel, plural, tarjeta, type Dato } from "./resumen/piezas";
 
 type Detalle = NonNullable<Resumen["detalle"]>;
 
@@ -65,25 +65,22 @@ function Saludo({ data, compacto }: { data: Resumen; compacto: boolean }) {
   const { pose, frase } = urgente(data.porResponder);
   const primero = data.porResponder.chats[0];
   return (
-    <Card data-testid="saludo" data-compacto={compacto} className={cn(tarjeta, FONDO_DEL_HEROE, "flex items-center gap-1.5 p-[18px] md:gap-5 md:px-8 md:py-[26px]", compacto && "max-md:p-3")}>
-      <div className="min-w-0 flex-1">
-        <p className="text-sm text-[#f3c6c8]">
-          {saludo()}, {user?.name.split(" ")[0]}
-        </p>
-        <h2 className={cn("mt-1 max-w-[24ch] font-display text-[19px] leading-snug font-extrabold tracking-tight md:text-3xl", compacto && "max-md:text-base")}>{frase}</h2>
-        <div className={cn("mt-3 flex flex-wrap gap-2 md:mt-4", compacto && "max-md:hidden")}>
-          <Button variant="primary" className="h-11 max-w-full" asChild>
-            <Link href={primero ? `/bandeja/${primero.conversationId}` : "/bandeja"}>
-              <span className="truncate">{primero ? `Responder a ${nombreDe(primero.name).split(" ")[0]}` : "Ir a la bandeja"}</span>
-            </Link>
-          </Button>
-          <button type="button" className="h-11 rounded-xl border border-white/25 bg-white/10 px-4 text-sm font-semibold hover:bg-white/20" onClick={abrirRedzy}>
-            Pregúntale a Redzy
-          </button>
-        </div>
+    <EnEncabezado data-testid="saludo" data-compacto={compacto} imagen={`/redzy/resumen/${pose}.webp`} ocultarImagenEnCelular={compacto}>
+      <p className="text-sm text-[#f3c6c8]">
+        {saludo()}, {user?.name.split(" ")[0]}
+      </p>
+      <h2 className={cn("mt-1 max-w-[40ch] font-display text-[19px] leading-snug font-extrabold tracking-tight md:text-2xl", compacto && "max-md:text-base")}>{frase}</h2>
+      <div className={cn("mt-3 flex flex-wrap gap-2", compacto && "max-md:hidden")}>
+        <Button variant="primary" className="h-11 max-w-full" asChild>
+          <Link href={primero ? `/bandeja/${primero.conversationId}` : "/bandeja"}>
+            <span className="truncate">{primero ? `Responder a ${nombreDe(primero.name).split(" ")[0]}` : "Ir a la bandeja"}</span>
+          </Link>
+        </Button>
+        <button type="button" className="h-11 rounded-xl border border-white/25 bg-white/10 px-4 text-sm font-semibold hover:bg-white/20" onClick={abrirRedzy}>
+          Pregúntale a Redzy
+        </button>
       </div>
-      <Redzy pose={pose} grande className={cn("drop-shadow-xl", compacto && "max-md:!size-16")} />
-    </Card>
+    </EnEncabezado>
   );
 }
 
@@ -211,11 +208,10 @@ function datosDeHoy(data: Resumen): Dato[] {
 
 /* --- Pestañas --- */
 
-function Hoy({ data, compacto, esAsesor }: { data: Resumen; compacto: boolean; esAsesor: boolean }) {
+function Hoy({ data, esAsesor }: { data: Resumen; esAsesor: boolean }) {
   const conCompradores = data.compradores.length > 0;
   return (
     <>
-      <Saludo data={data} compacto={compacto} />
       {esAsesor ? null : <Avisos />}
       <Cifras datos={datosDeHoy(data)} testId="cifras-resumen" />
       <div className={cn("grid grid-cols-1 gap-3 md:gap-[18px]", conCompradores ? "lg:grid-cols-12" : "[&>*]:col-span-1")}>
@@ -497,8 +493,8 @@ export function ResumenBasico() {
   const etiquetas = detalle?.porDia.map((x) => (data?.periodo.unidad === "week" || detalle.porDia.length > 10 ? corta(x.dia) : String(Number(x.dia.slice(8))))) ?? [];
   return (
     <PageContainer className="space-y-3 md:space-y-[18px]">
-      <Encabezado seccion="Resumen" titulo="Tu negocio," resalte="de un vistazo" acciones={<FiltroDeFechas eleccion={eleccion} periodo={data?.periodo} onCambio={setEleccion} />} />
       {esAsesor ? null : <PrimerosPasos />}
+      <Encabezado seccion="Resumen" titulo="Tu negocio," resalte="de un vistazo" acciones={<FiltroDeFechas eleccion={eleccion} periodo={data?.periodo} onCambio={setEleccion} />} />
       {isError && !data ? (
         <Card className="flex flex-wrap items-center gap-3 p-5">
           <p className="flex-1 text-sm">No se pudo cargar el resumen.</p>
@@ -513,9 +509,10 @@ export function ResumenBasico() {
         </div>
       ) : (
         <>
+          <Saludo data={data} compacto={conPasos} />
           {detalle ? <Pestanas actual={actual} onCambio={setPestana} pies={piesDe(data)} /> : null}
           <div id="panel-resumen" role={detalle ? "tabpanel" : undefined} aria-labelledby={detalle ? `tab-${actual}` : undefined} className="space-y-4 md:space-y-5">
-            {actual === "hoy" || !detalle ? <Hoy data={data} compacto={conPasos} esAsesor={esAsesor} /> : null}
+            {actual === "hoy" || !detalle ? <Hoy data={data} esAsesor={esAsesor} /> : null}
             {detalle && actual === "clientes" ? <Clientes data={data} d={detalle} etiquetas={etiquetas} cuando={cuando} /> : null}
             {detalle && actual === "atencion" ? <Atencion data={data} d={detalle} etiquetas={etiquetas} cuando={cuando} /> : null}
             {detalle && actual === "mensajes" ? <Mensajes d={detalle} etiquetas={etiquetas} cuando={cuando} difusiones={difusiones} /> : null}

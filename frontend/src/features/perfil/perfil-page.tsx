@@ -15,7 +15,7 @@ import { IconoGoogle } from "@/features/auth/components/canal-icons";
 import { mensajeDeError } from "@/features/auth/mensaje-de-error";
 import { useActiveAccount, useSession } from "@/features/auth/store/session.store";
 import { cambiarTema } from "@/features/shell/cambiar-tema";
-import { BOTON_DEL_HEROE, Encabezado, Heroe } from "@/features/shell/components/encabezado";
+import { BOTON_DEL_HEROE, Encabezado, EnEncabezado } from "@/features/shell/components/encabezado";
 import { Cabecera, PestanasDeCuenta, Fila } from "@/features/shell/components/piezas-cuenta";
 import { useBarra } from "@/features/shell/store/barra.store";
 import { perfilService } from "./api/perfil.service";
@@ -208,7 +208,7 @@ export function PerfilPage() {
     <PageContainer className="space-y-4">
       <Encabezado seccion="Perfil" titulo="Hola," resalte={user.name.split(" ")[0]} />
       <PestanasDeCuenta />
-      <Heroe
+      <EnEncabezado
         imagen="/redzy/saluda.webp"
         accion={
           falta ? (
@@ -229,7 +229,7 @@ export function PerfilPage() {
         <div role="progressbar" aria-label="Perfil completado" aria-valuemin={0} aria-valuemax={100} aria-valuenow={porcentaje} className="mt-1.5 h-2.5 max-w-xl overflow-hidden rounded-full bg-white/20">
           <div className="h-full rounded-full bg-white" style={{ width: `${porcentaje}%` }} />
         </div>
-      </Heroe>
+      </EnEncabezado>
 
       <div className="grid items-start gap-4 lg:grid-cols-2">
         <div className="space-y-4">

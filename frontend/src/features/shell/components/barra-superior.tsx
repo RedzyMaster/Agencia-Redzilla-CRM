@@ -1,23 +1,16 @@
 "use client";
 
-import { useState } from "react";
 import { usePathname } from "next/navigation";
 import { Switch as SwitchPrimitive } from "radix-ui";
-import { toast } from "sonner";
 import Link from "next/link";
 import { Bell, Check, LifeBuoy, PanelLeftClose, Settings, type LucideIcon } from "lucide-react";
-import { useActiveAccount } from "@/features/auth/store/session.store";
 import { prepararSonido, sonarMensaje } from "@/features/inbox/lib/sonido";
 import { usePushPreferences } from "@/features/push/hooks/use-push-preferences";
-import { useChannels } from "@/features/settings/hooks/use-settings";
-import { formatPhone } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { colorDeCuenta } from "../color-de-cuenta";
 import { tituloDeRuta } from "../navigation";
 import { useMenu } from "../hooks/use-menu";
+import { useEncabezado } from "../store/encabezado.store";
 import { aplicarModoCompacto } from "../modo-compacto";
-import { useEstadoDelPlan } from "../hooks/use-estado-del-plan";
-import { TEXTO_DEL_PLAN } from "./plan-estado";
 import { ContadorDePrueba } from "./contador-de-prueba";
 import { useBarra, type FuncionDeBarra } from "../store/barra.store";
 import { AyudaFlotante } from "./ayuda-flotante";
@@ -49,39 +42,14 @@ function Interruptor({ activo, onChange, label, icon: Icono }: { activo: boolean
   );
 }
 
-/**
- * Franja oscura de arriba: continúa el color del menú lateral. En rojo, la sección donde estás; en blanco,
- * el plan y el nombre de la cuenta y, al final, el número del primer canal de WhatsApp conectado. A la derecha, los interruptores.
- * Solo en pantallas grandes.
- */
+/** Franja oscura de arriba: continúa el color del menú lateral. A la izquierda, dónde estás; a la derecha, los interruptores. Solo en pantallas grandes. */
 export function BarraSuperior() {
   const rutaActual = usePathname();
   const titulo = tituloDeRuta(rutaActual);
-  const cuenta = useActiveAccount();
-  const { data: canales } = useChannels();
+  const miga = useEncabezado((e) => e.miga);
   const activas = useBarra((s) => s.activas);
   const cambiar = useBarra((s) => s.cambiar);
-  const [copiado, setCopiado] = useState(false);
-  // El número toma el color del semáforo del plan (Demo, Activo, Vence o Suspendido).
-  const { estado } = useEstadoDelPlan();
-  const colorDelPlan = TEXTO_DEL_PLAN[estado];
-  const linea = canales?.find((c) => c.type === "WHATSAPP" && c.status === "CONNECTED" && c.displayIdentifier);
-  // Solo se muestra si de verdad es un teléfono (números de 8 a 15 cifras).
-  const digitos = linea?.displayIdentifier?.replace(/\D/g, "") ?? "";
-  const celular = digitos.length >= 8 && digitos.length <= 15 ? formatPhone(linea?.displayIdentifier) : "";
   const { ajustes } = useMenu();
-
-  // [Funcional 7] Un clic en el número lo copia.
-  async function copiarNumero() {
-    try {
-      await navigator.clipboard.writeText(`+${digitos}`);
-      setCopiado(true);
-      toast.success("Número copiado");
-      setTimeout(() => setCopiado(false), 1500);
-    } catch {
-      toast.error("No se pudo copiar el número");
-    }
-  }
 
   // «Notificaciones» apagado = sin sonido y todo silenciado; encendido = suena el tono y se activan los avisos.
   const { data: preferencias, change: cambiarPreferencia } = usePushPreferences();
@@ -109,20 +77,17 @@ export function BarraSuperior() {
     <header className="hidden h-[50px] shrink-0 overflow-y-hidden bg-sidebar text-[13px] font-medium [scrollbar-gutter:stable] md:block">
       {/* Mismo ancho y márgenes que el contenido de las páginas (banners, tarjetas y botones), para que los bordes queden alineados. */}
       <div className="mx-auto flex h-full w-full max-w-7xl items-center px-8">
-        {/* Lo de la izquierda cede primero (el número se esconde en tableta vertical) para que lo de la derecha nunca se corte. */}
-        {titulo ? <p className="shrink-0 text-brand uppercase">{titulo}</p> : null}
-        {/* [Visual 6] Puntico con el color propio de la cuenta: hace de separador tras la sección. */}
-        {titulo && cuenta ? <span aria-hidden className="mx-3 size-2 shrink-0 rounded-full" style={{ background: colorDeCuenta(cuenta) }} /> : null}
-        {cuenta ? (
-          <p data-testid="cuenta-en-barra" className="truncate text-white">
-            {cuenta.plan} - {cuenta.name}
+        {/* Solo dónde estás: la cuenta ya se ve en el menú lateral. */}
+        {titulo ? (
+          <p data-testid="miga" className="truncate">
+            <span className={miga ? "text-white/60" : "text-white"}>{titulo}</span>
+            {miga ? (
+              <span className="text-white">
+                <span aria-hidden className="mx-2 text-white/60">›</span>
+                {miga}
+              </span>
+            ) : null}
           </p>
-        ) : null}
-        {cuenta && celular ? <Separador className="max-lg:hidden" /> : null}
-        {celular ? (
-          <button type="button" onClick={copiarNumero} title="Copiar número" className={cn("shrink-0 cursor-pointer rounded tabular transition hover:opacity-70 max-lg:hidden", colorDelPlan)}>
-            {copiado ? "Copiado ✓" : celular}
-          </button>
         ) : null}
         <div className="ml-auto flex shrink-0 items-center gap-3 pl-4 text-white xl:gap-5">
           <ContadorDePrueba />

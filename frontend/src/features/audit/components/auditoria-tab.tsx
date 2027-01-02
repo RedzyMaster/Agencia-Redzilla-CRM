@@ -9,7 +9,7 @@ import { HojaInferior } from "@/components/ui/hoja-inferior";
 import { Aviso, Badge, Card, CardHeader, Field, Input, Select, Skeleton } from "@/components/ui/primitives";
 import { EmptyState } from "@/components/brand/brand";
 import { descargarArchivo } from "@/features/contacts/descargar-archivo";
-import { Heroe } from "@/features/shell/components/encabezado";
+import { EnEncabezado } from "@/features/shell/components/encabezado";
 import { useMembers } from "@/features/team";
 import { aCsv } from "@/lib/csv";
 import { fullDate } from "@/lib/format";
@@ -201,10 +201,10 @@ export function AuditoriaTab() {
 
   return (
     <div className="space-y-4">
-      <Heroe imagen="/redzy/informes/inventor.webp">
+      <EnEncabezado imagen="/redzy/informes/inventor.webp">
         <h2 className="text-xl font-bold">Todo queda anotado</h2>
         <p className="text-[13px] text-white/80">Quién invitó, cambió un rol o envió una difusión, y cuándo.</p>
-      </Heroe>
+      </EnEncabezado>
     <Card>
       <CardHeader title="Auditoría" description="Quién hizo qué y cuándo en tu cuenta: tu equipo, la IA, Redzy y lo automático. Solo se lee: no se edita ni se borra." />
       <div className="space-y-4 p-4 md:p-5">

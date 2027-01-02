@@ -8,7 +8,7 @@ import { Dialog } from "@/components/ui/overlays";
 import { Aviso, Avatar, Badge, Input, Skeleton } from "@/components/ui/primitives";
 import { nombreDeRol, puede } from "@/features/auth/permisos";
 import { useActiveAccount, useSession } from "@/features/auth/store/session.store";
-import { BOTON_DEL_HEROE, Heroe } from "@/features/shell/components/encabezado";
+import { BOTON_DEL_HEROE, EnEncabezado } from "@/features/shell/components/encabezado";
 import { useUsoDelPlan } from "@/features/shell/hooks/use-cobro";
 import { PRESENCE_COLOR, PRESENCE_LABEL, useCarga, useMembers, useTeamMutations, type Carga, type Invitacion, type Member } from "@/features/team";
 import { cn } from "@/lib/utils";
@@ -147,8 +147,8 @@ export function TeamTab() {
   return (
     <div className="space-y-4">
       {/* En el celular, la ficha abierta empieza en la persona: el recuadro se queda en la lista. */}
-      <div className={cn(seccion === "personas" && abierta && veFichas && "max-sm:hidden")}>
-        <Heroe
+        <EnEncabezado
+          className={cn(seccion === "personas" && abierta && veFichas && "max-sm:hidden")}
           imagen="/redzy/saluda.webp"
           accion={
             invita ? (
@@ -170,8 +170,7 @@ export function TeamTab() {
               </p>
             </>
           ) : null}
-        </Heroe>
-      </div>
+        </EnEncabezado>
 
       {enlaces.length ? <EnlacesDeInvitacion enlaces={enlaces} /> : null}
 

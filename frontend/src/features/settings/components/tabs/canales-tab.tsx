@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/overlays";
 import { Aviso, Badge, Card, CardHeader, Skeleton, Switch, Tip } from "@/components/ui/primitives";
 import { EmptyState } from "@/components/brand/brand";
-import { BOTON_DEL_HEROE, Heroe } from "@/features/shell/components/encabezado";
+import { BOTON_DEL_HEROE, EnEncabezado } from "@/features/shell/components/encabezado";
 import { useNumeroSoporte } from "@/features/shell/hooks/use-numero-soporte";
 import { enlaceDeAyuda } from "@/features/shell/soporte";
 import { useActiveAccount } from "@/features/auth/store/session.store";
@@ -61,7 +61,7 @@ export function ChannelsTab() {
     <div className="space-y-4">
       {/* Sin canales, la tarjeta vacía ya trae su Redzy y su botón. */}
       {data?.length ? (
-      <Heroe
+      <EnEncabezado
         imagen="/redzy/informes/llamada.webp"
         accion={
           puedeEditar ? (
@@ -73,7 +73,7 @@ export function ChannelsTab() {
       >
         <h2 className="text-xl font-bold">Tus números de WhatsApp</h2>
         <p className="text-[13px] text-white/80">Todo lo que te escriban llega a la misma bandeja.</p>
-      </Heroe>
+      </EnEncabezado>
       ) : null}
       <Card>
         <CardHeader

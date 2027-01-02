@@ -1,6 +1,6 @@
 import { abrir, desplazamientoHorizontal, expect, sesionDe, test } from "./fixtures";
 
-/** Toda página del CRM empieza igual: cuenta y sección en pequeño, y el título con la última parte en rojo. La Bandeja conserva el suyo. */
+/** Toda página del CRM empieza igual: un solo bloque oscuro con Redzy y el título con la última parte en rojo. La Bandeja conserva el suyo. */
 const PAGINAS: [ruta: string, seccion: string, titulo: RegExp][] = [
   ["/inicio", "Resumen", /Tu negocio, de un vistazo/],
   ["/contactos", "Contactos", /Tus clientes, en un solo lugar/],
@@ -38,13 +38,13 @@ const medidas = (app: Pagina) =>
     .evaluate((h) => {
       const rojo = h.lastElementChild as HTMLElement;
       const e = getComputedStyle(h);
-      return { letra: e.fontSize, grosor: e.fontWeight, familia: e.fontFamily, izquierda: Math.round(h.getBoundingClientRect().left), rojo: getComputedStyle(rojo).color, marca: getComputedStyle(document.documentElement).getPropertyValue("--brand").trim() };
+      return { letra: e.fontSize, grosor: e.fontWeight, familia: e.fontFamily, izquierda: Math.round(h.closest("header")!.getBoundingClientRect().left), rojo: getComputedStyle(rojo).color, marca: getComputedStyle(document.documentElement).getPropertyValue("--brand").trim() };
     });
 
 test.describe("propietario", () => {
   test.use({ rol: "propietario" });
 
-  test("todas las páginas empiezan con el mismo encabezado", async ({ app }) => {
+  test("todas las páginas empiezan con el mismo encabezado", async ({ app }, info) => {
     test.setTimeout(180_000);
     const vistas = new Set<string>();
     for (const [ruta, seccion, titulo] of PAGINAS) {
@@ -52,7 +52,13 @@ test.describe("propietario", () => {
       await expect(encabezado(app), ruta).toHaveCount(1);
       await expect(app.getByRole("heading", { level: 1 }), ruta).toHaveCount(1);
       await expect(encabezado(app).getByRole("heading", { level: 1, name: titulo }), ruta).toBeVisible();
-      await expect(encabezado(app).locator("h1 > span").first(), ruta).toHaveText(new RegExp(`.+ · ${seccion}$`));
+      await expect(encabezado(app).locator("img[data-testid^='redzy-']"), ruta).toHaveCount(1);
+      // Un solo bloque oscuro por página: lo que antes iba en otro ahora va dentro del encabezado.
+      await expect(app.locator("[class*='from-[#1c1c20]']"), ruta).toHaveCount(1);
+      // En computador la barra de arriba dice dónde estás, sin el plan, la cuenta ni el número.
+      if (info.project.name.includes("escritorio") && seccion !== "Ajustes") await expect(app.getByTestId("miga"), ruta).not.toContainText(/Básico|\+\d/);
+      if (info.project.name.includes("escritorio") && seccion === "Ajustes") await expect(app.getByTestId("miga"), ruta).toHaveText("Configuración›Equipo");
+      await app.screenshot({ path: `e2e/capturas/encabezados/${info.project.name}-${ruta.replace(/\W+/g, "-")}.png` });
       const m = await medidas(app);
       expect(m.rojo, ruta).not.toBe("rgb(0, 0, 0)");
       vistas.add(JSON.stringify(m));
@@ -97,7 +103,7 @@ test.describe("equipo de la plataforma", () => {
     test.setTimeout(90_000);
     for (const [ruta, seccion] of DE_LA_PLATAFORMA) {
       await abrir(app, ruta);
-      await expect(encabezado(app).locator("h1 > span").first(), ruta).toHaveText(`Plataforma · ${seccion}`);
+      await expect(encabezado(app), seccion).toBeVisible();
       expect(await desplazamientoHorizontal(app), ruta).toBe(0);
     }
   });

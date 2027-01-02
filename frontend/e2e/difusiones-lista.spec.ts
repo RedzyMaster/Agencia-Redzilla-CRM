@@ -1,5 +1,6 @@
 import { mkdirSync } from "node:fs";
 import type { APIRequestContext, Page, WebSocketRoute } from "@playwright/test";
+import { abrirEquipo, abrirFicha } from "./ficha-de-equipo";
 import { abrir, desplazamientoHorizontal, expect, sesionDe, test, USUARIOS, type Rol } from "./fixtures";
 
 /**
@@ -131,6 +132,8 @@ type Fila = ReturnType<typeof difusion>;
 /** Responde la lista con estas filas y apunta cada cancelación que la pantalla mande. */
 async function listaFingida(page: Page, filas: Fila[]) {
   const cancelaciones: string[] = [];
+  // Las filas fingidas son de comienzos de diciembre de 2026 y la lista abre en «últimos 30 días»: el reloj del navegador se fija junto a ellas.
+  await page.clock.setFixedTime(new Date("2026-12-10T12:00:00.000Z"));
   await page.route("**/api/broadcasts", (route) => (route.request().method() === "GET" ? route.fulfill({ json: { broadcasts: filas } }) : route.fallback()));
   await page.route("**/api/broadcasts/*/cancel", (route) => {
     const id = /broadcasts\/([^/]+)\/cancel/.exec(route.request().url())![1];
@@ -192,20 +195,23 @@ test.describe("Permiso de difusiones en Equipo", () => {
   test("M2: el propietario activa el interruptor y la sección aparece para ese asesor; queda como estaba", async ({ app, request }) => {
     await fijarPermiso(request, USUARIOS.asesor, false);
     try {
-      await abrir(app, "/ajustes");
-      await app.getByRole("main").getByRole("button", { name: "Equipo", exact: true }).click();
-      const persona = (correo: string) => app.getByRole("listitem").filter({ hasText: correo });
-      const permiso = persona(USUARIOS.asesor).getByRole("switch", { name: "Puede enviar difusiones" });
-      await expect(permiso).not.toBeChecked();
+      const permiso = app.getByRole("switch", { name: "Puede enviar difusiones" });
       // Propietario y observador no llevan el interruptor: uno siempre puede, el otro nunca.
-      await expect(persona(USUARIOS.propietario).getByRole("switch", { name: "Puede enviar difusiones" })).toHaveCount(0);
-      await expect(persona(USUARIOS.observador).getByRole("switch", { name: "Puede enviar difusiones" })).toHaveCount(0);
+      for (const nombre of [/Daniel Gómez/, /Andrés Observador/]) {
+        await abrirEquipo(app);
+        await abrirFicha(app, nombre);
+        await expect(permiso).toHaveCount(0);
+      }
+      await abrirEquipo(app);
+      await abrirFicha(app, /Camilo Rojas/);
+      await expect(permiso).not.toBeChecked();
       await app.screenshot({ path: `${CAPTURAS}/${test.info().project.name}-equipo-antes.png`, fullPage: true });
 
       await permiso.click();
       await expect(permiso).toBeChecked();
       await app.reload();
-      await app.getByRole("main").getByRole("button", { name: "Equipo", exact: true }).click();
+      await abrirEquipo(app);
+      await abrirFicha(app, /Camilo Rojas/);
       await expect(permiso).toBeChecked();
       expect(await desplazamientoHorizontal(app)).toBe(0);
       await app.screenshot({ path: `${CAPTURAS}/${test.info().project.name}-equipo-con-permiso.png`, fullPage: true });
@@ -226,10 +232,12 @@ test.describe("Permiso de difusiones en Equipo", () => {
   test("el propietario ve la sección siempre, sin interruptor propio", async ({ app }) => {
     await abrir(app, "/inicio");
     await expect(app.locator(ENLACE)).toHaveCount(1);
-    await abrir(app, "/ajustes");
-    await app.getByRole("main").getByRole("button", { name: "Equipo", exact: true }).click();
-    await expect(app.getByRole("listitem").filter({ hasText: USUARIOS.asesor }).getByRole("switch", { name: "Puede enviar difusiones" })).toHaveCount(1);
-    await expect(app.getByRole("listitem").filter({ hasText: USUARIOS.propietario }).getByRole("switch", { name: "Puede enviar difusiones" })).toHaveCount(0);
+    await abrirEquipo(app);
+    await abrirFicha(app, /Camilo Rojas/);
+    await expect(app.getByRole("switch", { name: "Puede enviar difusiones" })).toHaveCount(1);
+    await abrirEquipo(app);
+    await abrirFicha(app, /Daniel Gómez/);
+    await expect(app.getByRole("switch", { name: "Puede enviar difusiones" })).toHaveCount(0);
   });
 });
 

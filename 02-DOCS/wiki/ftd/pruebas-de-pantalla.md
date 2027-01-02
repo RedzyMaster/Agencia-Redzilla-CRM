@@ -1,26 +1,29 @@
 ---
-type: feature
-title: Pruebas de pantalla que ya fallaban
 author: RedzyMaster
-branch: fix/pruebas-pantalla
+branch: fix/pruebas-de-pantalla
 status: in-progress
 ---
-# Pruebas de pantalla que ya fallaban
+# Pruebas de pantalla que fallaban
 
 ## Intent
-La batería de pantallas fallaba antes de C6, así que no servía de aviso. Arreglarla.
+27 pruebas fallaban en `desarrollo` y tapaban los errores de verdad.
 
 ## Scope
-Las pruebas que fallaban en los archivos repetidos a 1366 y 390 px, y el fallo real que destaparon en el chat. No incluye los otros tres anchos.
+Solo pruebas (`frontend/e2e`). La app no cambia: ninguna falla era un error de la app.
+
+## Causas
+- Difusiones: filas con fechas fijas que salieron de «últimos 30 días»; se fija el reloj del navegador.
+- Permisos de plantillas y difusiones: los interruptores pasaron a la ficha de cada persona.
+- Menú del chat: «Archivar» se movió al ⋮ y las notas arrancan ocultas (cambio del 2026-12-30).
+- Etiquetas: la sección de filtros arranca compactada.
+- Celular: hay fichas rápidas «Todas» arriba; la casilla se medía a mitad de su animación.
+- Otras fallas de la primera corrida venían de una base de pruebas ya usada: correr sobre una base recién sembrada.
 
 ## Checklist
-- [x] La sesión de las pruebas se renueva (caducaba a los 15 minutos)
-- [x] Pruebas puestas al día con las columnas de filtros y el menú del chat en celular
-- [x] El chat se queda en el último mensaje cuando aparecen las franjas, también si aparecen justo al abrirlo
-- [ ] Batería completa a los cinco anchos (no ejecutada)
+- [x] Las cinco suites en 1366 y 375.
 
 ## Evidence
-Los once grupos a 1366 y 390 px: 310 aprobadas, 12 saltadas. La prueba del chat falla sin el arreglo; con la primera versión fallaba 2 de 3 veces y con la segunda pasó 12 de 12. `tsc` 0, eslint sin errores.
+`difusiones-lista filtros-canales-asesores listas-etiquetas menu-del-encabezado plantillas-gestion`: 1366, 69 pasan y 2 omitidas; 375, 67 pasan y 4 omitidas; 0 fallan. `tsc` limpio. No se corrió la batería completa.
 
 ## Next
-La persona responsable revisa y fusiona el PR.
+Fusionar el PR.

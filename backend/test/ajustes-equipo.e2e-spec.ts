@@ -118,10 +118,10 @@ describe('Ajustes: invitaciones y etiquetas', () => {
     try {
       if (ajenoCanal) await invitar(dueno, { email, role: 'MANAGER', channelIds: [ajenoCanal.id] }).expect(400);
       const res = await invitar(dueno, { email, role: 'MANAGER', channelIds: [uno.id] }).expect(201);
-      await http().post('/api/auth/invitations/accept').send({ token: tokenDe(res.body.inviteUrl), name: 'Con Un Canal', password: 'Redzy2026!nueva' }).expect((r) => expect(r.status).toBeLessThan(300));
+      const alta = await http().post('/api/auth/invitations/accept').send({ codigo: '000000', token: tokenDe(res.body.inviteUrl), name: 'Con Un Canal', password: 'Redzy2026!nueva' }).expect((r) => expect(r.status).toBeLessThan(300));
       const miembro = await prisma.membership.findFirstOrThrow({ where: { accountId: dueno.accountId, user: { email } } });
       expect(miembro.channelIds).toEqual([uno.id]);
-      const sesion = { accountId: dueno.accountId, token: (await http().post('/api/auth/login').send({ email, password: 'Redzy2026!nueva' }).expect(200)).body.accessToken as string };
+      const sesion = { accountId: dueno.accountId, token: alta.body.accessToken as string };
 
       const lista = (await como(sesion, 'get', `/conversations?personId=${persona.id}`).expect(200)).body;
       expect((lista.items as { id: string }[]).map((c) => c.id)).toEqual([enUno.id]);
@@ -174,7 +174,7 @@ describe('Ajustes: invitaciones y etiquetas', () => {
       // Quien ya es miembro activo no se vuelve a invitar por la app: la invitación pendiente se crea a mano.
       const token = `canales-${marca}`;
       await prisma.invitation.create({ data: { accountId: dueno.accountId, email, role: 'MANAGER', channelIds: [uno.id], invitedById: (await prisma.user.findUniqueOrThrow({ where: { email: 'daniel@redzilla.co' } })).id, tokenHash: createHash('sha256').update(token).digest('hex'), expiresAt: new Date(Date.now() + 86_400_000) } });
-      await http().post('/api/auth/invitations/accept').send({ token, name: 'Con Un Canal', password: 'Redzy2026!nueva' }).expect((r) => expect(r.status).toBeLessThan(300));
+      await http().post('/api/auth/invitations/accept').send({ codigo: '000000', token, name: 'Con Un Canal', password: 'Redzy2026!nueva' }).expect((r) => expect(r.status).toBeLessThan(300));
       expect((await prisma.membership.findUniqueOrThrow({ where: { id: miembro.id } })).channelIds).toEqual([uno.id]);
       expect((await prisma.conversation.findUniqueOrThrow({ where: { id: conChat.id } })).assigneeId).not.toBe(miembro.userId);
 

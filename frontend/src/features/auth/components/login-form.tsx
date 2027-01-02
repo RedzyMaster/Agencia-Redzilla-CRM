@@ -99,7 +99,7 @@ export function LoginForm() {
   const [hayCodigo, setHayCodigo] = useState(true);
   const [hayClave, setHayClave] = useState(false);
   /** La llave del pedido: el código solo sirve junto con ella. */
-  const solicitud = useRef<string | undefined>(undefined);
+  const [solicitud, setSolicitud] = useState("");
   const [pedido, setPedido] = useState(false); // ya se envió el código
   const [reenvio, setReenvio] = useState<"listo" | "enviando" | "hecho">("listo");
   const paso = conClave ? "clave" : pedido ? "codigo" : "correo";
@@ -147,7 +147,7 @@ export function LoginForm() {
     setError(null);
     setReenvio("enviando");
     try {
-      solicitud.current = await pedirConLlave(form.getValues("email"));
+      setSolicitud(await pedirConLlave(form.getValues("email")));
       setReenvio("hecho");
     } catch (e) {
       setError(mensajeDeError(e));
@@ -171,11 +171,11 @@ export function LoginForm() {
       setError(null);
       try {
         if (paso === "correo") {
-          solicitud.current = await pedirConLlave(values.email);
+          setSolicitud(await pedirConLlave(values.email));
           setPedido(true);
           return;
         }
-        const res = paso === "clave" ? await authService.login(values.email, values.password) : await authService.entrarConCodigo(values.email, values.codigo, solicitud.current ?? "");
+        const res = paso === "clave" ? await authService.login(values.email, values.password) : await authService.entrarConCodigo(values.email, values.codigo, solicitud);
         setOk(true);
         // Todo lo que tarda se adelanta mientras corren las animaciones (unos 2,6 s), para que al abrirse las puertas la Bandeja ya esté lista:
         // la sesión se guarda ya, la sección se precarga (en desarrollo, pidiéndola para que se compile) y se piden los chats sin responder.

@@ -1100,3 +1100,10 @@ Decisión   — (b). El código es lo principal y la contraseña queda de respal
 Why        — Si el correo falla nadie queda fuera (2027-01-01).
 Regla      — Los topes de códigos van por uso. El equipo de la plataforma no entra con código mientras `ADMIN_AUDIENCE_ENFORCED` esté apagado.
 Pendiente  — El paso 2 debe resolver que un tercero pueda gastar los códigos de ingreso del día de otra persona.
+
+## 2027-01-01 — La app deja de usar contraseña  (feature: ingreso-sin-contrasena)
+
+Contexto   — El código del paso 1 llegó en producción.
+Opciones   — (a) borrar las contraseñas; (b) apagarlas con un interruptor.
+Decisión   — (b). `PASSWORD_LOGIN` (apagado). El panel del administrador las conserva; la cuenta de operador entra al CRM solo con Google.
+Why        — Lo eligió la persona responsable para su cuenta; el interruptor permite volver atrás sin revertir.

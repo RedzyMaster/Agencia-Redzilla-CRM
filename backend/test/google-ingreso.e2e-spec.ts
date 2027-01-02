@@ -42,7 +42,12 @@ describe('Ingreso con Google (A8)', () => {
   let codigo = 0;
 
   const desde = () => `10.7.${Math.floor(ip / 250)}.${(ip++ % 250) + 1}`;
-  const post = (ruta: string, cuerpo: object, ipDe = desde()) => request(app.getHttpServer()).post(`/api${ruta}`).set('x-forwarded-for', ipDe).send(cuerpo);
+  const postSinCookie = (ruta: string, cuerpo: object, ipDe = desde()) => request(app.getHttpServer()).post(`/api${ruta}`).set('x-forwarded-for', ipDe).send(cuerpo);
+  /** El mismo navegador que volvió de Google: lleva anotada la llave que manda. Otro navegador se prueba con `postSinCookie`. */
+  const post = (ruta: string, cuerpo: { token?: string; [campo: string]: unknown }, ipDe = desde()) => {
+    const req = postSinCookie(ruta, cuerpo, ipDe);
+    return ruta.startsWith('/auth/google/') ? req.set('cookie', `redzy_reg_google=${cuerpo.token}`) : req;
+  };
   const get = (ruta: string, ipDe = desde()) => request(app.getHttpServer()).get(`/api${ruta}`).set('x-forwarded-for', ipDe);
   const cookieDe = (res: request.Response, nombre: string) => ((res.headers['set-cookie'] as unknown as string[] | undefined) ?? []).find((c) => c.startsWith(`${nombre}=`));
 
@@ -151,6 +156,36 @@ describe('Ingreso con Google (A8)', () => {
       } finally {
         google.configurado = true;
       }
+    });
+  });
+
+  describe('el enlace solo sirve en el navegador que entró con Google', () => {
+    it('quien recibe el enlace de otra persona no puede ver los datos ni crear la cuenta', async () => {
+      const vuelta = await volver(persona('siembra')).then((r) => r.expect(302)); // el atacante entra con SU Google y copia el enlace
+      const token = tokenDe(vuelta);
+      for (const cookie of ['', `redzy_reg_google=${'x'.repeat(43)}`, `redzy_reg_facebook=${token}`]) {
+        const otro = (ruta: string, cuerpo: object) => postSinCookie(ruta, cuerpo).set('cookie', cookie);
+        await otro('/auth/google/pending', { token }).expect(400);
+        const res = await otro('/auth/google/complete', { token, businessName: 'Negocio', termsVersion: VERSION_TERMINOS });
+        expect(await prisma.user.count({ where: { email: correoDe('siembra') } })).toBe(0);
+        expect(res.status).toBe(400);
+        expect(res.body.message).toContain('no es válido en este navegador');
+        expect(cookieDe(res, 'redzy_rt')).toBeUndefined();
+      }
+    });
+
+    it('la vuelta de Google anota la llave en una cookie que solo lee el servidor, con esa sirve y al entrar se borra', async () => {
+      const vuelta = await volver(persona('mi-navegador')).then((r) => r.expect(302));
+      const token = tokenDe(vuelta);
+      const cookie = cookieDe(vuelta, 'redzy_reg_google')!;
+      expect(cookie).toContain('HttpOnly');
+      expect(cookie).toContain('SameSite=Lax');
+      expect(cookie).toContain('Path=/api/auth');
+      expect(cookie).toContain('Max-Age=900');
+      const mio = (ruta: string, cuerpo: object) => postSinCookie(ruta, cuerpo).set('cookie', cookie.split(';')[0]!);
+      await mio('/auth/google/pending', { token }).expect(200);
+      const fin = await mio('/auth/google/complete', { token, businessName: 'Mi negocio', termsVersion: VERSION_TERMINOS }).expect(200);
+      expect(cookieDe(fin, 'redzy_reg_google')).toMatch(/Expires=Thu, 01 Jan 1970/);
     });
   });
 

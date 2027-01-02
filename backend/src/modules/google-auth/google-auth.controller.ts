@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Post, Query, Req, Res } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, HttpCode, Post, Query, Req, Res } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
 import { env } from '../../config/env.js';
@@ -6,12 +6,21 @@ import { Public } from '../../common/decorators/auth.decorators.js';
 import { setRefreshCookie } from '../auth/refresh-cookie.js';
 import { GoogleAuthService, type CodigoError } from './google-auth.service.js';
 import { completeSchema, pendingSchema, startQuerySchema, type CompleteInput, type PendingInput, type StartQuery } from './google-auth.schemas.js';
+import { anotado, anotar, borrar, COOKIE_REGISTRO_GOOGLE } from '../auth/invitacion-cookies.js';
 import { deInvitacion } from '../google-auth/google-state.js';
 import { clearFlowCookie, readFlow, setFlowCookie, type Origen } from './google-state.js';
 
 /** Pantallas de Redzy, fijas: la vuelta de Google nunca va a una dirección que llegue en la petición. */
 const destino = (ruta: string) => `${env().APP_URL.replace(/\/$/, '')}${ruta}`;
 const pantallaDeError = (origen: Origen, codigo: CodigoError, invitacion?: string) => destino(`/${origen}${origen === 'invitacion' ? `/${invitacion}` : ''}?google=${codigo}`);
+
+// Cubre también el enlace inventado y la anotación vencida (dura lo mismo que el enlace).
+const OTRO_NAVEGADOR = 'El enlace no es válido en este navegador o ya venció. Entra con Google otra vez.';
+
+/** La llave del enlace solo sirve en el navegador que volvió de Google: copiada a otra persona, no le abre la cuenta de quien la mandó. */
+function exigirEsteNavegador(req: Request, token: string) {
+  if (anotado(req, COOKIE_REGISTRO_GOOGLE) !== token) throw new BadRequestException(OTRO_NAVEGADOR);
+}
 
 @Controller('auth/google')
 export class GoogleAuthController {
@@ -40,7 +49,10 @@ export class GoogleAuthController {
     const vuelta = await this.google.callback({ code: texto(q.code), state: texto(q.state), error: texto(q.error) }, flow);
     const origen = flow?.origen ?? 'login';
     if (vuelta.tipo === 'error') return res.redirect(302, pantallaDeError(origen, vuelta.codigo, flow?.invitacion?.token));
-    if (vuelta.tipo === 'nueva') return res.redirect(302, destino(`/registro/google#${vuelta.token}`));
+    if (vuelta.tipo === 'nueva') {
+      anotar(res, COOKIE_REGISTRO_GOOGLE, vuelta.token);
+      return res.redirect(302, destino(`/registro/google#${vuelta.token}`));
+    }
     setRefreshCookie(res, vuelta.refreshToken);
     return res.redirect(302, destino('/ingreso/google'));
   }
@@ -50,7 +62,8 @@ export class GoogleAuthController {
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
   @Post('pending')
   @HttpCode(200)
-  pending(@Body({ schema: pendingSchema }) body: PendingInput) {
+  pending(@Body({ schema: pendingSchema }) body: PendingInput, @Req() req: Request) {
+    exigirEsteNavegador(req, body.token);
     return this.google.pending(body.token);
   }
 
@@ -58,8 +71,10 @@ export class GoogleAuthController {
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
   @Post('complete')
   @HttpCode(200)
-  async complete(@Body({ schema: completeSchema }) body: CompleteInput, @Res({ passthrough: true }) res: Response) {
+  async complete(@Body({ schema: completeSchema }) body: CompleteInput, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    exigirEsteNavegador(req, body.token);
     const result = await this.google.complete(body);
+    borrar(res, COOKIE_REGISTRO_GOOGLE);
     setRefreshCookie(res, result.refreshToken);
     return { accessToken: result.accessToken, expiresIn: result.expiresIn, user: result.user };
   }

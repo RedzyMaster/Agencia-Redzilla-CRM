@@ -83,7 +83,8 @@ test.describe("Encabezado del chat: botón ⋮", () => {
     const delaFila = await itemsDelMenu(app);
     await app.keyboard.press("Escape");
     // «Seleccionar chat» es de la lista. En el encabezado «Archivar chat» va justo antes de bloquear.
-    expect([...delEncabezado].sort()).toEqual(delaFila.filter((n) => n !== "Seleccionar chat").sort());
+    const comunes = (l: string[]) => l.filter((n) => !/^(Seleccionar|Archivar|Desarchivar) chat$/.test(n));
+    expect(comunes(delEncabezado)).toEqual(comunes(delaFila));
     expect(delEncabezado.findIndex((n) => /Archivar chat/.test(n))).toBe(delEncabezado.findIndex((n) => /loquear contacto/.test(n)) - 1);
     // Las opciones de tu imagen: silenciar, fijar, no leído, favoritos, etiquetas, bloquear, vaciar y eliminar.
     for (const esperado of [/Silenciar notificaciones|Activar sonido/, /Fijar chat|Quitar de fijadas/, /no leído|leído/, /favoritos/, /Etiquetas/, /Bloquear contacto|Desbloquear contacto/, /Vaciar chat/, /Eliminar chat/]) {

@@ -48,6 +48,16 @@ export const auditService = {
       },
     }),
   pagina: (f: FiltrosAuditoria, page: number, take: number) =>
-    api.get<{ items: AccionAuditada[]; total: number }>("/audit", { query: { take, page, actorId: f.actorId, from: f.from, to: f.to } }),
+    api.get<{ items: AccionAuditada[]; total: number }>("/audit", {
+      query: {
+        take,
+        page,
+        actorId: f.actorId,
+        kind: f.kind,
+        type: f.type,
+        from: f.from ?? (f.desde ? inicioDia(f.desde) : undefined),
+        to: f.to ?? (f.hasta ? finDia(f.hasta) : undefined),
+      },
+    }),
   tipos: () => api.get<{ id: string; label: string }[]>("/audit/types"),
 };

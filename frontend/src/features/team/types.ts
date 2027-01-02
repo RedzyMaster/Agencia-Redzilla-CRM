@@ -103,6 +103,8 @@ export interface Equipo {
   name: string;
   description: string | null;
   color: string;
+  /** Imagen del equipo (JPEG dentro del dato); sin ella se ve el color. */
+  image: string | null;
   /** Canales cuyos chats son de este equipo. */
   channelIds: string[];
   userIds: string[];
@@ -110,7 +112,7 @@ export interface Equipo {
   routingRules: ReglasDeReparto | null;
 }
 
-export type DatosDeEquipo = Pick<Equipo, "name" | "description" | "color" | "channelIds" | "userIds">;
+export type DatosDeEquipo = Pick<Equipo, "name" | "description" | "color" | "image" | "channelIds" | "userIds">;
 
 export interface CifrasDeEquipo {
   teamId: string;

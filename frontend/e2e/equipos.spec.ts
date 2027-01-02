@@ -13,16 +13,20 @@ test("se crea un equipo, se filtra por él, tiene su reparto y se borra", async 
   await main.getByRole("button", { name: "Equipos", exact: true }).click();
   await main.getByRole("button", { name: "Crear equipo" }).click();
   const dialogo = app.getByRole("dialog", { name: "Crear equipo" });
-  await expect(dialogo.getByRole("button", { name: "Guardar" })).toBeDisabled();
+  await expect(dialogo.getByRole("button", { name: "Siguiente" })).toBeDisabled();
   await dialogo.getByLabel("Nombre del equipo").fill(nombre);
   await dialogo.getByLabel("Para qué es el equipo").fill("Pagos y facturas");
-  await dialogo.getByRole("group", { name: "Personas del equipo" }).getByRole("button", { name: /Camilo Rojas/ }).click();
   await dialogo.getByRole("button", { name: "Azul" }).click();
+  await dialogo.getByLabel("Imagen del equipo").setInputFiles({ name: "logo.png", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64") });
+  await expect(dialogo.getByRole("button", { name: "Quitar" })).toBeVisible();
+  await dialogo.getByRole("button", { name: "Siguiente" }).click();
+  await dialogo.getByRole("group", { name: "Usuarios del equipo" }).getByRole("button", { name: /Camilo Rojas/ }).click();
+  await dialogo.getByRole("button", { name: "Siguiente" }).click();
   await dialogo.getByRole("button", { name: "Guardar" }).click();
 
   try {
     await expect(main.getByRole("heading", { name: nombre })).toBeVisible();
-    await expect(main.getByRole("list", { name: `Personas de ${nombre}` })).toContainText("Camilo Rojas");
+    await expect(main.getByRole("list", { name: `Usuarios de ${nombre}` })).toContainText("Camilo Rojas");
     await expect(main.getByText("sin responder")).toBeVisible();
     expect(await app.evaluate(sinDesborde)).toBeLessThanOrEqual(1);
     await app.screenshot({ path: info.outputPath("equipos.png"), fullPage: true });

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowRight, Clock, Hand, History, Play, Repeat, Scale, Users, Zap } from "lucide-react";
+import { ArrowRight, Hand, History, Play, Repeat, Scale, Zap } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/overlays";
 import { Aviso, Avatar, Badge, Card, Input, Skeleton, Switch } from "@/components/ui/primitives";
@@ -10,13 +10,19 @@ import { PRESENCE_COLOR, PRESENCE_LABEL, useCarga, useEquipos, useGuardarReglas,
 import { cn } from "@/lib/utils";
 import { useAccountSettings } from "../../hooks/use-settings";
 
-const MODOS: { valor: ModoDeReparto; titulo: string; texto: string; icono: typeof Repeat; explica: string }[] = [
-  { valor: "turnos", titulo: "Por turnos", texto: "Uno para cada quien, en orden", icono: Repeat, explica: "Así va el turno" },
-  { valor: "menos", titulo: "Al que menos tiene", texto: "Empareja la carga del equipo", icono: Scale, explica: "Primero quien menos chats tiene" },
-  { valor: "primero", titulo: "El primero que responde", texto: "Todos lo ven y lo toma quien conteste", icono: Zap, explica: "Lo ven todos los disponibles" },
-  { valor: "mano", titulo: "A mano", texto: "Espera en la fila hasta que alguien lo asigne", icono: Hand, explica: "Queda en la fila de espera" },
+const MODOS: { valor: ModoDeReparto; titulo: string; texto: string; icono: typeof Repeat }[] = [
+  { valor: "turnos", titulo: "Por turnos", texto: "Uno para cada quien, en orden", icono: Repeat },
+  { valor: "menos", titulo: "Al que menos tiene", texto: "Empareja la carga del equipo", icono: Scale },
+  { valor: "primero", titulo: "El primero que responde", texto: "Todos lo ven y lo toma quien conteste", icono: Zap },
+  { valor: "mano", titulo: "A mano", texto: "Espera en la fila hasta que alguien lo asigne", icono: Hand },
 ];
 const MOTIVO: Record<Asignacion["reason"], string> = { ROUND_ROBIN: "Reparto", MANUAL: "A mano", SLA_BREACH: "Por demora", HANDOFF: "Lo pasó Redzy", COVERAGE: "Cobertura" };
+const FRASES: Record<ModoDeReparto, string> = {
+  turnos: "Cada chat nuevo se entrega por turnos, uno para cada usuario",
+  menos: "Cada chat nuevo le cae al usuario que menos chats tiene",
+  primero: "Todos los disponibles ven el chat y lo toma quien conteste primero",
+  mano: "El chat espera en la fila hasta que alguien lo asigne",
+};
 const DIAS = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
 const OFICINA = { dias: [1, 2, 3, 4, 5], desde: "08:00", hasta: "18:00" };
 const SELECT = "min-h-11 rounded-xl border border-border bg-surface px-3 text-sm font-semibold max-md:text-base sm:min-h-10";
@@ -33,11 +39,11 @@ function Fila({ titulo, texto, children }: { titulo: string; texto?: string; chi
   );
 }
 
-function Encabezado({ icono: Icono, titulo, texto }: { icono: typeof Repeat; titulo: string; texto: string }) {
+function Encabezado({ paso, titulo, texto }: { paso: number; titulo: string; texto: string }) {
   return (
     <div className="mb-3 flex items-center gap-3">
-      <span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-2xl bg-brand/10 text-brand">
-        <Icono className="size-5" />
+      <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-full bg-brand text-sm font-extrabold text-white">
+        {paso}
       </span>
       <span>
         <h2 className="text-base font-bold">{titulo}</h2>
@@ -46,6 +52,8 @@ function Encabezado({ icono: Icono, titulo, texto }: { icono: typeof Repeat; tit
     </div>
   );
 }
+
+const TITULILLO = "mt-4 mb-1 text-xs font-bold tracking-wide text-muted uppercase";
 
 function Historial({ onClose }: { onClose: () => void }) {
   const { data, isPending, isError } = useHistorialDeReparto(true);
@@ -77,7 +85,7 @@ function Historial({ onClose }: { onClose: () => void }) {
 
 interface PropsDelFormulario {
   guardadas: ReglasDeReparto;
-  /** Las personas entre las que se reparte: las del equipo elegido o todas las activas. */
+  /** Los usuarios entre las que se reparte: las del equipo elegido o todas las activas. */
   equipo: Member[];
   deEquipo: boolean;
   /** Los equipos a los que se puede pasar un chat cuando no hay nadie. */
@@ -106,6 +114,17 @@ function Formulario({ guardadas, equipo, deEquipo, respaldos, sinGuardar, guarda
   );
   const fila = r.modo === "menos" ? [...libres].sort((a, b) => chats(a.userId) - chats(b.userId)) : libres;
   const siguiente = r.modo === "turnos" && fila.length ? turno % fila.length : 0;
+  const chatsDe = (n: number) => `${n} ${n === 1 ? "chat" : "chats"}`;
+  /** Por qué alguien no entra ahora; vacío si entra. */
+  const motivo = (m: Member) =>
+    r.noReciben.includes(m.userId)
+      ? "lo apagaste"
+      : (r.soloConectados ? m.presence !== "ONLINE" : m.presence === "BUSY")
+        ? PRESENCE_LABEL[m.presence].toLowerCase()
+        : r.tope && chats(m.userId) >= r.tope
+          ? "llegó al máximo"
+          : "";
+  const elSiguiente = fila[siguiente];
   const automatico = r.modo === "turnos" || r.modo === "menos";
   const horarioValido = !r.horario || (r.horario.dias.length > 0 && r.horario.desde < r.horario.hasta);
   const cambio = !!sinGuardar || JSON.stringify(r) !== JSON.stringify(guardadas);
@@ -118,159 +137,182 @@ function Formulario({ guardadas, equipo, deEquipo, respaldos, sinGuardar, guarda
         </Button>
       </div>
 
-      <Card className="p-5">
-        <Encabezado icono={Repeat} titulo="¿Cómo se reparten los chats?" texto="Elige una forma" />
-        <div role="group" aria-label="Formas de reparto" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {MODOS.map((m) => (
-            <button key={m.valor} type="button" aria-pressed={r.modo === m.valor} onClick={() => cambiar({ modo: m.valor })} className={cn("cursor-pointer rounded-3xl border-2 p-4 text-left", r.modo === m.valor ? "border-brand bg-brand/5" : "border-border")}>
-              <span aria-hidden className="grid size-11 place-items-center rounded-2xl bg-brand/10 text-brand">
-                <m.icono className="size-5" />
-              </span>
-              <span className="mt-2 block text-sm font-bold">{m.titulo}</span>
-              <span className="block text-[13px] text-muted">{m.texto}</span>
-            </button>
-          ))}
-        </div>
-        <div className="mt-4 border-t border-border pt-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h3 className="text-sm font-bold">{MODOS.find((m) => m.valor === r.modo)!.explica}</h3>
-            {r.modo === "turnos" ? (
-              <Button type="button" variant="secondary" className="min-h-11" disabled={fila.length < 2} onClick={() => setTurno((t) => t + 1)}>
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[minmax(0,1fr)_18rem]">
+        {/* En celular sus dos piezas se separan: el resumen va arriba y el guardado queda fijo abajo. */}
+        <aside className="contents lg:sticky lg:top-3 lg:col-start-2 lg:row-start-1 lg:block lg:space-y-3">
+          <Card className="order-1 border-2 border-brand/30 p-5">
+            <p className="text-xs font-bold tracking-wide text-muted uppercase">Así va a funcionar</p>
+            <p className="mt-1.5 text-[15px] font-bold">
+              {FRASES[r.modo]}
+              {r.horario ? ", solo en el horario elegido" : ", a cualquier hora"}.
+            </p>
+            <div className="mt-3 rounded-2xl bg-surface-2 p-3">
+              <small className="block text-[12px] text-muted">Si llega un chat ahora, le cae a</small>
+              <div role="status" className="mt-2">
+                {r.modo === "mano" ? (
+                  <b className="text-sm">Sin asignar · alguien lo toma desde la Bandeja</b>
+                ) : !fila.length ? (
+                  <b className="text-sm">Nadie disponible: el chat espera</b>
+                ) : r.modo === "primero" ? (
+                  <span className="block">
+                    <b className="block text-sm break-words">{fila.map((m) => m.name.split(" ")[0]).join(", ")}</b>
+                    <small className="block text-[12px] text-muted">Lo toma quien conteste primero</small>
+                  </span>
+                ) : (
+                  <span className="flex items-center gap-2.5">
+                    <Avatar name={elSiguiente!.name} src={elSiguiente!.avatarUrl} size={36} />
+                    <span className="min-w-0">
+                      <b className="block text-sm break-words">{elSiguiente!.name}</b>
+                      <small className="block text-[12px] text-muted">{chatsDe(chats(elSiguiente!.userId))}</small>
+                    </span>
+                  </span>
+                )}
+              </div>
+            </div>
+            {r.modo === "turnos" && fila.length > 1 ? (
+              <Button type="button" variant="secondary" className="mt-2 min-h-11 w-full" onClick={() => setTurno((t) => t + 1)}>
                 <Play /> Probar: llega un chat
               </Button>
             ) : null}
-          </div>
-          <ul aria-label="Quién sigue" className="mt-2 flex flex-wrap items-center gap-2">
-            {r.modo === "mano" ? (
-              <li>
-                <Badge tone="neutral">Sin asignar · alguien lo toma desde la Bandeja</Badge>
-              </li>
-            ) : !fila.length ? (
-              <li>
-                <Badge tone="neutral">Nadie disponible: el chat espera</Badge>
-              </li>
-            ) : (
-              fila.map((m, i) => (
-                <li key={m.id} className={cn("flex items-center gap-2 rounded-full border py-1 pr-3 pl-1 text-[13px] font-bold", r.modo === "primero" || i === siguiente ? "border-2 border-brand bg-brand/5" : "border-border")}>
-                  <Avatar name={m.name} src={m.avatarUrl} size={28} />
-                  {m.name.split(" ")[0]} · {chats(m.userId)}
-                </li>
-              ))
-            )}
-          </ul>
-        </div>
-      </Card>
-
-      <div className="grid items-start gap-4 lg:grid-cols-2">
-        <Card className="p-5">
-          <Encabezado icono={Users} titulo="¿Quiénes reciben?" texto={automatico ? "Solo los disponibles entran en el turno" : "Quién puede atender los chats nuevos"} />
-          {posibles.map((m) => {
-            const recibe = !r.noReciben.includes(m.userId);
-            return (
-              <div key={m.id} className="flex items-center gap-3 border-t border-border py-3">
-                <span className="relative shrink-0">
-                  <Avatar name={m.name} src={m.avatarUrl} size={36} />
-                  <span aria-hidden className="absolute -right-0.5 -bottom-0.5 size-3 rounded-full border-2 border-surface" style={{ background: PRESENCE_COLOR[m.presence] }} />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <b className="block text-sm break-words">{m.name}</b>
-                  <small className="block text-[12px] text-muted">
-                    {PRESENCE_LABEL[m.presence]} · {chats(m.userId)} {chats(m.userId) === 1 ? "chat" : "chats"}
-                  </small>
-                </span>
-                <Switch label={`${m.name} recibe chats`} checked={recibe} onCheckedChange={(v) => cambiar({ noReciben: v ? r.noReciben.filter((id) => id !== m.userId) : [...r.noReciben, m.userId] })} />
-              </div>
-            );
-          })}
-          <Fila titulo="Solo a quien esté conectado" texto="Quien está ocupado nunca recibe">
-            <Switch label="Solo a quien esté conectado" checked={r.soloConectados} onCheckedChange={(v) => cambiar({ soloConectados: v })} />
-          </Fila>
-          <Fila titulo="Máximo de chats por persona" texto="Si llega al tope, se salta">
-            <select aria-label="Máximo de chats por persona" className={SELECT} value={r.tope ?? ""} onChange={(e) => cambiar({ tope: e.target.value ? Number(e.target.value) : null })}>
-              <option value="">Sin tope</option>
-              {[...new Set([5, 10, 20, 30, 50, ...(r.tope ? [r.tope] : [])])].sort((a, b) => a - b).map((n) => (
-                <option key={n} value={n}>
-                  {n}
-                </option>
-              ))}
-            </select>
-          </Fila>
-          <Fila titulo="Horario del equipo" texto="Fuera de horario, el chat espera">
-            <select aria-label="Horario del equipo" className={SELECT} value={r.horario ? "elegir" : "siempre"} onChange={(e) => cambiar({ horario: e.target.value === "siempre" ? null : (guardadas.horario ?? OFICINA) })}>
-              <option value="siempre">Siempre</option>
-              <option value="elegir">Con horario</option>
-            </select>
-          </Fila>
-          {r.horario ? (
-            <div className="space-y-2 pb-1">
-              <div role="group" aria-label="Días que se reparte" className="flex flex-wrap gap-1.5">
-                {DIAS.map((d, i) => {
-                  const dia = i + 1;
-                  const si = r.horario!.dias.includes(dia);
-                  return (
-                    <button key={d} type="button" aria-pressed={si} onClick={() => cambiar({ horario: { ...r.horario!, dias: si ? r.horario!.dias.filter((x) => x !== dia) : [...r.horario!.dias, dia].sort() } })} className={cn("min-h-11 min-w-11 cursor-pointer rounded-xl border px-2 text-[13px] font-bold sm:min-h-9", si ? "border-brand bg-brand/10 text-foreground" : "border-border text-muted")}>
-                      {d}
-                    </button>
-                  );
-                })}
-              </div>
-              <div className="flex items-center gap-2 text-sm">
-                <Input type="time" aria-label="Desde" value={r.horario.desde} onChange={(e) => cambiar({ horario: { ...r.horario!, desde: e.target.value } })} className="max-md:min-h-11 max-md:text-base" />
-                <span className="text-muted">a</span>
-                <Input type="time" aria-label="Hasta" value={r.horario.hasta} onChange={(e) => cambiar({ horario: { ...r.horario!, hasta: e.target.value } })} className="max-md:min-h-11 max-md:text-base" />
-              </div>
-              {horarioValido ? null : <p role="alert" className="text-[13px] text-danger">Elige al menos un día y una hora de inicio anterior a la de cierre.</p>}
+          </Card>
+          <Card className={cn("order-3 p-4", cambio && "sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-10 shadow-pop md:bottom-3 lg:static lg:shadow-card")}>
+            <p className="text-[13px] text-muted">{cambio ? "Hay cambios sin guardar" : "Todo guardado"}</p>
+            <div className="mt-2 flex gap-2">
+              <Button type="button" variant="secondary" className="min-h-11" disabled={!cambio} onClick={() => (setR(guardadas), setTurno(0))}>
+                Descartar
+              </Button>
+              <Button type="button" variant="primary" className="min-h-11 flex-1" disabled={!cambio || !horarioValido} loading={guardando} onClick={() => onGuardar(r)}>
+                Guardar reparto
+              </Button>
             </div>
-          ) : null}
-        </Card>
+          </Card>
+        </aside>
 
-        <Card className="p-5">
-          <Encabezado icono={Clock} titulo="¿Y si…?" texto="Qué pasa en cada caso" />
-          <Fila titulo="Llega un chat y Redzy no contesta" texto="Con Redzy activo, reparte cuando pasa el chat a una persona">
-            <Switch label="Repartir los chats nuevos que Redzy no contesta" checked={r.repartirNuevos} onCheckedChange={(v) => cambiar({ repartirNuevos: v })} />
-          </Fila>
-          <Fila titulo="No responden a tiempo" texto={resumenDeTiempos(cuenta)}>
-            <Button type="button" variant="secondary" className="min-h-11" onClick={() => setTiempos(true)}>
-              Cambiar tiempos
-            </Button>
-          </Fila>
-          <Fila titulo="Se desconecta o está ocupado" texto="Pasados 5 minutos">
-            <select aria-label="Se desconecta o está ocupado" className={SELECT} value={r.alDesconectarse} onChange={(e) => cambiar({ alDesconectarse: e.target.value as ReglasDeReparto["alDesconectarse"] })}>
-              <option value="conserva">Conserva sus chats</option>
-              <option value="pasa">Pasar los sin responder</option>
-            </select>
-          </Fila>
-          <Fila titulo="El cliente vuelve a escribir">
-            <select aria-label="El cliente vuelve a escribir" className={SELECT} value={r.alVolver} onChange={(e) => cambiar({ alVolver: e.target.value as ReglasDeReparto["alVolver"] })}>
-              <option value="misma">A la misma persona</option>
-              <option value="repartir">Repartir de nuevo</option>
-            </select>
-          </Fila>
-          <Fila titulo="No hay nadie disponible" texto={automatico ? undefined : "Solo con reparto automático"}>
-            {respaldos.length ? (
-              <select aria-label="No hay nadie disponible" className={SELECT} disabled={!automatico} value={respaldos.some((e) => e.id === r.siNadie) ? r.siNadie! : ""} onChange={(e) => cambiar({ siNadie: e.target.value || null })}>
-                <option value="">Espera en «Sin asignar»</option>
-                {respaldos.map((e) => (
-                  <option key={e.id} value={e.id}>
-                    Pasar a {e.name}
+        <div className="order-2 min-w-0 space-y-4 lg:col-start-1 lg:row-start-1">
+          <Card className="p-5">
+            <Encabezado paso={1} titulo="¿Cómo se reparten los chats?" texto="Elige una forma" />
+            <div role="group" aria-label="Formas de reparto" className="grid gap-2.5 sm:grid-cols-2">
+              {MODOS.map((m) => (
+                <button key={m.valor} type="button" aria-pressed={r.modo === m.valor} onClick={() => cambiar({ modo: m.valor })} className={cn("flex cursor-pointer items-center gap-3 rounded-2xl border-2 p-3 text-left", r.modo === m.valor ? "border-brand bg-brand/5" : "border-border")}>
+                  <span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-2xl bg-brand/10 text-brand">
+                    <m.icono className="size-5" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-bold">{m.titulo}</span>
+                    <span className="block text-[13px] text-muted">{m.texto}</span>
+                  </span>
+                  <span aria-hidden className={cn("size-5 shrink-0 rounded-full", r.modo === m.valor ? "border-[6px] border-brand" : "border-2 border-border-input")} />
+                </button>
+              ))}
+            </div>
+          </Card>
+
+          <Card className="p-5">
+            <Encabezado paso={2} titulo="¿Qué usuarios reciben?" texto={r.modo === "mano" ? "Quién puede atender los chats nuevos" : `${libres.length} de ${posibles.length} entran ahora`} />
+            {posibles.map((m) => {
+              const porQueNo = motivo(m);
+              return (
+                <div key={m.id} className="flex flex-wrap items-center gap-3 border-t border-border py-3">
+                  <span className="relative shrink-0">
+                    <Avatar name={m.name} src={m.avatarUrl} size={36} />
+                    <span aria-hidden className="absolute -right-0.5 -bottom-0.5 size-3 rounded-full border-2 border-surface" style={{ background: PRESENCE_COLOR[m.presence] }} />
+                  </span>
+                  <span className="min-w-0 flex-1 basis-32">
+                    <b className="block text-sm break-words">{m.name}</b>
+                    <small className="block text-[12px] text-muted">
+                      {PRESENCE_LABEL[m.presence]} · {chatsDe(chats(m.userId))}
+                    </small>
+                  </span>
+                  {r.modo === "mano" ? null : <Badge tone={porQueNo ? "warning" : "success"}>{porQueNo ? `No entra: ${porQueNo}` : "Entra"}</Badge>}
+                  <Switch label={`${m.name} recibe chats`} checked={!r.noReciben.includes(m.userId)} onCheckedChange={(v) => cambiar({ noReciben: v ? r.noReciben.filter((id) => id !== m.userId) : [...r.noReciben, m.userId] })} />
+                </div>
+              );
+            })}
+          </Card>
+
+          <Card className="p-5">
+            <Encabezado paso={3} titulo="Reglas" texto="Ya vienen puestas; cambia solo lo que necesites" />
+            <h3 className={TITULILLO}>Cuándo se salta a un usuario</h3>
+            <Fila titulo="Solo a quien esté conectado" texto="Quien está ocupado nunca recibe">
+              <Switch label="Solo a quien esté conectado" checked={r.soloConectados} onCheckedChange={(v) => cambiar({ soloConectados: v })} />
+            </Fila>
+            <Fila titulo="Máximo de chats por usuario" texto="Si llega al tope, se salta">
+              <select aria-label="Máximo de chats por usuario" className={SELECT} value={r.tope ?? ""} onChange={(e) => cambiar({ tope: e.target.value ? Number(e.target.value) : null })}>
+                <option value="">Sin tope</option>
+                {[...new Set([5, 10, 20, 30, 50, ...(r.tope ? [r.tope] : [])])].sort((a, b) => a - b).map((n) => (
+                  <option key={n} value={n}>
+                    {n}
                   </option>
                 ))}
               </select>
-            ) : (
-              <Badge tone="neutral">Espera en «Sin asignar»</Badge>
-            )}
-          </Fila>
-          <Fila titulo="Desactivas a una persona">
-            <Badge tone="neutral">Sus chats se reparten</Badge>
-          </Fila>
-        </Card>
-      </div>
-
-      <div className="flex flex-wrap items-center justify-end gap-3">
-        {cambio ? <span className="text-[13px] text-muted">Hay cambios sin guardar</span> : null}
-        <Button type="button" variant="primary" className="min-h-11" disabled={!cambio || !horarioValido} loading={guardando} onClick={() => onGuardar(r)}>
-          Guardar reparto
-        </Button>
+            </Fila>
+            <Fila titulo="Horario del equipo" texto="Fuera de horario, el chat espera">
+              <select aria-label="Horario del equipo" className={SELECT} value={r.horario ? "elegir" : "siempre"} onChange={(e) => cambiar({ horario: e.target.value === "siempre" ? null : (guardadas.horario ?? OFICINA) })}>
+                <option value="siempre">Siempre</option>
+                <option value="elegir">Con horario</option>
+              </select>
+            </Fila>
+            {r.horario ? (
+              <div className="space-y-2 pb-1">
+                <div role="group" aria-label="Días que se reparte" className="flex flex-wrap gap-1.5">
+                  {DIAS.map((d, i) => {
+                    const dia = i + 1;
+                    const si = r.horario!.dias.includes(dia);
+                    return (
+                      <button key={d} type="button" aria-pressed={si} onClick={() => cambiar({ horario: { ...r.horario!, dias: si ? r.horario!.dias.filter((x) => x !== dia) : [...r.horario!.dias, dia].sort() } })} className={cn("min-h-11 min-w-11 cursor-pointer rounded-xl border px-2 text-[13px] font-bold sm:min-h-9", si ? "border-brand bg-brand/10 text-foreground" : "border-border text-muted")}>
+                        {d}
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="flex items-center gap-2 text-sm">
+                  <Input type="time" aria-label="Desde" value={r.horario.desde} onChange={(e) => cambiar({ horario: { ...r.horario!, desde: e.target.value } })} className="max-md:min-h-11 max-md:text-base" />
+                  <span className="text-muted">a</span>
+                  <Input type="time" aria-label="Hasta" value={r.horario.hasta} onChange={(e) => cambiar({ horario: { ...r.horario!, hasta: e.target.value } })} className="max-md:min-h-11 max-md:text-base" />
+                </div>
+                {horarioValido ? null : <p role="alert" className="text-[13px] text-danger">Elige al menos un día y una hora de inicio anterior a la de cierre.</p>}
+              </div>
+            ) : null}
+            <h3 className={TITULILLO}>Casos especiales</h3>
+            <Fila titulo="Llega un chat y Redzy no contesta" texto="Con Redzy activo, reparte cuando pasa el chat a un usuario">
+              <Switch label="Repartir los chats nuevos que Redzy no contesta" checked={r.repartirNuevos} onCheckedChange={(v) => cambiar({ repartirNuevos: v })} />
+            </Fila>
+            <Fila titulo="No responden a tiempo" texto={resumenDeTiempos(cuenta)}>
+              <Button type="button" variant="secondary" className="min-h-11" onClick={() => setTiempos(true)}>
+                Cambiar tiempos
+              </Button>
+            </Fila>
+            <Fila titulo="Se desconecta o está ocupado" texto="Pasados 5 minutos">
+              <select aria-label="Se desconecta o está ocupado" className={SELECT} value={r.alDesconectarse} onChange={(e) => cambiar({ alDesconectarse: e.target.value as ReglasDeReparto["alDesconectarse"] })}>
+                <option value="conserva">Conserva sus chats</option>
+                <option value="pasa">Pasar los sin responder</option>
+              </select>
+            </Fila>
+            <Fila titulo="El cliente vuelve a escribir">
+              <select aria-label="El cliente vuelve a escribir" className={SELECT} value={r.alVolver} onChange={(e) => cambiar({ alVolver: e.target.value as ReglasDeReparto["alVolver"] })}>
+                <option value="misma">Al mismo usuario</option>
+                <option value="repartir">Repartir de nuevo</option>
+              </select>
+            </Fila>
+            <Fila titulo="No hay nadie disponible" texto={automatico ? undefined : "Solo con reparto automático"}>
+              {respaldos.length ? (
+                <select aria-label="No hay nadie disponible" className={SELECT} disabled={!automatico} value={respaldos.some((e) => e.id === r.siNadie) ? r.siNadie! : ""} onChange={(e) => cambiar({ siNadie: e.target.value || null })}>
+                  <option value="">Espera en «Sin asignar»</option>
+                  {respaldos.map((e) => (
+                    <option key={e.id} value={e.id}>
+                      Pasar a {e.name}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <Badge tone="neutral">Espera en «Sin asignar»</Badge>
+              )}
+            </Fila>
+            <Fila titulo="Desactivas a un usuario">
+              <Badge tone="neutral">Sus chats se reparten</Badge>
+            </Fila>
+          </Card>
+        </div>
       </div>
 
       {historial ? <Historial onClose={() => setHistorial(false)} /> : null}

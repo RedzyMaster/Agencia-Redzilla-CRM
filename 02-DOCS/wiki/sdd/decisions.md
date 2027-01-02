@@ -1107,3 +1107,10 @@ Contexto   — El código del paso 1 llegó en producción.
 Opciones   — (a) borrar las contraseñas; (b) apagarlas con un interruptor.
 Decisión   — (b). `PASSWORD_LOGIN` (apagado). El panel del administrador las conserva; la cuenta de operador entra al CRM solo con Google.
 Why        — Lo eligió la persona responsable para su cuenta; el interruptor permite volver atrás sin revertir.
+
+## 2027-01-02 — La imagen del equipo se guarda como la foto de perfil  (feature: ajustes-en-orden)
+
+Contexto   — Se pidió poder ponerle imagen a un equipo.
+Opciones   — (a) JPEG pequeño en la base, como la foto de perfil; (b) almacenamiento de archivos.
+Decisión   — (a). Columna `Team.image`, validada con `fotoSchema`.
+Why        — Reutiliza una validación ya revisada, sin servicio nuevo; no admite enlaces.

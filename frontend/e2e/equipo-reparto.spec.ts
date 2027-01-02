@@ -26,7 +26,7 @@ test("se elige la forma, un horario y se guarda", async ({ app }) => {
   await expect(main.getByRole("alert")).toContainText("Elige al menos un día");
   await expect(main.getByRole("button", { name: "Guardar reparto" })).toBeDisabled();
   await main.getByRole("button", { name: "Lun", exact: true }).click();
-  await main.getByLabel("Máximo de chats por persona").selectOption("20");
+  await main.getByLabel("Máximo de chats por usuario").selectOption("20");
   const recibe = main.getByRole("switch", { name: "Camilo Rojas recibe chats" });
   await recibe.click();
   await expect(recibe).not.toBeChecked();

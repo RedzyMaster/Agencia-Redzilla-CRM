@@ -571,9 +571,9 @@ test.describe("Plantillas en Ajustes: lista y formulario más claros", () => {
     await abrirPlantillas(app);
     const catalogo = fila(app, "catalogo");
     await expect(catalogo.getByRole("button", { name: "Ver catalogo" })).toHaveText("Catalogo");
-    await expect(catalogo).toContainText("catalogo · Español");
+    await expect(catalogo).toContainText("catalogo · Con imagen");
     // Solo dos etiquetas, estado y categoría: lo demás es texto corrido.
-    await expect(catalogo.getByText(/^(Aprobada|En revisión|Rechazada|Utilidad|Promoción|Con imagen|Archivo al enviar|Español)$/)).toHaveText(["Aprobada", "Utilidad"]);
+    await expect(catalogo.getByText(/^(Aprobada|En revisión|Rechazada|Utilidad|Promoción|Con imagen|Archivo al enviar|Español)$/)).toHaveText(["Utilidad", "Español", "Aprobada"]);
     await expect(fila(app, "oferta_navidad").getByRole("button", { name: "Ver oferta_navidad" })).toHaveText("Oferta navidad");
     await expect(catalogo.getByText("quien la envía elige")).toHaveCount(0);
     await expect(catalogo.getByText("WhatsApp Meta Pruebas")).toHaveCount(0);

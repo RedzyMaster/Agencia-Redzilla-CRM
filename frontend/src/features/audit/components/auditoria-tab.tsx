@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
+import { format } from "date-fns";
+import { es } from "date-fns/locale";
 import { toast } from "sonner";
 import { Bot, ChevronRight, Cog, Download, Filter, Sparkles, User } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -15,13 +17,13 @@ import { aCsv } from "@/lib/csv";
 import { fullDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { auditService, type AccionAuditada, type FiltrosAuditoria, type QuienActuo } from "../api/audit.service";
-import { useAuditoria, useTiposAuditoria } from "../hooks/use-audit";
+import { usePaginaDeAuditoria, useTiposAuditoria } from "../hooks/use-audit";
 
 /** Todo control táctil mide al menos 44 px de alto en el celular, y los campos no hacen zoom (16 px). */
 const CAMPO = "max-md:min-h-11 max-md:text-base";
 
 const QUIEN: { value: QuienActuo; label: string }[] = [
-  { value: "USER", label: "Personas" },
+  { value: "USER", label: "Usuarios" },
   { value: "AI", label: "La IA" },
   { value: "REDZY", label: "Redzy" },
   { value: "AUTOMATION", label: "Automático" },
@@ -38,9 +40,9 @@ function CamposFiltros({ valor, onChange }: { valor: FiltrosAuditoria; onChange:
   const set = (parte: Partial<FiltrosAuditoria>) => onChange({ ...valor, ...parte });
   return (
     <>
-      <Field label="Persona">
-        <Select aria-label="Persona" className={CAMPO} value={valor.actorId ?? ""} onChange={(e) => set({ actorId: e.target.value || undefined })}>
-          <option value="">Todas las personas</option>
+      <Field label="Usuario">
+        <Select aria-label="Usuario" className={CAMPO} value={valor.actorId ?? ""} onChange={(e) => set({ actorId: e.target.value || undefined })}>
+          <option value="">Todos los usuarios</option>
           {equipo?.members.map((m) => (
             <option key={m.userId} value={m.userId}>
               {m.name}
@@ -153,6 +155,10 @@ function haceDias(n: number) {
   return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-");
 }
 
+const POR_PAGINA = 25;
+const dia = (iso: string) => format(new Date(iso), "d 'de' MMM yyyy", { locale: es });
+const hora = (iso: string) => format(new Date(iso), "HH:mm");
+
 /** Tope de la descarga: diez páginas de cien. */
 const PAGINAS_DE_DESCARGA = 10;
 
@@ -175,12 +181,17 @@ async function descargar(filtros: FiltrosAuditoria) {
 
 /** G2 · «Auditoría» en Ajustes: quién hizo qué y cuándo. Tarjetas en el celular (filtros en una hoja inferior), tabla en el computador. */
 export function AuditoriaTab() {
-  const [filtros, setFiltros] = useState<FiltrosAuditoria>({});
+  const [filtros, ponerFiltros] = useState<FiltrosAuditoria>({});
+  const [pagina, setPagina] = useState(1);
+  // Cambiar los filtros vuelve a la primera página.
+  const setFiltros = (f: FiltrosAuditoria) => (ponerFiltros(f), setPagina(1));
   const [borrador, setBorrador] = useState<FiltrosAuditoria>({});
   const [hoja, setHoja] = useState(false);
   const [abierta, setAbierta] = useState<AccionAuditada | null>(null);
-  const { data, isPending, isError, hasNextPage, fetchNextPage, isFetchingNextPage, refetch } = useAuditoria(filtros);
-  const items = data?.pages.flatMap((p) => p.items) ?? [];
+  const { data, isPending, isError, isPlaceholderData, refetch } = usePaginaDeAuditoria(filtros, pagina, POR_PAGINA);
+  const items = data?.items ?? [];
+  const total = data?.total ?? 0;
+  const paginas = Math.max(1, Math.ceil(total / POR_PAGINA));
   const [bajando, setBajando] = useState(false);
   const bajar = () => {
     setBajando(true);
@@ -188,16 +199,6 @@ export function AuditoriaTab() {
       .catch(() => toast.error("No se pudo descargar. Intenta de nuevo."))
       .finally(() => setBajando(false));
   };
-
-  // Al bajar hasta el final carga la página siguiente (el botón «Cargar más» hace lo mismo para quien no desplaza).
-  const centinela = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const el = centinela.current;
-    if (!el || !hasNextPage || isFetchingNextPage) return;
-    const obs = new IntersectionObserver((e) => e[0]?.isIntersecting && fetchNextPage(), { rootMargin: "200px" });
-    obs.observe(el);
-    return () => obs.disconnect();
-  }, [hasNextPage, isFetchingNextPage, fetchNextPage, items.length]);
 
   return (
     <div className="space-y-4">
@@ -261,9 +262,6 @@ export function AuditoriaTab() {
           </div>
         ) : null}
 
-        {isError && items.length > 0 ? (
-          <Aviso action={<Button size="sm" variant="secondary" onClick={() => fetchNextPage()}>Reintentar</Button>}>No se pudo cargar más. Lo que ya viste sigue aquí.</Aviso>
-        ) : null}
         {isError && items.length === 0 ? (
           <Aviso action={<Button size="sm" variant="secondary" onClick={() => refetch()}>Reintentar</Button>}>No se pudo cargar la auditoría.</Aviso>
         ) : isPending ? (
@@ -280,42 +278,50 @@ export function AuditoriaTab() {
           />
         ) : (
           <div>
-            <div className="hidden grid-cols-[9rem_14rem_minmax(0,1fr)_7rem] gap-4 border-b border-border px-3 pb-2 text-[12px] font-medium text-muted md:grid" aria-hidden>
-              <span>Cuándo</span>
-              <span>Quién</span>
-              <span>Qué hizo</span>
-              <span>Sobre qué</span>
-            </div>
-            <ul className="space-y-2 md:space-y-0 md:divide-y md:divide-border" data-testid="lista-auditoria">
-              {items.map((a) => (
-                <li key={a.id}>
-                  <button
-                    type="button"
-                    onClick={() => setAbierta(a)}
-                    className={cn(
-                      "grid w-full min-w-0 gap-1.5 rounded-xl border border-border bg-surface p-3 text-left hover:bg-surface-2 max-md:min-h-11",
-                      "md:grid-cols-[9rem_14rem_minmax(0,1fr)_7rem] md:items-start md:gap-4 md:rounded-none md:border-0 md:bg-transparent md:px-3 md:py-2.5",
-                    )}
-                    aria-label={`${a.actor.name} ${a.text}, ${fullDate(a.at)}. Ver el detalle`}
-                  >
-                    <span className="text-[12px] text-muted md:pt-0.5 md:text-[13px]">{fullDate(a.at)}</span>
-                    <Quien a={a} />
-                    <span className="min-w-0 text-sm break-words">{a.text}</span>
-                    <span className="text-[12px] text-muted md:pt-0.5 md:text-[13px]">{OBJETO[a.object.type] ?? "Cuenta"}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-            <div ref={centinela} className="h-1" aria-hidden />
-            {hasNextPage ? (
-              <div className="pt-3">
-                <Button variant="secondary" className="w-full max-md:min-h-11" loading={isFetchingNextPage} onClick={() => fetchNextPage()}>
-                  Cargar más
-                </Button>
+            <div tabIndex={0} role="region" aria-label="Movimientos" className={cn("md:max-h-[32rem] md:overflow-y-auto", isPlaceholderData && "opacity-60")}>
+              <div className="sticky top-0 z-10 hidden grid-cols-[5rem_14rem_minmax(0,1fr)_7rem] gap-4 border-b border-border bg-surface px-3 py-2 text-[12px] font-bold text-muted md:grid" aria-hidden>
+                <span>Hora</span>
+                <span>Quién</span>
+                <span>Qué hizo</span>
+                <span>Sobre qué</span>
               </div>
-            ) : (
-              <p className="pt-3 text-center text-[12px] text-muted">Eso es todo lo que hay.</p>
-            )}
+              <ul className="space-y-2 md:space-y-0" data-testid="lista-auditoria">
+                {items.map((a, i) => (
+                  <li key={a.id}>
+                    {!i || dia(items[i - 1]!.at) !== dia(a.at) ? <p className="rounded-lg bg-surface-2 px-3 py-1.5 text-xs font-extrabold max-md:mb-2 md:rounded-none">{dia(a.at)}</p> : null}
+                    <button
+                      type="button"
+                      onClick={() => setAbierta(a)}
+                      className={cn(
+                        "grid w-full min-w-0 cursor-pointer gap-1.5 rounded-xl border border-border bg-surface p-3 text-left hover:bg-surface-2 max-md:min-h-11",
+                        "md:grid-cols-[5rem_14rem_minmax(0,1fr)_7rem] md:items-center md:gap-4 md:rounded-none md:border-0 md:border-b md:bg-transparent md:px-3 md:py-2.5",
+                      )}
+                      aria-label={`${a.actor.name} ${a.text}, ${fullDate(a.at)}. Ver el detalle`}
+                    >
+                      <span className="text-[12px] text-muted md:text-[13px]">{hora(a.at)}</span>
+                      <Quien a={a} />
+                      <span className="min-w-0 text-sm break-words">{a.text}</span>
+                      <span>
+                        <Badge tone="neutral">{OBJETO[a.object.type] ?? "Cuenta"}</Badge>
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+              <small className="text-muted" role="status">
+                Página {pagina} de {paginas} · {total} {total === 1 ? "movimiento" : "movimientos"}
+              </small>
+              <span className="flex gap-2">
+                <Button variant="secondary" className="min-h-11 sm:min-h-9" disabled={pagina <= 1} onClick={() => setPagina(pagina - 1)}>
+                  Anterior
+                </Button>
+                <Button variant="secondary" className="min-h-11 sm:min-h-9" disabled={pagina >= paginas || isPlaceholderData} onClick={() => setPagina(pagina + 1)}>
+                  Siguiente
+                </Button>
+              </span>
+            </div>
           </div>
         )}
       </div>

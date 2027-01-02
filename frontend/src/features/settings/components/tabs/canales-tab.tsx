@@ -11,6 +11,7 @@ import { BOTON_DEL_HEROE, EnEncabezado } from "@/features/shell/components/encab
 import { useNumeroSoporte } from "@/features/shell/hooks/use-numero-soporte";
 import { enlaceDeAyuda } from "@/features/shell/soporte";
 import { useActiveAccount } from "@/features/auth/store/session.store";
+import { useEquipos } from "@/features/team";
 import { ChannelIcon, CHANNEL_META } from "@/features/inbox/components/channel-icon";
 import { timeAgo } from "@/lib/format";
 import { useChannels, useSettingsMutations } from "../../hooks/use-settings";
@@ -32,6 +33,7 @@ const ESTADO_CANAL: Record<Channel["status"], { nombre: string; tono: "success" 
 export function ChannelsTab() {
   const { data: todos, isPending, error, refetch, isRefetching } = useChannels();
   const { updateChannel } = useSettingsMutations();
+  const { data: equipos } = useEquipos();
   const cuenta = useActiveAccount();
   const role = cuenta?.role;
   const basico = cuenta?.basico;
@@ -108,23 +110,24 @@ export function ChannelsTab() {
                   <p className="font-medium break-words">{c.name}</p>
                   <p className="text-[12px] break-words text-muted">
                     {CHANNEL_META[c.type].label} · {c.displayIdentifier ?? c.externalId} · {c.lastMessageAt ? `último mensaje ${timeAgo(c.lastMessageAt)}` : "sin mensajes"}
+                    {equipos?.length ? ` · ${equipos.find((e) => e.channelIds.includes(c.id))?.name ?? "Sin equipo"}` : ""}
                   </p>
                   <EstadoDelHistorial canal={c} />
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   {c.settings?.simulated ? <Badge tone="info">De prueba</Badge> : null}
                   <Badge tone={ESTADO_CANAL[c.status].tono}>{ESTADO_CANAL[c.status].nombre}</Badge>
                   {puedeEditar ? (
                     <Tip content={esNumeroReal(c) ? "Editar nombre, cuenta o token" : "Cambiar el nombre"}>
-                      <Button size="sm" variant="ghost" aria-label={`Editar ${c.name}`} onClick={() => setEditando(c)}>
-                        <Pencil />
+                      <Button size="sm" variant="secondary" className="min-h-11 sm:min-h-9" aria-label={`Editar ${c.name}`} onClick={() => setEditando(c)}>
+                        <Pencil /> Editar
                       </Button>
                     </Tip>
                   ) : null}
                   {puedeLlamadas && c.type === "WHATSAPP" ? (
                     <Tip content="Horario de llamadas">
-                      <Button size="sm" variant="ghost" aria-label={`Llamadas de ${c.name}`} onClick={() => setLlamadas(c)}>
-                        <Phone />
+                      <Button size="sm" variant="secondary" className="min-h-11 sm:min-h-9" aria-label={`Llamadas de ${c.name}`} onClick={() => setLlamadas(c)}>
+                        <Phone /> Llamadas
                       </Button>
                     </Tip>
                   ) : null}

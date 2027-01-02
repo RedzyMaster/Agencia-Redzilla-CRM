@@ -94,7 +94,7 @@ export function InvitarPersonas({ cupos, misCanales, onClose }: { cupos: number 
       open
       onOpenChange={(v) => (v || enviando ? undefined : onClose())}
       title="Invitar miembros"
-      description={cupos === null ? "Cada persona confirma su correo con el enlace." : cupos === 0 ? "No te quedan cupos en tu plan." : `Te ${cupos === 1 ? "queda 1 cupo" : `quedan ${cupos} cupos`} en tu plan.`}
+      description={cupos === null ? "Cada usuario confirma su correo con el enlace." : cupos === 0 ? "No te quedan cupos en tu plan." : `Te ${cupos === 1 ? "queda 1 cupo" : `quedan ${cupos} cupos`} en tu plan.`}
       className="max-w-2xl"
       footer={
         <>

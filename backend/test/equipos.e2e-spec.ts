@@ -187,6 +187,23 @@ describe('Equipos (e2e)', () => {
     await ada('patch', `/teams/${equipo}`).send({ name: 'Comercial', channelIds: [suCanal] }).expect(400);
   });
 
+  it('la imagen del equipo es un JPEG pequeño: se guarda, se conserva al editar sin mandarla y se quita con null; no acepta enlaces', async () => {
+    const c = await cuenta(GENTE);
+    const olga = await c.como('Olga');
+    const imagen = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==';
+    const equipo = (await olga('post', '/teams').send({ name: 'Ventas', image: imagen }).expect(201)).body.id as string;
+    const leida = async () => ((await olga('get', '/teams').expect(200)).body as { image: string | null }[])[0]!.image;
+    expect(await leida()).toBe(imagen);
+    await olga('patch', `/teams/${equipo}`).send({ name: 'Comercial' }).expect(200);
+    expect(await leida()).toBe(imagen);
+    await olga('patch', `/teams/${equipo}`).send({ name: 'Comercial', image: 'https://ejemplo.com/a.jpg' }).expect(400);
+    await olga('patch', `/teams/${equipo}`).send({ name: 'Comercial', image: 'data:image/svg+xml;base64,PHN2Zz4=' }).expect(400);
+    await olga('patch', `/teams/${equipo}`).send({ name: 'Comercial', image: `data:image/jpeg;base64,/9j/${'A'.repeat(60_000)}` }).expect(400);
+    expect(await leida()).toBe(imagen);
+    await olga('patch', `/teams/${equipo}`).send({ name: 'Comercial', image: null }).expect(200);
+    expect(await leida()).toBeNull();
+  });
+
   it('las cifras cuentan clientes como Contactos y la exportación respeta el equipo', async () => {
     const c = await cuenta(GENTE);
     const olga = await c.como('Olga');

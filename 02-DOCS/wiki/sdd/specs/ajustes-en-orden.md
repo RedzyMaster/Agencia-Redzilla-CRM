@@ -40,7 +40,7 @@ Lo que sigue.
 
 ## What the user can do
 
-Crear un equipo en 3 pasos (Identidad con imagen, Usuarios, Canales); configurar el reparto en 3 pasos con un resumen de a quién le cae el próximo chat; comparar los permisos de todos los roles; ver plantillas, etiquetas y auditoría en tablas con páginas; crear una etiqueta «Del sistema».
+Crear un equipo en 3 pasos (Identidad con imagen, Usuarios, Canales); configurar el reparto en 3 pasos con un resumen de a quién le cae el próximo chat; comparar los permisos de todos los roles; ver plantillas y auditoría en tablas con páginas, y las etiquetas en tabla; crear una etiqueta «Del sistema».
 
 ## What result they get
 

@@ -31,9 +31,24 @@ test("se crea un equipo, se filtra por él, tiene su reparto y se borra", async 
     expect(await app.evaluate(sinDesborde)).toBeLessThanOrEqual(1);
     await app.screenshot({ path: info.outputPath("equipos.png"), fullPage: true });
 
+    // La imagen se ve en la lista y en la ficha, y editar sin tocarla la conserva.
+    const conImagen = main.locator('span[style*="data:image/jpeg"]');
+    await expect(conImagen).toHaveCount(2);
+    await main.getByRole("button", { name: "Editar" }).click();
+    const guardado = app.waitForResponse((r) => /\/api\/teams\/[^/]+$/.test(r.url()) && r.request().method() === "PATCH");
+    await app.getByRole("dialog").getByRole("button", { name: "Guardar" }).click();
+    expect((await guardado).ok()).toBe(true);
+    await app.reload();
+    await main.getByRole("button", { name: "Equipos", exact: true }).click();
+    await main.getByRole("list", { name: "Equipos" }).getByRole("button", { name: nombre }).click();
+    await expect(conImagen).toHaveCount(2);
+
     await main.getByRole("button", { name: "Cambiar", exact: true }).click();
     await expect(main.getByRole("group", { name: "De quién es el reparto" }).getByRole("button", { name: nombre })).toHaveAttribute("aria-pressed", "true");
     const propias = main.getByRole("switch", { name: `Reglas propias de ${nombre}` });
+    await expect(propias).not.toBeChecked();
+    await propias.click();
+    await main.getByRole("button", { name: "Descartar" }).click();
     await expect(propias).not.toBeChecked();
     await propias.click();
     await main.getByRole("group", { name: "Formas de reparto" }).getByRole("button", { name: /Por turnos/ }).click();

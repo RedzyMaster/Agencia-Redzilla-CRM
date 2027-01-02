@@ -278,7 +278,7 @@ export function AuditoriaTab() {
           />
         ) : (
           <div>
-            <div tabIndex={0} role="region" aria-label="Movimientos" className={cn("md:max-h-[32rem] md:overflow-y-auto", isPlaceholderData && "opacity-60")}>
+            <div key={pagina} tabIndex={0} role="region" aria-label="Movimientos" className={cn("md:max-h-[32rem] md:overflow-y-auto", isPlaceholderData && "opacity-60")}>
               <div className="sticky top-0 z-10 hidden grid-cols-[5rem_14rem_minmax(0,1fr)_7rem] gap-4 border-b border-border bg-surface px-3 py-2 text-[12px] font-bold text-muted md:grid" aria-hidden>
                 <span>Hora</span>
                 <span>Quién</span>

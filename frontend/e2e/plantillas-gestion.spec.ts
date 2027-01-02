@@ -529,6 +529,20 @@ test.describe("Plantillas en Ajustes: lista y formulario más claros", () => {
     deMeta({ id: "t_cat", name: "catalogo", body: "Mira el catálogo.", structure: { body: "Mira el catálogo.", buttons: [], slots: [], headerMedia: "IMAGE", needsMedia: true } }),
   ];
 
+  test("AC5: de a 10 por página, y buscar vuelve a la primera", async ({ app }) => {
+    await metaFalsa(app, Array.from({ length: 12 }, (_, i) => deMeta({ id: `t_p${i}`, name: `pagina_${String(i).padStart(2, "0")}` })));
+    await abrirPlantillas(app);
+    const filas = app.getByRole("listitem", { name: /^Plantilla / });
+    await expect(filas).toHaveCount(10);
+    await app.getByRole("button", { name: "Siguiente" }).click();
+    await expect(filas).toHaveCount(2);
+    await app.getByRole("button", { name: "Anterior" }).click();
+    await expect(filas).toHaveCount(10);
+    await app.getByRole("button", { name: "Siguiente" }).click();
+    await app.getByRole("searchbox", { name: "Buscar plantilla" }).fill("pagina");
+    await expect(app.getByText("Página 1 de 2")).toBeVisible();
+  });
+
   test("C30: se busca por nombre o texto y se filtra por estado, con contador", async ({ app }) => {
     await metaFalsa(app, varias());
     await abrirPlantillas(app);

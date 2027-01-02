@@ -6,7 +6,7 @@ tags: [sdd, verification]
 timestamp: 2027-01-02T15:30:00Z
 topic: sdd
 slug: ajustes-en-orden
-source_state: d8e30c99 sobre origin/desarrollo 3a12dd69 (dirty, antes del commit)
+source_state: ef10645f más las correcciones de la revisión
 ---
 
 # Verification — ajustes-en-orden — 2027-01-02
@@ -16,6 +16,9 @@ source_state: d8e30c99 sobre origin/desarrollo 3a12dd69 (dirty, antes del commit
 - Servidor: `tsc -p tsconfig.build.json` y `nest build` pasan. `tsc -p tsconfig.json` da errores en pruebas `*.spec.ts` de IA que esta rama no toca. oxlint: solo avisos en archivos ajenos.
 - Web: `tsc` y `next build` pasan; eslint 0 errores, 3 avisos.
 - Pantalla (Playwright, Edge): 1440 px y 375 px por tandas. Capturas de cada pantalla comparadas con la maqueta.
+
+## Revisión (ronda 1)
+- Seguridad y corrección: pasan (3 detalles menores, corregidos). Pruebas: pidió cobertura de AC1, AC3–AC7; añadida (`ajustes-orden.spec`, ampliaciones de `equipos` y `plantillas-gestion`): 89 pasan en 375 y 1440 px sobre base limpia.
 
 ## Criterios
 - [x] AC1 equipos.spec. AC2 equipos.e2e-spec. AC3 equipo-reparto. AC4 rol-personalizado. AC5 plantillas-gestion, auditoria, administrar-etiquetas.

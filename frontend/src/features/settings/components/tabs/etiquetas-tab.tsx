@@ -93,7 +93,7 @@ export function TagsTab() {
             </div>
             <Input aria-label="Nombre de la etiqueta nueva" value={name} onChange={(e) => setName(e.target.value)} placeholder="Nombre" className="max-w-64 max-md:min-h-11 max-md:text-base" />
             <input type="color" aria-label="Color" value={color} onChange={(e) => setColor(e.target.value)} className="h-10 w-12 rounded-lg border border-border max-md:h-11" />
-            <Select aria-label="Grupo" value={category} onChange={(e) => setCategory(e.target.value)} className="w-40 max-md:min-h-11">
+            <Select aria-label="Grupo" disabled={delSistema} value={category} onChange={(e) => setCategory(e.target.value)} className="w-40 max-md:min-h-11">
               {["servicio", "intención", "objeción", "origen", "ciudad"].map((c) => (
                 <option key={c}>{c}</option>
               ))}

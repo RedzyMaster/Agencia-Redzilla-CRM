@@ -92,11 +92,12 @@ interface PropsDelFormulario {
   respaldos: Equipo[];
   /** Todavía no está guardado así (un equipo que estrena reglas propias). */
   sinGuardar?: boolean;
+  onDescartar?: () => void;
   guardando: boolean;
   onGuardar: (r: ReglasDeReparto) => void;
 }
 
-function Formulario({ guardadas, equipo, deEquipo, respaldos, sinGuardar, guardando, onGuardar }: PropsDelFormulario) {
+function Formulario({ guardadas, equipo, deEquipo, respaldos, sinGuardar, onDescartar, guardando, onGuardar }: PropsDelFormulario) {
   const [r, setR] = useState(guardadas);
   const [turno, setTurno] = useState(0);
   const [historial, setHistorial] = useState(false);
@@ -178,7 +179,7 @@ function Formulario({ guardadas, equipo, deEquipo, respaldos, sinGuardar, guarda
           <Card className={cn("order-3 p-4", cambio && "sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-10 shadow-pop md:bottom-3 lg:static lg:shadow-card")}>
             <p className="text-[13px] text-muted">{cambio ? "Hay cambios sin guardar" : "Todo guardado"}</p>
             <div className="mt-2 flex gap-2">
-              <Button type="button" variant="secondary" className="min-h-11" disabled={!cambio} onClick={() => (setR(guardadas), setTurno(0))}>
+              <Button type="button" variant="secondary" className="min-h-11" disabled={!cambio} onClick={() => (setR(guardadas), setTurno(0), onDescartar?.())}>
                 Descartar
               </Button>
               <Button type="button" variant="primary" className="min-h-11 flex-1" disabled={!cambio || !horarioValido} loading={guardando} onClick={() => onGuardar(r)}>
@@ -340,6 +341,7 @@ function DeUnEquipo({ elegido, negocio, personas, respaldos }: { elegido: Equipo
         <Formulario
           guardadas={elegido.routingRules ?? negocio}
           sinGuardar={!elegido.routingRules}
+          onDescartar={elegido.routingRules ? undefined : () => setPropias(false)}
           equipo={personas.filter((m) => elegido.userIds.includes(m.userId))}
           deEquipo
           respaldos={respaldos}

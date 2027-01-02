@@ -3,11 +3,11 @@ import type { SessionUser } from "./types";
 /** Pantallas de Redzy a las que puede volver la persona desde Google: coinciden con las que acepta el servidor. */
 export type OrigenGoogle = "login" | "registro";
 
-/** Salir desde una invitación: con qué enlace, y qué versión de los términos aceptó (solo se le pide al propietario). */
-export type DesdeInvitacion = { invitacion: string; terminos?: string };
+/** Salir desde una invitación: con qué enlace. */
+export type DesdeInvitacion = { invitacion: string };
 
 export const consultaDeOrigen = (origen: OrigenGoogle | DesdeInvitacion) =>
-  typeof origen === "string" ? `from=${origen}` : new URLSearchParams({ from: "invitacion", invitacion: origen.invitacion, ...(origen.terminos ? { terminos: origen.terminos } : {}) }).toString();
+  typeof origen === "string" ? `from=${origen}` : new URLSearchParams({ from: "invitacion", invitacion: origen.invitacion }).toString();
 
 /** Dirección que abre el botón «Continuar con Google»: pasa por el servidor, que guarda lo que hay que recordar y manda a Google. */
 export const urlDeGoogle = (origen: OrigenGoogle | DesdeInvitacion) => `/api/auth/google/start?${consultaDeOrigen(origen)}`;

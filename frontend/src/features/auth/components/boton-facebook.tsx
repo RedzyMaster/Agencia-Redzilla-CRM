@@ -7,7 +7,7 @@ import { IconoFacebook } from "./canal-icons";
  * «Continuar con Facebook». Es un enlace y no un botón con código: abrirlo es una navegación completa (en el celular puede
  * abrir la app de Facebook o su página de permiso) y funciona aunque la página todavía no haya terminado de cargar.
  */
-export function BotonFacebook({ origen, className, compacto = false, onClick }: { origen: OrigenFacebook | DesdeInvitacion; className?: string; compacto?: boolean; onClick?: (e: React.MouseEvent) => void }) {
+export function BotonFacebook({ origen, className, compacto = false, onClick }: { origen: OrigenFacebook | DesdeInvitacion; className?: string; compacto?: boolean; onClick?: (e: React.MouseEvent<HTMLAnchorElement>) => void }) {
   return (
     <a
       href={urlDeFacebook(origen)}

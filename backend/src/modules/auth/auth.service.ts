@@ -246,10 +246,11 @@ export class AuthService {
     const unir = await this.identidadPorUnir(quien, conocido?.id);
     if (unir === 'otra-cuenta') return { rechazo: 'otra-cuenta' };
     try {
-      const user = await this.unirAlEquipo(invitation, { conocidoId: conocido?.id, name: quien.name, photo: quien.photo, passwordHash: null, identidad: unir });
+      const user = await this.unirAlEquipo(invitation, { conocidoId: conocido?.id, name: quien.name, photo: quien.photo, passwordHash: null, identidad: unir, fotoSiFalta: true });
       return await this.openSession(user.id);
     } catch (e) {
-      if (e instanceof HttpException) return { rechazo: 'no-se-pudo' };
+      // También el choque de dos vueltas a la vez (único de la base): se vuelve a la pantalla, no a un error suelto.
+      if (e instanceof HttpException || (e as { code?: unknown }).code === 'P2002') return { rechazo: 'no-se-pudo' };
       throw e;
     }
   }
@@ -263,7 +264,12 @@ export class AuthService {
     return { provider, subject };
   }
 
-  async acceptInvitation(input: AcceptInvitationInput) {
+  /** Lanza si el enlace de invitación ya no sirve. */
+  async comprobarInvitacion(token: string) {
+    await this.invitacionVigente(token);
+  }
+
+  async acceptInvitation(input: AcceptInvitationInput, facebookDeEsteNavegador?: string) {
     const invitation = await this.invitacionVigente(input.token);
     // S8 · El dueño es quien contrata: no entra sin aceptar. A los asesores no se les pide.
     const aceptaTerminos = invitation.role === 'OWNER';
@@ -275,7 +281,7 @@ export class AuthService {
     let pendiente: string | undefined;
     if (this.codigos?.disponible) {
       // Quien viene de Facebook: se recuerda antes de gastar el código, para no quemarlo si el enlace de Facebook venció.
-      const facebook = input.facebook
+      const facebook = input.facebook && input.facebook === facebookDeEsteNavegador
         ? await this.prisma.pendingFacebookSignup.findFirst({ where: { tokenHash: this.crypto.sha256(input.facebook), expiresAt: { gt: new Date() } }, select: { id: true, subject: true } })
         : null;
       if (input.facebook && !facebook) throw new BadRequestException('La conexión con Facebook venció. Pulsa «Continuar con Facebook» otra vez.');
@@ -286,8 +292,8 @@ export class AuthService {
       await this.codigos.gastar(`invitacion:${invitation.id}`, input.codigo);
       if (facebook) {
         const unir = await this.identidadPorUnir({ provider: 'facebook', subject: facebook.subject }, conocido?.id);
-        if (unir === 'otra-cuenta') throw new BadRequestException('Ese Facebook o ese correo ya están unidos a otra cuenta. Únete sin Facebook.');
-        identidad = unir;
+        // Si choca con otra cuenta se une al equipo sin ese Facebook: el código ya está gastado y no se le hace pedir otro.
+        identidad = unir === 'otra-cuenta' ? null : unir;
         pendiente = facebook.id;
       }
     } else {
@@ -307,7 +313,7 @@ export class AuthService {
   /** Lo que pasa al aceptar, ya demostrado quién es: crea o reutiliza a la persona y la deja en el equipo. */
   private async unirAlEquipo(
     invitation: Invitacion,
-    datos: { conocidoId?: string; name: string; photo?: string | null; passwordHash: string | null; identidad: Identidad | null; pendienteDeFacebook?: string },
+    datos: { conocidoId?: string; name: string; photo?: string | null; passwordHash: string | null; identidad: Identidad | null; pendienteDeFacebook?: string; fotoSiFalta?: boolean },
   ) {
     const aceptaTerminos = invitation.role === 'OWNER';
     const user = await this.prisma.$transaction(async (tx) => {
@@ -318,7 +324,7 @@ export class AuthService {
         existing ??
         (await tx.user.create({ data: { email: invitation.email, name: datos.name, passwordHash: datos.passwordHash, avatarUrl: datos.photo } }));
       // La foto del proveedor solo llena el hueco: nunca pisa la que la persona ya tenga.
-      if (existing && datos.identidad && datos.photo && !existing.avatarUrl) await tx.user.update({ where: { id: u.id }, data: { avatarUrl: datos.photo } });
+      if (existing && datos.fotoSiFalta && datos.photo && !existing.avatarUrl) await tx.user.update({ where: { id: u.id }, data: { avatarUrl: datos.photo } });
       if (datos.identidad) await tx.authIdentity.create({ data: { userId: u.id, ...datos.identidad, email: invitation.email } });
       if (datos.pendienteDeFacebook) await tx.pendingFacebookSignup.deleteMany({ where: { id: datos.pendienteDeFacebook } });
       // R43: aceptar una invitación a alguien que ya es miembro puede cambiarle el cargo; pasa por la misma guarda que

@@ -6,6 +6,7 @@ import { Public } from '../../common/decorators/auth.decorators.js';
 import { setRefreshCookie } from '../auth/refresh-cookie.js';
 import { FacebookAuthService, type CodigoError } from './facebook-auth.service.js';
 import { codeSchema, confirmSchema, pendingSchema, startQuerySchema, type CodeInput, type ConfirmInput, type PendingInput, type StartQuery } from './facebook-auth.schemas.js';
+import { anotar, COOKIE_FACEBOOK } from '../auth/invitacion-cookies.js';
 import { deInvitacion } from '../google-auth/google-state.js';
 import { clearFlowCookie, readFlow, setFlowCookie, type Origen } from './facebook-state.js';
 
@@ -21,8 +22,8 @@ export class FacebookAuthController {
   @Public()
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
   @Get('start')
-  start(@Query({ schema: startQuerySchema }) q: StartQuery, @Res() res: Response) {
-    const inicio = this.facebook.start(q.from, deInvitacion(q));
+  start(@Query({ schema: startQuerySchema }) q: StartQuery, @Req() req: Request, @Res() res: Response) {
+    const inicio = this.facebook.start(q.from, deInvitacion(q, req));
     if (!inicio) return res.redirect(302, pantallaDeError(q.from, 'no-disponible', q.invitacion));
     setFlowCookie(res, inicio.flow);
     return res.redirect(302, inicio.url);
@@ -40,7 +41,11 @@ export class FacebookAuthController {
     const vuelta = await this.facebook.callback({ code: texto(q.code), state: texto(q.state), error: texto(q.error) }, flow);
     const origen = flow?.origen ?? 'login';
     if (vuelta.tipo === 'error') return res.redirect(302, pantallaDeError(origen, vuelta.codigo, flow?.invitacion?.token));
-    if (vuelta.tipo === 'pedir-codigo') return res.redirect(302, destino(`/invitacion/${flow?.invitacion?.token}#${vuelta.token}`));
+    if (vuelta.tipo === 'pedir-codigo') {
+      // Solo este navegador puede usar esa conexión al aceptar: el enlace con la llave, copiado a otra persona, no sirve.
+      anotar(res, COOKIE_FACEBOOK, vuelta.token);
+      return res.redirect(302, destino(`/invitacion/${flow?.invitacion?.token}#${vuelta.token}`));
+    }
     if (vuelta.tipo === 'nueva') return res.redirect(302, destino(`/registro/facebook#${vuelta.token}`));
     setRefreshCookie(res, vuelta.refreshToken);
     return res.redirect(302, destino('/ingreso/facebook'));

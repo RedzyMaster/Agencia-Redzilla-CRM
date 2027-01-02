@@ -13,6 +13,7 @@ import { AppModule } from '../src/app.module.js';
 import { PrismaService } from '../src/infrastructure/prisma/prisma.service.js';
 import { VERSION_TERMINOS } from '../src/modules/legal/version.js';
 import { env } from '../src/config/env.js';
+import { REFRESH_COOKIE } from '../src/modules/auth/refresh-cookie.js';
 import { GoogleOAuthClient } from '../src/modules/google-auth/google-oauth.client.js';
 import { GOOGLE_ISSUERS } from '../src/modules/google-auth/google-claims.js';
 import { FacebookOAuthClient } from '../src/modules/facebook-auth/facebook-oauth.client.js';
@@ -63,18 +64,20 @@ describe('Invitación con Google o Facebook', () => {
     return { token, email };
   }
 
-  const inicioDe = async (proveedor: 'google' | 'facebook', consulta: string) => {
-    const res = await get(`/auth/${proveedor}/start?${consulta}`).expect(302);
+  const galleta = (res: request.Response, nombre: string) => cookieDe(res, nombre)?.split(';')[0] ?? '';
+  const aceptoTerminos = async (token: string) => galleta(await post('/auth/invitations/terminos', { token, termsVersion: VERSION_TERMINOS }).expect(204), 'redzy_inv_terminos');
+  const inicioDe = async (proveedor: 'google' | 'facebook', consulta: string, cookiesPrevias = '') => {
+    const res = await get(`/auth/${proveedor}/start?${consulta}`).set('cookie', cookiesPrevias).expect(302);
     return { res, url: new URL(res.headers.location!), cookie: cookieDe(res, `redzy_${proveedor}`)?.split(';')[0] };
   };
-  async function conGoogle(token: string, identidad: Record<string, unknown>, extra = '') {
-    const { url, cookie } = await inicioDe('google', `from=invitacion&invitacion=${token}${extra}`);
+  async function conGoogle(token: string, identidad: Record<string, unknown>, cookiesPrevias = '', extra = '') {
+    const { url, cookie } = await inicioDe('google', `from=invitacion&invitacion=${token}${extra}`, cookiesPrevias);
     const code = `g-${n++}`;
     google.identidades.set(code, { iss: 'https://accounts.google.com', aud: google.clientId, exp: Date.now() / 1000 + 600, nonce: url.searchParams.get('nonce'), email_verified: true, ...identidad });
     return get(`/auth/google/callback?${new URLSearchParams({ code, state: url.searchParams.get('state')! })}`).set('cookie', cookie!);
   }
-  async function conFacebook(token: string, perfil: Record<string, unknown>, extra = '') {
-    const { url, cookie } = await inicioDe('facebook', `from=invitacion&invitacion=${token}${extra}`);
+  async function conFacebook(token: string, perfil: Record<string, unknown>, cookiesPrevias = '') {
+    const { url, cookie } = await inicioDe('facebook', `from=invitacion&invitacion=${token}`, cookiesPrevias);
     const code = `f-${n++}`;
     facebook.perfiles.set(code, perfil);
     return get(`/auth/facebook/callback?${new URLSearchParams({ code, state: url.searchParams.get('state')! })}`).set('cookie', cookie!);
@@ -120,7 +123,7 @@ describe('Invitación con Google o Facebook', () => {
     const { token, email } = await invitar('g-ok');
     const res = await conGoogle(token, persona('g-ok'));
     expect(res.headers.location).toBe(destino('/ingreso/google'));
-    expect(cookies(res).some((c) => c.startsWith('redzy_refresh') || /HttpOnly/i.test(c))).toBe(true);
+    expect(galleta(res, REFRESH_COOKIE).length).toBeGreaterThan(30);
     expect(await miembro(email)).toMatchObject({ role: 'ADVISOR', isActive: true });
     expect(await prisma.authIdentity.count({ where: { provider: 'google', user: { email } } })).toBe(1);
   });
@@ -137,7 +140,8 @@ describe('Invitación con Google o Facebook', () => {
     const { token, email } = await invitar('g-sinver');
     const res = await conGoogle(token, { ...persona('g-sinver'), email_verified: false });
     expect(res.headers.location).toBe(destino(`/invitacion/${token}?google=correo-sin-verificar`));
-    expect(await miembro(email)).toBeNull();
+    expect(await prisma.user.count({ where: { email } })).toBe(0);
+    expect(await prisma.invitation.count({ where: { accountId, email, acceptedAt: null } })).toBe(1);
   });
 
   it('una invitación vencida no se acepta', async () => {
@@ -152,9 +156,17 @@ describe('Invitación con Google o Facebook', () => {
     const sin = await conGoogle(token, persona('g-owner'));
     expect(sin.headers.location).toBe(destino(`/invitacion/${token}?google=terminos`));
     expect(await miembro(email)).toBeNull();
-    const con = await conGoogle(token, persona('g-owner'), `&terminos=${VERSION_TERMINOS}`);
+    // Armar la dirección no basta, ni haber aceptado en otra invitación: vale la casilla de ESTA, en este navegador.
+    const armada = await conGoogle(token, persona('g-owner'), '', `&terminos=${VERSION_TERMINOS}`);
+    expect(armada.headers.location).toBe(destino(`/invitacion/${token}?google=terminos`));
+    const otra = await invitar('g-owner-otra', { role: 'OWNER' });
+    const ajenos = await conGoogle(token, persona('g-owner'), await aceptoTerminos(otra.token));
+    expect(ajenos.headers.location).toBe(destino(`/invitacion/${token}?google=terminos`));
+    await post('/auth/invitations/terminos', { token, termsVersion: '2000-01-01' }).expect(400);
+    const con = await conGoogle(token, persona('g-owner'), await aceptoTerminos(token));
     expect(con.headers.location).toBe(destino('/ingreso/google'));
     expect(await miembro(email)).toMatchObject({ role: 'OWNER' });
+    expect(await prisma.termsAcceptance.count({ where: { accountId, user: { email } } })).toBe(1);
   });
 
   it('un token con forma rara no viaja a la cookie ni a la dirección de vuelta', async () => {
@@ -173,9 +185,96 @@ describe('Invitación con Google o Facebook', () => {
 
     await post('/auth/invitations/accept', { token, name: 'Persona F', facebook: facebookToken }).expect(400);
     await post('/auth/invitations/codigo', { token }).expect(202);
-    await post('/auth/invitations/accept', { token, name: 'Persona F', facebook: facebookToken, codigo: await ultimoCodigo(email) }).expect(200);
+    const cookie = galleta(res, 'redzy_inv_facebook');
+    const codigo = await ultimoCodigo(email);
+    const cuerpo = { token, name: 'Persona F', facebook: facebookToken, codigo };
+    // El enlace copiado a otro navegador (sin la cookie) no une ese Facebook, y no gasta el código.
+    await post('/auth/invitations/accept', cuerpo).expect(400);
+    await post('/auth/invitations/accept', { ...cuerpo, facebook: 'x'.repeat(43) }).set('cookie', cookie).expect(400);
+    await post('/auth/invitations/accept', cuerpo).set('cookie', cookie).expect(200);
     expect(await miembro(email)).toMatchObject({ role: 'ADVISOR' });
+    expect(await prisma.pendingFacebookSignup.count({ where: { facebookEmail: email } })).toBe(0);
     expect(await prisma.authIdentity.count({ where: { provider: 'facebook', user: { email } } })).toBe(1);
+  });
+
+  it('una conexión de Facebook vencida no vale', async () => {
+    const { token, email } = await invitar('f-vieja');
+    const res = await conFacebook(token, { id: String(idFb++), name: 'Vieja', email });
+    await prisma.pendingFacebookSignup.updateMany({ where: { facebookEmail: email }, data: { expiresAt: new Date(Date.now() - 1000) } });
+    await post('/auth/invitations/codigo', { token }).expect(202);
+    await post('/auth/invitations/accept', { token, name: 'Vieja', facebook: new URL(res.headers.location!).hash.slice(1), codigo: await ultimoCodigo(email) })
+      .set('cookie', galleta(res, 'redzy_inv_facebook'))
+      .expect(400);
+    expect(await miembro(email)).toBeNull();
+  });
+
+  const persona_ = (nombre: string, sub: string) => ({ ...persona(nombre), sub });
+  async function conIdentidad(nombre: string, provider: 'google' | 'facebook', subject: string, extra: { avatarUrl?: string } = {}) {
+    const user = await prisma.user.create({ data: { email: correoDe(nombre), name: nombre, ...extra } });
+    await prisma.authIdentity.create({ data: { userId: user.id, provider, subject, email: user.email } });
+    return user;
+  }
+
+  it('una identidad que es de otra persona, o un segundo Google en la misma, se rechaza', async () => {
+    await conIdentidad('dueno-del-sub', 'google', `${marca}-sub-a`);
+    const b = await invitar('invitado-b');
+    const ajeno = await conGoogle(b.token, persona_('invitado-b', `${marca}-sub-a`));
+    expect(ajeno.headers.location).toBe(destino(`/invitacion/${b.token}?google=otra-cuenta`));
+    expect(await miembro(b.email)).toBeNull();
+
+    await conIdentidad('ya-tiene', 'google', `${marca}-sub-1`);
+    const c = await invitar('ya-tiene');
+    const segundo = await conGoogle(c.token, persona_('ya-tiene', `${marca}-sub-2`));
+    expect(segundo.headers.location).toBe(destino(`/invitacion/${c.token}?google=otra-cuenta`));
+    expect(await miembro(c.email)).toBeNull();
+  });
+
+  it('con código y un Facebook que choca: entra al equipo, pero ese Facebook no se une', async () => {
+    await conIdentidad('choca', 'facebook', `${marca}-fb-viejo`);
+    const { token, email } = await invitar('choca');
+    const res = await conFacebook(token, { id: String(idFb++), name: 'Choca', email });
+    await post('/auth/invitations/codigo', { token }).expect(202);
+    await post('/auth/invitations/accept', { token, name: 'Choca', facebook: new URL(res.headers.location!).hash.slice(1), codigo: await ultimoCodigo(email) })
+      .set('cookie', galleta(res, 'redzy_inv_facebook'))
+      .expect(200);
+    expect(await prisma.authIdentity.findMany({ where: { user: { email } }, select: { subject: true } })).toEqual([{ subject: `${marca}-fb-viejo` }]);
+  });
+
+  it('el propietario con Facebook ya unido también necesita aceptar los términos', async () => {
+    const sub = String(idFb++);
+    await conIdentidad('f-owner', 'facebook', sub);
+    const { token, email } = await invitar('f-owner', { role: 'OWNER' });
+    const sin = await conFacebook(token, { id: sub, name: 'F', email });
+    expect(sin.headers.location).toBe(destino(`/invitacion/${token}?facebook=terminos`));
+    const con = await conFacebook(token, { id: sub, name: 'F', email }, await aceptoTerminos(token));
+    expect(con.headers.location).toBe(destino('/ingreso/facebook'));
+    expect(galleta(con, REFRESH_COOKIE).length).toBeGreaterThan(30);
+  });
+
+  it('una invitación usada no vale otra vez; la foto solo llena el hueco; lo que no se puede vuelve a la pantalla', async () => {
+    const uno = await invitar('foto-nueva');
+    await prisma.user.create({ data: { email: uno.email, name: 'Sin foto' } });
+    const foto = 'https://lh3.googleusercontent.com/a/foto=s96-c';
+    await conGoogle(uno.token, { ...persona('foto-nueva'), picture: foto });
+    expect((await prisma.user.findUniqueOrThrow({ where: { email: uno.email } })).avatarUrl).toContain('googleusercontent');
+    const repetida = await conGoogle(uno.token, persona('foto-nueva'));
+    expect(repetida.headers.location).toBe(destino(`/invitacion/${uno.token}?google=invitacion`));
+
+    const dos = await invitar('foto-propia');
+    await prisma.user.create({ data: { email: dos.email, name: 'Con foto', avatarUrl: 'data:image/png;base64,AAAA' } });
+    await conGoogle(dos.token, { ...persona('foto-propia'), picture: foto });
+    expect((await prisma.user.findUniqueOrThrow({ where: { email: dos.email } })).avatarUrl).toBe('data:image/png;base64,AAAA');
+
+    const tres = await invitar('dueno');
+    const res = await conGoogle(tres.token, persona('dueno'));
+    expect(res.headers.location).toBe(destino(`/invitacion/${tres.token}?google=no-se-pudo`));
+  });
+
+  it('desde invitación sin enlace, o con enlace de forma rara, no se empieza', async () => {
+    for (const q of ['from=invitacion', 'from=invitacion&invitacion=aaaaaaaaaa%2F..%2Fx', 'from=invitacion&invitacion=aaaaaaaaaa%3Fb%3D1']) {
+      await get(`/auth/google/start?${q}`).expect(400);
+      await get(`/auth/facebook/start?${q}`).expect(400);
+    }
   });
 
   it('quien ya entró antes con Facebook se une sin escribir nada, pero solo si es el correo invitado', async () => {

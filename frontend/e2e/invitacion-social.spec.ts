@@ -27,7 +27,15 @@ test("el propietario no sale a Google sin aceptar los términos", async ({ page 
   await page.getByRole("link", { name: "Continuar con Google" }).click();
   await expect(page).toHaveURL(new RegExp(`/invitacion/${TOKEN}$`));
   await page.getByRole("checkbox").check();
-  await expect(page.getByRole("link", { name: "Continuar con Google" })).toHaveAttribute("href", /terminos=\d{4}-\d{2}-\d{2}/);
+  let anotado: Record<string, unknown> = {};
+  await page.route(/\/api\/auth\/invitations\/terminos$/, (r) => {
+    anotado = r.request().postDataJSON();
+    return r.fulfill({ status: 204 });
+  });
+  await page.route(/\/api\/auth\/google\/start/, (r) => r.fulfill({ contentType: "text/html", body: "Google" }));
+  await page.getByRole("link", { name: "Continuar con Google" }).click();
+  await expect(page).toHaveURL(/\/api\/auth\/google\/start\?from=invitacion/);
+  expect(anotado.termsVersion).toMatch(/^\d{4}-\d{2}-\d{2}$/);
 });
 
 test("de vuelta de Facebook: se pide el código y se manda junto con la conexión", async ({ page }) => {

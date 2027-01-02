@@ -43,23 +43,34 @@ export default function InvitationPage() {
   const llaveDeFacebook = useLlaveDelEnlace();
   const [sinFacebook, setSinFacebook] = useState(false);
   const facebook = llaveDeFacebook && !sinFacebook ? llaveDeFacebook : null;
+  const [nombreDeFacebook, setNombreDeFacebook] = useState("");
 
   useEffect(() => {
     if (!llaveDeFacebook) return;
     authService
       .facebookPending(llaveDeFacebook)
-      .then((r) => setName((n) => n || r.name))
-      .catch(() => setSinFacebook(true));
+      .then((r) => {
+        setName((n) => n || r.name);
+        setNombreDeFacebook(r.name);
+      })
+      .catch(() => {
+        setSinFacebook(true);
+        setError("No se pudo conectar Facebook. Inténtalo de nuevo o sigue con el código.");
+      });
   }, [llaveDeFacebook]);
 
   /** El propietario acepta los términos antes de salir a Google o Facebook: a la vuelta ya no hay dónde pedírselos. */
-  function antesDeSalir(e: React.MouseEvent) {
-    if (pideTerminos && !acepto) {
-      e.preventDefault();
-      setFalta(true);
-    }
+  function antesDeSalir(e: React.MouseEvent<HTMLAnchorElement>) {
+    if (!pideTerminos) return;
+    e.preventDefault();
+    if (!acepto) return setFalta(true);
+    const destino = e.currentTarget.href;
+    authService
+      .terminosDeInvitacion(token, VERSION_TERMINOS)
+      .then(() => window.location.assign(destino))
+      .catch((err) => setError(mensajeDeError(err)));
   }
-  const origen = { invitacion: token, terminos: pideTerminos && acepto ? VERSION_TERMINOS : undefined };
+  const origen = { invitacion: token };
 
   useEffect(() => {
     let vigente = true;
@@ -128,7 +139,7 @@ export default function InvitationPage() {
             {/* Con Facebook la primera vez se confirma con el código: sin correo en el servidor no se ofrece. */}
             {conCodigo && !facebook ? <BotonFacebook origen={origen} onClick={antesDeSalir} /> : null}
             {avisoDeGoogle || avisoDeFacebook ? <p role="alert" className="text-sm text-danger">{avisoDeGoogle ?? avisoDeFacebook}</p> : null}
-            {facebook ? <p role="status" className="text-sm font-semibold">Facebook conectado. Para terminar, confirma tu correo con el código.</p> : null}
+            {facebook ? <p role="status" className="text-sm font-semibold">Facebook conectado{nombreDeFacebook ? ` (${nombreDeFacebook})` : ""}. Para terminar, confirma tu correo con el código.</p> : null}
             <p className="pt-1 text-center text-[12px] text-muted">o con tu correo</p>
           </div>
         ) : null}

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { fotoSchema } from '../users/foto.js';
+import { versionAceptada } from '../legal/aceptacion.js';
 
 export const emailField = z.string().trim().toLowerCase().max(254).email('Correo inválido');
 /** Contraseña nueva. El máximo evita pedirle a argon2 que resuma textos enormes. */
@@ -34,6 +35,8 @@ export const acceptInvitationSchema = z.object({
 export type AcceptInvitationInput = z.infer<typeof acceptInvitationSchema>;
 
 export const previewInvitationSchema = z.object({ token: z.string().min(10).max(200) });
+export const terminosDeInvitacionSchema = z.object({ token: z.string().min(10).max(200), termsVersion: versionAceptada });
+export type TerminosDeInvitacionInput = z.infer<typeof terminosDeInvitacionSchema>;
 export type PreviewInvitationInput = z.infer<typeof previewInvitationSchema>;
 
 export const seisNumeros = z.string().trim().regex(/^\d{6}$/, 'El código son 6 números');

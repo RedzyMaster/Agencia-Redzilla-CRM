@@ -21,8 +21,8 @@ export class GoogleAuthController {
   @Public()
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
   @Get('start')
-  start(@Query({ schema: startQuerySchema }) q: StartQuery, @Res() res: Response) {
-    const inicio = this.google.start(q.from, deInvitacion(q));
+  start(@Query({ schema: startQuerySchema }) q: StartQuery, @Req() req: Request, @Res() res: Response) {
+    const inicio = this.google.start(q.from, deInvitacion(q, req));
     if (!inicio) return res.redirect(302, pantallaDeError(q.from, 'no-disponible', q.invitacion));
     setFlowCookie(res, inicio.flow);
     return res.redirect(302, inicio.url);

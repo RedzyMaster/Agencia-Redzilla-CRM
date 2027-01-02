@@ -1,7 +1,7 @@
 import { randomBytes, createHash } from 'node:crypto';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
-import { VERSION_TERMINOS } from '../legal/version.js';
+import { anotado, COOKIE_TERMINOS } from '../auth/invitacion-cookies.js';
 import { env } from '../../config/env.js';
 
 /**
@@ -34,11 +34,10 @@ export function leerInvitacion(origen: string, resto: string[]): { invitacion?: 
 /** Lo que llega en la dirección al empezar desde una invitación. */
 export const consultaDeInicio = {
   invitacion: z.string().regex(TOKEN_INVITACION).optional(),
-  terminos: z.string().max(40).optional(),
 };
 export const conInvitacion = (q: { from: Origen; invitacion?: string }) => q.from !== 'invitacion' || !!q.invitacion;
-export const deInvitacion = (q: { invitacion?: string; terminos?: string }): DeInvitacion | undefined =>
-  q.invitacion ? { token: q.invitacion, terminos: q.terminos === VERSION_TERMINOS } : undefined;
+export const deInvitacion = (q: { invitacion?: string }, req: Request): DeInvitacion | undefined =>
+  q.invitacion ? { token: q.invitacion, terminos: anotado(req, COOKIE_TERMINOS) === q.invitacion } : undefined;
 
 export interface GoogleFlow {
   state: string;

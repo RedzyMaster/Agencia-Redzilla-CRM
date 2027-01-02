@@ -10,6 +10,7 @@ import { AuthService } from './auth.service.js';
 import { CodigoService } from './codigo.service.js';
 import { PasswordResetService } from './password-reset.service.js';
 import { REFRESH_COOKIE, setRefreshCookie } from './refresh-cookie.js';
+import { anotado, anotar, borrar, COOKIE_FACEBOOK, COOKIE_TERMINOS } from './invitacion-cookies.js';
 import {
   entrarConCodigoSchema,
   pedirCodigoSchema,
@@ -17,6 +18,8 @@ import {
   type PedirCodigoInput,
   acceptInvitationSchema,
   previewInvitationSchema,
+  terminosDeInvitacionSchema,
+  type TerminosDeInvitacionInput,
   forgotPasswordSchema,
   loginSchema,
   resetPasswordSchema,
@@ -111,6 +114,16 @@ export class AuthController {
     return res;
   }
 
+  /** El propietario marcó la casilla en la pantalla, antes de salir a Google o Facebook: queda anotado en este navegador. */
+  @Public()
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @Post('invitations/terminos')
+  @HttpCode(204)
+  async terminos(@Body({ schema: terminosDeInvitacionSchema }) body: TerminosDeInvitacionInput, @Res({ passthrough: true }) res: Response) {
+    await this.auth.comprobarInvitacion(body.token);
+    anotar(res, COOKIE_TERMINOS, body.token);
+  }
+
   @Public()
   @Post('invitations/preview')
   @HttpCode(200)
@@ -124,10 +137,13 @@ export class AuthController {
   @HttpCode(200)
   async accept(
     @Body({ schema: acceptInvitationSchema }) body: AcceptInvitationInput,
+    @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const result = await this.auth.acceptInvitation(body);
+    const result = await this.auth.acceptInvitation(body, anotado(req, COOKIE_FACEBOOK));
     setRefreshCookie(res, result.refreshToken);
+    borrar(res, COOKIE_FACEBOOK);
+    borrar(res, COOKIE_TERMINOS);
     return { accessToken: result.accessToken, expiresIn: result.expiresIn, user: result.user };
   }
 

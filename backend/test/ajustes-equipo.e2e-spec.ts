@@ -118,10 +118,10 @@ describe('Ajustes: invitaciones y etiquetas', () => {
     try {
       if (ajenoCanal) await invitar(dueno, { email, role: 'MANAGER', channelIds: [ajenoCanal.id] }).expect(400);
       const res = await invitar(dueno, { email, role: 'MANAGER', channelIds: [uno.id] }).expect(201);
-      const alta = await http().post('/api/auth/invitations/accept').send({ codigo: '000000', token: tokenDe(res.body.inviteUrl), name: 'Con Un Canal', password: 'Redzy2026!nueva' }).expect((r) => expect(r.status).toBeLessThan(300));
+      const aceptada = await http().post('/api/auth/invitations/accept').send({ codigo: '000000', token: tokenDe(res.body.inviteUrl), name: 'Con Un Canal', password: 'Redzy2026!nueva' }).expect((r) => expect(r.status).toBeLessThan(300));
       const miembro = await prisma.membership.findFirstOrThrow({ where: { accountId: dueno.accountId, user: { email } } });
       expect(miembro.channelIds).toEqual([uno.id]);
-      const sesion = { accountId: dueno.accountId, token: alta.body.accessToken as string };
+      const sesion = { accountId: dueno.accountId, token: aceptada.body.accessToken as string };
 
       const lista = (await como(sesion, 'get', `/conversations?personId=${persona.id}`).expect(200)).body;
       expect((lista.items as { id: string }[]).map((c) => c.id)).toEqual([enUno.id]);

@@ -348,15 +348,16 @@ describe('Registro público y recuperación de contraseña (A1)', () => {
     return codigoDe((await esperarCorreos(email, antes + 1)).at(-1)!);
   };
 
-  it('en una cuenta registrada sola, la invitación llega solo al correo invitado', async () => {
+  it('en una cuenta registrada sola, la invitación llega por correo y quien invita puede copiar el mismo enlace', async () => {
     const dueno = await crearCuenta('invita-nuevo');
     const email = correoDe('invitado');
     const res = await invitar(dueno, email);
     expect(res.status).toBe(201);
-    expect(res.body).toEqual({ inviteUrl: null, sentTo: email });
+    expect(res.body).toEqual({ inviteUrl: expect.any(String), sentTo: email });
     const [correo] = await esperarCorreos(email, 1);
     expect(correo!.html).not.toContain('Tienda La Ñapa');
     const token = llaveDeInvitacion(correo!.text!);
+    expect(llaveDeInvitacion(res.body.inviteUrl)).toBe(token);
     // Quien tiene el enlace ve el correo tapado, y sin el código no entra ni escribiendo una contraseña.
     const vista = await post('/auth/invitations/preview', { token }).expect(200);
     expect(vista.body).toEqual({ pideTerminos: false, conCodigo: true, correo: `${email.slice(0, 2)}•••@registro.test` });
@@ -370,9 +371,9 @@ describe('Registro público y recuperación de contraseña (A1)', () => {
     const atacante = await crearCuenta('invita');
     const victima = await crearCuenta('victima');
     const antes = correosA(victima.email).length;
-    expect((await invitar(atacante, victima.email)).body.inviteUrl).toBeNull();
-    const correo = (await esperarCorreos(victima.email, antes + 1)).at(-1)!;
-    const token = llaveDeInvitacion(correo.text!);
+    // El atacante se queda con el enlace que le devuelve la respuesta, sin ver el buzón.
+    const token = llaveDeInvitacion((await invitar(atacante, victima.email)).body.inviteUrl);
+    await esperarCorreos(victima.email, antes + 1);
     const aceptar = (extra: object) => post('/auth/invitations/accept', { token, name: 'Intruso', ...extra });
     // Quien invita conoce el enlace, pero no el buzón: ni una clave ni un número inventado le sirven.
     await aceptar({ password: CLAVE }).expect(400);

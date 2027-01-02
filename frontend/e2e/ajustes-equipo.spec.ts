@@ -127,6 +127,30 @@ test("la ficha de una persona muestra su cuenta, sus cifras por fechas y lo que 
   expect(await app.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
 });
 
+test("con correo en el servidor, la invitación también deja el enlace para copiarlo", async ({ app }) => {
+  await equipoSimulado(app);
+  await app.route(/\/api\/members\/invite$/, (ruta) => ruta.fulfill({ status: 201, json: { inviteUrl: "http://localhost/invitacion/xyz", sentTo: "tres@ejemplo.co" } }));
+  await app.goto("/ajustes?tab=equipo");
+  await app.getByRole("main").getByRole("button", { name: "Invitar miembro" }).click();
+  const ventana = app.getByRole("dialog", { name: "Invitar miembros" });
+  await ventana.getByLabel("Correo").fill("tres@ejemplo.co");
+  await ventana.getByRole("button", { name: "Enviar invitación" }).click();
+  await expect(app.getByText("Le enviamos la invitación a tres@ejemplo.co")).toBeVisible();
+  await expect(ventana.getByRole("button", { name: "Copiar el enlace de tres@ejemplo.co" })).toBeVisible();
+});
+
+test("en el celular la ficha abre sin el recuadro de invitar, y en la lista sigue", async ({ app }) => {
+  await app.goto("/ajustes?tab=equipo");
+  const main = app.getByRole("main");
+  const invitar = main.getByRole("button", { name: "Invitar miembro" });
+  await expect(invitar).toBeVisible();
+  await main.getByRole("button", { name: "Ver la ficha de Laura Martínez" }).click();
+  await expect(main.getByRole("heading", { level: 2, name: "Laura Martínez" })).toBeVisible();
+  await expect(invitar).toBeVisible({ visible: app.viewportSize()!.width >= 640 });
+  await main.getByRole("button", { name: "Todos los miembros" }).click();
+  await expect(invitar).toBeVisible();
+});
+
 test("desde la ficha se elimina a la persona, se cambia nombre, rol y acceso, y el historial respeta las fechas", async ({ app }) => {
   const enviadas: string[] = [];
   const historial: URL[] = [];

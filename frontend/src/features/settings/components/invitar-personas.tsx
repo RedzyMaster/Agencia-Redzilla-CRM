@@ -19,7 +19,7 @@ import { SelectorDeCanales } from "./equipo/selector-de-canales";
 const separar = (texto: string) => [...new Set(texto.split(/[\s,;]+/).map((c) => c.trim().toLowerCase()).filter(Boolean))];
 const ES_CORREO = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
-/** Los enlaces que quedaron listos, para compartirlos (en las cuentas que no los envían por correo). */
+/** Los enlaces que quedaron listos, para copiarlos y compartirlos (se hayan enviado o no por correo). */
 export function EnlacesDeInvitacion({ enlaces }: { enlaces: { correo: string; enlace: string }[] }) {
   const copiar = (enlace: string) =>
     navigator.clipboard.writeText(enlace).then(
@@ -77,8 +77,8 @@ export function InvitarPersonas({ cupos, misCanales, onClose }: { cupos: number 
     for (const correo of correos) {
       try {
         const r = await invite.mutateAsync({ email: correo, role, permisos: { ...(limitado ? {} : elegido === "CUSTOM" ? { permisos: propios } : { canManageTemplates: plantillas, canSendBroadcasts: difusiones }), ...(role !== "ADMIN" && canales.length ? { channelIds: canales } : {}) } });
+        if (r.sentTo) toast.success(`Le enviamos la invitación a ${correo}`);
         if (r.inviteUrl) setEnlaces((l) => [...l.filter((x) => x.correo !== correo), { correo, enlace: r.inviteUrl! }]);
-        else toast.success(`Le enviamos la invitación a ${correo}`);
       } catch (e) {
         pendientes.push(correo);
         errores.push(`${correo}: ${(e as Error).message}`);

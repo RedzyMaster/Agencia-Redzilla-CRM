@@ -266,7 +266,8 @@ export class UsersService {
       parrafos: [`${quien.email} te invitó a su equipo en Redzy.`, 'El enlace vence en 7 días. Si no conoces a quien te invita, ignora este correo.'],
       enlaces: [{ texto: 'Aceptar la invitación', url: enlace }],
     });
-    return { inviteUrl: null, sentTo: destino };
+    // Quien invita puede copiar el mismo enlace: para entrar hace falta además el código que llega al correo invitado.
+    return { inviteUrl: enlace, sentTo: destino };
   }
 
   /** Solo valen canales de esta cuenta. */

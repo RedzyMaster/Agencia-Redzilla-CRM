@@ -1,7 +1,8 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { CryptoService } from '../../infrastructure/crypto/crypto.service.js';
-import { AuthService } from '../auth/auth.service.js';
+import { AuthService, type RechazoDeInvitacion } from '../auth/auth.service.js';
+import type { DeInvitacion } from '../google-auth/google-state.js';
 import { findUserByEmail } from '../auth/find-user-by-email.js';
 import { SignupService } from '../signup/signup.service.js';
 import { TenancyService } from '../tenancy/tenancy.service.js';
@@ -15,7 +16,7 @@ const VIGENCIA_MS = 15 * 60_000;
 const ENLACE_INVALIDO = 'El enlace no es válido o ya venció. Entra con Google otra vez.';
 
 /** Qué le pasó a la persona al volver de Google. La pantalla lo traduce a un mensaje claro. */
-export type CodigoError = 'denegado' | 'no-disponible' | 'intenta-de-nuevo' | 'correo-sin-verificar' | 'otra-cuenta';
+export type CodigoError = 'denegado' | 'no-disponible' | 'intenta-de-nuevo' | 'correo-sin-verificar' | 'otra-cuenta' | RechazoDeInvitacion;
 
 export type Vuelta = { tipo: 'sesion'; refreshToken: string } | { tipo: 'nueva'; token: string } | { tipo: 'error'; codigo: CodigoError };
 
@@ -36,9 +37,9 @@ export class GoogleAuthService {
   ) {}
 
   /** Empieza: devuelve a dónde mandar a la persona y lo que hay que recordar de la vuelta. `null` si Google no está configurado. */
-  start(origen: Origen): { url: string; flow: GoogleFlow } | null {
+  start(origen: Origen, invitacion?: DeInvitacion): { url: string; flow: GoogleFlow } | null {
     if (!this.google.isConfigured()) return null;
-    const flow = newFlow(origen);
+    const flow = newFlow(origen, invitacion);
     return { flow, url: this.google.authorizationUrl({ state: flow.state, nonce: flow.nonce, challenge: challengeOf(flow.verifier) }) };
   }
 
@@ -52,7 +53,11 @@ export class GoogleAuthService {
     const payload = await this.google.exchange(q.code, flow.verifier);
     const leido = readGoogleClaims(payload, { clientId: this.google.clientId, nonce: flow.nonce, issuers: this.google.issuers });
     if (!leido.ok) return { tipo: 'error', codigo: leido.error === 'correo-sin-verificar' ? 'correo-sin-verificar' : 'intenta-de-nuevo' };
-    return this.resolve(leido.identity);
+    if (!flow.invitacion) return this.resolve(leido.identity);
+    // Desde una invitación: Google ya demostró el correo, así que no hace falta código.
+    const g = leido.identity;
+    const res = await this.auth.aceptarConIdentidad(flow.invitacion.token, { provider: PROVEEDOR, subject: g.subject, email: g.email, name: g.name, photo: g.picture }, flow.invitacion.terminos);
+    return 'rechazo' in res ? { tipo: 'error', codigo: res.rechazo } : { tipo: 'sesion', refreshToken: res.refreshToken };
   }
 
   private async resolve(g: GoogleIdentity): Promise<Vuelta> {

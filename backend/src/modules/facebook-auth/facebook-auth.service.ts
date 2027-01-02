@@ -4,7 +4,8 @@ import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { CryptoService } from '../../infrastructure/crypto/crypto.service.js';
 import { MailService } from '../../infrastructure/mail/mail.service.js';
 import { deAUno, MAX_CORREOS_POR_VENTANA } from '../../infrastructure/mail/con-tope.js';
-import { AuthService } from '../auth/auth.service.js';
+import { AuthService, type RechazoDeInvitacion } from '../auth/auth.service.js';
+import type { DeInvitacion } from '../google-auth/google-state.js';
 import { findUserByEmail } from '../auth/find-user-by-email.js';
 import { SignupService } from '../signup/signup.service.js';
 import { TenancyService } from '../tenancy/tenancy.service.js';
@@ -22,9 +23,9 @@ const ENLACE_INVALIDO = 'El enlace no es válido o ya venció. Entra con Faceboo
 const YA_UNIDO = 'Ese correo ya está unido a otra cuenta de Facebook. Usa esa o entra con tu correo.';
 
 /** Qué le pasó a la persona al volver de Facebook. La pantalla lo traduce a un mensaje claro. */
-export type CodigoError = 'denegado' | 'no-disponible' | 'intenta-de-nuevo';
+export type CodigoError = 'denegado' | 'no-disponible' | 'intenta-de-nuevo' | RechazoDeInvitacion;
 
-export type Vuelta = { tipo: 'sesion'; refreshToken: string } | { tipo: 'nueva'; token: string } | { tipo: 'error'; codigo: CodigoError };
+export type Vuelta = { tipo: 'sesion'; refreshToken: string } | { tipo: 'nueva'; token: string } | { tipo: 'pedir-codigo'; token: string } | { tipo: 'error'; codigo: CodigoError };
 
 const esChoqueUnico = (e: unknown) => typeof e === 'object' && e !== null && (e as { code?: unknown }).code === 'P2002';
 
@@ -46,9 +47,9 @@ export class FacebookAuthService {
   ) {}
 
   /** Empieza: a dónde mandar a la persona y lo que hay que recordar de la vuelta. `null` si Facebook no está configurado. */
-  start(origen: Origen): { url: string; flow: FacebookFlow } | null {
+  start(origen: Origen, invitacion?: DeInvitacion): { url: string; flow: FacebookFlow } | null {
     if (!this.facebook.isConfigured()) return null;
-    const flow = newFlow(origen);
+    const flow = newFlow(origen, invitacion);
     return { flow, url: this.facebook.authorizationUrl({ state: flow.state }) };
   }
 
@@ -64,7 +65,7 @@ export class FacebookAuthService {
 
     // Ya entró antes con esta cuenta de Facebook: es esa persona, aunque su correo haya cambiado.
     const conocida = await this.prisma.authIdentity.findUnique({ where: { provider_subject: { provider: PROVEEDOR, subject: perfil.subject } }, select: { userId: true } });
-    if (conocida) return this.enter(conocida.userId, perfil.picture);
+    if (conocida) return flow.invitacion ? this.unirConocida(conocida.userId, perfil, flow.invitacion) : this.enter(conocida.userId, perfil.picture);
 
     // Primera vez: no se crea ni se une nada todavía. Se guarda lo que Facebook dijo y se pide demostrar el correo.
     const token = this.crypto.randomToken();
@@ -73,7 +74,16 @@ export class FacebookAuthService {
     await this.prisma.pendingFacebookSignup.create({
       data: { subject: perfil.subject, name: perfil.name, facebookEmail: perfil.email, tokenHash: this.crypto.sha256(token), expiresAt: new Date(Date.now() + VIGENCIA_MS) },
     });
-    return { tipo: 'nueva', token };
+    // Desde una invitación, Facebook no basta: la pantalla pide el código que llega al correo invitado.
+    return { tipo: flow.invitacion ? 'pedir-codigo' : 'nueva', token };
+  }
+
+  /** Ese Facebook ya está unido a alguien: entra a la invitación solo si es la persona del correo invitado. */
+  private async unirConocida(userId: string, perfil: { subject: string; name: string; picture: string | null }, invitacion: DeInvitacion): Promise<Vuelta> {
+    const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { email: true, avatarUrl: true } });
+    const photo = perfil.picture && !user.avatarUrl ? await this.facebook.fetchPhoto(perfil.picture) : null;
+    const res = await this.auth.aceptarConIdentidad(invitacion.token, { provider: PROVEEDOR, subject: perfil.subject, email: user.email, name: perfil.name, photo }, invitacion.terminos);
+    return 'rechazo' in res ? { tipo: 'error', codigo: res.rechazo } : { tipo: 'sesion', refreshToken: res.refreshToken };
   }
 
   private async enter(userId: string, picture: string | null = null): Promise<Vuelta> {

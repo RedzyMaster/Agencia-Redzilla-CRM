@@ -146,29 +146,32 @@ export function TeamTab() {
 
   return (
     <div className="space-y-4">
-      <Heroe
-        imagen="/redzy/saluda.webp"
-        accion={
-          invita ? (
-            <Button variant="primary" className={BOTON_DEL_HEROE} onClick={() => setInvitando(true)}>
-              <Plus /> Invitar miembro
-            </Button>
-          ) : null
-        }
-      >
-        <h2 className="text-xl font-bold">Invitar al equipo</h2>
-        <p className="text-[13px] text-white/80">Cada persona confirma su correo con un enlace y entra con el rol que elijas.</p>
-        {limite ? (
-          <>
-            <div aria-hidden className="mt-2 h-2 max-w-sm overflow-hidden rounded-full bg-white/20">
-              <div className="h-full bg-white" style={{ width: `${limite.percent}%` }} />
-            </div>
-            <p className="mt-1 text-[13px] text-white/80">
-              {limite.used} de {limite.max} cupos de tu plan usados
-            </p>
-          </>
-        ) : null}
-      </Heroe>
+      {/* En el celular, la ficha abierta empieza en la persona: el recuadro se queda en la lista. */}
+      <div className={cn(seccion === "personas" && abierta && veFichas && "max-sm:hidden")}>
+        <Heroe
+          imagen="/redzy/saluda.webp"
+          accion={
+            invita ? (
+              <Button variant="primary" className={BOTON_DEL_HEROE} onClick={() => setInvitando(true)}>
+                <Plus /> Invitar miembro
+              </Button>
+            ) : null
+          }
+        >
+          <h2 className="text-xl font-bold">Invitar al equipo</h2>
+          <p className="text-[13px] text-white/80">Cada persona confirma su correo con un enlace y entra con el rol que elijas.</p>
+          {limite ? (
+            <>
+              <div aria-hidden className="mt-2 h-2 max-w-sm overflow-hidden rounded-full bg-white/20">
+                <div className="h-full bg-white" style={{ width: `${limite.percent}%` }} />
+              </div>
+              <p className="mt-1 text-[13px] text-white/80">
+                {limite.used} de {limite.max} cupos de tu plan usados
+              </p>
+            </>
+          ) : null}
+        </Heroe>
+      </div>
 
       {enlaces.length ? <EnlacesDeInvitacion enlaces={enlaces} /> : null}
 

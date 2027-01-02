@@ -139,6 +139,18 @@ test("con correo en el servidor, la invitación también deja el enlace para cop
   await expect(ventana.getByRole("button", { name: "Copiar el enlace de tres@ejemplo.co" })).toBeVisible();
 });
 
+test("en el celular la ficha abre sin el recuadro de invitar, y en la lista sigue", async ({ app }) => {
+  await app.goto("/ajustes?tab=equipo");
+  const main = app.getByRole("main");
+  const invitar = main.getByRole("button", { name: "Invitar miembro" });
+  await expect(invitar).toBeVisible();
+  await main.getByRole("button", { name: "Ver la ficha de Laura Martínez" }).click();
+  await expect(main.getByRole("heading", { level: 2, name: "Laura Martínez" })).toBeVisible();
+  await expect(invitar).toBeVisible({ visible: app.viewportSize()!.width >= 640 });
+  await main.getByRole("button", { name: "Todos los miembros" }).click();
+  await expect(invitar).toBeVisible();
+});
+
 test("desde la ficha se elimina a la persona, se cambia nombre, rol y acceso, y el historial respeta las fechas", async ({ app }) => {
   const enviadas: string[] = [];
   const historial: URL[] = [];
